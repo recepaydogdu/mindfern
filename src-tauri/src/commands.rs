@@ -1,6 +1,7 @@
 //! Arayüzün çağırabildiği işler.
 
-use crate::store::{ErrorKind, Op, Result, Snapshot, Store, StoreError, Table};
+use crate::images;
+use crate::store::{ErrorKind, FileInfo, Op, Result, Snapshot, Store, StoreError, Table};
 use serde_json::{Map, Value};
 use std::{
     path::PathBuf,
@@ -84,4 +85,31 @@ pub async fn page_records(
         opened(store)?.page_records(table, &page)
     })
     .await
+}
+
+/// Gövdede gelen resmi saklar.
+#[tauri::command]
+pub async fn image_add(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<FileInfo> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(StoreError::invalid("resim verisi yok"));
+    };
+    let bytes = bytes.clone();
+    run(app, move |_, store| save_image(store, "", &bytes)).await
+}
+
+/// Adresteki resmi bir kez indirir ve saklar; sayfa açılırken internete çıkılmaz.
+#[tauri::command]
+pub async fn image_fetch(app: AppHandle, url: String) -> Result<FileInfo> {
+    let (name, bytes) = spawn_blocking(move || images::fetch(&url))
+        .await
+        .map_err(|e| StoreError {
+            kind: ErrorKind::Other,
+            message: e.to_string(),
+        })??;
+    run(app, move |_, store| save_image(store, &name, &bytes)).await
+}
+
+fn save_image(store: &mut Option<Store>, name: &str, bytes: &[u8]) -> Result<FileInfo> {
+    let mime = images::mime(bytes).ok_or_else(|| StoreError::invalid("dosya bir resim değil"))?;
+    opened(store)?.add_file(name, mime, bytes)
 }

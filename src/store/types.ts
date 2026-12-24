@@ -36,6 +36,13 @@ export interface Snapshot {
   settings: Record<string, Json>;
 }
 
+export interface FileInfo {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+}
+
 export type ErrorKind = "full" | "corrupt" | "tooNew" | "invalid" | "other";
 
 const kinds: readonly unknown[] = ["full", "corrupt", "tooNew", "invalid", "other"];

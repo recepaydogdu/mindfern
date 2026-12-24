@@ -35,8 +35,9 @@ export function dropTarget(space: Workspace, moving: string, over: Node, zone: Z
   if (zone === "inside") {
     return { parent: page.id, index: space.children(page.id).filter((p) => p.id !== moving).length };
   }
-  const siblings = space.children(page.parent).filter((p) => p.id !== moving);
-  return { parent: page.parent, index: siblings.findIndex((p) => p.id === page.id) + (zone === "after" ? 1 : 0) };
+  const parent = space.parentOf(page);
+  const siblings = space.children(parent).filter((p) => p.id !== moving);
+  return { parent, index: siblings.findIndex((p) => p.id === page.id) + (zone === "after" ? 1 : 0) };
 }
 
 /** Klavyeyle taşıma: kardeşler arasında, bir üst düzeye veya önceki kardeşin içine. */
@@ -47,15 +48,17 @@ export function keyboardTarget(
 ): Target | undefined {
   const page = space.page(id);
   if (!page) return undefined;
-  const siblings = space.children(page.parent);
+  const parentId = space.parentOf(page);
+  const siblings = space.children(parentId);
   const at = siblings.findIndex((p) => p.id === id);
-  if (direction === "up") return at > 0 ? { parent: page.parent, index: at - 1 } : undefined;
-  if (direction === "down") return at < siblings.length - 1 ? { parent: page.parent, index: at + 1 } : undefined;
+  if (direction === "up") return at > 0 ? { parent: parentId, index: at - 1 } : undefined;
+  if (direction === "down") return at < siblings.length - 1 ? { parent: parentId, index: at + 1 } : undefined;
   if (direction === "in") {
     const previous = siblings[at - 1];
     return previous && { parent: previous.id, index: space.children(previous.id).length };
   }
-  const parent = page.parent === null ? undefined : space.page(page.parent);
+  const parent = parentId === null ? undefined : space.page(parentId);
   if (!parent) return undefined;
-  return { parent: parent.parent, index: space.children(parent.parent).findIndex((p) => p.id === parent.id) + 1 };
+  const above = space.parentOf(parent);
+  return { parent: above, index: space.children(above).findIndex((p) => p.id === parent.id) + 1 };
 }

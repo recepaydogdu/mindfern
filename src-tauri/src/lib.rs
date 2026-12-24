@@ -1,4 +1,5 @@
 mod commands;
+pub mod images;
 mod keyboard;
 mod menu;
 pub mod store;
@@ -10,6 +11,7 @@ use tauri::{Manager, RunEvent, WindowEvent};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol(images::SCHEME, images::serve)
         .setup(|app| {
             // Denemelerde asıl notlardan ayrı bir klasör kullanılabilir.
             let dir = match std::env::var_os("MINDFERN_DATA").filter(|_| cfg!(debug_assertions)) {
@@ -28,6 +30,8 @@ pub fn run() {
             commands::store_apply,
             commands::page_content,
             commands::page_records,
+            commands::image_add,
+            commands::image_fetch,
             keyboard::keymap,
             menu::set_menu,
             window_show,

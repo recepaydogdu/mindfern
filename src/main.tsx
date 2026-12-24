@@ -1,16 +1,21 @@
 import "@fontsource-variable/wix-madefor-text";
 import "@fontsource-variable/wix-madefor-display";
+import "@fontsource-variable/literata";
+import "@fontsource-variable/nunito";
+import "@fontsource-variable/caveat";
 import "./theme/theme.css";
 import "./shell/shell.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { pickLanguage } from "./i18n";
-import { applyMode } from "./theme/mode";
+import { applyLook, readLook } from "./theme/look";
 
 const language = pickLanguage(navigator.languages);
 document.documentElement.lang = language;
-applyMode(document.documentElement, matchMedia("(prefers-color-scheme: dark)"), "system");
+// Notlar okunana kadar öntanımlı kâğıt görünür.
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+applyLook(document.documentElement, readLook(null), dark ? "dark" : "light");
 // Tarayıcının sağ tık menüsü (Yenile gibi) uygulamada görünmesin; metin alanlarında kalsın.
 addEventListener("contextmenu", (event) => {
   if (!(event.target as Element).closest("input, textarea, [contenteditable=true]")) event.preventDefault();

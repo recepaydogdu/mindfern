@@ -26,6 +26,9 @@ const byPosition = (a: Page, b: Page) =>
 
 type PageChange = { id: string; set: PagePatch };
 
+/** Çöpe birlikte atılanlar: en üstteki sayfa ve onunla giden alt sayfaları. */
+export type TrashItem = { page: Page; inside: Page[] };
+
 /** Açık çalışma alanının bellekteki hâli. Değişen her şey kayıt kuyruğuna da girer. */
 export class Workspace {
   readonly saver: Saver;
@@ -66,13 +69,51 @@ export class Workspace {
       this.tree = new Map();
       for (const page of this.pages.values()) {
         if (page.trashed_at !== null) continue;
-        const siblings = this.tree.get(page.parent);
+        const parent = this.parentOf(page);
+        const siblings = this.tree.get(parent);
         if (siblings) siblings.push(page);
-        else this.tree.set(page.parent, [page]);
+        else this.tree.set(parent, [page]);
       }
       for (const siblings of this.tree.values()) siblings.sort(byPosition);
     }
     return this.tree.get(parent) ?? [];
+  }
+
+  isLive(id: string): boolean {
+    return this.pages.get(id)?.trashed_at === null;
+  }
+
+  /** Üst sayfası çöpte veya silinmiş olan sayfa ağaçtan kaybolmaz, en üst düzeyde durur. */
+  parentOf(page: Page): string | null {
+    return page.parent !== null && this.isLive(page.parent) ? page.parent : null;
+  }
+
+  /** Bir sayfanın çöpte olmayan bütün alt sayfaları. */
+  below(id: string): Page[] {
+    const found = [...this.children(id)];
+    for (let i = 0; i < found.length; i++) found.push(...this.children(found[i]!.id));
+    return found;
+  }
+
+  pinned(): Page[] {
+    return [...this.pages.values()].filter((page) => page.pinned && page.trashed_at === null).sort(byPosition);
+  }
+
+  /** Çöp, en son atılan başta. */
+  trash(): TrashItem[] {
+    const items: TrashItem[] = [];
+    const inside = new Map<string, Page[]>();
+    for (const page of this.pages.values()) {
+      if (page.trashed_at === null) continue;
+      const parent = page.parent === null ? undefined : this.pages.get(page.parent);
+      if (parent?.trashed_at !== page.trashed_at) items.push({ page, inside: [] });
+      else inside.set(parent.id, [...(inside.get(parent.id) ?? []), page]);
+    }
+    for (const item of items) {
+      item.inside = [...(inside.get(item.page.id) ?? [])];
+      for (let i = 0; i < item.inside.length; i++) item.inside.push(...(inside.get(item.inside[i]!.id) ?? []));
+    }
+    return items.sort((a, b) => b.page.trashed_at! - a.page.trashed_at! || byPosition(a.page, b.page));
   }
 
   /** `page`, `ancestor` sayfasının kendisi veya altındaki bir sayfa mı? */
@@ -113,7 +154,17 @@ export class Workspace {
     return inverse;
   }
 
-  putSetting(id: string, value: Json) {
+  /** Kalıcı siler; geri alınamaz. */
+  erasePages(ids: string[]) {
+    for (const id of ids) {
+      this.pages.delete(id);
+      this.contents.delete(id);
+    }
+    this.saver.push([{ op: "erase", table: "pages", ids }]);
+    this.notify();
+  }
+
+  putSetting(id: string, value: NonNullable<Json>) {
     this.settings[id] = value;
     this.saver.push([{ op: "put", table: "settings", id, set: { value } }]);
     this.notify();

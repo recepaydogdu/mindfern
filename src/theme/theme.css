@@ -6,7 +6,15 @@
 :root {
   --font-text: "Wix Madefor Text Variable", system-ui, sans-serif;
   --font-display: "Wix Madefor Display Variable", system-ui, sans-serif;
+  --font-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --font-page: var(--font-text);
+  --font-page-title: var(--font-display);
+  --font-page-scale: 1;
+  --rule: 32px;
+  --margin-line: #a3473640;
+  --warm-light: #ffbd732b;
 
   --text-size: 16px;
   --text-line: 1.66;
@@ -30,12 +38,10 @@
   --page-side: 76px;
   --page-top: 44px;
   --page-bottom: 150px;
+  --page-small: 0.89;
+  --cover-height: 236px;
+  --cover-overlap: 52px;
 
-  --line: color-mix(in srgb, var(--text) 11%, transparent);
-  --line-strong: color-mix(in srgb, var(--text) 21%, transparent);
-  --wash: color-mix(in srgb, var(--text) 5%, transparent);
-  --wash-strong: color-mix(in srgb, var(--text) 9%, transparent);
-  --ink-wash: color-mix(in srgb, var(--ink) 9%, transparent);
   --shadow: #00000059;
   --shadow-paper: 0 0 0 0.5px var(--line-strong), 0 18px 40px -26px var(--shadow);
 
@@ -53,10 +59,25 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --time-ribbon: 0.62s;
+  --time-cover: 0.85s;
+  --time-theme: 0.45s;
   --time-press: 0.14s;
   --time-fast: 0.18s;
   --time-menu: 0.2s;
   --time-panel: 0.26s;
+}
+
+/* Türetilen renkler, ayarlardaki küçük kâğıtlarda da kendi kâğıdından hesaplanır. */
+:root,
+[data-paper] {
+  --line: color-mix(in srgb, var(--text) 11%, transparent);
+  --line-strong: color-mix(in srgb, var(--text) 21%, transparent);
+  --line-faint: color-mix(in srgb, var(--text) 6%, transparent);
+  --wash: color-mix(in srgb, var(--text) 5%, transparent);
+  --wash-strong: color-mix(in srgb, var(--text) 9%, transparent);
+  --ink-wash: color-mix(in srgb, var(--ink) 9%, transparent);
 }
 
 :root[data-mode="light"],
@@ -70,6 +91,18 @@
   --text-3: #5a605c;
   --ink: #2b646a;
   --on-ink: #f6f7f3;
+}
+
+[data-mode="light"][data-paper="fern"] {
+  color-scheme: light;
+  --desk: #dfe6d3;
+  --paper: #f7f5ec;
+  --raised: #fdfcf6;
+  --text: #1f2a21;
+  --text-2: #435247;
+  --text-3: #53614f;
+  --ink: #14532d;
+  --on-ink: #f7f5ec;
 }
 
 [data-mode="light"][data-paper="notebook"] {
@@ -203,6 +236,18 @@
   --text-3: #979993;
   --ink: #8fbcae;
   --on-ink: #16211e;
+}
+
+[data-mode="dark"][data-paper="fern"] {
+  color-scheme: dark;
+  --desk: #0c1c13;
+  --paper: #14291c;
+  --raised: #1d3626;
+  --text: #e3ead9;
+  --text-2: #b3c4b0;
+  --text-3: #9bb09a;
+  --ink: #86d39a;
+  --on-ink: #0c1c13;
 }
 
 [data-mode="dark"][data-paper="night"] {
@@ -381,6 +426,13 @@
   --tag-pink: #96386f;
   --tag-pink-fill: #a65a80;
   --danger: var(--tag-red);
+  --ink-petrol: #2b646a;
+  --ink-navy: #3d4fa6;
+  --ink-forest: #30643f;
+  --ink-wine: #91323f;
+  --ink-plum: #74427f;
+  --ink-tobacco: #7e4a17;
+  --ink-graphite: #3a3e40;
 }
 
 [data-mode="dark"] {
@@ -403,6 +455,97 @@
   --tag-pink: #e6a0c6;
   --tag-pink-fill: #b3688d;
   --danger: var(--tag-red);
+  --ink-petrol: #8fc3c2;
+  --ink-navy: #a9b5f3;
+  --ink-forest: #8fcb9f;
+  --ink-wine: #eda0a5;
+  --ink-plum: #d0a4dc;
+  --ink-tobacco: #e0b077;
+  --ink-graphite: #cfd2d2;
+}
+
+/* Ayarlardan seçilen yazı ve yerleşim ölçüleri. */
+[data-size="small"] {
+  --text-size: 14.8px;
+}
+[data-size="large"] {
+  --text-size: 18px;
+}
+[data-size="huge"] {
+  --text-size: 20.5px;
+}
+[data-spacing="tight"] {
+  --text-line: 1.48;
+}
+[data-spacing="loose"] {
+  --text-line: 1.88;
+}
+[data-width="narrow"] {
+  --page-width: 590px;
+}
+[data-width="wide"] {
+  --page-width: 840px;
+}
+[data-compact] {
+  --row-height: 28px;
+  --menu-row: 29px;
+}
+[data-page-font="system"] {
+  --font-page: system-ui, sans-serif;
+  --font-page-title: system-ui, sans-serif;
+}
+[data-page-font="book"] {
+  --font-page: "Literata Variable", Georgia, serif;
+  --font-page-title: "Literata Variable", Georgia, serif;
+}
+[data-page-font="round"] {
+  --font-page: "Nunito Variable", system-ui, sans-serif;
+  --font-page-title: "Nunito Variable", system-ui, sans-serif;
+}
+/* Bu yazı tipinin harfleri küçüktür; aynı boyda görünmesi için büyütülür. */
+[data-page-font="hand"] {
+  --font-page: "Caveat Variable", cursive;
+  --font-page-title: "Caveat Variable", cursive;
+  --font-page-scale: 1.28;
+}
+
+/* Kâğıt çizgileri. */
+[data-lines="grid"] {
+  --lines: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+[data-lines="dots"] {
+  --lines: radial-gradient(circle at 12px 12px, var(--line-strong) 1.2px, transparent 1.7px) 0 0 / 24px 24px;
+}
+[data-lines="graph"] {
+  --lines: linear-gradient(var(--line-strong) 1px, transparent 1px) 0 0 / 100px 100px,
+    linear-gradient(90deg, var(--line-strong) 1px, transparent 1px) 0 0 / 100px 100px,
+    linear-gradient(var(--line-faint) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(90deg, var(--line-faint) 1px, transparent 1px) 0 0 / 20px 20px;
+}
+[data-lines="ruled"] {
+  --lines: radial-gradient(circle 6.5px at 26px 50%, var(--desk) 92%, transparent) 0 0 / 100% 74px,
+    linear-gradient(90deg, transparent 53px, var(--margin-line) 53px 54px, transparent 54px),
+    linear-gradient(transparent calc(100% - 1px), var(--line) calc(100% - 1px)) 0 0 / 100% var(--rule);
+}
+
+/* Kâğıt dokusu: siyah beyaz bir kumlanma, kâğıdın renginin üstüne binişir. */
+[data-texture="rough"] {
+  --texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 1.6 0 0 0 -.55'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+  --texture-strength: 0.16;
+}
+[data-texture="fibre"] {
+  --texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .32' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .4 0 0 0 0 .4 2.2 0 0 0 -.9'/%3E%3C/filter%3E%3Crect width='420' height='420' filter='url(%23n)'/%3E%3C/svg%3E");
+  --texture-strength: 0.2;
+}
+
+[data-motion="off"],
+[data-motion="off"] *,
+[data-motion="off"] *::before,
+[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.01ms !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -410,6 +553,7 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
   }
 }

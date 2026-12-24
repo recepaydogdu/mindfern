@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
 
 interface Props {
   label: string;
@@ -15,7 +15,8 @@ interface Props {
  */
 export function Layer({ label, className, role = "dialog", style, onClose, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Katman, içindeki kutu ölçülmeden önce açılmalı; kapalı katmanın boyu sıfırdır.
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     const before = document.activeElement;
     if (!dialog.open) dialog.showModal();
@@ -33,6 +34,8 @@ export function Layer({ label, className, role = "dialog", style, onClose, child
       aria-label={label}
       style={style}
       onCancel={(event) => {
+        // Dosya seçme penceresinden vazgeçmek de bu olayı gönderir; katman açık kalmalı.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         event.stopPropagation();
         onClose();

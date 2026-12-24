@@ -1,8 +1,22 @@
-import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { Check } from "@phosphor-icons/react";
+import { PLAIN_TYPING } from "./plain";
+import { type KeyboardEvent, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import { Layer } from "./Layer";
 
-export type MenuItem = { id: string; label: string; icon?: ReactNode; danger?: boolean; run: () => void } | "-";
+export type MenuItem =
+  | {
+      id: string;
+      label: string;
+      /** Aynı adlı satırları ayırmaya yarayan soluk yazı. */
+      detail?: string;
+      icon?: ReactNode;
+      danger?: boolean;
+      /** Verilirse satır açılıp kapanan bir seçenektir. */
+      checked?: boolean;
+      run: () => void;
+    }
+  | "-";
 export type Anchor = { x: number; y: number };
 
 interface Props {
@@ -15,6 +29,22 @@ interface Props {
 }
 
 const EDGE = 8;
+/** Binlerce sayfalık listede yalnız baştakiler çizilir; kalanı aramayla bulunur. */
+const MOST = 100;
+
+/** Kutuyu istenen yere, pencerenin dışına taşırmadan koyar. */
+export function usePlace(box: RefObject<HTMLElement | null>, { x, y }: Anchor): Anchor {
+  const [place, setPlace] = useState({ x, y });
+  useLayoutEffect(() => {
+    // Açılış canlandırması kutuyu küçük gösterir; asıl boyu alınır.
+    const { offsetWidth: width, offsetHeight: height } = box.current!;
+    setPlace({
+      x: Math.max(EDGE, Math.min(x, innerWidth - width - EDGE)),
+      y: Math.max(EDGE, Math.min(y, innerHeight - height - EDGE)),
+    });
+  }, [box, x, y]);
+  return place;
+}
 
 /** Aramada İ, I, ı ve i ile ş ve s gibi harfler aynı sayılır; çekirdekteki kuralla birdir. */
 export const fold = (text: string) =>
@@ -23,20 +53,13 @@ export const fold = (text: string) =>
 export function Menu({ label, items, anchor, searchable = false, onClose }: Props) {
   const t = useTranslate();
   const [query, setQuery] = useState("");
-  const [place, setPlace] = useState(anchor);
   const box = useRef<HTMLDivElement>(null);
-  const shown = query ? items.filter((item) => item !== "-" && fold(item.label).includes(fold(query))) : items;
-
-  useLayoutEffect(() => {
-    const { width, height } = box.current!.getBoundingClientRect();
-    setPlace({
-      x: Math.max(EDGE, Math.min(anchor.x, innerWidth - width - EDGE)),
-      y: Math.max(EDGE, Math.min(anchor.y, innerHeight - height - EDGE)),
-    });
-  }, [anchor.x, anchor.y]);
+  const place = usePlace(box, anchor);
+  const found = query ? items.filter((item) => item !== "-" && fold(item.label).includes(fold(query))) : items;
+  const shown = found.slice(0, MOST);
 
   const onKeyDown = (event: KeyboardEvent) => {
-    const rows = [...box.current!.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    const rows = [...box.current!.querySelectorAll<HTMLElement>("[role^=menuitem]")];
     const at = rows.indexOf(document.activeElement as HTMLElement);
     let next: HTMLElement | undefined;
     if (event.key === "ArrowDown") next = rows[(at + 1) % rows.length];
@@ -63,6 +86,7 @@ export function Menu({ label, items, anchor, searchable = false, onClose }: Prop
             data-autofocus
             className="field"
             aria-label={t("menu.search")}
+            {...PLAIN_TYPING}
             placeholder={t("menu.search")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -76,7 +100,8 @@ export function Menu({ label, items, anchor, searchable = false, onClose }: Prop
               <button
                 key={item.id}
                 type="button"
-                role="menuitem"
+                role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                aria-checked={item.checked}
                 className={item.danger ? "menu-row danger" : "menu-row"}
                 data-autofocus={!searchable && i === 0 ? "" : undefined}
                 onClick={() => {
@@ -85,11 +110,14 @@ export function Menu({ label, items, anchor, searchable = false, onClose }: Prop
                 }}
               >
                 {item.icon}
-                <span>{item.label}</span>
+                <span className="menu-label">{item.label}</span>
+                {item.detail && <span className="menu-detail">{item.detail}</span>}
+                {item.checked && <Check weight="bold" className="menu-check" aria-hidden />}
               </button>
             ),
           )}
         </div>
+        {found.length > MOST && <p>{t("menu.more")}</p>}
         {shown.length === 0 && <p role="status">{t("menu.noResults")}</p>}
       </div>
     </Layer>

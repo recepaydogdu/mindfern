@@ -1,5 +1,8 @@
 const LIMIT = 60;
 
+/** Çöp ekranının gezinmedeki adı; sayfa kimlikleriyle karışmaz. */
+export const TRASH = "trash";
+
 /** Gezilen yerler. `null` başlangıç ekranıdır. Değişmez; her işlem yenisini döndürür. */
 export interface History {
   places: (string | null)[];

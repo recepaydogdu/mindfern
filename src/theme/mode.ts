@@ -3,13 +3,14 @@ export type ModeChoice = Mode | "system";
 
 export const readMode = (value: unknown): ModeChoice => (value === "light" || value === "dark" ? value : "system");
 
-/** Seçilen görünümü sayfaya uygular; seçim "sistem" ise değiştikçe izler. */
-export function applyMode(root: HTMLElement, query: MediaQueryList, choice: ModeChoice): () => void {
-  const apply = () => {
-    root.dataset.mode = choice === "system" ? (query.matches ? "dark" : "light") : choice;
-  };
-  apply();
-  if (choice !== "system") return () => {};
-  query.addEventListener("change", apply);
-  return () => query.removeEventListener("change", apply);
+/** Seçilen görünümü bildirir; seçim "sistem" ise değiştikçe yeniden bildirir. */
+export function watchMode(query: MediaQueryList, choice: ModeChoice, apply: (mode: Mode) => void): () => void {
+  if (choice !== "system") {
+    apply(choice);
+    return () => {};
+  }
+  const read = () => apply(query.matches ? "dark" : "light");
+  read();
+  query.addEventListener("change", read);
+  return () => query.removeEventListener("change", read);
 }

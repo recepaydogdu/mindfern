@@ -1,0 +1,35 @@
+import type { Json } from "./types";
+
+/** Sayfanın görünümüyle ilgili kayıtlı değerler. Tanınmayan değer öntanımlıya döner. */
+
+export const TAG_COLORS = ["gray", "red", "orange", "amber", "green", "teal", "blue", "purple", "pink"] as const;
+export type TagColor = (typeof TAG_COLORS)[number];
+
+export const PAGE_FONTS = ["sans", "serif", "mono"] as const;
+export type PageStyle = { font: (typeof PAGE_FONTS)[number]; small: boolean; wide: boolean };
+
+export type Cover = { seed: number; first: TagColor; second: TagColor } | { file: string };
+
+const fields = (value: unknown) => (typeof value === "object" && value ? value : {}) as Record<string, unknown>;
+export const isFileId = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+export const readColor = (value: unknown): TagColor => TAG_COLORS.find((color) => color === value) ?? "gray";
+
+export function readStyle(value: Json): PageStyle {
+  const { font, small, wide } = fields(value);
+  return { font: PAGE_FONTS.find((name) => name === font) ?? "sans", small: small === true, wide: wide === true };
+}
+
+export function readCover(value: Json): Cover | null {
+  const { file, seed, first, second } = fields(value);
+  if (isFileId(file)) return { file };
+  return typeof seed === "number" ? { seed, first: readColor(first), second: readColor(second) } : null;
+}
+
+const randomInt = (limit: number) => Math.floor(Math.random() * limit);
+
+export function newCover(): Cover {
+  const colors = TAG_COLORS.slice(1);
+  const first = randomInt(colors.length);
+  const second = (first + 1 + randomInt(colors.length - 1)) % colors.length;
+  return { seed: randomInt(2 ** 32), first: colors[first]!, second: colors[second]! };
+}

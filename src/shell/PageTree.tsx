@@ -19,6 +19,8 @@ type Drag = { id: string; x: number; y: number; over?: string; zone?: Zone };
 
 const DRAG_START = 5;
 const SCROLL_EDGE = 32;
+/** Daha derindeki sayfalar da aynı girintide durur; yoksa adlarına yer kalmaz. */
+const DEEPEST_INDENT = 7;
 
 export function readExpanded(space: Workspace): Set<string> {
   const value = space.setting("expanded");
@@ -76,7 +78,7 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu }: Props
       else setExpanded(space, page.id, true);
     } else if (key === "ArrowLeft") {
       if (open) setExpanded(space, page.id, false);
-      else if (depth > 0) focus(page.parent ?? undefined);
+      else if (depth > 0) focus(space.parentOf(page) ?? undefined);
     } else if (key === "Enter" || key === " ") onOpen(page.id);
     else if (key === "ContextMenu" || (key === "F10" && event.shiftKey)) {
       const box = event.currentTarget.getBoundingClientRect();
@@ -174,7 +176,7 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu }: Props
           role="treeitem"
           data-id={page.id}
           className="row tree-row"
-          style={{ paddingInlineStart: `calc(var(--sidebar-gap) + ${depth} * var(--tree-indent))` }}
+          style={{ paddingInlineStart: `calc(var(--sidebar-gap) + ${Math.min(depth, DEEPEST_INDENT)} * var(--tree-indent))` }}
           tabIndex={page.id === tabStop ? 0 : -1}
           aria-level={depth + 1}
           aria-expanded={hasChildren ? open : undefined}

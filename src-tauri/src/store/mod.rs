@@ -329,6 +329,16 @@ impl Store {
         })
     }
 
+    /// Dosyanın diskteki yeri ve türü.
+    pub fn file(&self, id: &str) -> Result<Option<(PathBuf, String)>> {
+        let path = self.file_path(id)?;
+        let mime = self
+            .db
+            .query_row("SELECT mime FROM files WHERE id = ?1", [id], |r| r.get(0))
+            .optional()?;
+        Ok(mime.map(|mime| (path, mime)))
+    }
+
     pub fn file_path(&self, id: &str) -> Result<PathBuf> {
         if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(StoreError::invalid("geçersiz dosya kimliği"));

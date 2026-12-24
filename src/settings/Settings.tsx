@@ -1,15 +1,19 @@
-import { Keyboard, MagnifyingGlass, Palette, X } from "@phosphor-icons/react";
+import { Files, Keyboard, MagnifyingGlass, Palette, X } from "@phosphor-icons/react";
+import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useState } from "react";
 import packageInfo from "../../package.json";
 import { ACTION_IDS, ACTIONS } from "../actions/actions";
 import { type MessageKey, useTranslate } from "../i18n";
-import type { ModeChoice } from "../theme/mode";
+import { Confirm } from "../ui/Confirm";
+import { Segments, SettingRow } from "../ui/Controls";
 import { Layer } from "../ui/Layer";
 import { fold } from "../ui/Menu";
 import { Section } from "../ui/Section";
+import { Appearance, APPEARANCE_KEYS, type AppearanceProps } from "./Appearance";
 import { ShortcutList } from "./ShortcutList";
+import { TRASH_CHOICES, type TrashDays } from "./trash";
 
-type Tab = "appearance" | "shortcuts";
+type Tab = "appearance" | "pages" | "shortcuts";
 
 /** Sekmeler ve aramada bulunabilmeleri için içlerindeki ayarların adları. */
 const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: MessageKey[] }[] = [
@@ -17,7 +21,13 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
     id: "appearance",
     icon: Palette,
     label: "settings.appearance",
-    contents: ["settings.mode", "settings.mode.system", "settings.mode.light", "settings.mode.dark"],
+    contents: APPEARANCE_KEYS,
+  },
+  {
+    id: "pages",
+    icon: Files,
+    label: "settings.pages",
+    contents: ["settings.trash", "trash.title"],
   },
   {
     id: "shortcuts",
@@ -27,18 +37,20 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
   },
 ];
 
-const MODES: ModeChoice[] = ["system", "light", "dark"];
-
 interface Props extends ComponentProps<typeof ShortcutList> {
-  mode: ModeChoice;
-  onMode: (mode: ModeChoice) => void;
+  appearance: AppearanceProps;
+  trashDays: TrashDays;
+  onTrashDays: (days: TrashDays) => void;
+  /** Bu süre seçilirse hemen silinecek sayfa sayısı. */
+  expired: (days: TrashDays) => number;
   onClose: () => void;
 }
 
-export function Settings({ mode, onMode, onClose, ...shortcutProps }: Props) {
+export function Settings({ appearance, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>("appearance");
   const [query, setQuery] = useState("");
+  const [asking, setAsking] = useState<TrashDays>();
   const has = (key: MessageKey) => fold(t(key)).includes(fold(query));
   const tabs = TABS.filter(({ label, contents }) => has(label) || contents.some(has));
   const shown = tabs.some(({ id }) => id === tab) ? tab : tabs[0]?.id;
@@ -52,6 +64,7 @@ export function Settings({ mode, onMode, onClose, ...shortcutProps }: Props) {
           <input
             data-autofocus
             aria-label={t("settings.search")}
+            {...PLAIN_TYPING}
             placeholder={t("settings.search")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -81,31 +94,37 @@ export function Settings({ mode, onMode, onClose, ...shortcutProps }: Props) {
         </button>
         {active && <h2>{t(active.label)}</h2>}
         <Section key={shown}>
-          {shown === "appearance" && (
+          {shown === "appearance" && <Appearance {...appearance} />}
+          {shown === "pages" && (
             <ul className="settings-list">
-              <li>
-                <span className="settings-name" id="mode-label">
-                  {t("settings.mode")}
-                </span>
-                <div className="segments" role="radiogroup" aria-labelledby="mode-label">
-                  {MODES.map((choice) => (
-                    <label key={choice}>
-                      <input
-                        type="radio"
-                        name="mode"
-                        checked={mode === choice}
-                        onChange={() => onMode(choice)}
-                      />
-                      <span>{t(`settings.mode.${choice}`)}</span>
-                    </label>
-                  ))}
-                </div>
-              </li>
+              <SettingRow label={t("settings.trash")} help={t("settings.trash.help")}>
+                {(id) => (
+                  <Segments
+                    labelId={id}
+                    value={trashDays}
+                    options={TRASH_CHOICES.map((days) => ({
+                      value: days,
+                      label: days ? t("settings.trash.days", { days: String(days) }) : t("settings.trash.never"),
+                    }))}
+                    onChange={(days) => (expired(days) ? setAsking(days) : onTrashDays(days))}
+                  />
+                )}
+              </SettingRow>
             </ul>
           )}
           {shown === "shortcuts" && <ShortcutList {...shortcutProps} />}
         </Section>
       </section>
+      {asking !== undefined && (
+        <Confirm
+          danger
+          title={t("settings.trash.ask")}
+          body={t("settings.trash.askBody", { days: String(asking), count: String(expired(asking)) })}
+          action={t("trash.erase")}
+          onConfirm={() => onTrashDays(asking)}
+          onClose={() => setAsking(undefined)}
+        />
+      )}
     </Layer>
   );
 }

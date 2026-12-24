@@ -1,18 +1,45 @@
-import { GearSix, NotePencil, Plus } from "@phosphor-icons/react";
+import { GearSix, NotePencil, Plus, Trash } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
+import { PageIcon } from "../ui/PageIcon";
 import { PageTree } from "./PageTree";
 
 interface Props extends ComponentProps<typeof PageTree> {
   onNew: () => void;
+  onTrash: () => void;
+  trashOpen: boolean;
   onSettings: () => void;
 }
 
-export function Sidebar({ onNew, onSettings, ...tree }: Props) {
+export function Sidebar({ onNew, onTrash, trashOpen, onSettings, ...tree }: Props) {
   const t = useTranslate();
+  const pinned = tree.space.pinned();
   return (
     <>
       <div className="sidebar-scroll" data-scroll>
+        {pinned.length > 0 && (
+          <section className="pinned" aria-labelledby="pinned-title">
+            <div className="sidebar-heading">
+              <h2 id="pinned-title">{t("sidebar.pinned")}</h2>
+            </div>
+            {pinned.map((page) => (
+              <button
+                key={page.id}
+                type="button"
+                className="row icon-row"
+                aria-current={page.id === tree.openId ? "page" : undefined}
+                onClick={() => tree.onOpen(page.id)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  tree.onMenu(page.id, { x: event.clientX, y: event.clientY });
+                }}
+              >
+                <PageIcon value={page.icon} />
+                <span className="row-title">{page.title || t("page.untitled")}</span>
+              </button>
+            ))}
+          </section>
+        )}
         <div className="sidebar-heading">
           <h2>{t("sidebar.pages")}</h2>
           <button type="button" className="icon-button" aria-label={t("sidebar.new")} onClick={onNew}>
@@ -23,6 +50,15 @@ export function Sidebar({ onNew, onSettings, ...tree }: Props) {
         <button type="button" className="row icon-row quiet" onClick={onNew}>
           <NotePencil aria-hidden />
           {t("sidebar.new")}
+        </button>
+        <button
+          type="button"
+          className="row icon-row quiet"
+          aria-current={trashOpen ? "page" : undefined}
+          onClick={onTrash}
+        >
+          <Trash aria-hidden />
+          {t("trash.title")}
         </button>
       </div>
       <footer className="sidebar-foot">

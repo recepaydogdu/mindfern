@@ -369,3 +369,50 @@ fn ten_thousand_pages_open_quickly() {
     assert_eq!(count(&store, "SELECT count(*) FROM pages"), 10_000);
     assert!(time < Duration::from_secs(2), "{time:?}");
 }
+
+#[test]
+fn only_real_images_are_recognised() {
+    use mindfern_lib::images::mime;
+    assert_eq!(mime(b"\x89PNG\r\n\x1a\n...."), Some("image/png"));
+    assert_eq!(mime(b"\xff\xd8\xff\xe0"), Some("image/jpeg"));
+    assert_eq!(mime(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+    assert_eq!(mime(b"\0\0\0\x1cftypheic"), Some("image/heic"));
+    assert_eq!(mime(b"RIFF\0\0\0\0WAVE"), None);
+    assert_eq!(mime(b"<svg onload=alert(1)>"), None);
+    assert_eq!(mime(b""), None);
+}
+
+#[test]
+fn an_image_is_downloaded_once_and_bad_addresses_are_refused() {
+    use mindfern_lib::images::fetch;
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", server.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for client in server.incoming() {
+            let mut client = client.unwrap();
+            let mut request = [0; 2048];
+            let n = client.read(&mut request).unwrap();
+            let found = request[..n].starts_with(b"GET /resim%20bir.png");
+            let status = if found { "200 OK" } else { "404 Not Found" };
+            let head =
+                format!("HTTP/1.1 {status}\r\nContent-Length: 4\r\nConnection: close\r\n\r\n");
+            client.write_all(head.as_bytes()).unwrap();
+            client.write_all(b"veri").unwrap();
+        }
+    });
+    let (name, bytes) = fetch(&format!("{address}/resim%20bir.png?x=1")).unwrap();
+    assert_eq!(
+        (name.as_str(), bytes.as_slice()),
+        ("resim%20bir.png", &b"veri"[..])
+    );
+    assert_eq!(
+        fetch(&format!("{address}/yok")).unwrap_err().kind,
+        ErrorKind::Other
+    );
+    assert_eq!(
+        fetch("file:///etc/hosts").unwrap_err().kind,
+        ErrorKind::Invalid
+    );
+    assert_eq!(fetch("ornek").unwrap_err().kind, ErrorKind::Invalid);
+}

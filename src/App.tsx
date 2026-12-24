@@ -3,6 +3,7 @@ import { Commands } from "./commands";
 import type { Language } from "./i18n";
 import { Recovery } from "./shell/Recovery";
 import { Shell } from "./shell/Shell";
+import { Skeleton } from "./shell/Skeleton";
 import { backend } from "./store/backend";
 import { type ErrorKind, errorKind, type Snapshot } from "./store/types";
 import { Workspace } from "./store/workspace";
@@ -38,7 +39,7 @@ export function App({ language }: { language: Language }) {
     return () => void menu.then((stop) => stop());
   }, [waiting]);
 
-  if (state.name === "opening") return null;
+  if (state.name === "opening") return <Skeleton />;
   if (state.name === "failed") {
     return (
       <Recovery

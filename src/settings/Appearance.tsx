@@ -1,0 +1,228 @@
+import { Check } from "@phosphor-icons/react";
+import { type MessageKey, useTranslate } from "../i18n";
+import { CHOICES, type Choices, choosePaper, currentPaper, INKS, type Look, PAPERS, type PaperId } from "../theme/look";
+import type { Mode, ModeChoice } from "../theme/mode";
+import { Segments, Select, SettingRow, Switch } from "../ui/Controls";
+
+export const APPEARANCE_KEYS: MessageKey[] = [
+  "settings.mode",
+  "look.size",
+  "look.plain",
+  "look.gentle",
+  "look.warm",
+  "look.paper",
+  "look.darkPaper",
+  "look.ink",
+  "look.lines",
+  "look.texture",
+  "look.font",
+  "look.spacing",
+  "look.width",
+  "look.compact",
+  "look.motion",
+  "look.reset",
+  ...PAPERS.map(({ id }) => `paper.${id}` as const),
+];
+
+const MODES: ModeChoice[] = ["system", "light", "dark"];
+const SAME = "same";
+
+export interface AppearanceProps {
+  mode: ModeChoice;
+  /** Şu an ekranda görünen. */
+  shownMode: Mode;
+  look: Look;
+  onMode: (mode: ModeChoice) => void;
+  onLook: (change: Partial<Look>) => void;
+  onReset: () => void;
+}
+
+export function Appearance({ mode, shownMode, look, onMode, onLook, onReset }: AppearanceProps) {
+  const t = useTranslate();
+  const options = <K extends keyof Choices>(key: K) =>
+    (CHOICES[key] as readonly unknown[] as readonly Choices[K][]).map((value) => ({ value, label: t(`look.${key}.${value}` as MessageKey) }));
+  const paper = currentPaper(look, shownMode);
+  const ownInk = look.ink?.startsWith("#") ? look.ink : undefined;
+
+  const pickPaper = (id: PaperId) => {
+    const next = choosePaper(look, mode, shownMode, id);
+    onLook(next.look);
+    if (next.mode !== mode) onMode(next.mode);
+  };
+
+  return (
+    <>
+      <ul className="settings-list">
+        <SettingRow label={t("settings.mode")}>
+          {(id) => (
+            <Segments
+              labelId={id}
+              value={mode}
+              options={MODES.map((value) => ({ value, label: t(`settings.mode.${value}`) }))}
+              onChange={onMode}
+            />
+          )}
+        </SettingRow>
+      </ul>
+
+      <h3 className="settings-group" id="paper-label">
+        {t("look.paper")}
+      </h3>
+      <div className="papers" role="radiogroup" aria-labelledby="paper-label">
+        {PAPERS.map((item) => (
+          <label key={item.id}>
+            <input type="radio" name="paper" checked={paper === item.id} onChange={() => pickPaper(item.id)} />
+            <span
+              className="paper-preview"
+              data-paper={item.id}
+              data-mode={"dark" in item ? "dark" : shownMode}
+              aria-hidden
+            >
+              <span className="paper-sheet" data-lines={"lines" in item ? item.lines : "plain"}>
+                <i />
+                <i />
+                <i />
+                <Check weight="bold" />
+              </span>
+            </span>
+            {t(`paper.${item.id}`)}
+          </label>
+        ))}
+      </div>
+      <ul className="settings-list">
+        <SettingRow label={t("look.darkPaper")} help={t("look.darkPaper.help")}>
+          {(id) => (
+            <Select<string>
+              labelId={id}
+              value={look.darkPaper ?? SAME}
+              options={[
+                { value: SAME, label: t("look.darkPaper.same") },
+                ...PAPERS.map((item) => ({ value: item.id, label: t(`paper.${item.id}`) })),
+              ]}
+              onChange={(value) => onLook({ darkPaper: value === SAME ? null : (value as PaperId) })}
+            />
+          )}
+        </SettingRow>
+        <SettingRow label={t("look.ink")} help={t("look.ink.help")}>
+          {(id) => (
+            <div className="inks" role="radiogroup" aria-labelledby={id}>
+              {[null, ...INKS].map((ink) => (
+                <input
+                  key={ink ?? "paper"}
+                  type="radio"
+                  name="ink"
+                  aria-label={t(ink ? `ink.${ink}` : "look.lines.paper")}
+                  title={t(ink ? `ink.${ink}` : "look.lines.paper")}
+                  className={ink ? undefined : "ink-auto"}
+                  style={ink ? { background: `var(--ink-${ink})` } : undefined}
+                  checked={look.ink === ink}
+                  onChange={() => onLook({ ink })}
+                />
+              ))}
+              <input
+                type="color"
+                aria-label={t("ink.own")}
+                title={t("ink.own")}
+                data-on={ownInk ? "" : undefined}
+                value={ownInk ?? readInk()}
+                onChange={(event) => onLook({ ink: event.target.value as `#${string}` })}
+              />
+            </div>
+          )}
+        </SettingRow>
+        <SettingRow label={t("look.lines")}>
+          {(id) => (
+            <Select labelId={id} value={look.lines} options={options("lines")} onChange={(lines) => onLook({ lines })} />
+          )}
+        </SettingRow>
+        <SettingRow label={t("look.texture")}>
+          {(id) => (
+            <Select
+              labelId={id}
+              value={look.texture}
+              options={options("texture")}
+              onChange={(texture) => onLook({ texture })}
+            />
+          )}
+        </SettingRow>
+      </ul>
+
+      <h3 className="settings-group">{t("look.reading")}</h3>
+      <ul className="settings-list">
+        <SettingRow label={t("look.font")}>
+          {(id) => (
+            <Select labelId={id} value={look.font} options={options("font")} onChange={(font) => onLook({ font })} />
+          )}
+        </SettingRow>
+        <SettingRow label={t("look.size")}>
+          {(id) => (
+            <Segments
+              labelId={id}
+              value={look.size}
+              options={SIZES.map((value) => ({ value, label: t(`look.size.${value}`) }))}
+              onChange={(size) => onLook({ size })}
+            />
+          )}
+        </SettingRow>
+        <SettingRow label={t("look.spacing")}>
+          {(id) => (
+            <Segments
+              labelId={id}
+              value={look.spacing}
+              options={(["tight", "normal", "loose"] as const).map((value) => ({ value, label: t(`look.spacing.${value}`) }))}
+              onChange={(spacing) => onLook({ spacing })}
+            />
+          )}
+        </SettingRow>
+        <SettingRow label={t("look.width")}>
+          {(id) => (
+            <Segments
+              labelId={id}
+              value={look.width}
+              options={(["narrow", "normal", "wide"] as const).map((value) => ({ value, label: t(`look.width.${value}`) }))}
+              onChange={(width) => onLook({ width })}
+            />
+          )}
+        </SettingRow>
+        <SettingRow label={t("look.compact")} help={t("look.compact.help")}>
+          {(id) => <Switch labelId={id} on={look.compact} onChange={(compact) => onLook({ compact })} />}
+        </SettingRow>
+      </ul>
+
+      <h3 className="settings-group">{t("look.comfort")}</h3>
+      <ul className="settings-list">
+        <SettingRow label={t("look.plain")} help={t("look.plain.help")}>
+          {(id) => <Switch labelId={id} on={look.plain} onChange={(plain) => onLook({ plain })} />}
+        </SettingRow>
+        <SettingRow label={t("look.gentle")} help={t("look.gentle.help")}>
+          {(id) => <Switch labelId={id} on={look.gentle} onChange={(gentle) => onLook({ gentle })} />}
+        </SettingRow>
+        <SettingRow label={t("look.warm")} help={t("look.warm.help")}>
+          {(id) => (
+            <Segments
+              labelId={id}
+              value={look.warm}
+              options={options("warm")}
+              onChange={(warm) => onLook({ warm })}
+            />
+          )}
+        </SettingRow>
+        <SettingRow label={t("look.motion")} help={t("look.motion.help")}>
+          {(id) => <Switch labelId={id} on={look.motion} onChange={(motion) => onLook({ motion })} />}
+        </SettingRow>
+        <SettingRow label={t("look.reset")}>
+          {(id) => (
+            <button type="button" className="button" aria-describedby={id} onClick={onReset}>
+              {t("look.reset.action")}
+            </button>
+          )}
+        </SettingRow>
+      </ul>
+    </>
+  );
+}
+
+/** Renk seçici, ekrandaki mürekkeple açılır. */
+const readInk = () => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
+
+const SIZES = ["small", "normal", "large", "huge"] as const;

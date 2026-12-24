@@ -1,4 +1,5 @@
 import * as P from "@phosphor-icons/react";
+import { isFileId, readColor, type TagColor } from "../store/look";
 
 /** Sayfa simgeleri: ad, bileşen ve iki dilde arama sözcükleri. */
 export const PAGE_ICONS: Record<string, [P.Icon, string]> = {
@@ -80,19 +81,13 @@ export const PAGE_ICONS: Record<string, [P.Icon, string]> = {
   info: [P.Info, "bilgi info"],
 };
 
-export const TAG_COLORS = ["gray", "red", "orange", "amber", "green", "teal", "blue", "purple", "pink"] as const;
-export type TagColor = (typeof TAG_COLORS)[number];
-
-export interface PageIconValue {
-  name: string;
-  color: TagColor;
-}
+export type PageIconValue = { name: string; color: TagColor } | { emoji: string } | { file: string };
 
 /** Tanınmayan simge düz sayfa olarak gösterilir. */
 export function readIcon(value: unknown): PageIconValue {
-  const icon = (typeof value === "object" && value ? value : {}) as Partial<PageIconValue>;
-  return {
-    name: icon.name && Object.hasOwn(PAGE_ICONS, icon.name) ? icon.name : "file",
-    color: TAG_COLORS.find((color) => color === icon.color) ?? "gray",
-  };
+  const icon = (typeof value === "object" && value ? value : {}) as Record<string, unknown>;
+  if (isFileId(icon.file)) return { file: icon.file };
+  if (typeof icon.emoji === "string" && icon.emoji) return { emoji: icon.emoji };
+  const known = typeof icon.name === "string" && Object.hasOwn(PAGE_ICONS, icon.name);
+  return { name: known ? (icon.name as string) : "file", color: readColor(icon.color) };
 }

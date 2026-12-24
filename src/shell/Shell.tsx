@@ -1,25 +1,51 @@
-import { ArrowLeft, ArrowRight, ArrowsOutCardinal, PencilSimple, Plus, SidebarSimple, Smiley } from "@phosphor-icons/react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowsHorizontal,
+  ArrowsOutCardinal,
+  ImageSquare,
+  LinkSimple,
+  Lock,
+  LockOpen,
+  PencilSimple,
+  Plus,
+  PushPin,
+  PushPinSlash,
+  SidebarSimple,
+  Smiley,
+  TextAa,
+  TextT,
+  Trash,
+} from "@phosphor-icons/react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ACTIONS, type ActionId, readOverrides, resolveShortcuts } from "../actions/actions";
 import { formatCombo, type Keymap, US_KEYMAP } from "../actions/keys";
 import { menuSpec } from "../actions/menu";
 import type { Commands } from "../commands";
 import { type Language, LanguageContext, useTranslate } from "../i18n";
 import { Settings } from "../settings/Settings";
+import { readTrashDays, TRASH_DAYS } from "../settings/trash";
+import { newCover, PAGE_FONTS, readCover, readStyle } from "../store/look";
 import type { Json } from "../store/types";
 import type { Workspace } from "../store/workspace";
-import { applyMode, readMode } from "../theme/mode";
+import { applyLook, type Look, readLook } from "../theme/look";
+import { type Mode, type ModeChoice, readMode, watchMode } from "../theme/mode";
+import { WarmLight } from "../theme/WarmLight";
+import { Water } from "../theme/Water";
+import { CoverPicker } from "../ui/CoverPicker";
 import { IconPicker } from "../ui/IconPicker";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 import { Section } from "../ui/Section";
 import { Toast, type ToastMessage } from "../ui/Toast";
-import { current, START, step, visit } from "./history";
-import { PageView } from "./PageView";
+import { current, START, step, TRASH, visit } from "./history";
+import { PageView, Paper } from "./PageView";
 import { readExpanded, setExpanded } from "./PageTree";
+import { MissingView, rememberPage, StartView } from "./places";
 import { SaveNotice } from "./SaveNotice";
 import { Sidebar } from "./Sidebar";
 import { system as realSystem } from "./system";
+import { TrashView } from "./TrashView";
 import type { Target } from "./tree";
 
 interface Props {
@@ -31,7 +57,7 @@ interface Props {
 
 type Overlay =
   | { name: "settings" }
-  | { name: "menu"; id: string; anchor: Anchor }
+  | { name: "menu" | "pageMenu" | "font" | "cover"; id: string; anchor: Anchor }
   | { name: "move"; id: string; anchor: Anchor }
   | { name: "icon"; id: string };
 
@@ -57,13 +83,19 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const [recording, setRecording] = useState(false);
   const [keymap, setKeymap] = useState<Keymap>(US_KEYMAP);
 
-  const alive = (id: string) => space.page(id)?.trashed_at === null;
+  const alive = (id: string) => id === TRASH || space.isLive(id);
   const place = current(history);
-  const page = place !== null && alive(place) ? space.page(place) : undefined;
+  const page = place !== null && space.isLive(place) ? space.page(place) : undefined;
+  const missing = place !== null && !alive(place);
   const back = step(history, -1, alive);
   const forward = step(history, 1, alive);
   const sidebar = space.setting("sidebar") !== false;
   const mode = readMode(space.setting("mode"));
+  const [shownMode, setShownMode] = useState<Mode>("light");
+  const savedLook = space.setting("look");
+  const look = useMemo(() => readLook(savedLook), [savedLook]);
+  const setMode = (choice: ModeChoice) => space.putSetting("mode", choice);
+  const setLook = (change: Partial<Look>) => space.putSetting("look", { ...look, ...change });
   const savedZoom = space.setting("zoom");
   const zoom = typeof savedZoom === "number" ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, savedZoom)) : 1;
   const savedKeys = space.setting("shortcuts");
@@ -80,9 +112,44 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     open(id, true);
   };
   const move = (id: string, { parent, index }: Target) => {
-    commands.movePage(id, parent, index);
+    const revert = commands.movePage(id, parent, index);
     if (parent) setExpanded(space, parent, true);
+    return revert;
   };
+  const goTo = (next: string | null) => setHistory((now) => visit(now, next));
+  /** Açık sayfa çöpe giderse gezilen en yakın sayfaya, yoksa başlangıca dönülür. */
+  const trash = (id: string) => {
+    const { title } = space.page(id)!;
+    const wasOpen = place !== null && space.isInside(place, id) ? place : null;
+    const revert = commands.trashPage(id);
+    if (wasOpen) setHistory((now) => step(now, -1, alive) ?? visit(now, null));
+    // Satırı kalkan sayfanın odağı ağaçta kalsın.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLElement>("[role=treeitem][tabindex='0']")?.focus();
+      }
+    });
+    setToast({
+      text: t("page.trashed", { title: title || t("page.untitled") }),
+      action: {
+        label: t("action.undo"),
+        run: () => {
+          revert();
+          if (wasOpen && space.isLive(wasOpen)) goTo(wasOpen);
+        },
+      },
+    });
+  };
+  const restored = (id: string) =>
+    setToast({
+      text: t("trash.restored", { title: space.page(id)?.title || t("page.untitled") }),
+      action: { label: t("trash.open"), run: () => goTo(id) },
+    });
+  const copyLink = (id: string) =>
+    void navigator.clipboard.writeText(`mindfern://page/${id}`).then(
+      () => setToast({ text: t("page.linkCopied") }),
+      () => setToast({ text: t("page.linkFailed") }),
+    );
   const changeZoom = (factor: number) => {
     const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(factor * 100) / 100));
     space.putSetting("zoom", next);
@@ -120,7 +187,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     undo: () => replay("undo"),
     redo: () => replay("redo"),
     toggleSidebar: () => space.putSetting("sidebar", !sidebar),
-    toggleMode: () => space.putSetting("mode", document.documentElement.dataset.mode === "dark" ? "light" : "dark"),
+    toggleMode: () => setMode(shownMode === "dark" ? "light" : "dark"),
     back: () => back && setHistory(back),
     forward: () => forward && setHistory(forward),
     actualSize: () => changeZoom(1),
@@ -153,32 +220,121 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const spec = menuSpec(t, shortcuts, keymap, enabled);
   const menus = JSON.stringify(recording ? spec.map((menu) => ({ ...menu, items: [] })) : spec);
   useEffect(() => void system.setMenu(JSON.parse(menus)).catch((e) => console.error("Menü kurulamadı", e)), [menus, system]);
-  useEffect(() => applyMode(document.documentElement, matchMedia("(prefers-color-scheme: dark)"), mode), [mode]);
+  useLayoutEffect(
+    () =>
+      watchMode(matchMedia("(prefers-color-scheme: dark)"), mode, (now) => {
+        setShownMode(now);
+        applyLook(document.documentElement, look, now);
+      }),
+    [mode, look],
+  );
   useEffect(() => void system.setZoom(zoom).catch(() => {}), [zoom, system]);
 
-  const pageMenu = (id: string, anchor: Anchor): MenuItem[] => [
-    { id: "add", icon: <Plus />, label: t("page.addInside"), run: () => create(id) },
-    { id: "rename", icon: <PencilSimple />, label: t("page.rename"), run: () => open(id, true) },
-    { id: "icon", icon: <Smiley />, label: t("page.icon"), run: () => setOverlay({ name: "icon", id }) },
-    "-",
-    {
-      id: "move",
-      icon: <ArrowsOutCardinal />,
-      label: t("page.moveTo"),
-      run: () => setOverlay({ name: "move", id, anchor }),
-    },
-  ];
+  const trashDays = readTrashDays(space);
+  const eraseExpired = useRef(() => {});
+  eraseExpired.current = () => commands.eraseExpired(trashDays);
+  useEffect(() => {
+    const run = () => eraseExpired.current();
+    run();
+    // Uygulama günlerce açık kalabilir; öne her gelişinde yeniden bakılır.
+    addEventListener("focus", run);
+    return () => removeEventListener("focus", run);
+  }, []);
+
+  const openId = page?.id;
+  useEffect(() => {
+    if (openId) rememberPage(space, openId);
+  }, [space, openId]);
+
+  /** Sayfanın sağ üstündeki menü görünümü de değiştirir; ağaçtaki kısa olandır. */
+  const pageMenu = (id: string, anchor: Anchor, full: boolean): MenuItem[] => {
+    const { icon, cover, style, locked, pinned } = space.page(id)!;
+    const { small, wide } = readStyle(style);
+    const look: MenuItem[] = [
+      { id: "icon", icon: <Smiley />, label: t("page.icon"), run: () => setOverlay({ name: "icon", id }) },
+      readCover(cover)
+        ? {
+            id: "cover",
+            icon: <ImageSquare />,
+            label: t("cover.change"),
+            run: () => setOverlay({ name: "cover", id, anchor }),
+          }
+        : {
+            id: "cover",
+            icon: <ImageSquare />,
+            label: t("cover.add"),
+            run: () => commands.setCover(id, newCover() as Json),
+          },
+      "-",
+      { id: "font", icon: <TextAa />, label: t("page.font"), run: () => setOverlay({ name: "font", id, anchor }) },
+      {
+        id: "small",
+        icon: <TextT />,
+        label: t("page.small"),
+        checked: small,
+        run: () => commands.setStyle(id, { small: !small }),
+      },
+      {
+        id: "wide",
+        icon: <ArrowsHorizontal />,
+        label: t("page.wide"),
+        checked: wide,
+        run: () => commands.setStyle(id, { wide: !wide }),
+      },
+      "-",
+    ];
+    const names: MenuItem[] = [
+      { id: "rename", icon: <PencilSimple />, label: t("page.rename"), run: () => open(id, true) },
+      { id: "icon", icon: <Smiley />, label: t(icon ? "page.icon" : "page.addIcon"), run: () => setOverlay({ name: "icon", id }) },
+    ];
+    return [
+      ...(full && !locked ? look : []),
+      { id: "add", icon: <Plus />, label: t("page.addInside"), run: () => create(id) },
+      ...(full || locked ? [] : names),
+      {
+        id: "pin",
+        icon: pinned ? <PushPinSlash /> : <PushPin />,
+        label: t(pinned ? "page.unpin" : "page.pin"),
+        run: () => commands.setPinned(id, !pinned),
+      },
+      {
+        id: "lock",
+        icon: locked ? <LockOpen /> : <Lock />,
+        label: t(locked ? "page.unlock" : "page.lock"),
+        run: () => commands.setLocked(id, !locked),
+      },
+      "-",
+      {
+        id: "move",
+        icon: <ArrowsOutCardinal />,
+        label: t("page.moveTo"),
+        run: () => setOverlay({ name: "move", id, anchor }),
+      },
+      { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copyLink(id) },
+      "-",
+      { id: "trash", icon: <Trash />, label: t("page.trash"), danger: true, run: () => trash(id) },
+    ];
+  };
+  const fontMenu = (id: string): MenuItem[] => {
+    const now = readStyle(space.page(id)!.style).font;
+    return PAGE_FONTS.map((font) => ({
+      id: font,
+      label: t(`font.${font}`),
+      checked: font === now,
+      run: () => commands.setStyle(id, { font }),
+    }));
+  };
   const moveMenu = (id: string): MenuItem[] => {
-    const from = space.page(id)?.parent ?? null;
+    const from = space.parentOf(space.page(id)!);
     const go = (parent: string | null, place: string) => () => {
       const wasOpen = parent !== null && readExpanded(space).has(parent);
-      move(id, { parent, index: space.children(parent).length });
+      const revert = move(id, { parent, index: space.children(parent).length });
       setToast({
         text: t("page.moved", { place }),
         action: {
           label: t("action.undo"),
           run: () => {
-            commands.undo();
+            revert();
             if (parent !== null) setExpanded(space, parent, wasOpen);
           },
         },
@@ -186,14 +342,14 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     };
     const items: MenuItem[] = [];
     if (from !== null) items.push({ id: "", label: t("page.moveTop"), run: go(null, t("page.moveTop")) });
-    const add = (parent: string | null) => {
+    const add = (parent: string | null, detail?: string) => {
       for (const other of space.children(parent)) {
         if (other.id === id) continue;
         const label = other.title || t("page.untitled");
         if (other.id !== from) {
-          items.push({ id: other.id, icon: <PageIcon value={other.icon} />, label, run: go(other.id, label) });
+          items.push({ id: other.id, icon: <PageIcon value={other.icon} />, label, detail, run: go(other.id, label) });
         }
-        add(other.id);
+        add(other.id, label);
       }
     };
     add(null);
@@ -219,10 +375,36 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       <SidebarSimple />
     </button>
   );
-  const overlayPage = overlay && "id" in overlay ? space.page(overlay.id) : undefined;
+  const tools = (
+    <>
+      {!sidebar && sidebarButton}
+      <button
+        type="button"
+        className="icon-button"
+        aria-label={t("action.back")}
+        title={hint("back")}
+        disabled={!back}
+        onClick={run.back}
+      >
+        <ArrowLeft />
+      </button>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label={t("action.forward")}
+        title={hint("forward")}
+        disabled={!forward}
+        onClick={run.forward}
+      >
+        <ArrowRight />
+      </button>
+    </>
+  );
+  const overlayPage = overlay && "id" in overlay && space.isLive(overlay.id) ? space.page(overlay.id) : undefined;
 
   return (
     <div className="shell" data-sidebar={sidebar ? "" : undefined}>
+      <Water on={look.motion} />
       {sidebar && (
         <aside className="sidebar" aria-label={t("sidebar.label")}>
           <div className="sidebar-top" data-tauri-drag-region>
@@ -238,60 +420,101 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onAdd={create}
               onMenu={(id, anchor) => setOverlay({ name: "menu", id, anchor })}
               onNew={() => create()}
+              onTrash={() => goTo(TRASH)}
+              trashOpen={place === TRASH}
               onSettings={run.settings}
             />
           </Section>
         </aside>
       )}
       <main className="paper">
-        <Section key={page?.id ?? "start"}>
-          <PageView
-            page={page}
-            commands={commands}
-            focusTitle={page && focusTitle.id === page.id ? focusTitle.count : 0}
-            onIcon={() => page && setOverlay({ name: "icon", id: page.id })}
-          >
-            {!sidebar && sidebarButton}
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={t("action.back")}
-              title={hint("back")}
-              disabled={!back}
-              onClick={run.back}
-            >
-              <ArrowLeft />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={t("action.forward")}
-              title={hint("forward")}
-              disabled={!forward}
-              onClick={run.forward}
-            >
-              <ArrowRight />
-            </button>
-          </PageView>
+        <Section key={place ?? "start"}>
+          {page ? (
+            <PageView
+              page={page}
+              plain={look.plain}
+              commands={commands}
+              focusTitle={focusTitle.id === page.id ? focusTitle.count : 0}
+              onIcon={() => setOverlay({ name: "icon", id: page.id })}
+              onCover={(anchor) => setOverlay({ name: "cover", id: page.id, anchor })}
+              onMenu={(anchor) => setOverlay({ name: "pageMenu", id: page.id, anchor })}
+              tools={tools}
+            />
+          ) : (
+            <Paper title={t(place === TRASH ? "trash.title" : "start.title")} tools={tools}>
+              {place === TRASH && <TrashView space={space} commands={commands} onRestored={restored} />}
+              {place === null && <StartView space={space} onOpen={open} />}
+              {missing && (
+                <MissingView
+                  page={space.page(place)}
+                  onRestore={() => commands.restorePage(place)}
+                  onTrash={() => goTo(TRASH)}
+                  onStart={() => goTo(null)}
+                />
+              )}
+            </Paper>
+          )}
         </Section>
       </main>
       {overlay?.name === "settings" && (
         <Settings
-          mode={mode}
-          onMode={(choice) => space.putSetting("mode", choice)}
+          appearance={{
+            mode,
+            shownMode,
+            look,
+            onMode: setMode,
+            onLook: setLook,
+            onReset: () => {
+              space.putSetting("look", {});
+              setMode("system");
+              setToast({
+                text: t("look.reset.done"),
+                action: {
+                  label: t("action.undo"),
+                  run: () => {
+                    setLook(look);
+                    setMode(mode);
+                  },
+                },
+              });
+            },
+          }}
           shortcuts={shortcuts}
           overrides={overrides}
           keymap={keymap}
-          onChange={(next) => space.putSetting("shortcuts", next as Json)}
+          onChange={(next) => space.putSetting("shortcuts", next as NonNullable<Json>)}
           onRecording={setRecording}
+          trashDays={trashDays}
+          expired={(days) => commands.expired(days).reduce((sum, { inside }) => sum + 1 + inside.length, 0)}
+          onTrashDays={(days) => {
+            space.putSetting(TRASH_DAYS, days);
+            commands.eraseExpired(days);
+          }}
           onClose={closeOverlay}
         />
       )}
-      {overlay?.name === "menu" && overlayPage && (
+      {(overlay?.name === "menu" || overlay?.name === "pageMenu") && overlayPage && (
         <Menu
           label={t("page.menu")}
-          items={pageMenu(overlay.id, overlay.anchor)}
+          items={pageMenu(overlay.id, overlay.anchor, overlay.name === "pageMenu")}
           anchor={overlay.anchor}
+          onClose={closeOverlay}
+        />
+      )}
+      {overlay?.name === "font" && overlayPage && (
+        <Menu
+          key="font"
+          label={t("page.font")}
+          items={fontMenu(overlay.id)}
+          anchor={overlay.anchor}
+          onClose={closeOverlay}
+        />
+      )}
+      {overlay?.name === "cover" && overlayPage && (
+        <CoverPicker
+          value={readCover(overlayPage.cover)}
+          anchor={overlay.anchor}
+          onPick={(cover) => commands.setCover(overlayPage.id, cover as Json)}
           onClose={closeOverlay}
         />
       )}
@@ -308,10 +531,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       {overlay?.name === "icon" && overlayPage && (
         <IconPicker
           value={overlayPage.icon}
-          onPick={(icon) => commands.updatePage(overlayPage.id, { icon: icon as unknown as Json })}
+          onPick={(icon) => commands.setIcon(overlayPage.id, icon as Json)}
           onClose={closeOverlay}
         />
       )}
+      <WarmLight when={look.warm} />
       <Toast message={toast} onClose={closeToast} />
       <SaveNotice language={language} saver={space.saver} />
     </div>

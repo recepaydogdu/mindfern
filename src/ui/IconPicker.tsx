@@ -1,6 +1,11 @@
-import { useContext, useState } from "react";
-import { LanguageContext, type MessageKey, useTranslate } from "../i18n";
-import { PAGE_ICONS, type PageIconValue, readIcon, TAG_COLORS } from "./icons";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { PLAIN_TYPING } from "./plain";
+import { LanguageContext, useTranslate } from "../i18n";
+import type { TagColor } from "../store/look";
+import { Colors } from "./Colors";
+import { type GridItem, IconGrid } from "./IconGrid";
+import { ImageButton, saveIcon, useImageJob } from "./images";
+import { PAGE_ICONS, type PageIconValue, readIcon } from "./icons";
 import { Layer } from "./Layer";
 import { fold } from "./Menu";
 
@@ -10,73 +15,102 @@ interface Props {
   onClose: () => void;
 }
 
+type Tab = "drawing" | "emoji";
+type Emoji = [emoji: string, tr: string, en: string];
+
 export function IconPicker({ value, onPick, onClose }: Props) {
   const t = useTranslate();
   const language = useContext(LanguageContext);
   const now = readIcon(value);
-  const [color, setColor] = useState(now.color);
+  const [tab, setTab] = useState<Tab>("emoji" in now ? "emoji" : "drawing");
+  const [color, setColor] = useState<TagColor>("color" in now ? now.color : "gray");
+  const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const names = Object.keys(PAGE_ICONS).filter((name) => fold(`${name} ${PAGE_ICONS[name]![1]}`).includes(fold(query)));
-  const word = (name: string) => (language === "tr" ? PAGE_ICONS[name]![1].split(" ")[0]! : name);
+  const [emojis, setEmojis] = useState<Emoji[]>([]);
+
+  useEffect(() => {
+    if (tab === "emoji") void import("./emoji.json").then((list) => setEmojis(list.default as Emoji[]));
+  }, [tab]);
+
+  const pick = (icon: PageIconValue | null) => {
+    onPick(icon);
+    onClose();
+  };
+  const image = useImageJob((file) => pick({ file }));
+
+  const items = useMemo((): GridItem[] => {
+    const wanted = fold(query.trim());
+    if (tab === "emoji") {
+      return emojis
+        .filter(([, tr, en]) => !wanted || fold(`${tr} ${en}`).includes(wanted))
+        .map(([emoji, tr, en]) => ({ id: emoji, label: (language === "tr" ? tr : en).split("|")[0]!, content: emoji }));
+    }
+    return Object.entries(PAGE_ICONS)
+      .filter(([name, [, words]]) => fold(`${name} ${words}`).includes(wanted))
+      .map(([name, [Icon, words]]) => ({
+        id: name,
+        label: language === "tr" ? words.split(" ")[0]! : name,
+        content: <Icon />,
+      }));
+  }, [tab, query, emojis, language]);
+
+  const choose = (id: string) => pick(tab === "emoji" ? { emoji: id } : { name: id, color });
+  const loading = tab === "emoji" && !emojis.length;
 
   return (
     <Layer label={t("page.icon")} className="box icon-picker" onClose={onClose}>
+      <div className="segments" role="radiogroup" aria-label={t("icon.kind")}>
+        {(["drawing", "emoji"] as const).map((name) => (
+          // Fareyle geçince hemen yazılabilsin; okla geçince odak sekmelerde kalır.
+          <label key={name} onClick={(event) => event.detail > 0 && search.current?.focus()}>
+            <input type="radio" name="icon-kind" checked={tab === name} onChange={() => setTab(name)} />
+            <span>{t(`icon.${name}`)}</span>
+          </label>
+        ))}
+      </div>
       <input
+        ref={search}
         data-autofocus
         className="field"
         aria-label={t("menu.search")}
+        {...PLAIN_TYPING}
         placeholder={t("menu.search")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && query.trim() && items[0]) choose(items[0].id);
+        }}
       />
-      <div className="colors" role="group" aria-label={t("icon.color")}>
-        {TAG_COLORS.map((name) => (
-          <button
-            key={name}
-            type="button"
-            aria-label={t(`color.${name}` as MessageKey)}
-            aria-pressed={name === color}
-            style={{ background: `var(--tag-${name}-fill)` }}
-            onClick={() => {
-              setColor(name);
-              onPick({ name: now.name, color: name });
-            }}
-          />
-        ))}
-      </div>
-      <div className="icon-grid">
-        {names.map((name) => {
-          const [Icon] = PAGE_ICONS[name]!;
-          return (
-            <button
-              key={name}
-              type="button"
-              aria-label={word(name)}
-              title={word(name)}
-              aria-pressed={name === now.name}
-              onClick={() => {
-                onPick({ name, color });
-                onClose();
-              }}
-            >
-              <Icon />
-            </button>
-          );
-        })}
-      </div>
-      {names.length === 0 && <p role="status">{t("menu.noResults")}</p>}
-      {value !== null && (
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            onPick(null);
-            onClose();
+      {tab === "drawing" && (
+        <Colors
+          label={t("icon.color")}
+          value={color}
+          onPick={(next) => {
+            setColor(next);
+            if (value === null || "name" in now) onPick({ name: "name" in now ? now.name : "file", color: next });
           }}
-        >
-          {t("icon.remove")}
-        </button>
+        />
       )}
+      <IconGrid
+        label={t(`icon.${tab}`)}
+        items={items}
+        selected={"name" in now ? now.name : "emoji" in now ? now.emoji : undefined}
+        onPick={choose}
+      />
+      {items.length === 0 && !loading && <p role="status">{t("menu.noResults")}</p>}
+      {image.problem && (
+        <p className="problem" role="alert">
+          {t(image.problem)}
+        </p>
+      )}
+      <div className="actions">
+        <ImageButton disabled={image.busy} onFile={(file) => void image.start(() => saveIcon(file), "image.failed")} />
+        {value !== null && (
+          <button type="button" className="button" onClick={() => pick(null)}>
+            {t("icon.remove")}
+          </button>
+        )}
+      </div>
     </Layer>
   );
 }

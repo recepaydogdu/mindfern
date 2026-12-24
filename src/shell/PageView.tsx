@@ -1,24 +1,91 @@
+import { DotsThree, ImageSquare, Lock, Smiley } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Commands } from "../commands";
 import { useTranslate } from "../i18n";
-import type { Page } from "../store/types";
+import { fileUrl } from "../store/backend";
+import { type Cover, newCover, readCover, readStyle } from "../store/look";
+import type { Json, Page } from "../store/types";
+import { CoverArt } from "../ui/CoverArt";
+import type { Anchor } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 
+/** Sayfanın kâğıdı: üst çubuk, kaydırma ve üst çubukta beliren ad. */
+export function Paper(props: {
+  title: string;
+  tools: ReactNode;
+  pageTools?: ReactNode;
+  cover?: ReactNode;
+  children: ReactNode;
+}) {
+  const [scrolled, setScrolled] = useState(false);
+  const page = useRef<HTMLElement>(null);
+  return (
+    <div
+      className="paper-scroll"
+      onScroll={(event) => setScrolled(event.currentTarget.scrollTop > page.current!.offsetTop + 36)}
+    >
+      <div className="topbar" data-over-cover={props.cover && !scrolled ? "" : undefined} data-tauri-drag-region>
+        {props.tools}
+        <span className="topbar-title" data-shown={scrolled ? "" : undefined} aria-hidden data-tauri-drag-region>
+          {props.title}
+        </span>
+        {props.pageTools}
+      </div>
+      {props.cover}
+      <article ref={page} className="page">
+        {props.children}
+      </article>
+    </div>
+  );
+}
+
+function CoverView({ cover, onChange }: { cover: Cover; onChange?: (anchor: Anchor) => void }) {
+  const t = useTranslate();
+  const [lost, setLost] = useState<string>();
+  return (
+    <div className="cover">
+      {"seed" in cover ? (
+        <CoverArt {...cover} />
+      ) : cover.file === lost ? (
+        <p role="status">{t("cover.lost")}</p>
+      ) : (
+        <img src={fileUrl(cover.file)} alt="" draggable={false} onError={() => setLost(cover.file)} />
+      )}
+      {onChange && (
+        <button
+          type="button"
+          className="button cover-change"
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            onChange({ x: box.left, y: box.bottom + 6 });
+          }}
+        >
+          {t("cover.change")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface Props {
-  page: Page | undefined;
+  page: Page;
   commands: Commands;
+  /** Sade görünümde çizim kapakları gösterilmez. */
+  plain: boolean;
   /** Sıfırdan farklı her yeni değerde başlığa odaklanılır. */
   focusTitle: number;
   onIcon: () => void;
-  children: ReactNode;
+  onCover: (anchor: Anchor) => void;
+  onMenu: (anchor: Anchor) => void;
+  tools: ReactNode;
 }
 
-/** Sayfa ve üst çubuğu. Başlık kayıp gidince adı üst çubukta belirir. */
-export function PageView({ page, commands, focusTitle, onIcon, children }: Props) {
+export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, onMenu, tools }: Props) {
   const t = useTranslate();
-  const [scrolled, setScrolled] = useState(false);
   const title = useRef<HTMLTextAreaElement>(null);
-  const name = page ? page.title || t("page.untitled") : "";
+  const { id, locked } = page;
+  const cover = readCover(page.cover);
+  const style = readStyle(page.style);
 
   useEffect(() => {
     const field = title.current;
@@ -27,8 +94,7 @@ export function PageView({ page, commands, focusTitle, onIcon, children }: Props
     field.setSelectionRange(field.value.length, field.value.length);
   }, [focusTitle]);
   useEffect(() => {
-    const field = title.current;
-    if (!field) return;
+    const field = title.current!;
     const fit = () => {
       field.style.height = "0";
       field.style.height = `${field.scrollHeight}px`;
@@ -37,41 +103,93 @@ export function PageView({ page, commands, focusTitle, onIcon, children }: Props
     const watch = new ResizeObserver(fit);
     watch.observe(field.parentElement!);
     return () => watch.disconnect();
-  }, [page?.title]);
+  }, [page.title, style.font]);
+
+  const pageTools = (
+    <>
+      {locked && (
+        <button type="button" className="button locked" onClick={() => commands.setLocked(id, false)}>
+          <Lock aria-hidden />
+          {t("page.unlock")}
+        </button>
+      )}
+      <button
+        type="button"
+        className="ribbon"
+        aria-label={t(page.pinned ? "page.unpin" : "page.pin")}
+        title={t(page.pinned ? "page.unpin" : "page.pin")}
+        aria-pressed={page.pinned}
+        onClick={() => commands.setPinned(id, !page.pinned)}
+      >
+        <svg viewBox="0 0 16 46" aria-hidden>
+          <path d="M0 0H16V46L8 39L0 46Z" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label={t("page.menu")}
+        title={t("page.menu")}
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          onMenu({ x: box.right, y: box.bottom + 4 });
+        }}
+      >
+        <DotsThree weight="bold" />
+      </button>
+    </>
+  );
 
   return (
-    <div className="paper-scroll" onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 88)}>
-      <div className="topbar" data-tauri-drag-region>
-        {children}
-        <span className="topbar-title" data-shown={scrolled ? "" : undefined} aria-hidden data-tauri-drag-region>
-          {name}
-        </span>
-      </div>
-      <article className="page">
-        {page ? (
-          <>
-            <button type="button" className="page-icon-button" aria-label={t("page.icon")} onClick={onIcon}>
+    <div className="page-look" data-font={style.font} data-small={style.small || undefined} data-wide={style.wide || undefined}>
+      <Paper
+        title={page.title || t("page.untitled")}
+        tools={tools}
+        pageTools={pageTools}
+        cover={cover && !(plain && "seed" in cover) && <CoverView cover={cover} onChange={locked ? undefined : onCover} />}
+      >
+        <header className="page-head">
+          {page.icon !== null && (
+            <button
+              type="button"
+              className="page-icon-button"
+              aria-label={t("page.icon")}
+              disabled={locked}
+              onClick={onIcon}
+            >
               <PageIcon value={page.icon} />
             </button>
-            <textarea
-              ref={title}
-              rows={1}
-              className="page-title"
-              data-app-undo
-              aria-label={t("page.title")}
-              placeholder={t("page.untitled")}
-              value={page.title}
-              onChange={(event) => commands.renamePage(page.id, event.target.value.replace(/\s*\n\s*/g, " "))}
-              onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
-            />
-          </>
-        ) : (
-          <>
-            <h1 className="page-title">{t("start.title")}</h1>
-            <p>{t("start.body")}</p>
-          </>
-        )}
-      </article>
+          )}
+          {!locked && (page.icon === null || !cover) && (
+            <div className="page-adds">
+              {page.icon === null && (
+                <button type="button" onClick={onIcon}>
+                  <Smiley aria-hidden />
+                  {t("page.addIcon")}
+                </button>
+              )}
+              {!cover && (
+                <button type="button" onClick={() => commands.setCover(id, newCover() as Json)}>
+                  <ImageSquare aria-hidden />
+                  {t("cover.add")}
+                </button>
+              )}
+            </div>
+          )}
+          <textarea
+            ref={title}
+            rows={1}
+            className="page-title"
+            data-app-undo
+            aria-label={t("page.title")}
+            placeholder={t("page.untitled")}
+            value={page.title}
+            readOnly={locked}
+            onChange={(event) => commands.renamePage(id, event.target.value.replace(/\s*\n\s*/g, " "))}
+            onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+          />
+        </header>
+      </Paper>
     </div>
   );
 }
