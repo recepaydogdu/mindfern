@@ -1,0 +1,198 @@
+import {
+  At,
+  CalendarBlank,
+  CalendarDots,
+  CheckSquare,
+  Clock,
+  Hash,
+  type Icon,
+  Kanban,
+  LinkSimple,
+  List,
+  ListChecks,
+  Paperclip,
+  Phone,
+  PencilSimple,
+  Question,
+  SquaresFour,
+  Table,
+  Tag,
+  TextT,
+  CircleHalf,
+} from "@phosphor-icons/react";
+import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { MessageKey } from "../i18n";
+import type { FieldType, Option, ViewType } from "./model";
+
+export const FIELD_ICONS: Record<FieldType, Icon> = {
+  text: TextT,
+  number: Hash,
+  select: Tag,
+  multi: ListChecks,
+  status: CircleHalf,
+  date: CalendarBlank,
+  check: CheckSquare,
+  files: Paperclip,
+  url: LinkSimple,
+  email: At,
+  phone: Phone,
+  created: Clock,
+  edited: PencilSimple,
+};
+export const VIEW_ICONS: Record<ViewType, Icon> = {
+  table: Table,
+  board: Kanban,
+  calendar: CalendarDots,
+  list: List,
+  gallery: SquaresFour,
+};
+
+export function FieldIcon({ type }: { type: string }) {
+  const Drawn = FIELD_ICONS[type as FieldType] ?? Question;
+  return <Drawn aria-hidden />;
+}
+export const viewLabel = (type: string): MessageKey => (type in VIEW_ICONS ? `view.${type as ViewType}` : "view.unknown");
+
+export function Chip({ option, dot }: { option: Option; dot?: boolean }) {
+  return (
+    <span className="chip" style={{ "--chip": `var(--tag-${option.color})` } as React.CSSProperties}>
+      {dot && <i />}
+      {option.name}
+    </span>
+  );
+}
+
+/** Kutunun, içinde bulunduğu kaydırılan alana göre görünen satırları. Geri kalanı çizilmez. */
+export function useVisible(box: RefObject<HTMLElement | null>, count: number, height: number): { from: number; to: number } {
+  const [range, setRange] = useState({ from: 0, to: Math.min(count, 40) });
+  useLayoutEffect(() => {
+    const scroller = box.current?.closest<HTMLElement>(".paper-scroll");
+    if (!scroller) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      if (!box.current) return;
+      const top = box.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const step = 10;
+      // Adım adım büyür; her pikselde yeniden çizilmez.
+      const from = Math.max(0, Math.floor(-top / height / step) * step - step);
+      const to = Math.min(count, Math.ceil((scroller.clientHeight - top) / height / step) * step + step);
+      setRange((old) => (old.from === from && old.to === to ? old : { from, to: Math.max(from, to) }));
+    };
+    const later = () => {
+      frame ||= requestAnimationFrame(measure);
+    };
+    measure();
+    const watch = new ResizeObserver(later);
+    watch.observe(scroller);
+    watch.observe(box.current!.parentElement!);
+    scroller.addEventListener("scroll", later, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+      scroller.removeEventListener("scroll", later);
+    };
+  }, [box, count, height]);
+  return { from: Math.min(range.from, count), to: Math.min(range.to, count) };
+}
+
+const DRAG_START = 5;
+const EDGE = 44;
+
+export interface Dragging<T> {
+  x: number;
+  y: number;
+  target: T | undefined;
+}
+
+/**
+ * Fareyle sürükleme. `find` imlecin altındaki yeri bulur; bırakınca `drop` çağrılır.
+ * Esc vazgeçirir; kenara yaklaşınca kaydırılan alan kayar.
+ */
+export function useDrag<T>(find: (x: number, y: number, id: string) => T | undefined, drop: (id: string, target: T) => void) {
+  const [drag, setDrag] = useState<Dragging<T> & { id: string }>();
+  const latest = useRef({ find, drop });
+  latest.current = { find, drop };
+  const cancel = useRef<() => void>(undefined);
+  useEffect(() => () => cancel.current?.(), []);
+
+  const start = (event: ReactPointerEvent, id: string) => {
+    if (event.button !== 0 || (event.target as Element).closest("button:not([data-drag]), input, a, dialog")) return;
+    const from = { x: event.clientX, y: event.clientY };
+    const element = event.currentTarget as HTMLElement;
+    let now: (Dragging<T> & { id: string }) | undefined;
+    let frame = 0;
+    const update = (x: number, y: number) => setDrag((now = { id, x, y, target: latest.current.find(x, y, id) }));
+    const scroll = () => {
+      if (now) {
+        let moved = false;
+        for (const [selector, side] of [[".paper-scroll", "y"], ["[data-scroll-x]", "x"]] as const) {
+          const area = element.closest<HTMLElement>(selector);
+          if (!area) continue;
+          const box = area.getBoundingClientRect();
+          const [at, low, high] = side === "y" ? [now.y, box.top, box.bottom] : [now.x, box.left, box.right];
+          const by = at < low + EDGE ? -10 : at > high - EDGE ? 10 : 0;
+          if (!by) continue;
+          const key = side === "y" ? "scrollTop" : "scrollLeft";
+          const before = area[key];
+          area[key] += by;
+          moved ||= area[key] !== before;
+        }
+        if (moved) update(now.x, now.y);
+      }
+      frame = requestAnimationFrame(scroll);
+    };
+    const move = (e: PointerEvent) => {
+      if (!now) {
+        if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < DRAG_START) return;
+        frame = requestAnimationFrame(scroll);
+      }
+      e.preventDefault();
+      update(e.clientX, e.clientY);
+    };
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", stop);
+      removeEventListener("blur", stop);
+      removeEventListener("keydown", escape, true);
+      cancel.current = undefined;
+      setDrag(undefined);
+    };
+    const up = () => {
+      const done = now;
+      stop();
+      if (!done) return;
+      // Bırakmanın ardından gelen tıklama satırı açmasın.
+      const swallow = (e: MouseEvent) => {
+        e.stopPropagation();
+        e.preventDefault();
+      };
+      addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => removeEventListener("click", swallow, true));
+      if (done.target !== undefined) latest.current.drop(id, done.target);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !now) return;
+      e.preventDefault();
+      e.stopPropagation();
+      stop();
+    };
+    cancel.current = stop;
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", stop);
+    addEventListener("blur", stop);
+    addEventListener("keydown", escape, true);
+  };
+  return { drag, start };
+}
+
+export function Ghost({ x, y, children }: { x: number; y: number; children: React.ReactNode }) {
+  return (
+    <div className="drag-ghost" style={{ left: x + 10, top: y + 6 }} aria-hidden>
+      {children}
+    </div>
+  );
+}

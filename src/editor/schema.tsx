@@ -2,6 +2,7 @@ import { BlockNoteSchema, createHeadingBlockSpec, defaultBlockSpecs, defaultInli
 import { createReactBlockSpec, createReactInlineContentSpec } from "@blocknote/react";
 import { Question } from "@phosphor-icons/react";
 import { use, useSyncExternalStore } from "react";
+import { DatabaseBlock } from "../database/DatabaseBlock";
 import { useTranslate } from "../i18n";
 import { PageIcon } from "../ui/PageIcon";
 import { dayLabel } from "./dates";
@@ -71,6 +72,14 @@ const syncedBlock = createReactBlockSpec(
   },
 );
 
+const databaseBlock = createReactBlockSpec(
+  { type: "database", propSchema: { page: { default: "" } }, content: "none" },
+  {
+    render: ({ block }) => <DatabaseBlock id={block.props.page} block={block.id} />,
+    toExternalHTML: ({ block }) => <PageName id={block.props.page} />,
+  },
+);
+
 const pageLinkInline = createReactInlineContentSpec(
   { type: "pageLink", propSchema: { page: { default: "" } }, content: "none" },
   { render: ({ inlineContent }) => <PageName id={inlineContent.props.page} /> },
@@ -108,6 +117,7 @@ export const schema = BlockNoteSchema.create({
     column: columnBlock(),
     page: pageBlock(),
     synced: syncedBlock(),
+    database: databaseBlock(),
     image: imageBlock(),
     video: videoBlock(),
     audio: audioBlock(),

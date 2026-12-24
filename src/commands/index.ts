@@ -1,5 +1,7 @@
 import { relink, type StoredContent } from "../editor/format";
-import type { Json } from "../store/types";
+import { DATABASE, type Field, readFields, readViews, type Value, valueOf, type View } from "../database/model";
+import { parseValue, textOf } from "../database/values";
+import type { Json, Page } from "../store/types";
 import { type PageStyle, readStyle } from "../store/look";
 import { SYNCED, type Workspace } from "../store/workspace";
 
@@ -32,6 +34,87 @@ export class Commands {
     const position = this.space.positionAt(parent, index ?? this.space.children(parent).length);
     this.run([{ id, set: { kind, title, parent, position, created_at: now, edited_at: now, trashed_at: null } }]);
     return id;
+  }
+
+  createDatabase(options: { parent?: string | null; title?: string; icon?: Json; fields: Field[]; views: View[] }): string {
+    const { fields, views, icon = null, ...page } = options;
+    const id = this.createPage({ ...page, kind: DATABASE });
+    const set = { icon, fields: fields as unknown as Json, views: views as unknown as Json };
+    this.space.putPages([{ id, set }]);
+    // Geri alınıp yinelenince alanları da gelsin.
+    Object.assign(this.done.at(-1)!.redo[0]!.set, set);
+    return id;
+  }
+
+  addRow(database: string, options: { title?: string; values?: Record<string, Value>; index?: number } = {}): string {
+    this.requireDatabase(database);
+    const { title = "", values = {}, index = this.space.children(database).length } = options;
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    const position = this.space.positionAt(database, index);
+    const props = Object.keys(values).length ? (values as Json) : null;
+    this.run([{ id, set: { kind: "page", title, parent: database, position, props, created_at: now, edited_at: now, trashed_at: null } }]);
+    return id;
+  }
+
+  /** Satırın bir değerini değiştirir; `undefined` boşaltır. İstenirse satırın yeri de aynı adımda değişir. */
+  setValue(row: string, field: string, value: Value | undefined, index?: number) {
+    const page = this.requireRow(row);
+    const { [field]: _, ...others } = (page.props ?? {}) as Record<string, Json>;
+    const props = value === undefined || value === false ? others : { ...others, [field]: value as Json };
+    const place = index === undefined ? {} : { position: this.space.positionAt(page.parent, index, row) };
+    this.run([{ id: row, set: { props, edited_at: Date.now(), ...place } }]);
+  }
+
+  /** `key` verilirse art arda gelen değişiklikler tek adımda geri alınır. */
+  setFields(database: string, change: (fields: Field[]) => Field[], key?: string): Revert {
+    const page = this.requireDatabase(database);
+    const fields = change(readFields(page.fields)) as unknown as Json;
+    return this.run([{ id: database, set: { fields } }], key && `${key}:${database}`);
+  }
+
+  setView(database: string, view: string, change: Partial<View>, key?: string): Revert {
+    return this.setViews(
+      database,
+      (views) => views.map((old) => (old.id === view ? { ...old, ...change } : old)),
+      key && `${key}:${view}`,
+    );
+  }
+
+  setViews(database: string, change: (views: View[]) => View[], key?: string): Revert {
+    const views = change(readViews(this.requireDatabase(database).views)) as unknown as Json;
+    return this.run([{ id: database, set: { views } }], key);
+  }
+
+  /**
+   * Alanın türünü değiştirir ve satırlardaki değerleri yeni türe çevirir.
+   * Kaç değerin çevrilemediğini de döndürür; hepsi tek adımda geri alınır.
+   */
+  changeType(database: string, field: string, type: string, language: string): { lost: number; revert: Revert } {
+    const page = this.requireDatabase(database);
+    const fields = readFields(page.fields);
+    const old = fields.find(({ id }) => id === field);
+    if (!old || old.type === type) return { lost: 0, revert: () => {} };
+    const { format: _, options = [], ...rest } = old;
+    const keeps = ["select", "multi", "status"].includes(old.type);
+    const added = keeps ? [...options] : [];
+    const next: Field = { ...rest, type, options: added };
+    let lost = 0;
+    const changes: Changes = [];
+    for (const row of this.space.children(database)) {
+      const { [field]: raw, ...others } = (row.props ?? {}) as Record<string, Json>;
+      const known = valueOf(row, old);
+      const written = textOf(row, old, language);
+      const value = parseValue(written, next, language, added);
+      if (written && value === undefined && old.type !== "created" && old.type !== "edited") lost++;
+      if (raw === undefined && value === undefined) continue;
+      // Onay kutusunun boşu da bir değerdir; ekrandaki gibi kalır.
+      if (known === false && value === undefined && raw === undefined) continue;
+      changes.push({ id: row.id, set: { props: value === undefined ? others : { ...others, [field]: value as Json } } });
+    }
+    if (!["select", "multi", "status"].includes(type)) delete next.options;
+    const all = fields.map((each) => (each.id === field ? next : each)) as unknown as Json;
+    return { lost, revert: this.run([{ id: database, set: { fields: all } }, ...changes]) };
   }
 
   /** Eşzamanlı içeriği saklar. Yazının parçasıdır; geri alması da editördedir. */
@@ -215,6 +298,18 @@ export class Commands {
   private requireLive(id: string) {
     const page = this.require(id);
     if (page.trashed_at !== null) throw new Error("Sayfa çöpte");
+    return page;
+  }
+
+  private requireDatabase(id: string): Page {
+    const page = this.requireOpen(id);
+    if (page.kind !== DATABASE) throw new Error("Sayfa bir veritabanı değil");
+    return page;
+  }
+
+  private requireRow(id: string): Page {
+    const page = this.requireOpen(id);
+    if (page.parent !== null) this.requireDatabase(page.parent);
     return page;
   }
 

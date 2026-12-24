@@ -225,13 +225,13 @@ describe("ekranda", () => {
     return made;
   };
   const find = (label: string) => {
-    const all = [...box.querySelectorAll<HTMLElement>("button, input, textarea, [role=treeitem]")];
+    const all = [...document.body.querySelectorAll<HTMLElement>("button, input, textarea, [role=treeitem]")];
     const found = all.find((e) => (e.getAttribute("aria-label") ?? e.closest("label")?.textContent ?? e.textContent) === label);
     if (!found) throw new Error(`${label} bulunamadı: ${all.map((e) => e.getAttribute("aria-label") ?? e.textContent)}`);
     return found;
   };
   const click = (label: string) => act(async () => find(label).click());
-  const row = (id: string) => box.querySelector<HTMLElement>(`[data-id="${id}"]`);
+  const row = (id: string) => document.body.querySelector<HTMLElement>(`[data-id="${id}"]`);
   const open = (id: string) => act(async () => row(id)!.click());
 
   it("açık sayfa çöpe gider, şeritten döner, çöpten geri yüklenir", async () => {
@@ -240,12 +240,12 @@ describe("ekranda", () => {
     await act(async () => void (a = made.add("Elma")));
     await open(a);
     await click("Sayfa menüsü");
-    await act(async () => box.querySelectorAll<HTMLElement>("[role=menuitem].danger")[0]!.click());
+    await act(async () => document.body.querySelectorAll<HTMLElement>("[role=menuitem].danger")[0]!.click());
     expect(row(a)).toBeNull();
     expect(box.textContent).toContain("“Elma” çöpe taşındı");
-    expect(box.querySelector("textarea")).toBeNull();
+    expect(document.body.querySelector("textarea")).toBeNull();
     await click("Geri Al");
-    expect(box.querySelector("textarea")?.value).toBe("Elma");
+    expect(document.body.querySelector("textarea")?.value).toBe("Elma");
     await act(async () => void made.commands.trashPage(a));
     expect(box.textContent).toContain("Bu sayfa çöpte");
     await click("Çöpü aç");
@@ -265,8 +265,8 @@ describe("ekranda", () => {
     await click("Vazgeç");
     expect(made.space.page(a)).toBeDefined();
     await click("Çöpü boşalt");
-    expect(box.querySelector("[role=alertdialog]")?.textContent).toContain("Silinecek sayfa sayısı: 1");
-    await act(async () => box.querySelector<HTMLElement>("[role=alertdialog] .danger")!.click());
+    expect(document.body.querySelector("[role=alertdialog]")?.textContent).toContain("Silinecek sayfa sayısı: 1");
+    await act(async () => document.body.querySelector<HTMLElement>("[role=alertdialog] .danger")!.click());
     expect(made.space.page(a)).toBeUndefined();
   });
 
@@ -276,9 +276,9 @@ describe("ekranda", () => {
     await act(async () => void (a = made.add("Elma")));
     await open(a);
     const choose = async (label: string) => {
-      await act(async () => box.querySelector<HTMLElement>(".topbar [aria-label='Sayfa menüsü']")!.click());
+      await act(async () => document.body.querySelector<HTMLElement>(".topbar [aria-label='Sayfa menüsü']")!.click());
       await act(async () =>
-        [...box.querySelectorAll<HTMLElement>(".menu [role^=menuitem]")].find((e) => e.textContent === label)!.click(),
+        [...document.body.querySelectorAll<HTMLElement>(".menu [role^=menuitem]")].find((e) => e.textContent === label)!.click(),
       );
     };
     await choose("Küçük yazı");
@@ -287,13 +287,13 @@ describe("ekranda", () => {
     await click("Tırnaklı");
     await click("Kapak ekle");
     await click("Sabitle");
-    expect(box.querySelector(".pinned")?.textContent).toContain("Elma");
-    expect(box.querySelector(".cover svg")).not.toBeNull();
-    const look = box.querySelector<HTMLElement>(".page-look")!.dataset;
+    expect(document.body.querySelector(".pinned")?.textContent).toContain("Elma");
+    expect(document.body.querySelector(".cover svg")).not.toBeNull();
+    const look = document.body.querySelector<HTMLElement>(".page-look")!.dataset;
     expect([look.font, look.small, look.wide]).toEqual(["serif", "true", "true"]);
     await choose("Sayfayı kilitle");
-    expect(box.querySelector("textarea")?.readOnly).toBe(true);
-    expect(box.querySelector(".cover-change")).toBeNull();
+    expect(document.body.querySelector("textarea")?.readOnly).toBe(true);
+    expect(document.body.querySelector(".cover-change")).toBeNull();
     await click("Kilidi aç");
     expect(made.space.page(a)?.locked).toBe(false);
   });
@@ -320,7 +320,7 @@ describe("ekranda", () => {
     expect(made.space.setting("trashDays")).toBe(30);
     await click("7 gün");
     expect(made.space.setting("trashDays")).toBe(30);
-    await act(async () => box.querySelector<HTMLElement>("[role=alertdialog] .danger")!.click());
+    await act(async () => document.body.querySelector<HTMLElement>("[role=alertdialog] .danger")!.click());
     expect(made.space.setting("trashDays")).toBe(7);
     expect(made.space.page(a)).toBeUndefined();
   });

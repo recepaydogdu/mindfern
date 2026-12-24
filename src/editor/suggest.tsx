@@ -10,6 +10,7 @@ import { addDays, dayId, dayLabel } from "./dates";
 import type { EditorHost } from "./host";
 import { chooseFiles } from "../ui/files";
 import { FILE_KINDS } from "./media";
+import { VIEW_ICONS } from "../database/parts";
 import type { Editor } from "./schema";
 
 export interface Suggestion {
@@ -78,8 +79,13 @@ function SuggestList({ items, selectedIndex, onItemClick, loadingState }: Sugges
 
 type Source = (query: string) => Promise<Suggestion[]>;
 
-type Host = Pick<EditorHost, "linkable" | "createPage" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside">;
+type Host = Pick<EditorHost, "linkable" | "createPage" | "createDatabase" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside">;
 
+const DATABASES = [
+  { view: "table", label: "block.databaseTable", words: "veritabanı tablo liste database table" },
+  { view: "board", label: "block.databaseBoard", words: "veritabanı pano kanban iş database board" },
+  { view: "calendar", label: "block.databaseCalendar", words: "veritabanı takvim tarih database calendar" },
+] as const;
 const PAGES_IN_LINKS = 9;
 const PAGES_IN_MENTIONS = 8;
 
@@ -122,6 +128,17 @@ export function Suggestions({ editor, host }: { editor: Editor; host: Host }) {
       });
     },
   });
+  const describeDatabase = ({ view, label, words }: (typeof DATABASES)[number]): Suggestion => {
+    const Drawn = VIEW_ICONS[view];
+    return {
+      id: `database-${view}`,
+      label: t(label),
+      group: t("editor.group.pages"),
+      icon: <Drawn />,
+      words,
+      run: () => void putBlock(editor, { type: "database", props: { page: host.createDatabase(view) } }),
+    };
+  };
   const describeAddress = (kind: "embed" | "bookmark", icon: ReactElement, words: string): Suggestion => ({
     id: kind,
     label: t(`block.${kind}`),
@@ -150,6 +167,7 @@ export function Suggestions({ editor, host }: { editor: Editor; host: Host }) {
       id: "link",
       run: () => menus.openSuggestionMenu("[["),
     },
+    ...(host.inside ? [] : DATABASES.map(describeDatabase)),
     ...FILE_KINDS.map(describeFile),
     describeAddress("embed", <Browser />, "gömme embed youtube vimeo spotify figma harita maps google docs"),
     describeAddress("bookmark", <BookmarkSimple />, "yer imi bağlantı kart site bookmark link card"),

@@ -46,6 +46,14 @@
   --page-top: 44px;
   --page-bottom: 150px;
   --panel-width: 372px;
+  --peek-width: clamp(380px, 46vw, 660px);
+  --cell: 38px;
+  --card-radius: 11px;
+  --card-cover: 118px;
+  --board-column: 214px;
+  --board-gap: 18px;
+  --filter-width: 430px;
+  --day-height: 118px;
   --page-small: 0.89;
   --cover-height: 236px;
   --cover-overlap: 52px;

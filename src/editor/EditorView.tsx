@@ -87,7 +87,8 @@ function OpenEditor({ editor, page, editable, host, target, find, onFindClose }:
   useEffect(() => {
     const body = editor.domElement?.closest<HTMLElement>(".editor");
     const paper = body?.closest(".paper-scroll");
-    const head = body?.parentElement?.querySelector(".page-head");
+    // Satır sayfasında yazı, başlığın değil alanların altından başlar.
+    const head = [...(body?.parentElement?.querySelectorAll(":scope > :is(.page-head, .row-fields)") ?? [])].at(-1);
     if (!body || !paper || !head) return;
     const settle = () => {
       const top = head.getBoundingClientRect().bottom - paper.getBoundingClientRect().top + paper.scrollTop;

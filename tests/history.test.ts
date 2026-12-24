@@ -85,7 +85,7 @@ function space(contents: Record<string, StoredContent>) {
   );
   return { all, commands: new Commands(all) };
 }
-const names = { untitled: "Adsız", files: "dosyalar" };
+const names = { untitled: "Adsız", files: "dosyalar", name: "Ad", language: "tr" };
 
 describe("Markdown", () => {
   const convert = async (blocks: StoredBlock[], others: Record<string, StoredContent> = {}) => {

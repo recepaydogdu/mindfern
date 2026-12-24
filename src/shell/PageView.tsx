@@ -1,4 +1,4 @@
-import { DotsThree, ImageSquare, Lock, Smiley } from "@phosphor-icons/react";
+import { CaretLeft, DotsThree, ImageSquare, Lock, Smiley } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Commands } from "../commands";
 import { useTranslate } from "../i18n";
@@ -67,35 +67,18 @@ function CoverView({ cover, onChange }: { cover: Cover; onChange?: (anchor: Anch
   );
 }
 
-interface Props {
-  page: Page;
-  commands: Commands;
-  /** Sade görünümde çizim kapakları gösterilmez. */
-  plain: boolean;
-  /** Sıfırdan farklı her yeni değerde başlığa odaklanılır. */
-  focusTitle: number;
-  onIcon: () => void;
-  onCover: (anchor: Anchor) => void;
-  onMenu: (anchor: Anchor) => void;
-  tools: ReactNode;
-  /** Başlıktan yazıya geçer. */
-  onEnter: () => void;
-  children: ReactNode;
-}
-
-export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, onMenu, tools, onEnter, children }: Props) {
+/** Sayfanın adı; yazdıkça boyu uzar. */
+export function TitleField({ page, commands, focus, onEnter }: { page: Page; commands: Commands; focus: number; onEnter: () => void }) {
   const t = useTranslate();
   const title = useRef<HTMLTextAreaElement>(null);
   const { id, locked } = page;
-  const cover = readCover(page.cover);
   const style = readStyle(page.style);
-
   useEffect(() => {
     const field = title.current;
-    if (!focusTitle || !field) return;
+    if (!focus || !field) return;
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
-  }, [focusTitle]);
+  }, [focus]);
   useEffect(() => {
     const field = title.current!;
     const fit = () => {
@@ -107,6 +90,51 @@ export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, o
     watch.observe(field.parentElement!);
     return () => watch.disconnect();
   }, [page.title, style.font]);
+  return (
+    <textarea
+      ref={title}
+      rows={1}
+      className="page-title"
+      data-app-undo
+      aria-label={t("page.title")}
+      placeholder={t("page.untitled")}
+      value={page.title}
+      readOnly={locked}
+      onChange={(event) => commands.renamePage(id, event.target.value.replace(/\s*\n\s*/g, " "))}
+      onKeyDown={(event) => {
+        const { selectionStart, value } = event.currentTarget;
+        const last = event.key === "ArrowDown" && !value.includes("\n", selectionStart) && selectionStart === value.length;
+        if (event.nativeEvent.isComposing || (event.key !== "Enter" && !last)) return;
+        event.preventDefault();
+        onEnter();
+      }}
+    />
+  );
+}
+
+interface Props {
+  page: Page;
+  commands: Commands;
+  /** Sade görünümde çizim kapakları gösterilmez. */
+  plain: boolean;
+  /** Sıfırdan farklı her yeni değerde başlığa odaklanılır. */
+  focusTitle: number;
+  onIcon: () => void;
+  onCover: (anchor: Anchor) => void;
+  onMenu: (anchor: Anchor) => void;
+  tools: ReactNode;
+  /** Satırın veritabanı; başlığın üstünde ona dönen bir düğme olur. */
+  home?: { title: string; onOpen: () => void };
+  /** Başlıktan yazıya geçer. */
+  onEnter: () => void;
+  children: ReactNode;
+}
+
+export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, onMenu, tools, home, onEnter, children }: Props) {
+  const t = useTranslate();
+  const { id, locked } = page;
+  const cover = readCover(page.cover);
+  const style = readStyle(page.style);
 
   const pageTools = (
     <>
@@ -144,7 +172,7 @@ export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, o
   );
 
   return (
-    <div className="page-look" data-font={style.font} data-small={style.small || undefined} data-wide={style.wide || undefined}>
+    <div className="page-look" data-font={style.font} data-small={style.small || undefined} data-wide={style.wide || undefined} data-kind={page.kind}>
       <Paper
         title={page.title || t("page.untitled")}
         tools={tools}
@@ -152,6 +180,12 @@ export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, o
         cover={cover && !(plain && "seed" in cover) && <CoverView cover={cover} onChange={locked ? undefined : onCover} />}
       >
         <header className="page-head">
+          {home && (
+            <button type="button" className="page-home" onClick={home.onOpen}>
+              <CaretLeft weight="bold" aria-hidden />
+              {home.title}
+            </button>
+          )}
           {page.icon !== null && (
             <button
               type="button"
@@ -179,24 +213,7 @@ export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, o
               )}
             </div>
           )}
-          <textarea
-            ref={title}
-            rows={1}
-            className="page-title"
-            data-app-undo
-            aria-label={t("page.title")}
-            placeholder={t("page.untitled")}
-            value={page.title}
-            readOnly={locked}
-            onChange={(event) => commands.renamePage(id, event.target.value.replace(/\s*\n\s*/g, " "))}
-            onKeyDown={(event) => {
-              const { selectionStart, value } = event.currentTarget;
-              const last = event.key === "ArrowDown" && !value.includes("\n", selectionStart) && selectionStart === value.length;
-              if (event.nativeEvent.isComposing || (event.key !== "Enter" && !last)) return;
-              event.preventDefault();
-              onEnter();
-            }}
-          />
+          <TitleField page={page} commands={commands} focus={focusTitle} onEnter={onEnter} />
         </header>
         {children}
       </Paper>

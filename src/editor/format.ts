@@ -50,6 +50,7 @@ const TYPES: Record<string, string> = {
   math: "math",
   contents: "contents",
   synced: "synced",
+  database: "database",
   image: "image",
   video: "video",
   audio: "audio",
@@ -270,7 +271,7 @@ export function summarize({ blocks }: StoredContent): { text: string; links: str
     return line;
   };
   const visit = (block: StoredBlock) => {
-    if ((block.type === "page" || block.type === "synced") && typeof block.props?.page === "string") links.add(block.props.page);
+    if ((block.type === "page" || block.type === "synced" || block.type === "database") && typeof block.props?.page === "string") links.add(block.props.page);
     const line = read(block.content);
     // Eklerin adı ve açıklaması da aranır.
     for (const name of ["name", "caption", "title", "description", "url"]) {

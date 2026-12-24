@@ -1,0 +1,183 @@
+import { CaretLeft, CaretRight } from "@phosphor-icons/react";
+import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
+import { addDays, dayDate, dayId, dayLabel } from "../editor/dates";
+import { useTranslate } from "../i18n";
+import { Switch } from "../ui/Controls";
+import type { DateValue } from "./model";
+import { weekStart } from "./query";
+
+/** Ayın görünen günleri: ilk haftanın başından altı hafta. */
+export function monthDays(month: string, language: string): string[] {
+  const first = weekStart(dayDate(`${month}-01`), language);
+  const days = Array.from({ length: 42 }, (_, i) => dayId(addDays(first, i)));
+  // Son hafta bütünüyle öbür aydaysa gösterilmez.
+  while (!days.at(-7)!.startsWith(month)) days.length -= 7;
+  return days;
+}
+
+export const weekdayNames = (language: string) => {
+  const format = new Intl.DateTimeFormat(language, { weekday: "short" });
+  const first = weekStart(new Date(), language);
+  return Array.from({ length: 7 }, (_, i) => format.format(addDays(first, i)));
+};
+
+export const monthName = (month: string, language: string) =>
+  new Intl.DateTimeFormat(language, { month: "long", year: "numeric" }).format(dayDate(`${month}-01`));
+
+export const moveMonth = (month: string, by: number) => {
+  const date = dayDate(`${month}-01`);
+  return dayId(new Date(date.getFullYear(), date.getMonth() + by, 1, 12)).slice(0, 7);
+};
+
+interface Props {
+  value: DateValue | undefined;
+  language: string;
+  onChange: (value: DateValue | undefined) => void;
+}
+
+/** Başlangıç, bitiş ve saat seçilen takvim. */
+export function DatePicker({ value, language, onChange }: Props) {
+  const t = useTranslate();
+  const today = dayId(new Date());
+  const [side, setSide] = useState<"start" | "end">("start");
+  const [startDay, startClock] = (value?.start ?? "").split("T");
+  const [endDay, endClock] = (value?.end ?? "").split("T");
+  const chosen = (side === "end" ? endDay : startDay) || startDay || today;
+  const [month, setMonth] = useState(chosen.slice(0, 7));
+  const [focus, setFocus] = useState(chosen);
+  const grid = useRef<HTMLDivElement>(null);
+  const ids = useId();
+  const days = useMemo(() => monthDays(month, language), [month, language]);
+  const names = useMemo(() => weekdayNames(language), [language]);
+
+  const join = (day: string, clock?: string) => (clock ? `${day}T${clock}` : day);
+  const put = (start: string, end?: string) => onChange(end && end >= start ? { start, end } : { start });
+  const pick = (day: string) => {
+    setFocus(day);
+    setMonth(day.slice(0, 7));
+    if (side === "end" && startDay) {
+      // Bitiş başlangıçtan önce seçilirse ikisi yer değiştirir.
+      if (day < startDay) onChange({ start: join(day, startClock), end: join(startDay, endClock) });
+      else put(value!.start, join(day, endClock));
+      return;
+    }
+    const start = join(day, startClock);
+    if (!value?.end) return put(start);
+    // Başlangıç kayınca iş aynı sürede kalır.
+    const length = Math.round((dayDate(endDay!).getTime() - dayDate(startDay!).getTime()) / 86_400_000);
+    put(start, join(dayId(addDays(dayDate(day), length)), endClock));
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = dayId(addDays(dayDate(focus), step));
+    setFocus(next);
+    setMonth(next.slice(0, 7));
+    requestAnimationFrame(() => grid.current?.querySelector<HTMLElement>(`[data-day="${next}"]`)?.focus());
+  };
+  const setClock = (which: "start" | "end", clock: string) => {
+    if (!value) return;
+    if (which === "start") put(join(startDay!, clock), value.end);
+    else put(value.start, join(endDay!, clock));
+  };
+  const tabDay = days.includes(focus) ? focus : days.find((day) => day.startsWith(month))!;
+
+  return (
+    <div className="date-picker">
+      {value?.end && (
+        <div className="segments" role="radiogroup" aria-label={t("date.sides")}>
+          {(["start", "end"] as const).map((name) => (
+            <label key={name}>
+              <input type="radio" name={`${ids}-side`} checked={side === name} onChange={() => setSide(name)} />
+              <span>
+                {t(`date.${name}`)}: {dayLabel(name === "start" ? startDay! : endDay!, language)}
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+      <div className="month-bar">
+        <b>{monthName(month, language)}</b>
+        <button type="button" className="icon-button" aria-label={t("date.previousMonth")} onClick={() => setMonth(moveMonth(month, -1))}>
+          <CaretLeft />
+        </button>
+        <button type="button" className="button" onClick={() => pick(today)}>
+          {t("date.today")}
+        </button>
+        <button type="button" className="icon-button" aria-label={t("date.nextMonth")} onClick={() => setMonth(moveMonth(month, 1))}>
+          <CaretRight />
+        </button>
+      </div>
+      <div ref={grid} className="month-grid" role="group" aria-label={monthName(month, language)} onKeyDown={onKeyDown}>
+        {names.map((name) => (
+          <span key={name} aria-hidden>
+            {name}
+          </span>
+        ))}
+        {days.map((day) => {
+          const inside = !!startDay && day >= startDay && day <= (endDay || startDay);
+          return (
+            <button
+              key={day}
+              type="button"
+              data-day={day}
+              data-autofocus={day === tabDay ? "" : undefined}
+              tabIndex={day === tabDay ? 0 : -1}
+              aria-label={dayLabel(day, language)}
+              aria-pressed={inside}
+              data-edge={day === startDay || day === endDay ? "" : undefined}
+              data-other={day.startsWith(month) ? undefined : ""}
+              data-today={day === today ? "" : undefined}
+              onClick={() => pick(day)}
+            >
+              {Number(day.slice(8))}
+            </button>
+          );
+        })}
+      </div>
+      {value && (
+        <ul className="date-options">
+          <li>
+            <span id={`${ids}-end`}>{t("date.hasEnd")}</span>
+            <Switch
+              labelId={`${ids}-end`}
+              on={!!value.end}
+              onChange={(on) => {
+                setSide(on ? "end" : "start");
+                if (on) put(value.start, startClock ? join(startDay!, nextHour(startClock)) : startDay);
+                else onChange({ start: value.start });
+              }}
+            />
+          </li>
+          <li>
+            <span id={`${ids}-time`}>{t("date.hasTime")}</span>
+            {startClock && (
+              <>
+                <input type="time" aria-label={t("date.startTime")} value={startClock} onChange={(e) => setClock("start", e.target.value)} />
+                {value.end && (
+                  <input type="time" aria-label={t("date.endTime")} value={endClock ?? ""} onChange={(e) => setClock("end", e.target.value)} />
+                )}
+              </>
+            )}
+            <Switch
+              labelId={`${ids}-time`}
+              on={!!startClock}
+              onChange={(on) => {
+                if (on) put(join(startDay!, "09:00"), value.end && join(endDay!, "10:00"));
+                else put(startDay!, endDay || undefined);
+              }}
+            />
+          </li>
+          <li>
+            <button type="button" className="menu-row" onClick={() => onChange(undefined)}>
+              {t("value.clear")}
+            </button>
+          </li>
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const nextHour = (clock: string) => (clock >= "23:00" ? "23:59" : `${String(Number(clock.slice(0, 2)) + 1).padStart(2, "0")}${clock.slice(2)}`);

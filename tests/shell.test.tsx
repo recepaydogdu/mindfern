@@ -186,7 +186,7 @@ describe("kabuk", () => {
     return { space, commands };
   }
   const find = (label: string) => {
-    const all = [...box.querySelectorAll<HTMLElement>("button, input, textarea, [role=treeitem]")];
+    const all = [...document.body.querySelectorAll<HTMLElement>("button, input, textarea, [role=treeitem]")];
     const found = all.find((e) => (e.getAttribute("aria-label") ?? e.textContent) === label);
     if (!found) throw new Error(`${label} bulunamadı`);
     return found;
@@ -195,12 +195,12 @@ describe("kabuk", () => {
   const press = (target: Element, init: KeyboardEventInit) =>
     act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })));
   const choose = (id: string) => act(async () => menu(id));
-  const title = () => box.querySelector<HTMLTextAreaElement>("textarea")?.value;
+  const title = () => document.body.querySelector<HTMLTextAreaElement>("textarea")?.value;
 
   it("menüdeki her komut bir iş yapar", async () => {
     const { space, commands } = await open();
     await choose("newPage");
-    expect(document.activeElement).toBe(box.querySelector("textarea"));
+    expect(document.activeElement).toBe(document.body.querySelector("textarea"));
     await act(async () => commands.renamePage(space.children(null)[0]!.id, "Bir"));
     await choose("newPage");
     expect(title()).toBe("");
@@ -213,9 +213,9 @@ describe("kabuk", () => {
     await choose("redo");
     expect(space.children(null)).toHaveLength(2);
     await choose("toggleSidebar");
-    expect(box.querySelector("aside")).toBeNull();
+    expect(document.body.querySelector("aside")).toBeNull();
     await choose("toggleSidebar");
-    expect(box.querySelector("aside")).not.toBeNull();
+    expect(document.body.querySelector("aside")).not.toBeNull();
     await choose("toggleMode");
     expect(document.documentElement.dataset.mode).toBe("dark");
     await choose("zoomIn");
@@ -227,7 +227,7 @@ describe("kabuk", () => {
     await choose("actualSize");
     expect(fake.setZoom).toHaveBeenLastCalledWith(1);
     await choose("settings");
-    expect(box.querySelector("dialog.settings")).not.toBeNull();
+    expect(document.body.querySelector("dialog.settings")).not.toBeNull();
     await choose("closeWindow");
     expect(fake.hideWindow).toHaveBeenCalledOnce();
     await choose("quit");
@@ -256,7 +256,7 @@ describe("kabuk", () => {
       a = commands.createPage({ title: "A" });
       b = commands.createPage({ title: "Işık" });
     });
-    await act(async () => box.querySelector<HTMLElement>(`[data-id="${a}"] [aria-label="Sayfa menüsü"]`)!.click());
+    await act(async () => document.body.querySelector<HTMLElement>(`[data-id="${a}"] [aria-label="Sayfa menüsü"]`)!.click());
     await click("Şuraya taşı…");
     const search = find("Ara") as HTMLInputElement;
     await act(async () => {
@@ -280,11 +280,11 @@ describe("kabuk", () => {
     const lastMenu = () => (fake.setMenu.mock.lastCall as unknown as [{ items: unknown[] }[]])[0];
     expect(lastMenu().flatMap((m) => m.items)).toEqual([]);
     await press(button, { key: ",", code: "Backslash", metaKey: true });
-    expect(box.querySelector("[role=alert]")?.textContent).toContain("Ayarlar");
+    expect(document.body.querySelector("[role=alert]")?.textContent).toContain("Ayarlar");
     await press(button, { key: "c", code: "KeyC", metaKey: true });
-    expect(box.querySelector("[role=alert]")?.textContent).toContain("sistem");
+    expect(document.body.querySelector("[role=alert]")?.textContent).toContain("sistem");
     await press(button, { key: "a", code: "KeyA" });
-    expect(box.querySelector("[role=alert]")?.textContent).toContain("⌘ veya ⌃");
+    expect(document.body.querySelector("[role=alert]")?.textContent).toContain("⌘ veya ⌃");
     expect(saved()).toBeUndefined();
     await press(button, { key: "i", code: "KeyI", metaKey: true, altKey: true });
     expect(saved()?.newPage).toMatchObject({ code: "KeyI", alt: true });
@@ -293,7 +293,7 @@ describe("kabuk", () => {
     await press(find("Tuşlara bas"), { key: "Backspace", code: "Backspace" });
     expect(saved()?.newPage).toBeNull();
     await click("Hepsini öntanımlıya döndür");
-    await act(async () => box.querySelector<HTMLElement>("[role=alertdialog] .button-main")!.click());
+    await act(async () => document.body.querySelector<HTMLElement>("[role=alertdialog] .button-main")!.click());
     expect(saved()).toEqual({});
     find("Yeni Sayfa kısayolunu değiştir, şu an ⌘N");
   });
@@ -316,9 +316,9 @@ describe("kabuk", () => {
       ),
     );
     expect(box.textContent).toContain("sağlam");
-    expect(box.querySelector("[role=alert]")).not.toBeNull();
+    expect(document.body.querySelector("[role=alert]")).not.toBeNull();
     broken = false;
-    await act(async () => box.querySelector("button")!.click());
+    await act(async () => document.body.querySelector("button")!.click());
     expect(box.textContent).toContain("düzeldi");
   });
 });

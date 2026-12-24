@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowsHorizontal,
   ArrowsOutCardinal,
+  ArrowsOutSimple,
   Copy,
   ImageSquare,
   LinkSimple,
@@ -25,6 +26,10 @@ import { ACTIONS, type ActionId, readOverrides, resolveShortcuts } from "../acti
 import { formatCombo, type Keymap, US_KEYMAP } from "../actions/keys";
 import { menuSpec } from "../actions/menu";
 import type { Commands } from "../commands";
+import { DatabaseView, starter } from "../database/DatabaseView";
+import { DatabaseContext, type DatabaseHost } from "../database/host";
+import { DATABASE } from "../database/model";
+import { databaseOf, RowFields } from "../database/Row";
 import { addFiles, followTimeLink } from "../editor/media";
 import { fileName, toMarkdown } from "../export/markdown";
 import { HistoryPanel } from "../history/HistoryPanel";
@@ -57,11 +62,12 @@ import { current, START, step, TRASH, visit } from "./history";
 import { PageView, Paper } from "./PageView";
 import { readExpanded, setExpanded } from "./PageTree";
 import { MissingView, readRecent, rememberPage, StartView } from "./places";
+import { RowPeek } from "./RowPeek";
 import { SaveNotice } from "./SaveNotice";
 import { Sidebar } from "./Sidebar";
 import { system as realSystem } from "./system";
 import { TrashView } from "./TrashView";
-import type { Target } from "./tree";
+import { shownInTree, type Target, treeChildren } from "./tree";
 
 interface Props {
   language: Language;
@@ -72,7 +78,7 @@ interface Props {
 
 type Overlay =
   | { name: "settings" }
-  | { name: "menu" | "pageMenu" | "font" | "cover"; id: string; anchor: Anchor }
+  | { name: "menu" | "pageMenu" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
   | { name: "search" }
   | { name: "move"; id: string; anchor: Anchor }
   | { name: "icon"; id: string };
@@ -119,12 +125,17 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const documents = useMemo(() => new Documents(space, language), [space, language]);
   /** Yandaki panelde geçmişi gösterilen sayfa. */
   const [panel, setPanel] = useState<string>();
+  /** Yanda açık duran satır ve başlığına odaklanma isteği. */
+  const [peeked, setPeeked] = useState({ id: "", title: 0 });
+  const peekEditor = useRef<Editor | null>(null);
+  const setPeekEditor = useCallback((ready: Editor | null) => void (peekEditor.current = ready), []);
   const [recording, setRecording] = useState(false);
   const [keymap, setKeymap] = useState<Keymap>(US_KEYMAP);
 
   const alive = (id: string) => id === TRASH || space.isLive(id);
   const place = current(history);
   const page = place !== null && space.isLive(place) ? space.page(place) : undefined;
+  const peek = page && peeked.id !== page.id && space.isLive(peeked.id) ? space.page(peeked.id) : undefined;
   const missing = place !== null && !alive(place);
   const back = step(history, -1, alive);
   const forward = step(history, 1, alive);
@@ -141,7 +152,13 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const overrides = useMemo(() => readOverrides(savedKeys), [savedKeys]);
   const shortcuts = useMemo(() => resolveShortcuts(keymap, overrides), [keymap, overrides]);
 
+  const closePeek = () => setPeeked(({ title }) => ({ id: "", title }));
+  const openPeek = (id: string, title = false) => {
+    setPanel(undefined);
+    setPeeked((old) => ({ id, title: title ? old.title + 1 : old.id === id ? old.title : 0 }));
+  };
   const open = (id: string, title = false) => {
+    closePeek();
     setHistory((now) => visit(now, id));
     setFocusTitle(({ count }) => ({ id: title ? id : "", count: count + 1 }));
   };
@@ -164,26 +181,40 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     );
   documents.onFiles = addTo;
   const create = (parent: string | null = null) => {
+    if (parent && space.page(parent)?.kind === DATABASE) {
+      if (space.page(parent)!.locked) return setToast({ text: t("database.locked") });
+      goTo(parent);
+      return openPeek(commands.addRow(parent), true);
+    }
     const id = commands.createPage({ parent });
     if (parent) setExpanded(space, parent, true);
     open(id, true);
+  };
+  const createDatabase = (parent: string | null, view?: "table" | "board" | "calendar") => {
+    const id = commands.createDatabase({ parent, icon: { name: "table", color: "blue" }, ...starter(t, view) });
+    if (parent) setExpanded(space, parent, true);
+    return id;
   };
   const move = (id: string, { parent, index }: Target) => {
     const revert = commands.movePage(id, parent, index);
     if (parent) setExpanded(space, parent, true);
     return revert;
   };
-  const goTo = (next: string | null) => setHistory((now) => visit(now, next));
+  const goTo = (next: string | null) => {
+    closePeek();
+    setHistory((now) => visit(now, next));
+  };
   /** Açık sayfa çöpe giderse gezilen en yakın sayfaya, yoksa başlangıca dönülür. */
   const trash = (id: string) => {
     const { title } = space.page(id)!;
     const wasOpen = place !== null && space.isInside(place, id) ? place : null;
     const revert = commands.trashPage(id);
     if (wasOpen) setHistory((now) => step(now, -1, alive) ?? visit(now, null));
-    // Satırı kalkan sayfanın odağı ağaçta kalsın.
+    // Satırı kalkan sayfanın odağı ağaçta, veritabanı satırınınki tabloda kalsın.
     requestAnimationFrame(() => {
       if (document.activeElement === document.body) {
-        document.querySelector<HTMLElement>("[role=treeitem][tabindex='0']")?.focus();
+        const next = document.querySelector<HTMLElement>(".table-row [tabindex='0']");
+        (next ?? document.querySelector<HTMLElement>("[role=treeitem][tabindex='0']"))?.focus();
       }
     });
     setToast({
@@ -215,7 +246,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   /** Arama kutusu gibi alanlar kendi yazdığını geri alır; başka her yerde sayfalar geri alınır. */
   const replay = (side: "undo" | "redo") => {
     const field = document.activeElement;
-    const written = field && documents.at(field);
+    // Yazının içinde duran veritabanındaki iş, yazının değil sayfaların geçmişindedir.
+    const written = field && !field.closest(".database, .database-name") && documents.at(field);
     if (written) return void written[side]();
     const own = field instanceof HTMLInputElement && field.type !== "radio" && !field.hasAttribute("data-app-undo");
     if (own) document.execCommand(side);
@@ -250,8 +282,14 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     find: () => page && setFind(({ count }) => ({ page: page.id, count: count + 1 })),
     toggleSidebar: () => space.putSetting("sidebar", !sidebar),
     toggleMode: () => setMode(shownMode === "dark" ? "light" : "dark"),
-    back: () => back && setHistory(back),
-    forward: () => forward && setHistory(forward),
+    back: () => {
+      closePeek();
+      if (back) setHistory(back);
+    },
+    forward: () => {
+      closePeek();
+      if (forward) setHistory(forward);
+    },
     actualSize: () => changeZoom(1),
     zoomIn: () => changeZoom(zoom * ZOOM_STEP),
     zoomOut: () => changeZoom(zoom / ZOOM_STEP),
@@ -315,20 +353,48 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       ),
     openNew: (id: string) => open(id, true),
     createSynced: (content: StoredContent) => commands.createSynced(content),
-    linkable: () => {
+    linkableFrom: (from: string | undefined) => {
       const recent = readRecent(space);
       const seen = new Set(recent.map(({ id }) => id));
-      return [...recent, ...space.livePages().filter(({ id }) => !seen.has(id))].filter(({ id }) => id !== place);
+      return [...recent, ...space.livePages().filter(({ id }) => !seen.has(id))].filter(({ id }) => id !== from);
     },
-    createPage: (title: string) => {
-      const id = commands.createPage({ parent: place, title });
-      if (place) setExpanded(space, place, true);
+    createIn: (parent: string | null, title: string) => {
+      const id = commands.createPage({ parent, title });
+      if (parent) setExpanded(space, parent, true);
       return id;
     },
+    createDatabaseIn: (parent: string | null, view: "table" | "board" | "calendar") => createDatabase(parent, view),
   });
-  const host = useMemo(
-    () => ({ ...actionsForEditor, documents, language, spellcheck }),
-    [actionsForEditor, documents, language, spellcheck],
+  const hostFor = (id: string | undefined) => ({
+    ...actionsForEditor,
+    documents,
+    language,
+    spellcheck,
+    linkable: () => actionsForEditor.linkableFrom(id),
+    createPage: (title: string) => actionsForEditor.createIn(id ?? null, title),
+    createDatabase: (view: "table" | "board" | "calendar") => actionsForEditor.createDatabaseIn(id ?? null, view),
+  });
+  const host = useMemo(() => hostFor(page?.id), [actionsForEditor, documents, language, spellcheck, page?.id]);
+  const peekHost = useMemo(() => hostFor(peek?.id), [actionsForEditor, documents, language, spellcheck, peek?.id]);
+  const rowActions = useStable({
+    peek: openPeek,
+    notify: (text: string, undo?: () => void) => setToast({ text, action: undo && { label: t("action.undo"), run: undo } }),
+    rowMenu: (id: string, anchor: Anchor) => setOverlay({ name: "rowMenu", id, anchor }),
+    addFiles: async (files: File[]) => {
+      const added: { file: string; name: string }[] = [];
+      for (const file of files) {
+        try {
+          added.push({ file: (await backend.addFile(file)).id, name: file.name });
+        } catch (error) {
+          setToast({ text: t(errorKind(error) === "invalid" ? "file.tooBig" : "file.addFailed", { name: file.name }) });
+        }
+      }
+      return added;
+    },
+  });
+  const databaseHost = useMemo<DatabaseHost>(
+    () => ({ ...rowActions, space, commands, language, openLink: actionsForEditor.openLink, openFile: actionsForEditor.openFile }),
+    [rowActions, actionsForEditor, space, commands, language],
   );
   // Yazının dışına bırakılan dosya pencerede açılıp uygulamanın yerini almasın.
   useEffect(() => {
@@ -380,7 +446,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       text: t("file.saved", { name: path.split(/[/\\]/).at(-1)! }),
       action: { label: t("file.reveal"), run: () => void backend.revealFile(path) },
     });
-  const exportNames = { untitled: t("page.untitled"), files: t("export.files") };
+  const exportNames = { untitled: t("page.untitled"), files: t("export.files"), name: t("field.title"), language };
   const exportPage = async (id: string) => {
     const page = space.page(id)!;
     const { texts, attachments } = await toMarkdown(space, [page], exportNames);
@@ -514,6 +580,29 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       { id: "trash", icon: <Trash />, label: t("page.trash"), danger: true, run: () => trash(id) },
     ];
   };
+  const rowMenu = (id: string): MenuItem[] => {
+    const locked = space.parentOf(space.page(id)!) !== null && space.page(space.page(id)!.parent!)!.locked;
+    return [
+      { id: "peek", icon: <SidebarSimple mirrored />, label: t("row.openSide"), run: () => openPeek(id) },
+      { id: "open", icon: <ArrowsOutSimple />, label: t("row.expand"), run: () => open(id) },
+      ...(locked
+        ? []
+        : ([
+            {
+              id: "duplicate",
+              icon: <Copy />,
+              label: t("page.duplicate"),
+              run: () =>
+                void commands
+                  .duplicatePage(id, (title) => t("page.copyName", { title: title || t("page.untitled") }))
+                  .catch(() => setToast({ text: t("page.duplicateFailed") })),
+            },
+            { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) },
+            "-",
+            { id: "trash", icon: <Trash />, label: t("page.trash"), danger: true, run: () => trash(id) },
+          ] as MenuItem[])),
+    ];
+  };
   const count = () => {
     if (!editor.current) return undefined;
     const { words, characters } = countText(summarize(toStored(editor.current.document as EditorBlock[])).text);
@@ -547,8 +636,9 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     const items: MenuItem[] = [];
     if (from !== null) items.push({ id: "", label: t("page.moveTop"), run: go(null, t("page.moveTop")) });
     const add = (parent: string | null, detail?: string) => {
-      for (const other of space.children(parent)) {
-        if (other.id === id) continue;
+      const inside = parent === null ? space.children(null) : treeChildren(space, space.page(parent)!);
+      for (const other of inside) {
+        if (other.id === id || other.kind === DATABASE) continue;
         const label = other.title || t("page.untitled");
         if (other.id !== from) {
           items.push({ id: other.id, icon: <PageIcon value={other.icon} />, label, detail, run: go(other.id, label) });
@@ -604,10 +694,12 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       </button>
     </>
   );
+  const home = page && databaseOf(page, (id) => space.page(id));
   const overlayPage = overlay && "id" in overlay && space.isLive(overlay.id) ? space.page(overlay.id) : undefined;
 
   return (
-    <div className="shell" data-sidebar={sidebar ? "" : undefined} data-panel={page && panel === page.id ? "" : undefined}>
+    <DatabaseContext value={databaseHost}>
+    <div className="shell" data-sidebar={sidebar ? "" : undefined} data-panel={page && (peek || panel === page.id) ? "" : undefined}>
       <Water on={look.motion} />
       {sidebar && (
         <aside className="sidebar" aria-label={t("sidebar.label")}>
@@ -618,7 +710,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             <Sidebar
               key="sidebar"
               space={space}
-              openId={page?.id ?? null}
+              openId={page ? shownInTree(space, page.id) : null}
               onOpen={open}
               onMove={move}
               onAdd={create}
@@ -626,6 +718,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onSearch={run.search}
               searchKeys={shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined}
               onNew={() => create()}
+              onNewDatabase={() => open(createDatabase(null), true)}
               onTrash={() => goTo(TRASH)}
               trashOpen={place === TRASH}
               onSettings={run.settings}
@@ -645,11 +738,16 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onCover={(anchor) => setOverlay({ name: "cover", id: page.id, anchor })}
               onMenu={(anchor) => setOverlay({ name: "pageMenu", id: page.id, anchor })}
               tools={tools}
+              home={home && { title: home.title || t("page.untitled"), onOpen: () => goTo(home.id) }}
               onEnter={() => {
                 const open = editor.current;
                 if (open) writeAtTop(open);
               }}
             >
+              {home && <RowFields row={page} editable={!page.locked && !home.locked} />}
+              {page.kind === DATABASE ? (
+                <DatabaseView database={page} find={find.page === page.id ? find.count : 0} />
+              ) : (
               <EditorView
                 page={page}
                 editable={!page.locked}
@@ -659,6 +757,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                 onFindClose={() => setFind(({ count }) => ({ page: "", count }))}
                 onReady={setEditor}
               />
+              )}
             </PageView>
           ) : (
             <Paper title={t(place === TRASH ? "trash.title" : "start.title")} tools={tools}>
@@ -676,7 +775,30 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           )}
         </Section>
       </main>
-      {page && panel === page.id && (
+      {peek && (
+        <Section key={peek.id}>
+          <RowPeek
+            page={peek}
+            commands={commands}
+            focusTitle={peeked.title}
+            onEnter={() => peekEditor.current && writeAtTop(peekEditor.current)}
+            onExpand={() => open(peek.id)}
+            onMenu={(anchor) => setOverlay({ name: "rowMenu", id: peek.id, anchor })}
+            onClose={closePeek}
+          >
+            <RowFields row={peek} editable={!peek.locked && !databaseOf(peek, (id) => space.page(id))?.locked} />
+            <EditorView
+              page={peek}
+              editable={!peek.locked}
+              host={peekHost}
+              find={0}
+              onFindClose={() => {}}
+              onReady={setPeekEditor}
+            />
+          </RowPeek>
+        </Section>
+      )}
+      {page && !peek && panel === page.id && (
         <Section>
           <HistoryPanel
             key={page.id}
@@ -752,6 +874,9 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           onClose={closeOverlay}
         />
       )}
+      {overlay?.name === "rowMenu" && overlayPage && (
+        <Menu label={t("page.menu")} items={rowMenu(overlay.id)} anchor={overlay.anchor} onClose={closeOverlay} />
+      )}
       {overlay?.name === "font" && overlayPage && (
         <Menu
           key="font"
@@ -790,5 +915,6 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       <Toast message={toast} onClose={closeToast} />
       <SaveNotice language={language} saver={space.saver} />
     </div>
+    </DatabaseContext>
   );
 }

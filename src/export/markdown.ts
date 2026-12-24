@@ -1,5 +1,7 @@
 import type { StoredBlock, StoredContent, StoredInline } from "../editor/format";
 import { readPageLink } from "../editor/format";
+import { DATABASE, type Field, readFields, valueOf } from "../database/model";
+import { textOf } from "../database/values";
 import type { Attachment, TextFile } from "../store/backend";
 import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
@@ -104,7 +106,7 @@ function write(blocks: StoredBlock[], places: Places): string {
     } else if (type === "table" && block.table) out = table(block, places);
     else if (type === "math") out = string("tex") && `$$\n${string("tex")}\n$$`;
     else if (type === "contents") out = "";
-    else if (type === "page") {
+    else if (type === "page" || type === "database") {
       const path = places.page(string("page"));
       const title = escape(places.title(string("page")));
       out = path ? `[${title}](${address(path)})` : title;
@@ -127,6 +129,28 @@ function write(blocks: StoredBlock[], places: Places): string {
   }
   // Liste maddeleri arasında boş satır olmaz; öbür bloklar boş satırla ayrılır.
   return parts.reduce((all, part, i) => all + (i ? (part.list && parts[i - 1]!.list ? "\n" : "\n\n") : "") + part.text, "");
+}
+
+/** Alanın dışarıya yazılan hâli. */
+function value(row: Page, field: Field, language: string, places: Places): string {
+  if (field.type !== "files") return escape(textOf(row, field, language)).replace(/\s*\n\s*/g, " ");
+  const files = (valueOf(row, field) ?? []) as { file: string; name: string }[];
+  return files.map(({ file, name }) => `[${escape(name)}](${address(places.file(file, name))})`).join(", ");
+}
+
+/** Veritabanının satırları, adları kendi sayfalarına bağlı bir tablo olarak. */
+function rowsTable(rows: readonly Page[], fields: Field[], title: string, language: string, places: Places): string {
+  const line = (cells: string[]) => `| ${cells.map((cell) => cell || " ").join(" | ")} |`;
+  const name = (row: Page) => {
+    const path = places.page(row.id);
+    const text = escape(places.title(row.id));
+    return path ? `[${text}](${address(path)})` : text;
+  };
+  return [
+    line([title, ...fields.map((field) => escape(field.name))]),
+    line(["---", ...fields.map(() => "---")]),
+    ...rows.map((row) => line([name(row), ...fields.map((field) => value(row, field, language, places))])),
+  ].join("\n");
 }
 
 /** Sayfa adı ya da ek adı, her işletim sisteminde dosya adı olabilecek hâlde. */
@@ -162,6 +186,9 @@ interface Names {
   untitled: string;
   /** Eklerin konduğu klasör. */
   files: string;
+  /** Veritabanı tablosunda satır adlarının başlığı. */
+  name: string;
+  language: string;
 }
 
 /** Verilen sayfaları, aralarındaki bağlantıları koruyarak Markdown dosyalarına çevirir. */
@@ -205,7 +232,7 @@ export async function toMarkdown(
     await find(blocks);
     const path = `${paths.get(page.id)!}.md`;
     const title = (id: string) => space.page(id)?.title || names.untitled;
-    const body = write(blocks, {
+    const places: Places = {
       title,
       page: (id) => (paths.has(id) ? relative(path, `${paths.get(id)!}.md`) : undefined),
       file: (id, name) => {
@@ -219,7 +246,19 @@ export async function toMarkdown(
       },
       synced: (id) => synced.get(id) ?? [],
       open: new Set(),
-    });
+    };
+    const parent = space.parentOf(page);
+    const home = parent === null ? undefined : space.page(parent);
+    const about =
+      home?.kind === DATABASE
+        ? readFields(home.fields)
+            .map((field) => ({ name: escape(field.name), text: value(page, field, names.language, places) }))
+            .filter(({ text }) => text)
+            .map(({ name, text }) => `- **${name}:** ${text}`)
+            .join("\n")
+        : "";
+    const rows = page.kind === DATABASE ? rowsTable(space.children(page.id), readFields(page.fields), names.name, names.language, places) : "";
+    const body = [about, rows, write(blocks, places)].filter(Boolean).join("\n\n");
     texts.push({ path, text: `# ${escape(title(page.id))}\n${body && `\n${body}\n`}` });
   }
   return { texts, attachments: [...files].map(([id, path]) => ({ id, path })) };

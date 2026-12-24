@@ -1,0 +1,162 @@
+import { CaretLeft, CaretRight, Plus } from "@phosphor-icons/react";
+import { useMemo, useRef, useState } from "react";
+import { addDays, dayDate, dayId, dayLabel } from "../editor/dates";
+import { Popover } from "../editor/Popover";
+import { useTranslate } from "../i18n";
+import type { Page } from "../store/types";
+import type { Anchor } from "../ui/Menu";
+import { monthDays, monthName, moveMonth, weekdayNames } from "./DatePicker";
+import { useDatabase } from "./host";
+import { anchorOf, groundOf } from "./menus";
+import { type DateValue, isLate, valueOf } from "./model";
+import { Ghost, useDrag } from "./parts";
+import type { ViewProps } from "./Table";
+import { momentId, timeLabel } from "./values";
+
+const MOST = 4;
+
+/** Tarihi verilen güne taşır; saati ve süresi aynı kalır. */
+export function moveTo(value: DateValue, day: string): DateValue {
+  const shift = Math.round((dayDate(day).getTime() - dayDate(value.start.slice(0, 10)).getTime()) / 86_400_000);
+  const move = (moment: string) => dayId(addDays(dayDate(moment.slice(0, 10)), shift)) + moment.slice(10);
+  return { start: move(value.start), ...(value.end && { end: move(value.end) }) };
+}
+
+export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps) {
+  const t = useTranslate();
+  const { space, commands, language, peek, rowMenu } = useDatabase();
+  const today = dayId(new Date());
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [all, setAll] = useState<{ day: string; anchor: Anchor }>();
+  const grid = useRef<HTMLDivElement>(null);
+  const by = groundOf(view, fields)!;
+  const days = useMemo(() => monthDays(month, language), [month, language]);
+  const [first, last] = [days[0]!, days.at(-1)!];
+  const onDay = useMemo(() => {
+    const found = new Map<string, Page[]>(days.map((day) => [day, []]));
+    for (const row of rows) {
+      const value = valueOf(row, by) as DateValue | undefined;
+      if (!value) continue;
+      const end = (value.end ?? value.start).slice(0, 10);
+      let day = value.start.slice(0, 10);
+      if (end < first || day > last) continue;
+      for (day = day < first ? first : day; day <= end && day <= last; day = dayId(addDays(dayDate(day), 1))) found.get(day)!.push(row);
+    }
+    // Saati olanlar saatine göre; olmayanlar başta.
+    const clock = (row: Page) => (valueOf(row, by) as DateValue).start.slice(11);
+    if (!view.sorts.length) for (const list of found.values()) list.sort((a, b) => clock(a).localeCompare(clock(b)));
+    return found;
+  }, [rows, days, by, first, last, view.sorts]);
+
+  /** Birkaç gün süren iş ortasından tutulunca, tutulan gün bırakılan güne gelir. */
+  const grabbed = useRef("");
+  const { drag, start } = useDrag<string>(
+    (x, y) => {
+      const cell = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-day]");
+      return cell && grid.current!.contains(cell) ? cell.dataset.day : undefined;
+    },
+    (id, day) => {
+      const value = valueOf(space.page(id)!, by) as DateValue | undefined;
+      if (!value || day === grabbed.current) return;
+      const shift = Math.round((dayDate(day).getTime() - dayDate(grabbed.current).getTime()) / 86_400_000);
+      commands.setValue(id, by.id, moveTo(value, dayId(addDays(dayDate(value.start.slice(0, 10)), shift))));
+    },
+  );
+  const now = momentId(Date.now());
+  const item = (row: Page, day: string, onOpen?: () => void) => {
+    const clock = (valueOf(row, by) as DateValue).start.split("T")[1];
+    return (
+      <button
+        key={row.id}
+        type="button"
+        data-drag
+        className="day-item"
+        data-late={isLate(row, by, fields, now) ? "" : undefined}
+        data-moving={drag?.id === row.id ? "" : undefined}
+        title={row.title || t("page.untitled")}
+        onPointerDown={(event) => {
+          if (!editable || row.locked || onOpen) return;
+          grabbed.current = day;
+          start(event, row.id);
+        }}
+        onClick={() => {
+          onOpen?.();
+          peek(row.id);
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          rowMenu(row.id, { x: event.clientX, y: event.clientY });
+        }}
+      >
+        {clock && <small>{timeLabel(clock, language)}</small>}
+        {row.title || t("page.untitled")}
+      </button>
+    );
+  };
+
+  return (
+    <div className="calendar">
+      <div className="month-bar">
+        <b>{monthName(month, language)}</b>
+        <button type="button" className="icon-button" aria-label={t("date.previousMonth")} onClick={() => setMonth(moveMonth(month, -1))}>
+          <CaretLeft />
+        </button>
+        <button type="button" className="button" onClick={() => setMonth(today.slice(0, 7))}>
+          {t("date.today")}
+        </button>
+        <button type="button" className="icon-button" aria-label={t("date.nextMonth")} onClick={() => setMonth(moveMonth(month, 1))}>
+          <CaretRight />
+        </button>
+      </div>
+      <div className="calendar-week" aria-hidden>
+        {weekdayNames(language).map((name) => (
+          <span key={name}>{name}</span>
+        ))}
+      </div>
+      <div ref={grid} className="calendar-days">
+        {days.map((day) => {
+          const list = onDay.get(day)!;
+          return (
+            <section
+              key={day}
+              data-day={day}
+              data-other={day.startsWith(month) ? undefined : ""}
+              data-today={day === today ? "" : undefined}
+              data-over={drag?.target === day ? "" : undefined}
+              aria-label={dayLabel(day, language)}
+            >
+              <header>
+                <span>{Number(day.slice(8))}</span>
+                {editable && (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t("calendar.add", { day: dayLabel(day, language) })}
+                    onClick={() => peek(onAdd({ [by.id]: { start: day } }), true)}
+                  >
+                    <Plus />
+                  </button>
+                )}
+              </header>
+              {list.slice(0, MOST).map((row) => item(row, day))}
+              {list.length > MOST && (
+                <button type="button" className="day-more" onClick={(event) => setAll({ day, anchor: anchorOf(event.currentTarget) })}>
+                  {t("calendar.more", { count: String(list.length - MOST) })}
+                </button>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      {all && (
+        <Popover label={dayLabel(all.day, language)} anchor={all.anchor} onClose={() => setAll(undefined)}>
+          <div className="menu-body">
+            <p>{dayLabel(all.day, language)}</p>
+            <div className="menu-list">{onDay.get(all.day)?.map((row) => item(row, all.day, () => setAll(undefined)))}</div>
+          </div>
+        </Popover>
+      )}
+      {drag && <Ghost x={drag.x} y={drag.y}>{space.page(drag.id)?.title || t("page.untitled")}</Ghost>}
+    </div>
+  );
+}

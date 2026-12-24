@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
-const field = () => place.querySelector("input")!;
+const field = () => document.body.querySelector("input")!;
 async function type(text: string) {
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), text);
@@ -37,7 +37,7 @@ async function type(text: string) {
   await settle();
 }
 const press = (key: string) => act(() => void field().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
-const rows = () => [...place.querySelectorAll("[role=option]")].map((row) => row.querySelector("b")!.textContent);
+const rows = () => [...document.body.querySelectorAll("[role=option]")].map((row) => row.querySelector("b")!.textContent);
 
 async function show(answer: (query: string) => Hit[] | Promise<Hit[]>) {
   const space = new Workspace({ pages: [], settings: {} }, { apply: async () => {}, content: async () => null });
@@ -64,13 +64,13 @@ it("boşken son sayfalar, yazınca sonuçlar; oklar ve Enter ile açılır", asy
   const { ids, onOpen } = await show(() => [hit(ids[0]!), hit(ids[1]!, "gece ışık yandı")]);
   expect(rows()).toHaveLength(3);
   expect(rows()).toContain("Adsız");
-  expect(place.querySelector(".finder-preview")!.textContent).toContain("ilk satır");
+  expect(document.body.querySelector(".finder-preview")!.textContent).toContain("ilk satır");
 
   await type("isik");
   expect(rows()).toEqual(["Işıklar", "Bahçe"]);
-  expect([...place.querySelectorAll("ul mark")].map((mark) => mark.textContent)).toEqual(["Işık", "ışık"]);
+  expect([...document.body.querySelectorAll("ul mark")].map((mark) => mark.textContent)).toEqual(["Işık", "ışık"]);
   press("ArrowDown");
-  expect(place.querySelector("[aria-selected=true]")!.id).toBe(field().getAttribute("aria-activedescendant"));
+  expect(document.body.querySelector("[aria-selected=true]")!.id).toBe(field().getAttribute("aria-activedescendant"));
   press("Enter");
   expect(onOpen).toHaveBeenCalledWith(ids[1]);
 });
@@ -95,7 +95,7 @@ it("arama başarısızsa oluşturma önerilmez", async () => {
   await show(() => Promise.reject(new Error("okunamadı")));
   await type("ışık");
   expect(rows()).toEqual([]);
-  expect(place.querySelector(".problem")!.textContent).toContain("Arama yapılamadı");
+  expect(document.body.querySelector(".problem")!.textContent).toContain("Arama yapılamadı");
 });
 
 it("üst üste binen eşleşmeler birleşir", () => {

@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 interface Props {
   label: string;
@@ -26,7 +27,8 @@ export function Layer({ label, className, role = "dialog", style, onClose, child
       if (before instanceof HTMLElement && before.isConnected) before.focus();
     };
   }, []);
-  return (
+  // Yazı alanının içinden açılan kutu, oranın biçimini ve tuşlarını almasın.
+  return createPortal(
     <dialog
       ref={ref}
       role={role}
@@ -48,6 +50,7 @@ export function Layer({ label, className, role = "dialog", style, onClose, child
       }}
     >
       {children}
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }

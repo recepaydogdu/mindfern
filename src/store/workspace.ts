@@ -143,7 +143,7 @@ export class Workspace {
   /** Verilen yere konacak sayfanın sıra değeri. */
   positionAt(parent: string | null, index: number, moving?: string): string {
     const siblings = this.children(parent).filter((p) => p.id !== moving);
-    const before = siblings[index - 1]?.position ?? null;
+    const before = siblings[Math.min(index, siblings.length) - 1]?.position ?? null;
     // Aynı sıra değerini taşıyan komşular olabilir; arasına girilemeyenler atlanır.
     const after = siblings.slice(Math.max(0, index)).find((p) => before === null || p.position > before);
     return generateKeyBetween(before, after?.position ?? null);
