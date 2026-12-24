@@ -260,6 +260,15 @@ export class Documents {
     }
   }
 
+  /** Sayfanın bütün içeriğini değiştirir. Açık sayfada ⌘Z ile geri alınabilir. */
+  async replace(id: string, content: Json) {
+    const blocks = fromStored(content);
+    const opening = this.editors.get(id);
+    if (!opening) return this.space.putContent(id, content);
+    const editor = await opening;
+    editor.replaceBlocks(editor.document, (blocks.length ? blocks : [{ type: "paragraph" }]) as never);
+  }
+
   /** İmlecin içinde olduğu editör; eşzamanlı bloğun içindeyse onunki. */
   at(element: Element): Editor | undefined {
     const root = element.closest(".bn-editor");

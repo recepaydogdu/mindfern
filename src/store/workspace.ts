@@ -202,6 +202,12 @@ export class Workspace {
     return this.contents.get(id)!;
   }
 
+  /** Şu anki hâli geçmişe ekler; ardından içerik değiştirilebilir. */
+  async keepVersion(id: string) {
+    await this.saver.flush();
+    this.saver.push([{ op: "keep", id }]);
+  }
+
   putContent(id: string, content: Json) {
     if (!this.pages.has(id)) throw new Error("Sayfa bulunamadı");
     this.drafts.delete(id);

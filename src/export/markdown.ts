@@ -1,0 +1,226 @@
+import type { StoredBlock, StoredContent, StoredInline } from "../editor/format";
+import { readPageLink } from "../editor/format";
+import type { Attachment, TextFile } from "../store/backend";
+import type { Page } from "../store/types";
+import type { Workspace } from "../store/workspace";
+
+interface Places {
+  title: (page: string) => string;
+  /** Sayfanın ya da ekin, yazılan dosyaya göre yeri. Dışarıda kalmışsa `undefined`. */
+  page: (page: string) => string | undefined;
+  file: (id: string, name: string) => string;
+  synced: (page: string) => StoredBlock[];
+  /** Şu an içi yazılan eşzamanlı bloklar; kendi kendini içeren sonsuza kadar açılmasın. */
+  open: Set<string>;
+}
+
+/** Metnin içinde kendiliğinden biçime dönüşecek işaretler. */
+const escape = (text: string) => text.replace(/[\\`*_[\]<>~|]/g, "\\$&");
+/** Satır başında liste, başlık veya ayraç sayılacak işaretler. */
+const escapeStart = (line: string) =>
+  line.replace(/^(\s*)([#+=-])/gm, "$1\\$2").replace(/^(\s*\d+)([.)])(?=\s|$)/gm, "$1\\$2");
+/** Parantez, Markdown'da adresin bittiği yer sanılır. */
+const brackets = (text: string) => text.replace(/\(/g, "%28").replace(/\)/g, "%29");
+const address = (path: string) => brackets(path.split("/").map(encodeURIComponent).join("/"));
+const url = (href: string) => brackets(href.replace(/[\s<>]/g, encodeURIComponent));
+
+function code(text: string) {
+  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
+  const fence = "`".repeat(longest + 1);
+  const pad = longest || /^\s.*\s$/s.test(text) ? " " : "";
+  return fence + pad + text + pad + fence;
+}
+
+function inline(items: StoredInline[] = [], places: Places): string {
+  return items
+    .map((item) => {
+      if ("date" in item) return item.date;
+      if ("page" in item) {
+        const path = places.page(item.page);
+        const title = escape(places.title(item.page));
+        return path ? `[${title}](${address(path)})` : title;
+      }
+      // İşaretler boşluğa bitişince Markdown'da biçim sayılmaz; boşluklar dışarıda kalır.
+      const [, before = "", core = "", after = ""] = /^(\s*)(.*?)(\s*)$/s.exec(item.text) ?? [];
+      if (!core) return item.text;
+      let text = item.code ? code(core) : escape(core);
+      if (item.underline) text = `<u>${text}</u>`;
+      if (item.strike) text = `~~${text}~~`;
+      if (item.italic) text = `*${text}*`;
+      if (item.bold) text = `**${text}**`;
+      if (item.link) {
+        const inside = readPageLink(item.link);
+        const path = inside ? places.page(inside.page) : undefined;
+        if (path) text = `[${text}](${address(path)})`;
+        else if (!item.link.startsWith("mindfern:")) text = `[${text}](${url(item.link)})`;
+      }
+      return before + text + after;
+    })
+    .join("");
+}
+
+const indent = (text: string, by: string) => text.replace(/^(?=.)/gm, by);
+const LISTS = new Set(["bullet", "number", "todo", "toggle"]);
+
+function table(block: StoredBlock, places: Places): string {
+  const rows = block.table!.rows.map((cells) =>
+    cells.map(({ content }) => inline(content, places).replace(/\s*\n\s*/g, "<br>") || " "),
+  );
+  const width = Math.max(1, ...rows.map((row) => row.length));
+  const line = (cells: string[]) => `| ${Array.from({ length: width }, (_, i) => cells[i] ?? " ").join(" | ")} |`;
+  // Markdown tablosunun ilk satırı hep başlıktır; başlıksız tabloda boş bırakılır.
+  const [head, ...rest] = block.table!.headerRows ? rows : [[], ...rows];
+  return [line(head ?? []), line(Array(width).fill("---")), ...rest.map(line)].join("\n");
+}
+
+function write(blocks: StoredBlock[], places: Places): string {
+  const parts: { text: string; list: boolean }[] = [];
+  let number = 0;
+  for (const block of blocks) {
+    const { type, props = {}, children = [] } = block;
+    const string = (name: string) => (typeof props[name] === "string" ? props[name] : "");
+    const line = inline(block.content, places);
+    const text = escapeStart(line).replace(/\n/g, "  \n");
+    const inside = children.length ? write(children, places) : "";
+    const join = (...pieces: string[]) => pieces.filter(Boolean).join("\n\n");
+    const list = LISTS.has(type);
+    number = type === "number" ? (number ? number + 1 : typeof props.start === "number" ? props.start : 1) : 0;
+    let out: string;
+    if (list) {
+      const mark = type === "number" ? `${number}. ` : type === "todo" ? `- [${props.done ? "x" : " "}] ` : "- ";
+      const pad = " ".repeat(type === "number" ? mark.length : 2);
+      out = mark + indent(text, pad).slice(text ? pad.length : 0) + (inside && `\n${indent(inside, pad)}`);
+    } else if (type === "heading") {
+      const level = typeof props.level === "number" ? props.level : 1;
+      out = join(line && `${"#".repeat(Math.min(level + 1, 6))} ${line.replace(/\n/g, " ")}`, inside);
+    } else if (type === "quote" || type === "callout") {
+      out = join(text, inside).replace(/^/gm, "> ").replace(/ +$/gm, (end) => (end.length > 1 ? end : ""));
+    } else if (type === "divider") out = "---";
+    else if (type === "code") {
+      const body = (block.content ?? []).map((item) => ("text" in item ? item.text : "")).join("");
+      const fence = "`".repeat(Math.max(3, ...[...body.matchAll(/`+/g)].map(([run]) => run.length + 1)));
+      const language = string("language");
+      out = `${fence}${language === "text" || language === "plaintext" ? "" : language}\n${body}\n${fence}`;
+    } else if (type === "table" && block.table) out = table(block, places);
+    else if (type === "math") out = string("tex") && `$$\n${string("tex")}\n$$`;
+    else if (type === "contents") out = "";
+    else if (type === "page") {
+      const path = places.page(string("page"));
+      const title = escape(places.title(string("page")));
+      out = path ? `[${title}](${address(path)})` : title;
+    } else if (type === "synced") {
+      const id = string("page");
+      out = "";
+      if (!places.open.has(id)) {
+        places.open.add(id);
+        out = write(places.synced(id), places);
+        places.open.delete(id);
+      }
+    } else if (type === "image" || type === "video" || type === "audio" || type === "file") {
+      const label = escape(string("caption") || string("name"));
+      out = `${type === "image" ? "!" : ""}[${label}](${address(places.file(string("file"), string("name")))})`;
+    } else if (type === "embed" || type === "bookmark") {
+      const about = escape(string("description"));
+      out = `[${escape(string("title") || string("url"))}](${url(string("url"))})${about && `  \n${about}`}`;
+    } else out = join(text, inside);
+    if (out) parts.push({ text: out, list });
+  }
+  // Liste maddeleri arasında boş satır olmaz; öbür bloklar boş satırla ayrılır.
+  return parts.reduce((all, part, i) => all + (i ? (part.list && parts[i - 1]!.list ? "\n" : "\n\n") : "") + part.text, "");
+}
+
+/** Sayfa adı ya da ek adı, her işletim sisteminde dosya adı olabilecek hâlde. */
+export function fileName(name: string, fallback: string): string {
+  const clean = name
+    .normalize("NFC")
+    .replace(/[/\\:*?"<>|\p{C}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[. ]+|[. ]+$/g, "");
+  return [...clean].slice(0, 80).join("").trim() || fallback;
+}
+
+/** Aynı klasörde ikinci kez geçen ada sayı ekler; büyük küçük harf ayrımına güvenilmez. */
+function unique(used: Set<string>, folder: string, name: string, end = ""): string {
+  for (let n = 1; ; n++) {
+    const path = `${folder}${name}${n > 1 ? ` ${n}` : ""}`;
+    const key = (path + end).toLowerCase();
+    if (used.has(key)) continue;
+    used.add(key);
+    return path;
+  }
+}
+
+/** `from` dosyasının klasöründen `to` dosyasına giden yol. */
+function relative(from: string, to: string): string {
+  const [a, b] = [from.split("/").slice(0, -1), to.split("/")];
+  let same = 0;
+  while (same < a.length && same < b.length - 1 && a[same] === b[same]) same++;
+  return [...a.slice(same).map(() => ".."), ...b.slice(same)].join("/");
+}
+
+interface Names {
+  untitled: string;
+  /** Eklerin konduğu klasör. */
+  files: string;
+}
+
+/** Verilen sayfaları, aralarındaki bağlantıları koruyarak Markdown dosyalarına çevirir. */
+export async function toMarkdown(
+  space: Workspace,
+  pages: readonly Page[],
+  names: Names,
+): Promise<{ texts: TextFile[]; attachments: Attachment[] }> {
+  const used = new Set<string>([names.files.toLowerCase()]);
+  const paths = new Map<string, string>();
+  const wanted = new Set(pages.map(({ id }) => id));
+  const place = (page: Page): string => {
+    const known = paths.get(page.id);
+    if (known) return known;
+    const parent = space.parentOf(page);
+    const folder = parent && wanted.has(parent) ? `${place(space.page(parent)!)}/` : "";
+    const path = unique(used, folder, fileName(page.title, names.untitled), ".md");
+    paths.set(page.id, path);
+    return path;
+  };
+  pages.forEach(place);
+
+  const files = new Map<string, string>();
+  const synced = new Map<string, StoredBlock[]>();
+  const blocksOf = async (id: string) => ((await space.content(id)) as unknown as StoredContent | null)?.blocks ?? [];
+  const texts: TextFile[] = [];
+  for (const page of pages) {
+    const blocks = await blocksOf(page.id);
+    const find = async (list: StoredBlock[]): Promise<void> => {
+      for (const { type, props, children } of list) {
+        const id = props?.page;
+        if (type === "synced" && typeof id === "string" && !synced.has(id)) {
+          synced.set(id, []);
+          const content = await blocksOf(id);
+          synced.set(id, content);
+          await find(content);
+        }
+        if (children) await find(children);
+      }
+    };
+    await find(blocks);
+    const path = `${paths.get(page.id)!}.md`;
+    const title = (id: string) => space.page(id)?.title || names.untitled;
+    const body = write(blocks, {
+      title,
+      page: (id) => (paths.has(id) ? relative(path, `${paths.get(id)!}.md`) : undefined),
+      file: (id, name) => {
+        let to = files.get(id);
+        if (!to) {
+          const [, stem = "", end = ""] = /^(.*?)(\.[^.]*)?$/s.exec(fileName(name, "file"))!;
+          to = unique(used, `${names.files}/`, stem || "file", end) + end;
+          files.set(id, to);
+        }
+        return relative(path, to);
+      },
+      synced: (id) => synced.get(id) ?? [],
+      open: new Set(),
+    });
+    texts.push({ path, text: `# ${escape(title(page.id))}\n${body && `\n${body}\n`}` });
+  }
+  return { texts, attachments: [...files].map(([id, path]) => ({ id, path })) };
+}

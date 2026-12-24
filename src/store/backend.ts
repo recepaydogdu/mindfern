@@ -1,5 +1,12 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { FileInfo, Json, Op, Snapshot } from "./types";
+import type { FileInfo, Json, Op, Snapshot, Version } from "./types";
+
+export type TextFile = { path: string; text: string };
+export type Attachment = { path: string; id: string };
+/** Geri gelen sayfalar, eski hâli geçmişine eklenenler ve bulunamayan ekler. */
+export type Restored = { pages: number; kept: number; missing_files: number };
+
+const UPLOAD_STEP = 8 * 1024 * 1024;
 
 /** Rust çekirdeğinin arayüze açtığı depolama işleri. */
 export const backend = {
@@ -21,6 +28,22 @@ export const backend = {
   revealFile: (path: string) => invoke<void>("file_reveal", { path }),
   /** YouTube oynatıcısını taşıyan, yalnız bu bilgisayardan görünen sayfanın adresi. */
   playerAddress: () => invoke<string>("player_address"),
+  versions: (page: string) => invoke<Version[]>("page_records", { table: "versions", page }),
+  clean: () => invoke<void>("store_clean"),
+  /** Bugünün yedeği yoksa alır. */
+  backUp: () => invoke<boolean>("backup_today"),
+  backups: () => invoke<{ day: string; size: number }[]>("backup_days"),
+  restoreDay: (day: string) => invoke<Restored>("backup_restore", { day }),
+  restoreFile: async (file: Blob) => {
+    for (let at = 0; at === 0 || at < file.size; at += UPLOAD_STEP) {
+      const part = new Uint8Array(await file.slice(at, at + UPLOAD_STEP).arrayBuffer());
+      await invoke<void>("backup_upload", part, { headers: at ? {} : { "x-first": "1" } });
+    }
+    return invoke<Restored>("backup_restore", { day: null });
+  },
+  exportText: (name: string, text: string) => invoke<string>("export_text", { name, text }),
+  exportZip: (name: string, texts: TextFile[], attachments: Attachment[], all: boolean) =>
+    invoke<string>("export_zip", { name, texts, attachments, all }),
   readSite: async (url: string) => {
     const answer = new Uint8Array(await invoke<ArrayBuffer>("site_read", { url }));
     const line = answer.indexOf(10);

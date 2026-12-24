@@ -48,21 +48,6 @@ export async function addFiles(editor: Editor, files: File[], onProblem: (file: 
   }
 }
 
-/** Dosya seçme penceresini açar; vazgeçilirse boş döner. */
-export function chooseFiles(accept: string): Promise<File[]> {
-  return new Promise((done) => {
-    const input = Object.assign(document.createElement("input"), { type: "file", accept, multiple: true, hidden: true });
-    const finish = () => {
-      input.remove();
-      done([...(input.files ?? [])]);
-    };
-    input.addEventListener("change", finish);
-    input.addEventListener("cancel", finish);
-    document.body.append(input);
-    input.click();
-  });
-}
-
 /** Ekrandaki oynatıcılar; zaman notuna tıklanınca ilgili ana gidilir. */
 const players = new Map<string, (seconds: number) => void>();
 const TIME_LINK = /^mindfern:\/\/time\/([\w-]+)\/(\d+)$/;

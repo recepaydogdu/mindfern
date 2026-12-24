@@ -1,4 +1,6 @@
 import {
+  ClockCounterClockwise,
+  DownloadSimple,
   ArrowLeft,
   ArrowRight,
   ArrowsHorizontal,
@@ -24,7 +26,10 @@ import { formatCombo, type Keymap, US_KEYMAP } from "../actions/keys";
 import { menuSpec } from "../actions/menu";
 import type { Commands } from "../commands";
 import { addFiles, followTimeLink } from "../editor/media";
-import { backend } from "../store/backend";
+import { fileName, toMarkdown } from "../export/markdown";
+import { HistoryPanel } from "../history/HistoryPanel";
+import { BACKUP } from "../settings/Backup";
+import { backend, type Restored } from "../store/backend";
 import { errorKind } from "../store/types";
 import { writeAtTop } from "../editor/blocks";
 import { Documents } from "../editor/documents";
@@ -95,6 +100,9 @@ export function Shell(props: Props) {
   );
 }
 
+/** Geri yüklemenin sonucu, uygulama yeniden açılınca gösterilir. */
+const RESTORED = "restored";
+
 function ShellBody({ language, space, commands, system = realSystem }: Props) {
   useSyncExternalStore(space.subscribe, () => space.version, () => space.version);
   const t = useTranslate();
@@ -107,6 +115,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const editor = useRef<Editor | null>(null);
   const setEditor = useCallback((ready: Editor | null) => void (editor.current = ready), []);
   const documents = useMemo(() => new Documents(space, language), [space, language]);
+  /** Yandaki panelde geçmişi gösterilen sayfa. */
+  const [panel, setPanel] = useState<string>();
   const [recording, setRecording] = useState(false);
   const [keymap, setKeymap] = useState<Keymap>(US_KEYMAP);
 
@@ -329,6 +339,77 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       removeEventListener("drop", stop);
     };
   }, []);
+  const daily = space.setting(BACKUP) !== false;
+  const backUp = useRef(() => {});
+  const backupWarned = useRef(false);
+  backUp.current = () => {
+    if (!daily) return;
+    backend.backUp().catch((error) => {
+      console.error("Günlük yedek alınamadı", error);
+      if (!backupWarned.current) setToast({ text: t("backup.dailyFailed") });
+      backupWarned.current = true;
+    });
+  };
+  useEffect(() => {
+    // Açılışı yavaşlatmasın diye biraz sonra başlar.
+    const first = setTimeout(() => {
+      backend.clean().catch((error) => console.error("Temizlik yapılamadı", error));
+      backUp.current();
+    }, 4000);
+    const hourly = setInterval(() => backUp.current(), 60 * 60 * 1000);
+    const done = sessionStorage.getItem(RESTORED);
+    sessionStorage.removeItem(RESTORED);
+    if (done) {
+      const { pages, kept, missing_files } = JSON.parse(done) as Restored;
+      const parts = [t(pages ? "backup.restored" : "backup.nothing", { count: String(pages) })];
+      if (kept) parts.push(t("backup.kept", { count: String(kept) }));
+      if (missing_files) parts.push(t("backup.missing", { count: String(missing_files) }));
+      // Uzun bildirim okunabilsin diye düğmeli olanlar kadar kalır.
+      setToast({ text: parts.join(" "), action: { label: t("dialog.close"), run: () => {} } });
+    }
+    return () => {
+      clearTimeout(first);
+      clearInterval(hourly);
+    };
+  }, [t]);
+  const saved = (path: string) =>
+    setToast({
+      text: t("file.saved", { name: path.split(/[/\\]/).at(-1)! }),
+      action: { label: t("file.reveal"), run: () => void backend.revealFile(path) },
+    });
+  const exportNames = { untitled: t("page.untitled"), files: t("export.files") };
+  const exportPage = async (id: string) => {
+    const page = space.page(id)!;
+    const { texts, attachments } = await toMarkdown(space, [page], exportNames);
+    const name = fileName(page.title, t("page.untitled"));
+    saved(
+      attachments.length
+        ? await backend.exportZip(`${name}.zip`, texts, attachments, false)
+        : await backend.exportText(`${name}.md`, texts[0]!.text),
+    );
+  };
+  const exportAll = async () => {
+    await space.saver.flush();
+    const { texts, attachments } = await toMarkdown(space, space.livePages(), exportNames);
+    const day = new Date().toLocaleDateString("sv");
+    saved(await backend.exportZip(`Mindfern ${day}.zip`, texts, attachments, true));
+  };
+  const restoreBackup = async (restore: () => Promise<Restored>) => {
+    if (!(await space.saver.flush())) throw new Error("Bekleyen kayıt yazılamadı");
+    sessionStorage.setItem(RESTORED, JSON.stringify(await restore()));
+    location.reload();
+  };
+  const restoreVersion = async (id: string, content: Json) => {
+    const before = await space.content(id);
+    const put = (next: Json) =>
+      documents.replace(id, next).catch((error) => {
+        console.error("Geri getirilemedi", error);
+        setToast({ text: t("history.restoreFailed") });
+      });
+    await space.keepVersion(id);
+    await put(content);
+    setToast({ text: t("history.restored"), action: { label: t("action.undo"), run: () => void put(before) } });
+  };
   const trashDays = readTrashDays(space);
   const eraseExpired = useRef(() => {});
   eraseExpired.current = () => commands.eraseExpired(trashDays);
@@ -417,6 +498,13 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         icon: <ArrowsOutCardinal />,
         label: t("page.moveTo"),
         run: () => setOverlay({ name: "move", id, anchor }),
+      },
+      { id: "history", icon: <ClockCounterClockwise />, label: t("history.title"), run: () => (openPage(id), setPanel(id)) },
+      {
+        id: "export",
+        icon: <DownloadSimple />,
+        label: t("export.markdown"),
+        run: () => void exportPage(id).catch(() => setToast({ text: t("export.failed") })),
       },
       { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) },
       "-",
@@ -516,7 +604,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const overlayPage = overlay && "id" in overlay && space.isLive(overlay.id) ? space.page(overlay.id) : undefined;
 
   return (
-    <div className="shell" data-sidebar={sidebar ? "" : undefined}>
+    <div className="shell" data-sidebar={sidebar ? "" : undefined} data-panel={page && panel === page.id ? "" : undefined}>
       <Water on={look.motion} />
       {sidebar && (
         <aside className="sidebar" aria-label={t("sidebar.label")}>
@@ -583,6 +671,18 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           )}
         </Section>
       </main>
+      {page && panel === page.id && (
+        <Section>
+          <HistoryPanel
+            key={page.id}
+            space={space}
+            page={page}
+            language={language}
+            onRestore={(content) => restoreVersion(page.id, content)}
+            onClose={() => setPanel(undefined)}
+          />
+        </Section>
+      )}
       {overlay?.name === "settings" && (
         <Settings
           appearance={{
@@ -605,6 +705,13 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                 },
               });
             },
+          }}
+          backup={{
+            language,
+            daily,
+            onDaily: (on) => space.putSetting(BACKUP, on),
+            onRestore: restoreBackup,
+            onExport: exportAll,
           }}
           shortcuts={shortcuts}
           overrides={overrides}

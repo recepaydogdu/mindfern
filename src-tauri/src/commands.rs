@@ -1,5 +1,6 @@
 //! Arayüzün çağırabildiği işler.
 
+use crate::store::backup::{self, Attachment, Day, Restored, TextFile};
 use crate::store::{ErrorKind, FileInfo, Op, Result, Snapshot, Store, StoreError, Table};
 use crate::{files, images};
 use serde_json::{Map, Value};
@@ -243,4 +244,114 @@ pub fn player_address() -> Result<String> {
         kind: ErrorKind::Other,
         message: e.to_string(),
     })
+}
+
+/// Hiçbir yerde kalmamış dosyaları temizler; açılışta bir kez çağrılır.
+#[tauri::command]
+pub async fn store_clean(app: AppHandle) -> Result<()> {
+    run(app, |_, store| opened(store)?.clean()).await
+}
+
+/// Depoyu yalnız okuyan işler; bu sırada yazmak beklemez.
+async fn read<T: Send + 'static>(
+    app: AppHandle,
+    work: impl FnOnce(&Store) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let dir = app.state::<Data>().dir.clone();
+    spawn_blocking(move || work(&Store::reader(&dir)?))
+        .await
+        .map_err(|e| StoreError {
+            kind: ErrorKind::Other,
+            message: e.to_string(),
+        })?
+}
+
+/// Bugünün yedeği yoksa alır.
+#[tauri::command]
+pub async fn backup_today(app: AppHandle) -> Result<bool> {
+    read(app, |store| store.back_up_today()).await
+}
+
+#[tauri::command]
+pub async fn backup_days(app: AppHandle) -> Result<Vec<Day>> {
+    let dir = app.state::<Data>().dir.clone();
+    run(app, move |_, _| backup::days(&dir)).await
+}
+
+const UPLOADED: &str = "gelen-yedek";
+
+/// Seçilen yedek dosyası parça parça gelir; büyük dosya belleğe bütün olarak alınmaz.
+#[tauri::command]
+pub async fn backup_upload(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<()> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(StoreError::invalid("yedek verisi yok"));
+    };
+    let bytes = bytes.clone();
+    let first = request.headers().get("x-first").is_some();
+    run(app, move |dir, _| {
+        use std::io::Write;
+        let mut file = std::fs::File::options()
+            .create(true)
+            .write(true)
+            .append(!first)
+            .truncate(first)
+            .open(dir.join(UPLOADED))?;
+        file.write_all(&bytes)?;
+        Ok(())
+    })
+    .await
+}
+
+/// Bir günün yedeğini, gün verilmezse az önce gelen dosyayı geri yükler.
+#[tauri::command]
+pub async fn backup_restore(app: AppHandle, day: Option<String>) -> Result<Restored> {
+    run(app, move |dir, store| {
+        let store = opened(store)?;
+        match day {
+            Some(day) => store.restore_day(&day),
+            None => {
+                let path = dir.join(UPLOADED);
+                let done = store.restore(&path);
+                let _ = std::fs::remove_file(path);
+                done
+            }
+        }
+    })
+    .await
+}
+
+/// Metni İndirilenler'e kaydeder ve yerini döndürür.
+#[tauri::command]
+pub async fn export_text(app: AppHandle, name: String, text: String) -> Result<PathBuf> {
+    let dir = downloads(&app)?;
+    run(app, move |_, _| {
+        files::save_to(&dir, &name, text.as_bytes())
+    })
+    .await
+}
+
+/// Metinleri ve ekleri tek zip'te verir. `all` ise geri yüklenebilir veriyi de ekler.
+#[tauri::command]
+pub async fn export_zip(
+    app: AppHandle,
+    name: String,
+    texts: Vec<TextFile>,
+    attachments: Vec<Attachment>,
+    all: bool,
+) -> Result<PathBuf> {
+    let dir = downloads(&app)?;
+    read(app, move |store| {
+        let path = files::save_to(&dir, &name, &[])?;
+        let written = if all {
+            store.export_all(&path, &texts, &attachments)
+        } else {
+            store.export_some(&path, &texts, &attachments)
+        };
+        if let Err(error) = written {
+            let _ = std::fs::remove_file(&path);
+            return Err(error);
+        }
+        Ok(path)
+    })
+    .await
 }

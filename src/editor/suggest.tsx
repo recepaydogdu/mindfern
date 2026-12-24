@@ -8,7 +8,8 @@ import { PageIcon } from "../ui/PageIcon";
 import { type BlockKind, newBlock, OTHER_KINDS, PAGE_KINDS, putBlock, RICH_KINDS, TEXT_KINDS } from "./blocks";
 import { addDays, dayId, dayLabel } from "./dates";
 import type { EditorHost } from "./host";
-import { chooseFiles, FILE_KINDS } from "./media";
+import { chooseFiles } from "../ui/files";
+import { FILE_KINDS } from "./media";
 import type { Editor } from "./schema";
 
 export interface Suggestion {

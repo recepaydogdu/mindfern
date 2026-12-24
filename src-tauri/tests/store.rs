@@ -567,3 +567,303 @@ fn oynatici_sayfasi_yalniz_bilinen_istege_yanit_verir() {
     assert!(ask(host).starts_with("HTTP/1.1 200"));
     assert!(ask("kotu.example").starts_with("HTTP/1.1 404"));
 }
+
+/// Son sürümü verilen süre kadar eskitir.
+fn age_versions(store: &Store, minutes: i64) {
+    let sql = "UPDATE versions SET changed_at = changed_at - ?1";
+    store.connection().execute(sql, [minutes * 60_000]).unwrap();
+}
+
+fn versions(store: &Store, page: &str) -> Vec<String> {
+    let records = store.page_records(Table::Versions, page).unwrap();
+    let text =
+        |r: &serde_json::Map<String, Value>| r["content"][0]["text"].as_str().map(str::to_owned);
+    records.iter().filter_map(text).collect()
+}
+
+#[test]
+fn surumler_on_dakikada_bir_saklanir_ve_kirkta_durur() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    store
+        .apply(&[
+            put(Table::Pages, "a", json!({ "title": "A" })),
+            content("a", "bir"),
+        ])
+        .unwrap();
+    assert!(versions(&store, "a").is_empty());
+    store.apply(&[content("a", "iki")]).unwrap();
+    store.apply(&[content("a", "üç")]).unwrap();
+    assert_eq!(versions(&store, "a"), ["bir"]);
+    age_versions(&store, 11);
+    // Aynı içeriği yeniden yazmak sürüm oluşturmaz.
+    store.apply(&[content("a", "üç")]).unwrap();
+    assert_eq!(versions(&store, "a").len(), 1);
+    store.apply(&[content("a", "dört")]).unwrap();
+    assert_eq!(versions(&store, "a").len(), 2);
+    // Geri getirmeden önce şu anki hâl süreye bakılmadan saklanır; ikinci kez saklanmaz.
+    let keep = Op::Keep { id: "a".into() };
+    store.apply(&[keep.clone(), keep]).unwrap();
+    let mut texts = versions(&store, "a");
+    texts.sort();
+    assert_eq!(texts, ["bir", "dört", "üç"]);
+    for n in 0..60 {
+        age_versions(&store, 11);
+        store.apply(&[content("a", &format!("sayı {n}"))]).unwrap();
+    }
+    let texts = versions(&store, "a");
+    assert_eq!(texts.len(), 40);
+    assert!(texts.contains(&"sayı 58".into()) && !texts.contains(&"bir".into()));
+}
+
+fn sample(dir: &std::path::Path) -> (Store, String) {
+    let mut store = Store::open(dir).unwrap();
+    let file = store
+        .add_file("not.txt", "text/plain", "ek içeriği".as_bytes())
+        .unwrap()
+        .id;
+    let page = |title: &str, parent: Value| json!({ "title": title, "parent": parent, "created_at": 5, "icon": { "emoji": "🌿" } });
+    store
+        .apply(&[
+            put(Table::Pages, "a", page("Işıklı", Value::Null)),
+            content("a", "ilk hâli"),
+            content("a", "ığdır"),
+            put(Table::Pages, "b", page("Alt", json!("a"))),
+            Op::Content {
+                id: "b".into(),
+                content: json!([{ "file": file }]),
+                text: "ek".into(),
+                links: vec!["a".into()],
+                tasks: vec![Task {
+                    block: "x".into(),
+                    text: "iş".into(),
+                    done: true,
+                }],
+            },
+            put(
+                Table::Pages,
+                "c",
+                json!({ "title": "Çöpte", "trashed_at": 9 }),
+            ),
+            put(
+                Table::Comments,
+                "y",
+                json!({ "page": "a", "text": "yorum" }),
+            ),
+            put(Table::Settings, "mode", json!({ "value": "dark" })),
+        ])
+        .unwrap();
+    (store, file)
+}
+
+/// Karşılaştırılacak her şey.
+fn everything(store: &Store) -> Value {
+    let list = |sql: &str| -> Vec<String> {
+        let mut query = store.connection().prepare(sql).unwrap();
+        let rows = query.query_map([], |r| r.get(0)).unwrap();
+        rows.map(Result::unwrap).collect()
+    };
+    json!({
+        "snapshot": store.snapshot().unwrap(),
+        "contents": list("SELECT page || content || text FROM contents ORDER BY page"),
+        "links": list("SELECT source || target FROM links"),
+        "tasks": list("SELECT page || block || text || done FROM tasks"),
+        "comments": list("SELECT id || page || text FROM comments"),
+        "versions": list("SELECT id || page || title || content || created_at FROM versions"),
+        "files": list("SELECT id || name || mime || size FROM files"),
+        "search": hits(store, "ığdır"),
+    })
+}
+
+#[test]
+fn yedekten_bos_uygulamaya_donulur() {
+    use mindfern_lib::store::backup::{days, Attachment, TextFile};
+    let (one, two, three) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let (store, file) = sample(one.path());
+    let before = everything(&store);
+
+    // Tek dosyada dışa aktarılan her şey, eklerle birlikte.
+    let out = one.path().join("hepsi.zip");
+    let texts = [TextFile {
+        path: "Işıklı.md".into(),
+        text: "# Işıklı".into(),
+    }];
+    store
+        .export_all(
+            &out,
+            &texts,
+            &[Attachment {
+                path: "dosyalar/not.txt".into(),
+                id: file.clone(),
+            }],
+        )
+        .unwrap();
+    let listed = Command::new("/usr/bin/unzip")
+        .arg("-l")
+        .arg(&out)
+        .output()
+        .unwrap();
+    let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
+    assert!(
+        listed.contains("dosyalar/not.txt") && listed.contains("mindfern.json"),
+        "{listed}"
+    );
+    let mut empty = Store::open(two.path()).unwrap();
+    let done = empty.restore(&out).unwrap();
+    assert_eq!((done.pages, done.kept, done.missing_files), (3, 0, 0));
+    assert_eq!(everything(&empty), before);
+    assert_eq!(
+        fs::read(empty.file_path(&file).unwrap()).unwrap(),
+        "ek içeriği".as_bytes()
+    );
+    // İkinci kez yüklemek hiçbir şeyi değiştirmez.
+    assert_eq!(empty.restore(&out).unwrap().pages, 0);
+    assert_eq!(everything(&empty), before);
+
+    // Günlük yedek; dosyalar yedek klasöründe durur.
+    let reader = Store::reader(one.path()).unwrap();
+    assert!(reader.back_up_today().unwrap());
+    assert!(!reader.back_up_today().unwrap());
+    let day = days(one.path()).unwrap().remove(0).day;
+    fs::create_dir_all(three.path()).unwrap();
+    let copied = Command::new("/bin/cp")
+        .arg("-R")
+        .arg(one.path().join("backups"))
+        .arg(three.path())
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    let mut empty = Store::open(three.path()).unwrap();
+    assert!(!Store::reader(three.path())
+        .unwrap()
+        .back_up_today()
+        .unwrap());
+    empty.restore_day(&day).unwrap();
+    assert_eq!(everything(&empty), before);
+    assert_eq!(
+        empty.restore_day("../../x").unwrap_err().kind,
+        ErrorKind::Invalid
+    );
+}
+
+#[test]
+fn geri_yukleme_bugunku_notlari_ezmez() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, file) = sample(dir.path());
+    Store::reader(dir.path()).unwrap().back_up_today().unwrap();
+    let day = mindfern_lib::store::backup::days(dir.path())
+        .unwrap()
+        .remove(0)
+        .day;
+    store
+        .apply(&[
+            Op::Erase {
+                table: Table::Pages,
+                ids: vec!["b".into()],
+            },
+            put(Table::Pages, "d", json!({ "title": "Yeni" })),
+            put(
+                Table::Pages,
+                "a",
+                json!({ "title": "Yeni ad", "parent": "d" }),
+            ),
+            content("a", "bugün yazılan"),
+            put(Table::Settings, "mode", json!({ "value": "light" })),
+        ])
+        .unwrap();
+    assert!(!store.file_path(&file).unwrap().exists());
+    let done = store.restore_day(&day).unwrap();
+    assert_eq!((done.pages, done.kept, done.missing_files), (1, 1, 0));
+    let page = |id: &str| {
+        store
+            .snapshot()
+            .unwrap()
+            .pages
+            .into_iter()
+            .find(|p| p["id"] == id)
+            .unwrap()
+    };
+    assert_eq!(page("a")["title"], "Yeni ad");
+    assert_eq!(page("b")["parent"], "a");
+    assert_eq!(
+        store.content("a").unwrap().unwrap()[0]["text"],
+        "bugün yazılan"
+    );
+    assert!(versions(&store, "a").contains(&"ığdır".into()));
+    assert_eq!(store.snapshot().unwrap().settings["mode"], "light");
+    assert!(store.file_path(&file).unwrap().exists());
+
+    // Yedek olmayan dosyalar.
+    let other = dir.path().join("x");
+    for bytes in [&b"{\"app\":\"baska\"}"[..], b"PK bozuk", b""] {
+        fs::write(&other, bytes).unwrap();
+        assert_eq!(store.restore(&other).unwrap_err().kind, ErrorKind::Invalid);
+    }
+}
+
+#[test]
+fn on_dort_yedek_kalir_ve_bosta_kalanlar_temizlenir() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, file) = sample(dir.path());
+    let folder = dir.path().join("backups");
+    Store::reader(dir.path()).unwrap().back_up_today().unwrap();
+    let today = mindfern_lib::store::backup::days(dir.path())
+        .unwrap()
+        .remove(0)
+        .day;
+    let made = folder.join(format!("{today}.zip"));
+    for day in 10..30 {
+        fs::copy(&made, folder.join(format!("2020-01-{day}.zip"))).unwrap();
+    }
+    fs::write(folder.join("files").join("0".repeat(64)), "eski").unwrap();
+    fs::remove_file(&made).unwrap();
+    Store::reader(dir.path()).unwrap().back_up_today().unwrap();
+    let days = mindfern_lib::store::backup::days(dir.path()).unwrap();
+    assert_eq!(
+        (days.len(), &days[0].day, days[13].day.as_str()),
+        (14, &today, "2020-01-17")
+    );
+    let names: Vec<_> = fs::read_dir(folder.join("files"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(names, [file.as_str()]);
+
+    // Sayfadan çıkarılmış dosya ve hiçbir sayfada kalmamış eşzamanlı içerik.
+    let loose = store.add_file("x", "text/plain", b"bosta").unwrap().id;
+    store
+        .apply(&[
+            put(Table::Pages, "s1", json!({ "kind": "synced" })),
+            put(Table::Pages, "s2", json!({ "kind": "synced" })),
+            Op::Content {
+                id: "a".into(),
+                content: json!([{ "page": "s1" }]),
+                text: "s".into(),
+                links: vec![],
+                tasks: vec![],
+            },
+        ])
+        .unwrap();
+    store.clean().unwrap();
+    assert!(
+        store.file_path(&loose).unwrap().exists(),
+        "yeni dosya hemen silinmez"
+    );
+    store
+        .connection()
+        .execute_batch("UPDATE files SET created_at = 1; UPDATE pages SET changed_at = 1")
+        .unwrap();
+    store.clean().unwrap();
+    assert!(!store.file_path(&loose).unwrap().exists() && store.file_path(&file).unwrap().exists());
+    assert_eq!(
+        count(
+            &store,
+            "SELECT count(*) FROM pages WHERE id IN ('s1', 's2')"
+        ),
+        1
+    );
+}

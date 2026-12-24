@@ -29,11 +29,20 @@ export type Task = { block: string; text: string; done: boolean };
 export type Op =
   | { op: "put"; table: Table; id: string; set: Record<string, unknown> }
   | { op: "content"; id: string; content: Json; text: string; links: string[]; tasks: Task[] }
+  | { op: "keep"; id: string }
   | { op: "erase"; table: Table; ids: string[] };
 
 export interface Snapshot {
   pages: Page[];
   settings: Record<string, Json>;
+}
+
+/** Sayfanın saklanmış eski hâli. */
+export interface Version {
+  id: string;
+  title: string;
+  content: Json;
+  created_at: number;
 }
 
 export interface FileInfo {

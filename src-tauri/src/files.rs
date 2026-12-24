@@ -193,8 +193,12 @@ pub fn can_open(name: &str) -> bool {
 
 /// Adı doluysa sonuna sayı ekleyerek kopyalar; var olan dosyanın üstüne yazmaz.
 pub fn copy_to(dir: &Path, name: &str, source: &Path) -> Result<PathBuf> {
+    save_to(dir, name, &fs::read(source)?)
+}
+
+/// Verilen adla yazar; ad doluysa sonuna sayı ekler. Boş içerikle yalnız yer ayrılır.
+pub fn save_to(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf> {
     fs::create_dir_all(dir)?;
-    let bytes = fs::read(source)?;
     let name = safe_name(name);
     let (stem, end) = match name.rsplit_once('.') {
         Some((stem, end)) => (stem, format!(".{end}")),
@@ -207,7 +211,7 @@ pub fn copy_to(dir: &Path, name: &str, source: &Path) -> Result<PathBuf> {
         });
         match File::options().write(true).create_new(true).open(&path) {
             Ok(mut file) => {
-                file.write_all(&bytes)?;
+                file.write_all(bytes)?;
                 return Ok(path);
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,

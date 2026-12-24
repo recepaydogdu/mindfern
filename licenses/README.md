@@ -21,5 +21,6 @@ Uygulamayla birlikte dağıtılan parçalar ve lisans dosyaları.
 | KaTeX ve yazı tipleri | MIT, SIL OFL 1.1 | `katex.txt` |
 | Shiki ve dil tanımları | MIT | `shiki.txt` |
 | prosemirror-highlight | MIT | `prosemirror-highlight.txt` |
+| zip (Rust) | MIT | `zip.txt` |
 
 Rust bağımlılıklarının tam dökümü yayımdan önce çıkarılacak.

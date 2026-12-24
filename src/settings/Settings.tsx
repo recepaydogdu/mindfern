@@ -1,4 +1,4 @@
-import { Files, Keyboard, MagnifyingGlass, Palette, X } from "@phosphor-icons/react";
+import { ClockCounterClockwise, Files, Keyboard, MagnifyingGlass, Palette, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useState } from "react";
 import packageInfo from "../../package.json";
@@ -10,10 +10,11 @@ import { Layer } from "../ui/Layer";
 import { fold } from "../ui/Menu";
 import { Section } from "../ui/Section";
 import { Appearance, APPEARANCE_KEYS, type AppearanceProps } from "./Appearance";
+import { Backup, BACKUP_KEYS, type BackupProps } from "./Backup";
 import { ShortcutList } from "./ShortcutList";
 import { TRASH_CHOICES, type TrashDays } from "./trash";
 
-type Tab = "appearance" | "pages" | "shortcuts";
+type Tab = "appearance" | "pages" | "shortcuts" | "backup";
 
 /** Sekmeler ve aramada bulunabilmeleri için içlerindeki ayarların adları. */
 const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: MessageKey[] }[] = [
@@ -35,10 +36,17 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
     label: "settings.shortcuts",
     contents: ACTION_IDS.map((id) => ACTIONS[id].label),
   },
+  {
+    id: "backup",
+    icon: ClockCounterClockwise,
+    label: "backup.title",
+    contents: BACKUP_KEYS,
+  },
 ];
 
 interface Props extends ComponentProps<typeof ShortcutList> {
   appearance: AppearanceProps;
+  backup: BackupProps;
   spellcheck: boolean;
   onSpellcheck: (on: boolean) => void;
   trashDays: TrashDays;
@@ -48,7 +56,7 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   onClose: () => void;
 }
 
-export function Settings({ appearance, spellcheck, onSpellcheck, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
+export function Settings({ appearance, backup, spellcheck, onSpellcheck, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>("appearance");
   const [query, setQuery] = useState("");
@@ -117,6 +125,7 @@ export function Settings({ appearance, spellcheck, onSpellcheck, trashDays, onTr
               </SettingRow>
             </ul>
           )}
+          {shown === "backup" && <Backup {...backup} />}
           {shown === "shortcuts" && <ShortcutList {...shortcutProps} />}
         </Section>
       </section>

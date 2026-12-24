@@ -20,6 +20,7 @@ sha2 = "0.11.3"
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 unicode-normalization = "0.1.26"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 
 [profile.release]

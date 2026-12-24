@@ -1,6 +1,7 @@
 //! Notların durduğu SQLite dosyası ve ek dosyaları.
 //! Her değişiklik [`Store::apply`] ile, ya bütünüyle ya da hiç yazılmaz.
 
+pub mod backup;
 mod error;
 mod fold;
 
@@ -10,7 +11,7 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
-    fs,
+    fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
@@ -22,6 +23,9 @@ pub use fold::fold;
 const DB_NAME: &str = "mindfern.db";
 /// Yeni bir sürüm gerektiğinde sona eklenir; eski satırlar değişmez.
 const MIGRATIONS: &[&str] = &[include_str!("schema.sql")];
+/// Sayfanın eski hâli en çok bu sıklıkta kendiliğinden saklanır.
+const VERSION_GAP: i64 = 10 * 60 * 1000;
+const VERSIONS_KEPT: i64 = 40;
 pub const MAX_FILE_SIZE: usize = 25 * 1024 * 1024;
 
 pub struct Store {
@@ -132,6 +136,8 @@ pub enum Op {
         links: Vec<String>,
         tasks: Vec<Task>,
     },
+    /// Sayfanın şu anki hâlini, süreye bakmadan geçmişine ekler.
+    Keep { id: String },
     /// Kalıcı siler.
     Erase { table: Table, ids: Vec<String> },
 }
@@ -337,16 +343,14 @@ impl Store {
         if bytes.len() > MAX_FILE_SIZE {
             return Err(StoreError::invalid("dosya 25 MB sınırını aşıyor"));
         }
-        let id: String = Sha256::digest(bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let id = digest(bytes);
         let path = self.file_path(&id)?;
         if fs::metadata(&path).map_or(true, |m| m.len() != bytes.len() as u64) {
             write_whole(&path, bytes)?;
         }
         self.db.execute(
-            "INSERT INTO files VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO files VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (id) DO UPDATE SET created_at = excluded.created_at",
             params![id, name, mime, bytes.len() as i64, now()],
         )?;
         Ok(FileInfo {
@@ -429,6 +433,7 @@ impl Writer<'_> {
                 links,
                 tasks,
             } => self.content(id, content, text, links, tasks),
+            Op::Keep { id } => self.keep(id, None),
             Op::Erase { table, ids } => ids.iter().try_for_each(|id| self.erase(*table, id)),
         }
     }
@@ -506,6 +511,7 @@ impl Writer<'_> {
         links: &[String],
         tasks: &[Task],
     ) -> Result<()> {
+        self.keep(id, Some(content))?;
         self.tx.execute(
             "INSERT INTO contents VALUES (?1, ?2, ?3)
              ON CONFLICT (page) DO UPDATE SET content = excluded.content, text = excluded.text",
@@ -529,6 +535,68 @@ impl Writer<'_> {
             params![id, self.time, self.rev, self.device],
         )?;
         self.index(id)
+    }
+
+    /// Yerine `next` gelecek içeriği geçmişe ekler. `next` yoksa son sürümün zamanına bakılmaz.
+    fn keep(&self, id: &str, next: Option<&Value>) -> Result<()> {
+        let old: Option<(String, String, i64, bool)> = self
+            .tx
+            .query_row(
+                "SELECT title, content, edited_at, text = '' AND length(content) < 200
+                 FROM contents JOIN pages ON id = page WHERE page = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        // Yeni açılmış boş sayfanın saklanacak bir hâli yok.
+        let Some((title, content, edited_at, false)) = old else {
+            return Ok(());
+        };
+        let last: Option<(String, i64)> = self
+            .tx
+            .query_row(
+                "SELECT content, changed_at FROM versions WHERE page = ?1
+                 ORDER BY changed_at DESC, rev DESC LIMIT 1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((known, time)) = &last {
+            // Saat geri alınmışsa aradaki süre eksi çıkar; o zaman da saklanır.
+            let soon = (0..VERSION_GAP).contains(&(self.time - time));
+            if *known == content || (next.is_some() && soon) {
+                return Ok(());
+            }
+        }
+        if next.is_some_and(|next| next.to_string() == content) {
+            return Ok(());
+        }
+        let version: String = self
+            .tx
+            .query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
+        self.add_version(&version, id, &title, &content, edited_at)
+    }
+
+    fn add_version(
+        &self,
+        id: &str,
+        page: &str,
+        title: &str,
+        content: &str,
+        time: i64,
+    ) -> Result<()> {
+        self.tx.execute(
+            "INSERT OR IGNORE INTO versions (id, page, title, content, created_at, rev, changed_at, device)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![id, page, title, content, time, self.rev, self.time, self.device],
+        )?;
+        // Eklenme sırasına bakılır: yedekten gelen çok eski bir hâl hemen silinmesin.
+        self.tx.execute(
+            "DELETE FROM versions WHERE page = ?1 AND id NOT IN (
+               SELECT id FROM versions WHERE page = ?1 ORDER BY changed_at DESC, rev DESC LIMIT ?2)",
+            params![page, VERSIONS_KEPT],
+        )?;
+        Ok(())
     }
 
     fn index(&self, id: &str) -> Result<()> {
@@ -611,10 +679,15 @@ fn migrate(db: &mut Connection, dir: &Path) -> Result<()> {
     Ok(())
 }
 
+fn digest(bytes: &[u8]) -> String {
+    let sum = Sha256::digest(bytes);
+    sum.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Önce yanına yazar, sonra yerine koyar; yarım dosya kalmaz.
 pub fn write_whole(path: &Path, bytes: &[u8]) -> Result<()> {
     let part = path.with_extension("yaziliyor");
-    let mut file = fs::File::create(&part)?;
+    let mut file = File::create(&part)?;
     file.write_all(bytes)?;
     file.sync_all()?;
     fs::rename(&part, path)?;
