@@ -44,6 +44,12 @@ const TYPES: Record<string, string> = {
   code: "codeBlock",
   table: "table",
   page: "page",
+  callout: "callout",
+  columns: "columnList",
+  column: "column",
+  math: "math",
+  contents: "contents",
+  synced: "synced",
 };
 const PROPS: Record<string, string> = {
   color: "textColor",
@@ -256,7 +262,7 @@ export function summarize({ blocks }: StoredContent): { text: string; links: str
     return line;
   };
   const visit = (block: StoredBlock) => {
-    if (block.type === "page" && typeof block.props?.page === "string") links.add(block.props.page);
+    if ((block.type === "page" || block.type === "synced") && typeof block.props?.page === "string") links.add(block.props.page);
     const line = read(block.content);
     if (block.type === "todo") tasks.push({ block: block.id, text: line, done: block.props?.done === true });
     for (const cell of block.table?.rows.flat() ?? []) read(cell.content);
@@ -272,4 +278,18 @@ export function countText(text: string): { words: number; characters: number } {
   let count = 0;
   for (const part of words.segment(text)) if (part.isWordLike) count++;
   return { words: count, characters: [...text.replace(/\n/g, "")].length };
+}
+
+/** İçerikteki sayfa bağlantılarını verilen yeni kimliklere çevirir. */
+export function relink(content: Json, ids: ReadonlyMap<string, string>): Json {
+  if (Array.isArray(content)) return content.map((item) => relink(item, ids));
+  if (typeof content !== "object" || content === null) return content;
+  return Object.fromEntries(
+    Object.entries(content).map(([name, value]) => {
+      if (name === "page" && typeof value === "string") return [name, ids.get(value) ?? value];
+      const linked = name === "link" && typeof value === "string" && readPageLink(value);
+      if (linked && ids.has(linked.page)) return [name, pageLink(ids.get(linked.page)!, linked.block)];
+      return [name, relink(value, ids)];
+    }),
+  );
 }

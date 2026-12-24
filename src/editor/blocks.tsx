@@ -1,6 +1,10 @@
 import {
   CaretCircleRight,
   CheckSquare,
+  Columns,
+  Lightbulb,
+  ListDashes,
+  MathOperations,
   Code,
   FilePlus,
   LinkSimple,
@@ -41,11 +45,18 @@ export const TEXT_KINDS: BlockKind[] = [
   { id: "number", label: "block.number", Icon: ListNumbers, hint: "1.", words: "liste sıra numara number list ordered", type: "numberedListItem" },
   { id: "toggle", label: "block.toggle", Icon: CaretCircleRight, words: "açılır kapanır gizle toggle collapse", type: "toggleListItem" },
   { id: "quote", label: "block.quote", Icon: Quotes, hint: "\"", words: "alıntı söz quote", type: "quote" },
+  { id: "callout", label: "block.callout", Icon: Lightbulb, words: "vurgu kutu not uyarı bilgi callout note box", type: "callout" },
   { id: "code", label: "block.code", Icon: Code, hint: "```", words: "kod yazılım code", type: "codeBlock" },
 ];
 export const OTHER_KINDS: BlockKind[] = [
   { id: "divider", label: "block.divider", Icon: Minus, hint: "---", words: "ayraç çizgi divider line", type: "divider" },
+];
+export const RICH_KINDS: BlockKind[] = [
   { id: "table", label: "block.table", Icon: Table, words: "tablo satır sütun table grid", type: "table" },
+  { id: "columns2", label: "block.columns2", Icon: Columns, words: "iki sütun yan yana kolon columns two 2", type: "columnList", props: { count: 2 } },
+  { id: "columns3", label: "block.columns3", Icon: Columns, words: "üç sütun yan yana kolon columns three 3", type: "columnList", props: { count: 3 } },
+  { id: "math", label: "block.math", Icon: MathOperations, words: "matematik denklem formül latex math equation", type: "math" },
+  { id: "contents", label: "block.toc", Icon: ListDashes, words: "içindekiler başlıklar table of contents toc", type: "contents" },
 ];
 export const PAGE_KINDS = {
   page: { label: "block.page", Icon: FilePlus, words: "alt sayfa yeni page subpage new" },
@@ -61,7 +72,9 @@ type Partial = Parameters<Editor["insertBlocks"]>[0][number];
 export function putBlock(editor: Editor, block: Partial, at = editor.getTextCursorPosition().block): EditorBlockOf {
   const empty = Array.isArray(at.content) && at.content.length === 0 && at.type !== "codeBlock";
   const placed = (empty ? editor.updateBlock(at, block) : editor.insertBlocks([block], at, "after")[0]) as EditorBlockOf;
-  if (placed.type === "divider" || placed.type === "page") {
+  const column = placed.type === "columnList" ? (placed.children[0]?.children[0] as EditorBlockOf | undefined) : undefined;
+  if (column) editor.setTextCursorPosition(column, "start");
+  else if (!placed.content) {
     const next = editor.getNextBlock(placed) ?? editor.insertBlocks([{ type: "paragraph" }], placed, "after")[0]!;
     editor.setTextCursorPosition(next, "start");
   } else {
@@ -75,8 +88,14 @@ const EMPTY_TABLE = {
   headerRows: 1,
   rows: Array.from({ length: 3 }, () => ({ cells: ["", "", ""] })),
 };
-export const newBlock = ({ type, props }: BlockKind) =>
-  ({ type, props, ...(type === "table" && { content: EMPTY_TABLE }) }) as Partial;
+export function newBlock({ type, props }: BlockKind): Partial {
+  if (type === "table") return { type, content: EMPTY_TABLE } as Partial;
+  if (type === "columnList") {
+    const column = { type: "column", children: [{ type: "paragraph" }] };
+    return { type, children: Array.from({ length: props!.count as number }, () => column) } as Partial;
+  }
+  return { type, props } as Partial;
+}
 
 /** Tutamaçla üstünde durulan blok; o blok seçimin içindeyse bütün seçim. */
 export function targetBlocks(editor: Editor, id: string): EditorBlockOf[] {
@@ -94,7 +113,7 @@ export function convertBlocks(editor: Editor, blocks: EditorBlockOf[], { type, p
   });
 }
 
-const fresh = ({ id: _, children, ...block }: EditorBlockOf): Partial =>
+export const fresh = ({ id: _, children, ...block }: EditorBlockOf): Partial =>
   ({ ...block, children: (children as EditorBlockOf[]).map(fresh) }) as Partial;
 
 export function duplicateBlocks(editor: Editor, blocks: EditorBlockOf[]) {
@@ -106,4 +125,30 @@ export function colorBlocks(editor: Editor, blocks: EditorBlockOf[], change: { t
   editor.transact(() => {
     for (const block of blocks) if ("textColor" in block.props) editor.updateBlock(block, { props: change } as Partial);
   });
+}
+
+const isEmptyText = (block: EditorBlockOf) =>
+  block.type === "paragraph" && (block.content as unknown[]).length === 0 && block.children.length === 0;
+
+/** Yazının altındaki boşluğa tıklanınca: son satır boşsa oraya, değilse yeni satıra geçer. */
+export function writeBelow(editor: Editor) {
+  const last = editor.document.at(-1)!;
+  const line = isEmptyText(last) ? last : editor.insertBlocks([{ type: "paragraph" }], last, "after")[0]!;
+  editor.setTextCursorPosition(line, "start");
+  editor.focus();
+}
+
+/** Başlıktan yazıya geçiş. İlk blokta yazı yoksa üstüne boş satır açar. */
+export function writeAtTop(editor: Editor) {
+  const first = editor.document[0]!;
+  const line = first.content || !editor.isEditable ? first : editor.insertBlocks([{ type: "paragraph" }], first, "before")[0]!;
+  editor.focus();
+  editor.setTextCursorPosition(line, "start");
+}
+
+/** İmleci verilen bloğun altındaki satıra koyar; orada yazı yoksa yeni satır açar. */
+export function writeAfter(editor: Editor, id: string) {
+  const next = editor.getNextBlock(id);
+  const line = next?.content ? next : editor.insertBlocks([{ type: "paragraph" }], id, "after")[0]!;
+  editor.setTextCursorPosition(line, "start");
 }

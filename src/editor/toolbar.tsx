@@ -225,8 +225,8 @@ function LinkBar({
   range,
   setToolbarOpen,
   setToolbarPositionFrozen,
-  onCopied,
-}: LinkToolbarProps & { editor: Editor; onCopied: () => void }) {
+  onCopy,
+}: LinkToolbarProps & { editor: Editor; onCopy: (text: string, done: string) => void }) {
   const t = useTranslate();
   const [editing, setEditing] = useState(false);
   const close = () => {
@@ -256,7 +256,7 @@ function LinkBar({
           className="icon-button"
           aria-label={t("editor.linkCopy")}
           title={t("editor.linkCopy")}
-          onClick={() => void navigator.clipboard.writeText(url).then(onCopied)}
+          onClick={() => onCopy(url, t("page.linkCopied"))}
         >
           <Copy />
         </button>
@@ -289,10 +289,10 @@ function LinkBar({
   );
 }
 
-export function Toolbars({ editor, onCopied }: { editor: Editor; onCopied: () => void }) {
+export function Toolbars({ editor, onCopy }: { editor: Editor; onCopy: (text: string, done: string) => void }) {
   // Bileşen kimliği değişmesin; yoksa her çizimde açık bölme kapanırdı.
   const [Selection] = useState(() => () => <Toolbar editor={editor} />);
-  const [Link] = useState(() => (props: LinkToolbarProps) => <LinkBar {...props} editor={editor} onCopied={onCopied} />);
+  const [Link] = useState(() => (props: LinkToolbarProps) => <LinkBar {...props} editor={editor} onCopy={onCopy} />);
   return (
     <>
       <DesktopFormattingToolbarController formattingToolbar={Selection} />

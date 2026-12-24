@@ -1,4 +1,9 @@
+import { BlockNoteViewRaw } from "@blocknote/react";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { selectedFragmentToHTML } from "@blocknote/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Commands } from "../src/commands";
 import { convertBlocks, duplicateBlocks, putBlock, TEXT_KINDS } from "../src/editor/blocks";
 import { dayId, dayLabel } from "../src/editor/dates";
 import { createEditor, Documents } from "../src/editor/documents";
@@ -76,6 +81,24 @@ const EVERYTHING = page(
     },
   },
   { id: "l", type: "page", props: { page: "p2" } },
+  {
+    id: "n",
+    type: "callout",
+    props: { icon: '{"emoji":"🌿"}', background: "green" },
+    content: [{ text: "dikkat" }],
+    children: [text("n1", "kutunun içi")],
+  },
+  {
+    id: "o",
+    type: "columns",
+    children: [
+      { id: "o1", type: "column", children: [text("o2", "sol")] },
+      { id: "o3", type: "column", children: [text("o4", "sağ")] },
+    ],
+  },
+  { id: "p", type: "math", props: { tex: "\\frac{a}{b}" } },
+  { id: "q", type: "contents" },
+  { id: "r", type: "synced", props: { page: "s1" } },
   text("m", "son"),
 );
 
@@ -101,7 +124,7 @@ describe("saklama biçimi", () => {
 
   it("arama, bağlantı ve görev özetini çıkarır", () => {
     const { text: all, links, tasks } = summarize(EVERYTHING);
-    expect(links).toEqual(["p1", "p2"]);
+    expect(links).toEqual(["p1", "p2", "s1"]);
     expect(tasks).toEqual([
       { block: "e", text: "biten", done: true },
       { block: "f", text: "bitmeyen", done: false },
@@ -246,6 +269,99 @@ describe("öneriler ve adresler", () => {
     expect(dayLabel("2027-01-01", "tr", now)).toBe("Yarın");
     expect(dayLabel("2027-01-07", "tr", now)).toBe("7 Ocak 2027");
     expect(dayLabel("bozuk", "tr", now)).toBe("bozuk");
+  });
+});
+
+/** Çerçeveli bloklar ancak React ile çizilen editörde görünür. */
+async function show(editor: Editor) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const place = document.body.appendChild(document.createElement("div"));
+  await act(async () => createRoot(place).render(createElement(BlockNoteViewRaw, { editor: editor as never })));
+}
+
+it("bütün bloklar kopyalayıp yapıştırınca ve geri alınca aynı kalır", async () => {
+  const source = open(EVERYTHING);
+  await show(source);
+  source.setTextCursorPosition("b");
+  const selectAll = () => {
+    const keys = { key: "a", ctrlKey: true, bubbles: true, cancelable: true };
+    source.domElement!.dispatchEvent(new KeyboardEvent("keydown", keys));
+  };
+  // İlk basış bloğun yazısını, ikincisi bütün sayfayı seçer.
+  await act(async () => selectAll());
+  await act(async () => selectAll());
+  expect(source.domElement!.querySelectorAll(".picked")).toHaveLength(EVERYTHING.blocks.length);
+  const { clipboardHTML } = selectedFragmentToHTML(source.prosemirrorView, source as never);
+  const target = open(page(text("t", "")));
+  await show(target);
+  const before = save(target);
+  await act(async () => paste(target, { "blocknote/html": clipboardHTML }));
+  const plain = (blocks: unknown) =>
+    JSON.parse(JSON.stringify(blocks, (name, value) => (name === "id" ? undefined : (value as unknown)))) as unknown[];
+  expect(plain(save(target).blocks).slice(0, EVERYTHING.blocks.length)).toEqual(plain(EVERYTHING.blocks));
+  await act(async () => void target.undo());
+  expect(save(target)).toEqual(before);
+  await act(async () => void target.redo());
+  expect(plain(save(target).blocks).slice(0, EVERYTHING.blocks.length)).toEqual(plain(EVERYTHING.blocks));
+});
+
+it("Esc, seçili formülün yerine karakter yazmaz", () => {
+  const editor = open(page({ id: "m", type: "math", props: { tex: "x" } }));
+  mount(editor);
+  editor.setTextCursorPosition("m");
+  const press = (code: number) =>
+    editor.domElement!.dispatchEvent(new KeyboardEvent("keypress", { charCode: code, bubbles: true, cancelable: true }));
+  press(27);
+  expect(editor.document[0]!.type).toBe("math");
+});
+
+describe("eşzamanlı blok ve çoğaltma", () => {
+  const setup = () => {
+    const space = new Workspace({ pages: [], settings: {} }, { apply: async () => {}, content: async () => null });
+    return { space, commands: new Commands(space), documents: new Documents(space, "tr") };
+  };
+
+  it("bir kopyada yazılan öbürüne geçer, geri alma yazılan yerde kalır", async () => {
+    const { space, commands, documents } = setup();
+    const id = commands.createSynced(page(text("a", "ortak")));
+    expect(space.children(null)).toEqual([]);
+    const one = (await documents.openCopy(id)).editor;
+    const two = await documents.openCopy(id);
+    mount(one);
+    mount(two.editor);
+    one.updateBlock("a", { content: "değişti" });
+    expect(lines(two.editor)).toEqual(["değişti"]);
+    two.editor.undo();
+    expect(lines(one)).toEqual(["değişti"]);
+    one.undo();
+    expect(lines(two.editor)).toEqual(["ortak"]);
+    two.close();
+    one.updateBlock("a", { content: "yalnız" });
+    expect(lines(two.editor)).toEqual(["ortak"]);
+    expect(summarize((await space.content(id)) as unknown as StoredContent).text).toBe("yalnız");
+  });
+
+  it("çoğaltılan sayfa alt sayfalarıyla gelir ve bağlantıları kopyayı gösterir", async () => {
+    const { space, commands } = setup();
+    const top = commands.createPage({ title: "Üst" });
+    const child = commands.createPage({ title: "Alt", parent: top });
+    const other = commands.createPage({ title: "Başka" });
+    const link = (id: string) => ({ id: "x", type: "text", content: [{ page: id }] });
+    space.putContent(top, page({ id: "p", type: "page", props: { page: child } }, link(other)) as unknown as Json);
+    space.putContent(
+      child,
+      page({ id: "y", type: "text", content: [{ text: "üst", link: `mindfern://page/${top}#p` }] }) as unknown as Json,
+    );
+    const copy = await commands.duplicatePage(top, (title) => `${title} (kopya)`);
+    expect(space.children(null).map((p) => p.title)).toEqual(["Üst", "Üst (kopya)", "Başka"]);
+    const [inside] = space.children(copy);
+    expect(inside!.title).toBe("Alt");
+    const links = async (id: string) => summarize((await space.content(id)) as unknown as StoredContent).links;
+    expect(await links(copy)).toEqual([inside!.id, other]);
+    expect(await links(inside!.id)).toEqual([copy]);
+    expect(await links(child)).toEqual([top]);
+    commands.undo();
+    expect(space.children(null).map((p) => p.title)).toEqual(["Üst", "Başka"]);
   });
 });
 

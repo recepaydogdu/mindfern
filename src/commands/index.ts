@@ -1,6 +1,7 @@
+import { relink, type StoredContent } from "../editor/format";
 import type { Json } from "../store/types";
 import { type PageStyle, readStyle } from "../store/look";
-import type { Workspace } from "../store/workspace";
+import { SYNCED, type Workspace } from "../store/workspace";
 
 type Changes = Parameters<Workspace["putPages"]>[0];
 type Step = { undo: Changes; redo: Changes; key?: string; time: number };
@@ -31,6 +32,45 @@ export class Commands {
     const position = this.space.positionAt(parent, index ?? this.space.children(parent).length);
     this.run([{ id, set: { kind, title, parent, position, created_at: now, edited_at: now, trashed_at: null } }]);
     return id;
+  }
+
+  /** Eşzamanlı içeriği saklar. Yazının parçasıdır; geri alması da editördedir. */
+  createSynced(content: StoredContent): string {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    this.space.putPages([{ id, set: { kind: SYNCED, created_at: now, edited_at: now } }]);
+    this.space.putContent(id, content as unknown as Json);
+    return id;
+  }
+
+  /** Sayfayı alt sayfalarıyla kopyalar; aralarındaki bağlantılar kopyaları gösterir. */
+  async duplicatePage(id: string, name: (title: string) => string): Promise<string> {
+    const source = this.requireLive(id);
+    const pages = [source, ...this.space.below(id)];
+    const contents = await Promise.all(pages.map((page) => this.space.content(page.id)));
+    this.requireLive(id);
+    const ids = new Map(pages.map((page) => [page.id, crypto.randomUUID() as string]));
+    const now = Date.now();
+    const place = this.space.children(source.parent).findIndex((page) => page.id === id) + 1;
+    this.run(
+      pages.map(({ id: old, ...page }) => ({
+        id: ids.get(old)!,
+        set: {
+          ...page,
+          pinned: false,
+          locked: false,
+          created_at: now,
+          edited_at: now,
+          ...(old === id
+            ? { title: name(page.title), position: this.space.positionAt(source.parent, place) }
+            : { parent: ids.get(page.parent!)! }),
+        },
+      })),
+    );
+    pages.forEach((page, i) => {
+      if (contents[i]) this.space.putContent(ids.get(page.id)!, relink(contents[i]!, ids));
+    });
+    return ids.get(id)!;
   }
 
   renamePage(id: string, title: string) {

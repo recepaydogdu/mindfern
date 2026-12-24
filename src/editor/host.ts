@@ -1,0 +1,42 @@
+import { createContext } from "react";
+import type { Page } from "../store/types";
+import type { Anchor } from "../ui/Menu";
+import type { Documents } from "./documents";
+import type { StoredContent } from "./format";
+
+/** Bir bloğun, editörün dışında açılan küçük penceresi. */
+export type BlockEdit = { block: string; anchor: Anchor } & (
+  | { name: "icon" | "math" | "language" }
+  | { name: "cells"; line: TableLine }
+);
+
+/** Tablonun, menüsü açılan satırı veya sütunu. */
+export interface TableLine {
+  id: string;
+  axis: "row" | "column";
+  targetCell: { row: number; col: number };
+}
+
+/** Yazının içindeki blokların çalışması için kabuktan ve editörden gelenler. */
+export interface EditorHost {
+  language: string;
+  subscribe: (listener: () => void) => () => void;
+  page: (id: string) => Page | undefined;
+  openPage: (id: string, block?: string) => void;
+  /** Bağlanabilecek sayfalar, en son açılan önce. */
+  linkable: () => Page[];
+  /** Açık sayfanın altında yeni sayfa açar ve kimliğini döndürür. */
+  createPage: (title: string) => string;
+  /** Az önce açılan alt sayfaya, adı yazılsın diye başlığından girer. */
+  openNew: (id: string) => void;
+  /** Birden çok yerde gösterilecek içeriği saklar ve kimliğini döndürür. */
+  createSynced: (content: StoredContent) => string;
+  spellcheck: boolean;
+  /** Metni panoya koyar ve verilen bildirimi gösterir. */
+  copy: (text: string, done: string) => void;
+  documents: Documents;
+  edit: (edit: BlockEdit) => void;
+  /** Bu editör bir eşzamanlı bloğun içinde mi? */
+  inside: boolean;
+}
+export const HostContext = createContext<EditorHost | null>(null);

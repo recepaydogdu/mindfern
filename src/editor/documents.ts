@@ -1,13 +1,18 @@
 import { BlockNoteEditor, createExtension } from "@blocknote/core";
+import { SyntaxHighlightingExtension } from "@blocknote/core/extensions";
 import { Fragment, type Mark, type Node, Slice } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, Selection, TextSelection } from "@tiptap/pm/state";
+import { CellSelection } from "@tiptap/pm/tables";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import * as locales from "@blocknote/core/locales";
 import { translate, type Language } from "../i18n";
+import { putBlock } from "./blocks";
 import { TAG_COLORS } from "../store/look";
 import type { Json } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { type EditorBlock, fromStored, toStored } from "./format";
 import { FindExtension } from "./find";
+import { createHighlighter } from "./languages";
 import { type Editor, schema } from "./schema";
 
 const COLOR_NAMES = new Set<unknown>(["default", ...TAG_COLORS]);
@@ -35,6 +40,37 @@ const PastedColors = createExtension({
   ],
 });
 
+/** Bir pencereyi kapatan Esc, seçili bloğun yerine harf gibi yazılmasın. */
+const NoControlKeys = createExtension({
+  key: "noControlKeys",
+  prosemirrorPlugins: [
+    new Plugin({ props: { handleKeyPress: (_, { charCode }) => charCode === 27 } }),
+  ],
+});
+
+/** Birden çok blok bütün olarak seçilince tarayıcı bir şey boyamaz; bloklar burada işaretlenir. */
+const PickedBlocks = createExtension({
+  key: "pickedBlocks",
+  prosemirrorPlugins: [
+    new Plugin({
+      props: {
+        decorations({ doc, selection }) {
+          const drawn =
+            selection instanceof TextSelection || selection instanceof NodeSelection || selection instanceof CellSelection;
+          if (drawn || selection.empty) return null;
+          const marks: Decoration[] = [];
+          doc.nodesBetween(selection.from, selection.to, (node, at) => {
+            const whole = node.type.isInGroup("bnBlock") && at >= selection.from && at + node.nodeSize <= selection.to;
+            if (whole) marks.push(Decoration.node(at, at + node.nodeSize, { class: "picked" }));
+            return !whole;
+          });
+          return DecorationSet.create(doc, marks);
+        },
+      },
+    }),
+  ],
+});
+
 /** macOS iki tireyi uzun tireye çevirir; üçüncüsü yine ayraç yapar. */
 const DashDivider = createExtension({
   key: "dashDivider",
@@ -58,6 +94,9 @@ const DashDivider = createExtension({
     }),
   ],
 });
+
+const SYNCED_LINK = /^mindfern:\/\/synced\/([\w-]+)$/;
+export const syncedLink = (page: string) => `mindfern://synced/${page}`;
 
 export function createEditor(blocks: EditorBlock[], language: Language, onLink: (href: string) => void): Editor {
   const t = (key: Parameters<typeof translate>[1]) => translate(language, key);
@@ -91,7 +130,21 @@ export function createEditor(blocks: EditorBlock[], language: Language, onLink: 
         return true;
       },
     },
-    extensions: [FindExtension(), PastedColors, DashDivider],
+    tables: { headers: true, splitCells: true, cellBackgroundColor: true, cellTextColor: true },
+    pasteHandler: ({ event, editor, defaultPasteHandler }) => {
+      const [, page] = SYNCED_LINK.exec(event.clipboardData?.getData("text/plain").trim() ?? "") ?? [];
+      if (!page) return defaultPasteHandler();
+      putBlock(editor as unknown as Editor, { type: "synced", props: { page } });
+      return true;
+    },
+    extensions: [
+      FindExtension(),
+      PastedColors,
+      DashDivider,
+      NoControlKeys,
+      PickedBlocks,
+      SyntaxHighlightingExtension({ createHighlighter: createHighlighter as never }),
+    ],
   }) as unknown as Editor;
 }
 
@@ -101,6 +154,12 @@ const KEPT = 6;
 /** Açık sayfalar. Yazılanı kayıt kuyruğuna bağlar. */
 export class Documents {
   private readonly editors = new Map<string, Promise<Editor>>();
+  private readonly copies = new Map<string, Set<Editor>>();
+  private readonly following = new Set<Editor>();
+  /** Ekranda duran editörler. */
+  readonly mounted = new Set<Editor>();
+  /** Yeni açılan ve içine girilecek eşzamanlı içerik. */
+  fresh?: string;
   /** Bağlantıya tıklanınca çağrılır; kabuk her çizimde günceller. */
   onLink: (href: string) => void = () => {};
 
@@ -116,6 +175,43 @@ export class Documents {
     opening.catch(() => this.editors.delete(id));
     for (const old of [...this.editors.keys()].slice(0, -KEPT)) this.editors.delete(old);
     return opening;
+  }
+
+  /** Eşzamanlı içeriğin bir kopyası. Bir kopyada yazılan, açık olan öbür kopyalara da geçer. */
+  async openCopy(id: string): Promise<{ editor: Editor; close: () => void }> {
+    const editor = createEditor(fromStored(await this.space.content(id)), this.language, (href) => this.onLink(href));
+    const copies = this.copies.get(id) ?? new Set();
+    this.copies.set(id, copies.add(editor));
+    editor.onChange(() => {
+      if (this.following.has(editor)) return;
+      this.space.touchContent(id, () => toStored(editor.document as EditorBlock[]) as unknown as Json);
+      for (const other of copies) if (other !== editor) this.follow(other, editor);
+    });
+    return {
+      editor,
+      close: () => {
+        copies.delete(editor);
+        if (!copies.size) this.copies.delete(id);
+      },
+    };
+  }
+
+  private follow(copy: Editor, source: Editor) {
+    this.following.add(copy);
+    try {
+      copy.transact((tr) => {
+        tr.setMeta("addToHistory", false);
+        copy.replaceBlocks(copy.document, source.document);
+      });
+    } finally {
+      this.following.delete(copy);
+    }
+  }
+
+  /** İmlecin içinde olduğu editör; eşzamanlı bloğun içindeyse onunki. */
+  at(element: Element): Editor | undefined {
+    const root = element.closest(".bn-editor");
+    return [...this.mounted].find((editor) => editor.domElement === root);
   }
 
   private async load(id: string): Promise<Editor> {

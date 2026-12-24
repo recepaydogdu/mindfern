@@ -22,6 +22,9 @@ const BLANK: Omit<Page, "id"> = {
   trashed_at: null,
 };
 
+/** Birden çok sayfada gösterilen içerik; kendi başına sayfa gibi görünmez. */
+export const SYNCED = "synced";
+
 const byPosition = (a: Page, b: Page) =>
   a.position < b.position ? -1 : a.position > b.position ? 1 : a.id < b.id ? -1 : 1;
 
@@ -75,7 +78,7 @@ export class Workspace {
     if (!this.tree) {
       this.tree = new Map();
       for (const page of this.pages.values()) {
-        if (page.trashed_at !== null) continue;
+        if (page.trashed_at !== null || page.kind === SYNCED) continue;
         const parent = this.parentOf(page);
         const siblings = this.tree.get(parent);
         if (siblings) siblings.push(page);
@@ -96,7 +99,7 @@ export class Workspace {
   }
 
   livePages(): Page[] {
-    return [...this.pages.values()].filter((page) => page.trashed_at === null);
+    return [...this.pages.values()].filter((page) => page.trashed_at === null && page.kind !== SYNCED);
   }
 
   /** Bir sayfanın çöpte olmayan bütün alt sayfaları. */

@@ -1,13 +1,13 @@
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { SuggestionMenuController, type SuggestionMenuProps, useExtension } from "@blocknote/react";
-import { CalendarBlank, Plus } from "@phosphor-icons/react";
+import { ArrowsClockwise, CalendarBlank, Plus } from "@phosphor-icons/react";
 import { type ReactNode, useContext, useEffect, useRef } from "react";
-import { LanguageContext, type Translate, useTranslate } from "../i18n";
-import type { Page } from "../store/types";
+import { LanguageContext, type MessageKey, type Translate, useTranslate } from "../i18n";
 import { fold } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
-import { newBlock, OTHER_KINDS, PAGE_KINDS, putBlock, TEXT_KINDS } from "./blocks";
+import { type BlockKind, newBlock, OTHER_KINDS, PAGE_KINDS, putBlock, RICH_KINDS, TEXT_KINDS } from "./blocks";
 import { addDays, dayId, dayLabel } from "./dates";
+import type { EditorHost } from "./host";
 import type { Editor } from "./schema";
 
 export interface Suggestion {
@@ -76,42 +76,45 @@ function SuggestList({ items, selectedIndex, onItemClick, loadingState }: Sugges
 
 type Source = (query: string) => Promise<Suggestion[]>;
 
-interface Props {
-  editor: Editor;
-  /** Bağlanabilecek sayfalar, en son açılan önce. */
-  pages: () => Page[];
-  /** Bu sayfanın altında yeni sayfa açar ve kimliğini döndürür. */
-  onCreatePage: (title: string) => string;
-  onOpenNew: (id: string) => void;
-}
+type Host = Pick<EditorHost, "linkable" | "createPage" | "openNew" | "createSynced" | "documents" | "edit" | "inside">;
 
 const PAGES_IN_LINKS = 9;
 const PAGES_IN_MENTIONS = 8;
 
-export function Suggestions({ editor, pages, onCreatePage, onOpenNew }: Props) {
+export function Suggestions({ editor, host }: { editor: Editor; host: Host }) {
   const t = useTranslate();
   const language = useContext(LanguageContext);
   const menus = useExtension(SuggestionMenu, { editor });
   const insert = (type: "pageLink" | "date", props: Record<string, string>) =>
     editor.insertInlineContent([{ type, props }, " "] as never);
 
+  const describeKind = (kind: BlockKind, group: MessageKey): Suggestion => ({
+    id: kind.id,
+    label: t(kind.label),
+    group: t(group),
+    icon: <kind.Icon />,
+    hint: kind.hint,
+    words: kind.words,
+    run: () => {
+      const { id } = putBlock(editor, newBlock(kind));
+      // Boş formülün kendisine bakılmaz; yazma kutusu hemen açılır.
+      if (kind.id === "math") {
+        requestAnimationFrame(() => {
+          const box = editor.domElement?.querySelector(`[data-id="${CSS.escape(id)}"] .math`)?.getBoundingClientRect();
+          if (box) host.edit({ name: "math", block: id, anchor: { x: box.left, y: box.bottom + 6 } });
+        });
+      }
+    },
+  });
   const blockItems = (): Suggestion[] => [
-    ...[...TEXT_KINDS, ...OTHER_KINDS].map((kind) => ({
-      id: kind.id,
-      label: t(kind.label),
-      group: t("editor.group.text"),
-      icon: <kind.Icon />,
-      hint: kind.hint,
-      words: kind.words,
-      run: () => void putBlock(editor, newBlock(kind)),
-    })),
+    ...[...TEXT_KINDS, ...OTHER_KINDS].map((kind) => describeKind(kind, "editor.group.text")),
     {
       ...describe(PAGE_KINDS.page, t),
       id: "page",
       run: () => {
-        const id = onCreatePage("");
+        const id = host.createPage("");
         putBlock(editor, { type: "page", props: { page: id } });
-        onOpenNew(id);
+        host.openNew(id);
       },
     },
     {
@@ -119,10 +122,27 @@ export function Suggestions({ editor, pages, onCreatePage, onOpenNew }: Props) {
       id: "link",
       run: () => menus.openSuggestionMenu("[["),
     },
+    ...RICH_KINDS.map((kind) => describeKind(kind, "editor.group.layout")),
+    ...(host.inside
+      ? []
+      : [
+          {
+            id: "synced",
+            label: t("block.synced"),
+            group: t("editor.group.layout"),
+            icon: <ArrowsClockwise />,
+            words: "eşzamanlı aynı kopya tekrar synced reuse",
+            run: () => {
+              const page = host.createSynced({ v: 1, blocks: [{ id: crypto.randomUUID(), type: "text" }] });
+              host.documents.fresh = page;
+              putBlock(editor, { type: "synced", props: { page } });
+            },
+          },
+        ]),
   ];
   const pageItems = (query: string, most: number): Suggestion[] =>
     filterSuggestions(
-      pages().map((page) => ({ page, label: page.title || t("page.untitled") })),
+      host.linkable().map((page) => ({ page, label: page.title || t("page.untitled") })),
       query,
     )
       .slice(0, most)
@@ -142,7 +162,7 @@ export function Suggestions({ editor, pages, onCreatePage, onOpenNew }: Props) {
         id: "new",
         label: t("editor.createPage", { title }),
         icon: <Plus />,
-        run: () => insert("pageLink", { page: onCreatePage(title) }),
+        run: () => insert("pageLink", { page: host.createPage(title) }),
       },
     ];
   };

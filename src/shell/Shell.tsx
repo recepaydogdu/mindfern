@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ArrowsHorizontal,
   ArrowsOutCardinal,
+  Copy,
   ImageSquare,
   LinkSimple,
   Lock,
@@ -22,9 +23,10 @@ import { ACTIONS, type ActionId, readOverrides, resolveShortcuts } from "../acti
 import { formatCombo, type Keymap, US_KEYMAP } from "../actions/keys";
 import { menuSpec } from "../actions/menu";
 import type { Commands } from "../commands";
+import { writeAtTop } from "../editor/blocks";
 import { Documents } from "../editor/documents";
 import { EditorView } from "../editor/EditorView";
-import { countText, pageLink, readPageLink, summarize, toStored, type EditorBlock } from "../editor/format";
+import { countText, pageLink, readPageLink, summarize, type StoredContent, toStored, type EditorBlock } from "../editor/format";
 import type { Editor } from "../editor/schema";
 import { type Language, LanguageContext, useTranslate } from "../i18n";
 import { Settings } from "../settings/Settings";
@@ -137,7 +139,6 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     if (inside) openPage(inside.page, inside.block);
     else system.openUrl(href).catch(() => setToast({ text: t("editor.linkFailed") }));
   };
-  const host = useStable({ subscribe: space.subscribe, page: (id: string) => space.page(id), openPage });
   const create = (parent: string | null = null) => {
     const id = commands.createPage({ parent });
     if (parent) setExpanded(space, parent, true);
@@ -190,7 +191,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   /** Arama kutusu gibi alanlar kendi yazdığını geri alır; başka her yerde sayfalar geri alınır. */
   const replay = (side: "undo" | "redo") => {
     const field = document.activeElement;
-    if (field && editor.current?.domElement?.contains(field)) return void editor.current[side]();
+    const written = field && documents.at(field);
+    if (written) return void written[side]();
     const own = field instanceof HTMLInputElement && field.type !== "radio" && !field.hasAttribute("data-app-undo");
     if (own) document.execCommand(side);
     else commands[side]();
@@ -266,6 +268,28 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   useEffect(() => void system.setZoom(zoom).catch(() => {}), [zoom, system]);
 
   const spellcheck = space.setting("spellcheck") !== false;
+  const actionsForEditor = useStable({
+    subscribe: space.subscribe,
+    page: (id: string) => space.page(id),
+    openPage,
+    copy: (text: string, done: string) => copy(text, done),
+    openNew: (id: string) => open(id, true),
+    createSynced: (content: StoredContent) => commands.createSynced(content),
+    linkable: () => {
+      const recent = readRecent(space);
+      const seen = new Set(recent.map(({ id }) => id));
+      return [...recent, ...space.livePages().filter(({ id }) => !seen.has(id))].filter(({ id }) => id !== place);
+    },
+    createPage: (title: string) => {
+      const id = commands.createPage({ parent: place, title });
+      if (place) setExpanded(space, place, true);
+      return id;
+    },
+  });
+  const host = useMemo(
+    () => ({ ...actionsForEditor, documents, language, spellcheck }),
+    [actionsForEditor, documents, language, spellcheck],
+  );
   const trashDays = readTrashDays(space);
   const eraseExpired = useRef(() => {});
   eraseExpired.current = () => commands.eraseExpired(trashDays);
@@ -340,6 +364,15 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         run: () => commands.setLocked(id, !locked),
       },
       "-",
+      {
+        id: "duplicate",
+        icon: <Copy />,
+        label: t("page.duplicate"),
+        run: () =>
+          void commands
+            .duplicatePage(id, (title) => t("page.copyName", { title: title || t("page.untitled") }))
+            .then(openPage, () => setToast({ text: t("page.duplicateFailed") })),
+      },
       {
         id: "move",
         icon: <ArrowsOutCardinal />,
@@ -482,32 +515,16 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               tools={tools}
               onEnter={() => {
                 const open = editor.current;
-                if (!open) return;
-                open.focus();
-                open.setTextCursorPosition(open.document[0]!, "start");
+                if (open) writeAtTop(open);
               }}
             >
               <EditorView
-                documents={documents}
                 page={page}
                 editable={!page.locked}
-                spellcheck={spellcheck}
-                linkable={() => {
-                  const recent = readRecent(space);
-                  const seen = new Set(recent.map(({ id }) => id));
-                  return [...recent, ...space.livePages().filter(({ id }) => !seen.has(id))].filter(({ id }) => id !== page.id);
-                }}
                 host={host}
                 target={target?.page === page.id ? target : undefined}
                 find={find.page === page.id ? find.count : 0}
                 onFindClose={() => setFind(({ count }) => ({ page: "", count }))}
-                onCreatePage={(title) => {
-                  const id = commands.createPage({ parent: page.id, title });
-                  setExpanded(space, page.id, true);
-                  return id;
-                }}
-                onOpenNew={(id) => open(id, true)}
-                onCopy={(text, done) => (text ? copy(text, done) : setToast({ text: done }))}
                 onReady={setEditor}
               />
             </PageView>

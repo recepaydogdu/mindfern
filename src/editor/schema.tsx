@@ -1,21 +1,14 @@
 import { BlockNoteSchema, createHeadingBlockSpec, defaultBlockSpecs, defaultInlineContentSpecs } from "@blocknote/core";
 import { createReactBlockSpec, createReactInlineContentSpec } from "@blocknote/react";
 import { Question } from "@phosphor-icons/react";
-import { createContext, use, useSyncExternalStore } from "react";
+import { use, useSyncExternalStore } from "react";
 import { useTranslate } from "../i18n";
-import type { Page } from "../store/types";
 import { PageIcon } from "../ui/PageIcon";
 import { dayLabel } from "./dates";
 import { UNKNOWN } from "./format";
-
-/** Yazının içindeki sayfa adlarının ve bağlantıların çalışması için kabuktan gelenler. */
-export interface EditorHost {
-  language: string;
-  subscribe: (listener: () => void) => () => void;
-  page: (id: string) => Page | undefined;
-  openPage: (id: string, block?: string) => void;
-}
-export const HostContext = createContext<EditorHost | null>(null);
+import { HostContext } from "./host";
+import { calloutBlock, codeBlock, columnBlock, columnsBlock, contentsBlock, mathBlock } from "./rich";
+import { SyncedBlock } from "./synced";
 
 const NEVER = () => () => {};
 
@@ -67,6 +60,16 @@ const unknownBlock = createReactBlockSpec(
   { render: UnknownBlock },
 );
 
+const syncedBlock = createReactBlockSpec(
+  { type: "synced", propSchema: { page: { default: "" } }, content: "none" },
+  {
+    render: ({ block, editor }) => (
+      <SyncedBlock id={block.id} page={block.props.page} editor={editor as unknown as Editor} />
+    ),
+    toExternalHTML: () => <span />,
+  },
+);
+
 const pageLinkInline = createReactInlineContentSpec(
   { type: "pageLink", propSchema: { page: { default: "" } }, content: "none" },
   { render: ({ inlineContent }) => <PageName id={inlineContent.props.page} /> },
@@ -95,9 +98,15 @@ export const schema = BlockNoteSchema.create({
     toggleListItem: defaultBlockSpecs.toggleListItem,
     quote: defaultBlockSpecs.quote,
     divider: defaultBlockSpecs.divider,
-    codeBlock: defaultBlockSpecs.codeBlock,
+    callout: calloutBlock(),
+    codeBlock: codeBlock(),
     table: defaultBlockSpecs.table,
+    math: mathBlock(),
+    contents: contentsBlock(),
+    columnList: columnsBlock(),
+    column: columnBlock(),
     page: pageBlock(),
+    synced: syncedBlock(),
     unknown: unknownBlock(),
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageLink: pageLinkInline, date: dateInline },

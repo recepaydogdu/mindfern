@@ -1,0 +1,218 @@
+import { SideMenuExtension, SuggestionMenu } from "@blocknote/core/extensions";
+import { BlockNoteViewRaw, SideMenuController, useExtension, useExtensionState } from "@blocknote/react";
+import { ArrowsClockwise, Copy, DotsSixVertical, LinkSimple, PaintBucket, Plus, Swap, Trash } from "@phosphor-icons/react";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslate } from "../i18n";
+import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
+import { BlockEditor } from "./BlockEditor";
+import { colorBlocks, convertBlocks, duplicateBlocks, kindOf, targetBlocks, TEXT_KINDS, writeBelow } from "./blocks";
+import { ColorChoices } from "./ColorChoices";
+import { pageLink } from "./format";
+import { type BlockEdit, type EditorHost, HostContext } from "./host";
+import { KeepCaret, Popover } from "./Popover";
+import type { Editor, EditorBlockOf } from "./schema";
+import { Suggestions } from "./suggest";
+import { makeSynced } from "./synced";
+import { TableTools } from "./tables";
+import { Toolbars } from "./toolbar";
+
+type Overlay = { name: "block" | "kind" | "color"; blocks: EditorBlockOf[]; anchor: Anchor };
+
+interface Props {
+  editor: Editor;
+  pageId: string;
+  editable: boolean;
+  host: Omit<EditorHost, "edit" | "inside">;
+  /** Eşzamanlı bloğun içindeki küçük editör. */
+  inside?: boolean;
+}
+
+/** Yazı alanı ile ona ait menüler, çubuklar ve küçük pencereler. */
+export function EditorSurface({ editor, pageId, editable, host, inside = false }: Props) {
+  const t = useTranslate();
+  const [overlay, setOverlay] = useState<Overlay>();
+  const [edit, setEdit] = useState<BlockEdit>();
+  const context = useMemo(() => ({ ...host, inside, edit: setEdit }), [host, inside]);
+  const { documents, spellcheck } = host;
+
+  useEffect(() => {
+    documents.mounted.add(editor);
+    return () => void documents.mounted.delete(editor);
+  }, [documents, editor]);
+  useEffect(() => {
+    const field = editor.domElement;
+    if (!field) return;
+    field.spellcheck = spellcheck;
+    field.setAttribute("aria-label", t(inside ? "block.synced" : "editor.label"));
+  }, [editor, spellcheck, inside, t]);
+
+  const sideMenu = useSideMenu(editor, (block, anchor) =>
+    setOverlay({ name: "block", blocks: targetBlocks(editor, block), anchor }),
+  );
+  const close = () => setOverlay(undefined);
+  const items = ({ blocks, anchor }: Overlay): MenuItem[] => {
+    const texts = blocks.filter(kindOf);
+    const styled = blocks.filter((block) => "textColor" in block.props);
+    return [
+      ...(texts.length
+        ? [
+            {
+              id: "kind",
+              icon: <Swap />,
+              label: t("editor.turnIntoMore"),
+              run: () => setOverlay({ name: "kind", blocks: texts, anchor }),
+            },
+          ]
+        : []),
+      ...(styled.length
+        ? [
+            {
+              id: "color",
+              icon: <PaintBucket />,
+              label: t("editor.colorMore"),
+              run: () => setOverlay({ name: "color", blocks: styled, anchor }),
+            },
+          ]
+        : []),
+      { id: "copy", icon: <Copy />, label: t("editor.duplicate"), run: () => duplicateBlocks(editor, blocks) },
+      {
+        id: "link",
+        icon: <LinkSimple />,
+        label: t("editor.blockLink"),
+        run: () => host.copy(pageLink(pageId, blocks[0]!.id), t("editor.blockLinkCopied")),
+      },
+      ...(inside || blocks.some(({ type }) => type === "synced")
+        ? []
+        : [
+            {
+              id: "synced",
+              icon: <ArrowsClockwise />,
+              label: t("synced.make"),
+              run: () => makeSynced(editor, blocks, host.createSynced),
+            },
+          ]),
+      "-",
+      { id: "delete", icon: <Trash />, label: t("editor.delete"), danger: true, run: () => void editor.removeBlocks(blocks) },
+    ];
+  };
+
+  return (
+    <HostContext value={context}>
+      <BlockNoteViewRaw
+        editor={editor}
+        editable={editable}
+        className={inside ? "editor editor-inside" : "editor"}
+        onMouseDown={(event) => {
+          if (event.target !== event.currentTarget || event.button !== 0 || !editable) return;
+          event.preventDefault();
+          writeBelow(editor);
+        }}
+      >
+        {editable && (
+          <>
+            <Suggestions editor={editor} host={context} />
+            <Toolbars editor={editor} onCopy={host.copy} />
+            <TableTools editor={editor} />
+            {!inside && <SideMenuController sideMenu={sideMenu} />}
+          </>
+        )}
+      </BlockNoteViewRaw>
+      {(overlay || edit) && <KeepCaret editor={editor} />}
+      {overlay && <Frozen editor={editor} />}
+      {overlay?.name === "block" && (
+        <Menu label={t("editor.blockMenu")} items={items(overlay)} anchor={overlay.anchor} onClose={close} />
+      )}
+      {overlay?.name === "kind" && (
+        <Menu
+          label={t("editor.turnInto")}
+          anchor={overlay.anchor}
+          items={TEXT_KINDS.map((kind) => ({
+            id: kind.id,
+            icon: <kind.Icon />,
+            label: t(kind.label),
+            checked: overlay.blocks.every((block) => kindOf(block) === kind),
+            run: () => convertBlocks(editor, overlay.blocks, kind),
+          }))}
+          onClose={close}
+        />
+      )}
+      {overlay?.name === "color" && <BlockColors editor={editor} overlay={overlay} onClose={close} />}
+      {edit && <BlockEditor key={edit.block} editor={editor} edit={edit} onClose={() => setEdit(undefined)} />}
+    </HostContext>
+  );
+}
+
+/** Menü açıkken tutamaç başka bloğa kaymasın. */
+function Frozen({ editor }: { editor: Editor }) {
+  const side = useExtension(SideMenuExtension, { editor });
+  useEffect(() => {
+    side.freezeMenu();
+    return () => side.unfreezeMenu({ restoreFocus: false });
+  }, [side]);
+  return null;
+}
+
+function BlockColors({ editor, overlay, onClose }: { editor: Editor; overlay: Overlay; onClose: () => void }) {
+  const t = useTranslate();
+  const props = editor.getBlock(overlay.blocks[0]!.id)?.props as Record<string, string> | undefined;
+  const [now, setNow] = useState({ textColor: props?.textColor, backgroundColor: props?.backgroundColor });
+  const pick = (change: Partial<typeof now>) => {
+    setNow({ ...now, ...change });
+    colorBlocks(editor, overlay.blocks, change);
+  };
+  return (
+    <Popover label={t("style.color")} anchor={overlay.anchor} onClose={onClose}>
+      <ColorChoices
+        text={now.textColor}
+        background={now.backgroundColor}
+        onText={(color) => pick({ textColor: color ?? "default" })}
+        onBackground={(color) => pick({ backgroundColor: color ?? "default" })}
+      />
+    </Popover>
+  );
+}
+
+function useSideMenu(editor: Editor, onMenu: (block: string, anchor: Anchor) => void) {
+  const [latest] = useState({ onMenu });
+  latest.onMenu = onMenu;
+  // Bileşen kimliği sabit kalmalı; değişirse sürükleme yarıda kesilir.
+  return useState(() => () => <SideButtons editor={editor} onMenu={(...args) => latest.onMenu(...args)} />)[0];
+}
+
+function SideButtons({ editor, onMenu }: { editor: Editor; onMenu: (block: string, anchor: Anchor) => void }) {
+  const t = useTranslate();
+  const side = useExtension(SideMenuExtension, { editor });
+  const suggest = useExtension(SuggestionMenu, { editor });
+  const id = useExtensionState(SideMenuExtension, { editor, selector: (state) => state?.blockId });
+  if (id === undefined) return null;
+  const add = () => {
+    const block = editor.getBlock(id);
+    if (!block) return;
+    const empty = Array.isArray(block.content) && block.content.length === 0;
+    editor.setTextCursorPosition(empty ? block : editor.insertBlocks([{ type: "paragraph" }], block, "after")[0]!);
+    suggest.openSuggestionMenu("/");
+  };
+  return (
+    <div className="side-buttons">
+      <button type="button" tabIndex={-1} aria-label={t("editor.addBlock")} title={t("editor.addBlock")} onClick={add}>
+        <Plus weight="bold" />
+      </button>
+      <button
+        type="button"
+        tabIndex={-1}
+        draggable
+        className="grip"
+        aria-label={t("editor.blockMenu")}
+        title={t("editor.grip")}
+        onDragStart={(event) => side.blockDragStart(event, id)}
+        onDragEnd={side.blockDragEnd}
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          onMenu(id, { x: box.left, y: box.bottom + 4 });
+        }}
+      >
+        <DotsSixVertical weight="bold" />
+      </button>
+    </div>
+  );
+}
