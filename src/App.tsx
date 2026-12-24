@@ -6,7 +6,7 @@ import { Shell } from "./shell/Shell";
 import { backend } from "./store/backend";
 import { type ErrorKind, errorKind, type Snapshot } from "./store/types";
 import { Workspace } from "./store/workspace";
-import { flushBeforeClose } from "./store/window";
+import { system } from "./shell/system";
 
 type State =
   | { name: "opening" }
@@ -27,8 +27,16 @@ export function App({ language }: { language: Language }) {
 
   useEffect(() => void load(backend.open), [load]);
 
-  const space = state.name === "open" ? state.space : undefined;
-  useEffect(() => (space ? flushBeforeClose(space.saver) : undefined), [space]);
+  // Notlar açılmadan da uygulamadan çıkılabilmeli; açılınca bu işi kabuk üstlenir.
+  const waiting = state.name !== "open";
+  useEffect(() => {
+    if (!waiting) return;
+    const menu = system.onMenu((id) => {
+      if (id === "quit") void system.quit();
+      if (id === "closeWindow") void system.hideWindow();
+    });
+    return () => void menu.then((stop) => stop());
+  }, [waiting]);
 
   if (state.name === "opening") return null;
   if (state.name === "failed") {

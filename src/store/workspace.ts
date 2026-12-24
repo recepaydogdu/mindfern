@@ -34,6 +34,8 @@ export class Workspace {
   private readonly pages = new Map<string, Page>();
   private readonly settings: Record<string, Json>;
   private readonly contents = new Map<string, Json>();
+  /** Üst sayfaya göre alt sayfalar; sayfalar değişince yeniden kurulur. */
+  private tree: Map<string | null, Page[]> | undefined;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -59,8 +61,18 @@ export class Workspace {
   }
 
   /** Çöpte olmayan alt sayfalar, sırasıyla. */
-  children(parent: string | null): Page[] {
-    return [...this.pages.values()].filter((p) => p.parent === parent && p.trashed_at === null).sort(byPosition);
+  children(parent: string | null): readonly Page[] {
+    if (!this.tree) {
+      this.tree = new Map();
+      for (const page of this.pages.values()) {
+        if (page.trashed_at !== null) continue;
+        const siblings = this.tree.get(page.parent);
+        if (siblings) siblings.push(page);
+        else this.tree.set(page.parent, [page]);
+      }
+      for (const siblings of this.tree.values()) siblings.sort(byPosition);
+    }
+    return this.tree.get(parent) ?? [];
   }
 
   /** `page`, `ancestor` sayfasının kendisi veya altındaki bir sayfa mı? */
@@ -94,6 +106,7 @@ export class Workspace {
           : { trashed_at: Date.now() },
       });
       this.pages.set(id, { ...(old ?? { ...BLANK, id }), ...set });
+      this.tree = undefined;
     }
     this.saver.push(changes.map(({ id, set }) => ({ op: "put", table: "pages", id, set })));
     this.notify();
@@ -124,6 +137,7 @@ export class Workspace {
   }
 
   private notify() {
+    this.tree = undefined;
     this.version++;
     for (const listener of this.listeners) listener();
   }

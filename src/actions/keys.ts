@@ -1,0 +1,57 @@
+/** Tuşun yeri (`code`) ve yanında basılanlar. Harf, klavye düzeninden bulunur. */
+export interface Combo {
+  code: string;
+  cmd: boolean;
+  ctrl: boolean;
+  alt: boolean;
+  shift: boolean;
+}
+
+/** Tuş yeri → bu klavyede ⌘ basılıyken verdiği harf. */
+export type Keymap = Readonly<Record<string, string>>;
+
+const US_ROWS: Record<string, string> = {
+  Backquote: "`",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+};
+for (const letter of "abcdefghijklmnopqrstuvwxyz") US_ROWS[`Key${letter.toUpperCase()}`] = letter;
+for (const digit of "0123456789") US_ROWS[`Digit${digit}`] = digit;
+
+export const US_KEYMAP: Keymap = US_ROWS;
+
+export function codeOf(char: string, keymap: Keymap): string | undefined {
+  return Object.keys(keymap).find((code) => keymap[code]!.toLowerCase() === char);
+}
+
+export const sameCombo = (a: Combo, b: Combo) =>
+  a.code === b.code && a.cmd === b.cmd && a.ctrl === b.ctrl && a.alt === b.alt && a.shift === b.shift;
+
+export function formatCombo(combo: Combo, keymap: Keymap, language: string): string {
+  const key = (keymap[combo.code] ?? combo.code).toLocaleUpperCase(language);
+  return `${combo.ctrl ? "⌃" : ""}${combo.alt ? "⌥" : ""}${combo.shift ? "⇧" : ""}${combo.cmd ? "⌘" : ""}${key}`;
+}
+
+export function isCombo(value: unknown): value is Combo {
+  const combo = value as Partial<Combo> | null;
+  return typeof combo === "object" && typeof combo?.code === "string" && typeof combo.cmd === "boolean";
+}
+
+/** macOS'in veya metin alanlarının kullandığı, başka işe verilemeyen tuşlar. */
+export function isReserved(combo: Combo, keymap: Keymap): boolean {
+  const key = (keymap[combo.code] ?? "").toLowerCase();
+  const { cmd, ctrl, alt, shift } = combo;
+  if (!cmd) return !ctrl;
+  if (ctrl) return !alt && !shift && "fq".includes(key);
+  if (alt) return !shift && "hd".includes(key);
+  if (shift) return "345zq/".includes(key);
+  return "qhmcvxaz`".includes(key);
+}

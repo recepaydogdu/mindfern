@@ -1,9 +1,11 @@
 mod commands;
+mod keyboard;
+mod menu;
 pub mod store;
 
 use commands::Data;
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::{Manager, RunEvent, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -26,7 +28,57 @@ pub fn run() {
             commands::store_apply,
             commands::page_content,
             commands::page_records,
+            keyboard::keymap,
+            menu::set_menu,
+            window_show,
+            window_hide,
+            quit,
         ])
-        .run(tauri::generate_context!())
-        .expect("Mindfern başlatılamadı");
+        .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
+        .on_window_event(|window, event| {
+            // Pencere kapanınca uygulama çalışmayı sürdürür; Dock'tan geri açılır.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                hide(window);
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("Mindfern başlatılamadı")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen { .. } = event {
+                menu::show_window(app);
+            }
+            let _ = (app, event);
+        });
+}
+
+fn hide(window: &tauri::Window) {
+    if window.is_fullscreen().unwrap_or(false) {
+        // Tam ekran pencere doğrudan gizlenirse geride boş bir masaüstü kalıyor.
+        let _ = window.set_fullscreen(false);
+        let window = window.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(900));
+            let _ = window.hide();
+        });
+    } else {
+        let _ = window.hide();
+    }
+}
+
+#[tauri::command]
+fn window_hide(window: tauri::Window) {
+    hide(&window);
+}
+
+#[tauri::command]
+fn window_show(app: tauri::AppHandle) {
+    menu::show_window(&app);
+}
+
+/// Arayüz bekleyen kaydı yazdıktan sonra çağırır.
+#[tauri::command]
+fn quit(app: tauri::AppHandle) {
+    app.exit(0);
 }

@@ -33,6 +33,15 @@ describe("uygulama", () => {
     expect(renderToStaticMarkup(<Shell language="en" {...shell} />)).toContain("No pages yet");
   });
 
+  it("hiçbir metin boş değil ve yer tutucular iki dilde aynı", () => {
+    const holes = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+    for (const [key, text] of Object.entries(messages.tr)) {
+      const other = messages.en[key as keyof typeof messages.en];
+      expect(text && other, key).toBeTruthy();
+      expect(holes(other), key).toEqual(holes(text));
+    }
+  });
+
   it("boş başlama yalnız veri okunamadığında önerilir", () => {
     const draw = (kind: "corrupt" | "tooNew" | "other") =>
       renderToStaticMarkup(<Recovery language="tr" kind={kind} onRetry={() => {}} onStartFresh={() => {}} />);

@@ -1,0 +1,89 @@
+import type { MessageKey } from "../i18n";
+import { type Combo, codeOf, isCombo, isReserved, type Keymap, sameCombo } from "./keys";
+
+export type ActionId =
+  | "settings"
+  | "quit"
+  | "newPage"
+  | "closeWindow"
+  | "undo"
+  | "redo"
+  | "toggleSidebar"
+  | "toggleMode"
+  | "back"
+  | "forward"
+  | "actualSize"
+  | "zoomIn"
+  | "zoomOut";
+
+/** Öntanımlı tuş: önce harfiyle, klavyede o harf yoksa ABD düzenindeki yeriyle aranır. */
+type Preset = { char?: string; code?: string; ctrl?: boolean; alt?: boolean; shift?: boolean };
+
+interface Action {
+  label: MessageKey;
+  keys: Preset[];
+  /** Sistem alışkanlığı olduğu için değiştirilemez. */
+  fixed?: boolean;
+}
+
+export const ACTIONS: Record<ActionId, Action> = {
+  settings: { label: "action.settings", keys: [{ char: "," }] },
+  quit: { label: "action.quit", keys: [{ char: "q" }], fixed: true },
+  newPage: { label: "action.newPage", keys: [{ char: "n" }] },
+  closeWindow: { label: "action.closeWindow", keys: [{ char: "w" }] },
+  undo: { label: "action.undo", keys: [{ char: "z" }], fixed: true },
+  redo: { label: "action.redo", keys: [{ char: "z", shift: true }], fixed: true },
+  // Türkçe klavyede \ tuşunun yerinde virgül var; o da ayarların tuşu.
+  toggleSidebar: { label: "action.toggleSidebar", keys: [{ char: "\\" }, { code: "Backslash" }, { char: "s", ctrl: true }] },
+  toggleMode: { label: "action.toggleMode", keys: [{ char: "l", shift: true }] },
+  back: { label: "action.back", keys: [{ char: "[" }, { code: "BracketLeft" }] },
+  forward: { label: "action.forward", keys: [{ char: "]" }, { code: "BracketRight" }] },
+  actualSize: { label: "action.actualSize", keys: [{ char: "0" }] },
+  zoomIn: { label: "action.zoomIn", keys: [{ char: "=" }, { char: "+" }, { code: "Equal" }, { code: "Minus" }] },
+  zoomOut: { label: "action.zoomOut", keys: [{ char: "-" }, { code: "Minus" }] },
+};
+
+export const ACTION_IDS = Object.keys(ACTIONS) as ActionId[];
+
+export type Shortcuts = Record<ActionId, Combo | null>;
+/** Kullanıcının değiştirdikleri; `null` kısayolun kaldırıldığını söyler. */
+export type Overrides = Partial<Record<ActionId, Combo | null>>;
+
+export function readOverrides(value: unknown): Overrides {
+  if (typeof value !== "object" || value === null) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      ([id, combo]) => id in ACTIONS && !ACTIONS[id as ActionId].fixed && (combo === null || isCombo(combo)),
+    ),
+  );
+}
+
+/** Her komutun bu klavyedeki tuşunu bulur. Aynı tuş hiçbir zaman iki komuta verilmez. */
+export function resolveShortcuts(keymap: Keymap, overrides: Overrides): Shortcuts {
+  const result = {} as Shortcuts;
+  const free = (combo: Combo, id: ActionId) =>
+    (ACTIONS[id].fixed || !isReserved(combo, keymap)) &&
+    !ACTION_IDS.some((other) => result[other] && sameCombo(result[other], combo));
+
+  for (const id of ACTION_IDS) {
+    const own = overrides[id];
+    if (own !== undefined) result[id] = own && free(own, id) ? own : null;
+  }
+  // Harfi bulunan tuşlar önce yerleşir; kalanlar boş yerlere bakar.
+  for (const byChar of [true, false]) {
+    for (const id of ACTION_IDS) {
+      if (result[id] !== undefined) continue;
+      for (const { char, code = char && codeOf(char, keymap), ...mods } of ACTIONS[id].keys) {
+        if (!code || (byChar && !char)) continue;
+        const combo = { code, cmd: true, ctrl: false, alt: false, shift: false, ...mods };
+        if (free(combo, id)) {
+          result[id] = combo;
+          break;
+        }
+        if (byChar) break;
+      }
+      if (!byChar) result[id] ??= null;
+    }
+  }
+  return result;
+}
