@@ -8,6 +8,7 @@ export type ActionId =
   | "closeWindow"
   | "undo"
   | "redo"
+  | "find"
   | "toggleSidebar"
   | "toggleMode"
   | "back"
@@ -33,6 +34,7 @@ export const ACTIONS: Record<ActionId, Action> = {
   closeWindow: { label: "action.closeWindow", keys: [{ char: "w" }] },
   undo: { label: "action.undo", keys: [{ char: "z" }], fixed: true },
   redo: { label: "action.redo", keys: [{ char: "z", shift: true }], fixed: true },
+  find: { label: "action.find", keys: [{ char: "f" }] },
   // Türkçe klavyede \ tuşunun yerinde virgül var; o da ayarların tuşu.
   toggleSidebar: { label: "action.toggleSidebar", keys: [{ char: "\\" }, { code: "Backslash" }, { char: "s", ctrl: true }] },
   toggleMode: { label: "action.toggleMode", keys: [{ char: "l", shift: true }] },

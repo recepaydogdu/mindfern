@@ -7,13 +7,20 @@
   --font-text: "Wix Madefor Text Variable", system-ui, sans-serif;
   --font-display: "Wix Madefor Display Variable", system-ui, sans-serif;
   --font-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   --font-page: var(--font-text);
   --font-page-title: var(--font-display);
   --font-page-scale: 1;
   --rule: 32px;
   --margin-line: #a3473640;
+  --marker: #e0b23a61;
+  --marker-now: #e0a02ab3;
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.3 9.4 7.6 12.8 14 5.2' fill='none' stroke='%23000' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 58 9'%3E%3Cpath d='M2 5.2C7 .6 11.500.6 15.500 4.500S24 8.400 29 4.500 38 .6 42.500 4.500 51 8.400 56 4' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E");
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --time-check: 0.24s;
+  --time-strike: 0.28s;
+  --time-flash: 1.6s;
   --warm-light: #ffbd732b;
 
   --text-size: 16px;

@@ -15,30 +15,46 @@ export class Saver {
   private waitingSince = 0;
   private running: Promise<void> | undefined;
   private rejected = false;
+  private waiting = false;
 
   constructor(
     private readonly write: (ops: Op[]) => Promise<void>,
     private readonly onStatus: () => void = () => {},
+    /** Yazmadan hemen önce sorulur: açık sayfadaki yazılar ancak o an çevrilir. */
+    private readonly collect: () => Op[] = () => [],
   ) {}
+
+  /** Birazdan `collect` ile alınacak bir değişiklik var. */
+  touch() {
+    if (!this.waiting && !this.queue.length) this.waitingSince = Date.now();
+    this.waiting = true;
+    this.wake();
+  }
 
   push(ops: Op[]) {
     if (!ops.length) return;
-    if (!this.queue.length) this.waitingSince = Date.now();
+    if (!this.queue.length && !this.waiting) this.waitingSince = Date.now();
     for (const op of ops) this.add(op);
+    this.wake();
+  }
+
+  private wake() {
     if (this.status.state === "failed" && !this.rejected) return; // yeniden deneme zaten kurulu
-    this.setStatus({ state: "pending" });
+    if (this.status.state !== "pending") this.setStatus({ state: "pending" });
     this.schedule(Math.min(SAVE_DELAY, Math.max(0, this.waitingSince + SAVE_LIMIT - Date.now())));
   }
 
   /** Bekleyen her şeyi hemen yazar. Hepsi diske yazıldıysa true döner. */
   async flush(): Promise<boolean> {
     clearTimeout(this.timer);
+    this.take();
     while (this.running || this.queue.length) {
       this.running ??= this.writeQueue().finally(() => {
         this.running = undefined;
       });
       await this.running;
       if (this.status.state === "failed" && !this.rejected) return false;
+      this.take();
     }
     return true;
   }
@@ -48,6 +64,12 @@ export class Saver {
     if (!this.rejected) return;
     this.rejected = false;
     this.setStatus({ state: this.queue.length ? "pending" : "saved" });
+  }
+
+  private take() {
+    if (!this.waiting) return;
+    this.waiting = false;
+    for (const op of this.collect()) this.add(op);
   }
 
   private add(op: Op) {

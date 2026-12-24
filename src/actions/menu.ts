@@ -26,7 +26,7 @@ const MENUS: { title: MessageKey; items: Entry[] }[] = [
   { title: "menu.file", items: ["newPage", "-", "closeWindow"] },
   {
     title: "menu.edit",
-    items: ["undo", "redo", "-", native("cut"), native("copy"), native("paste"), native("selectAll")],
+    items: ["undo", "redo", "-", native("cut"), native("copy"), native("paste"), native("selectAll"), "-", "find"],
   },
   {
     title: "menu.view",

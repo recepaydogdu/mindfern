@@ -4,7 +4,7 @@
 
 Notların kendi bilgisayarında durduğu bir not uygulaması. Hesap ve internet gerekmez.
 
-**Durum:** yapım aşamasında. İç içe sayfalar, simgeler, kapaklar, çöp kutusu, 15 kâğıt teması ve değiştirilebilir kısayollar çalışıyor; metin editörü henüz yok.
+**Durum:** yapım aşamasında. İç içe sayfalar, simgeler, kapaklar, çöp kutusu, 15 kâğıt teması, değiştirilebilir kısayollar ve metin editörü (başlık, liste, yapılacak, açılır liste, alıntı, sayfa bağlantıları, sayfada bul) çalışıyor.
 
 ## Hedeflenenler
 
@@ -31,6 +31,7 @@ npm run app:build  # Mindfern.app
 |---|---|
 | `src/` | Arayüz (React, TypeScript) |
 | `src/shell/` | Pencere düzeni, kenar çubuğu, sayfa ağacı |
+| `src/editor/` | Metin editörü, menüleri ve notların saklama biçimi |
 | `src/actions/` | Menüler ve klavyeye göre uyarlanan kısayollar |
 | `src/settings/` | Ayarlar penceresi |
 | `src/ui/` | Ortak parçalar: menü, onay, bildirim, simge seçici |

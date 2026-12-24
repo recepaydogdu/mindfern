@@ -1,6 +1,7 @@
 import { generateKeyBetween } from "fractional-indexing";
+import { type StoredContent, summarize } from "../editor/format";
 import { Saver } from "./saver";
-import type { Json, Op, Page, PagePatch, Snapshot, Task } from "./types";
+import type { Json, Op, Page, PagePatch, Snapshot } from "./types";
 
 const BLANK: Omit<Page, "id"> = {
   kind: "page",
@@ -37,6 +38,8 @@ export class Workspace {
   private readonly pages = new Map<string, Page>();
   private readonly settings: Record<string, Json>;
   private readonly contents = new Map<string, Json>();
+  /** Açık sayfalarda yazılıp henüz çevrilmemiş içerikler. */
+  private readonly drafts = new Map<string, () => Json>();
   /** Üst sayfaya göre alt sayfalar; sayfalar değişince yeniden kurulur. */
   private tree: Map<string | null, Page[]> | undefined;
   private readonly listeners = new Set<() => void>();
@@ -47,7 +50,11 @@ export class Workspace {
   ) {
     for (const page of snapshot.pages) this.pages.set(page.id, page);
     this.settings = { ...snapshot.settings };
-    this.saver = new Saver(io.apply, () => this.notify());
+    this.saver = new Saver(
+      io.apply,
+      () => this.notify(),
+      () => this.collect(),
+    );
   }
 
   subscribe = (listener: () => void) => {
@@ -86,6 +93,10 @@ export class Workspace {
   /** Üst sayfası çöpte veya silinmiş olan sayfa ağaçtan kaybolmaz, en üst düzeyde durur. */
   parentOf(page: Page): string | null {
     return page.parent !== null && this.isLive(page.parent) ? page.parent : null;
+  }
+
+  livePages(): Page[] {
+    return [...this.pages.values()].filter((page) => page.trashed_at === null);
   }
 
   /** Bir sayfanın çöpte olmayan bütün alt sayfaları. */
@@ -159,6 +170,7 @@ export class Workspace {
     for (const id of ids) {
       this.pages.delete(id);
       this.contents.delete(id);
+      this.drafts.delete(id);
     }
     this.saver.push([{ op: "erase", table: "pages", ids }]);
     this.notify();
@@ -170,7 +182,16 @@ export class Workspace {
     this.notify();
   }
 
+  /** İçerik değişti; yeni hâli yazılacağı zaman `read` ile alınır. */
+  touchContent(id: string, read: () => Json) {
+    if (!this.pages.has(id)) return;
+    this.drafts.set(id, read);
+    this.saver.touch();
+  }
+
   async content(id: string): Promise<Json> {
+    const draft = this.drafts.get(id);
+    if (draft) return draft();
     if (this.contents.has(id)) return this.contents.get(id)!;
     const loaded = await this.io.content(id);
     // Okuma sürerken yazılan yeni içerik eskisiyle ezilmez.
@@ -178,13 +199,23 @@ export class Workspace {
     return this.contents.get(id)!;
   }
 
-  putContent(id: string, content: Json, text: string, links: string[], tasks: Task[]) {
-    const page = this.pages.get(id);
-    if (!page) throw new Error("Sayfa bulunamadı");
-    this.contents.set(id, content);
-    this.pages.set(id, { ...page, edited_at: Date.now() });
-    this.saver.push([{ op: "content", id, content, text, links, tasks }]);
+  putContent(id: string, content: Json) {
+    if (!this.pages.has(id)) throw new Error("Sayfa bulunamadı");
+    this.drafts.delete(id);
+    this.saver.push([this.contentOp(id, content)]);
     this.notify();
+  }
+
+  private contentOp(id: string, content: Json): Op {
+    this.contents.set(id, content);
+    this.pages.set(id, { ...this.pages.get(id)!, edited_at: Date.now() });
+    return { op: "content", id, content, ...summarize(content as unknown as StoredContent) };
+  }
+
+  private collect(): Op[] {
+    const ops = [...this.drafts].map(([id, read]) => this.contentOp(id, read()));
+    this.drafts.clear();
+    return ops;
   }
 
   private notify() {

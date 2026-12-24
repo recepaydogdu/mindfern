@@ -12,6 +12,7 @@ export const system = {
   onCloseRequested: (run: () => void) => listen("tauri://close-requested", run),
   showWindow: () => invoke<void>("window_show"),
   hideWindow: () => invoke<void>("window_hide"),
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
   quit: () => invoke<void>("quit"),
   setZoom: (factor: number) => getCurrentWebview().setZoom(factor),
 };

@@ -23,6 +23,8 @@ interface Props {
   label: string;
   items: MenuItem[];
   anchor: Anchor;
+  /** Listenin altındaki bilgi satırı. */
+  footer?: string;
   /** Üstte arama kutusu gösterir. */
   searchable?: boolean;
   onClose: () => void;
@@ -50,7 +52,7 @@ export function usePlace(box: RefObject<HTMLElement | null>, { x, y }: Anchor): 
 export const fold = (text: string) =>
   text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ı/g, "i").replace(/\p{M}/gu, "");
 
-export function Menu({ label, items, anchor, searchable = false, onClose }: Props) {
+export function Menu({ label, items, anchor, footer, searchable = false, onClose }: Props) {
   const t = useTranslate();
   const [query, setQuery] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -118,6 +120,7 @@ export function Menu({ label, items, anchor, searchable = false, onClose }: Prop
           )}
         </div>
         {found.length > MOST && <p>{t("menu.more")}</p>}
+        {footer && <p className="menu-footer">{footer}</p>}
         {shown.length === 0 && <p role="status">{t("menu.noResults")}</p>}
       </div>
     </Layer>

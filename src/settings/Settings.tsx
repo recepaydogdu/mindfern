@@ -5,7 +5,7 @@ import packageInfo from "../../package.json";
 import { ACTION_IDS, ACTIONS } from "../actions/actions";
 import { type MessageKey, useTranslate } from "../i18n";
 import { Confirm } from "../ui/Confirm";
-import { Segments, SettingRow } from "../ui/Controls";
+import { Segments, SettingRow, Switch } from "../ui/Controls";
 import { Layer } from "../ui/Layer";
 import { fold } from "../ui/Menu";
 import { Section } from "../ui/Section";
@@ -27,7 +27,7 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
     id: "pages",
     icon: Files,
     label: "settings.pages",
-    contents: ["settings.trash", "trash.title"],
+    contents: ["settings.spellcheck", "settings.trash", "trash.title"],
   },
   {
     id: "shortcuts",
@@ -39,6 +39,8 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
 
 interface Props extends ComponentProps<typeof ShortcutList> {
   appearance: AppearanceProps;
+  spellcheck: boolean;
+  onSpellcheck: (on: boolean) => void;
   trashDays: TrashDays;
   onTrashDays: (days: TrashDays) => void;
   /** Bu süre seçilirse hemen silinecek sayfa sayısı. */
@@ -46,7 +48,7 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   onClose: () => void;
 }
 
-export function Settings({ appearance, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
+export function Settings({ appearance, spellcheck, onSpellcheck, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>("appearance");
   const [query, setQuery] = useState("");
@@ -97,6 +99,9 @@ export function Settings({ appearance, trashDays, onTrashDays, expired, onClose,
           {shown === "appearance" && <Appearance {...appearance} />}
           {shown === "pages" && (
             <ul className="settings-list">
+              <SettingRow label={t("settings.spellcheck")} help={t("settings.spellcheck.help")}>
+                {(id) => <Switch labelId={id} on={spellcheck} onChange={onSpellcheck} />}
+              </SettingRow>
               <SettingRow label={t("settings.trash")} help={t("settings.trash.help")}>
                 {(id) => (
                   <Segments

@@ -78,9 +78,12 @@ interface Props {
   onCover: (anchor: Anchor) => void;
   onMenu: (anchor: Anchor) => void;
   tools: ReactNode;
+  /** Başlıktan yazıya geçer. */
+  onEnter: () => void;
+  children: ReactNode;
 }
 
-export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, onMenu, tools }: Props) {
+export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, onMenu, tools, onEnter, children }: Props) {
   const t = useTranslate();
   const title = useRef<HTMLTextAreaElement>(null);
   const { id, locked } = page;
@@ -186,9 +189,16 @@ export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, o
             value={page.title}
             readOnly={locked}
             onChange={(event) => commands.renamePage(id, event.target.value.replace(/\s*\n\s*/g, " "))}
-            onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+            onKeyDown={(event) => {
+              const { selectionStart, value } = event.currentTarget;
+              const last = event.key === "ArrowDown" && !value.includes("\n", selectionStart) && selectionStart === value.length;
+              if (event.nativeEvent.isComposing || (event.key !== "Enter" && !last)) return;
+              event.preventDefault();
+              onEnter();
+            }}
           />
         </header>
+        {children}
       </Paper>
     </div>
   );

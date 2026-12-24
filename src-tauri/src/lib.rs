@@ -34,6 +34,7 @@ pub fn run() {
             commands::image_fetch,
             keyboard::keymap,
             menu::set_menu,
+            open_url,
             window_show,
             window_hide,
             quit,
@@ -69,6 +70,19 @@ fn hide(window: &tauri::Window) {
     } else {
         let _ = window.hide();
     }
+}
+
+/// Notlardaki bağlantı varsayılan tarayıcıda açılır; başka tür adres kabul edilmez.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    let scheme = url.split_once(':').map(|(scheme, _)| scheme.to_lowercase());
+    if !matches!(
+        scheme.as_deref(),
+        Some("http" | "https" | "mailto" | "tel")
+    ) {
+        return Err("Bu adres türü açılamaz".into());
+    }
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|error| error.to_string())
 }
 
 #[tauri::command]

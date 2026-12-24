@@ -1,0 +1,107 @@
+import { BlockNoteSchema, createHeadingBlockSpec, defaultBlockSpecs, defaultInlineContentSpecs } from "@blocknote/core";
+import { createReactBlockSpec, createReactInlineContentSpec } from "@blocknote/react";
+import { Question } from "@phosphor-icons/react";
+import { createContext, use, useSyncExternalStore } from "react";
+import { useTranslate } from "../i18n";
+import type { Page } from "../store/types";
+import { PageIcon } from "../ui/PageIcon";
+import { dayLabel } from "./dates";
+import { UNKNOWN } from "./format";
+
+/** Yazının içindeki sayfa adlarının ve bağlantıların çalışması için kabuktan gelenler. */
+export interface EditorHost {
+  language: string;
+  subscribe: (listener: () => void) => () => void;
+  page: (id: string) => Page | undefined;
+  openPage: (id: string, block?: string) => void;
+}
+export const HostContext = createContext<EditorHost | null>(null);
+
+const NEVER = () => () => {};
+
+/** Sayfanın adı ve simgesi; sayfa değişince burada da değişir. */
+function PageName({ id, block }: { id: string; block?: boolean }) {
+  const host = use(HostContext);
+  const t = useTranslate();
+  const page = useSyncExternalStore(host?.subscribe ?? NEVER, () => host?.page(id));
+  const live = page?.trashed_at === null;
+  const name = page ? page.title || t("page.untitled") : t("editor.pageGone");
+  return (
+    <a
+      className={block ? "page-line" : "page-mention"}
+      role="link"
+      tabIndex={-1}
+      draggable={false}
+      data-gone={live ? undefined : ""}
+      title={page && !live ? t("editor.pageTrashed") : undefined}
+      onClick={(event) => {
+        event.preventDefault();
+        if (page) host?.openPage(id);
+      }}
+    >
+      <PageIcon value={page?.icon ?? null} />
+      <span>{name}</span>
+    </a>
+  );
+}
+
+const pageBlock = createReactBlockSpec(
+  { type: "page", propSchema: { page: { default: "" } }, content: "none" },
+  {
+    render: ({ block }) => <PageName id={block.props.page} block />,
+    toExternalHTML: ({ block }) => <PageName id={block.props.page} />,
+  },
+);
+
+function UnknownBlock() {
+  const t = useTranslate();
+  return (
+    <p className="unknown-block">
+      <Question aria-hidden />
+      {t("editor.unknownBlock")}
+    </p>
+  );
+}
+const unknownBlock = createReactBlockSpec(
+  { type: UNKNOWN, propSchema: { raw: { default: "{}" } }, content: "none" },
+  { render: UnknownBlock },
+);
+
+const pageLinkInline = createReactInlineContentSpec(
+  { type: "pageLink", propSchema: { page: { default: "" } }, content: "none" },
+  { render: ({ inlineContent }) => <PageName id={inlineContent.props.page} /> },
+);
+
+function DateChip({ date }: { date: string }) {
+  const host = use(HostContext);
+  return (
+    <time className="date-chip" dateTime={date}>
+      {dayLabel(date, host?.language ?? "en")}
+    </time>
+  );
+}
+const dateInline = createReactInlineContentSpec(
+  { type: "date", propSchema: { date: { default: "" } }, content: "none" },
+  { render: ({ inlineContent }) => <DateChip date={inlineContent.props.date} /> },
+);
+
+export const schema = BlockNoteSchema.create({
+  blockSpecs: {
+    paragraph: defaultBlockSpecs.paragraph,
+    heading: createHeadingBlockSpec({ levels: [1, 2, 3], allowToggleHeadings: false }),
+    bulletListItem: defaultBlockSpecs.bulletListItem,
+    numberedListItem: defaultBlockSpecs.numberedListItem,
+    checkListItem: defaultBlockSpecs.checkListItem,
+    toggleListItem: defaultBlockSpecs.toggleListItem,
+    quote: defaultBlockSpecs.quote,
+    divider: defaultBlockSpecs.divider,
+    codeBlock: defaultBlockSpecs.codeBlock,
+    table: defaultBlockSpecs.table,
+    page: pageBlock(),
+    unknown: unknownBlock(),
+  },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, pageLink: pageLinkInline, date: dateInline },
+});
+
+export type Editor = typeof schema.BlockNoteEditor;
+export type EditorBlockOf = Editor["document"][number];

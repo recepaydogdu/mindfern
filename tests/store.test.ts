@@ -162,8 +162,9 @@ describe("komutlar", () => {
     const { space, commands } = setup(() => new Promise((done) => (finish = done)));
     const a = commands.createPage();
     const reading = space.content(a);
-    space.putContent(a, "yeni", "yeni", [], []);
+    const fresh = { v: 1, blocks: [] };
+    space.putContent(a, fresh);
     finish("eski");
-    expect(await reading).toBe("yeni");
+    expect(await reading).toBe(fresh);
   });
 });

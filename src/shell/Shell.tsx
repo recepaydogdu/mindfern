@@ -22,6 +22,10 @@ import { ACTIONS, type ActionId, readOverrides, resolveShortcuts } from "../acti
 import { formatCombo, type Keymap, US_KEYMAP } from "../actions/keys";
 import { menuSpec } from "../actions/menu";
 import type { Commands } from "../commands";
+import { Documents } from "../editor/documents";
+import { EditorView } from "../editor/EditorView";
+import { countText, pageLink, readPageLink, summarize, toStored, type EditorBlock } from "../editor/format";
+import type { Editor } from "../editor/schema";
 import { type Language, LanguageContext, useTranslate } from "../i18n";
 import { Settings } from "../settings/Settings";
 import { readTrashDays, TRASH_DAYS } from "../settings/trash";
@@ -41,7 +45,7 @@ import { Toast, type ToastMessage } from "../ui/Toast";
 import { current, START, step, TRASH, visit } from "./history";
 import { PageView, Paper } from "./PageView";
 import { readExpanded, setExpanded } from "./PageTree";
-import { MissingView, rememberPage, StartView } from "./places";
+import { MissingView, readRecent, rememberPage, StartView } from "./places";
 import { SaveNotice } from "./SaveNotice";
 import { Sidebar } from "./Sidebar";
 import { system as realSystem } from "./system";
@@ -65,6 +69,19 @@ const ZOOM_STEP = 1.1;
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;
 
+/** İçindeki işlevler hep güncel kalır ama nesnenin kendisi değişmez; editör boşuna yeniden çizilmez. */
+function useStable<T extends Record<string, (...args: never[]) => unknown>>(functions: T): T {
+  const latest = useRef(functions);
+  latest.current = functions;
+  return useMemo(
+    () =>
+      Object.fromEntries(
+        Object.keys(latest.current).map((name) => [name, (...args: never[]) => latest.current[name]!(...args)]),
+      ) as T,
+    [],
+  );
+}
+
 export function Shell(props: Props) {
   return (
     <LanguageContext value={props.language}>
@@ -80,6 +97,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const [overlay, setOverlay] = useState<Overlay>();
   const [toast, setToast] = useState<ToastMessage>();
   const [focusTitle, setFocusTitle] = useState({ id: "", count: 0 });
+  const [find, setFind] = useState({ page: "", count: 0 });
+  const [target, setTarget] = useState<{ page: string; block: string; count: number }>();
+  const editor = useRef<Editor | null>(null);
+  const setEditor = useCallback((ready: Editor | null) => void (editor.current = ready), []);
+  const documents = useMemo(() => new Documents(space, language), [space, language]);
   const [recording, setRecording] = useState(false);
   const [keymap, setKeymap] = useState<Keymap>(US_KEYMAP);
 
@@ -106,6 +128,16 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     setHistory((now) => visit(now, id));
     setFocusTitle(({ count }) => ({ id: title ? id : "", count: count + 1 }));
   };
+  const openPage = (id: string, block?: string) => {
+    goTo(id);
+    setTarget((old) => (block ? { page: id, block, count: (old?.count ?? 0) + 1 } : undefined));
+  };
+  documents.onLink = (href) => {
+    const inside = readPageLink(href);
+    if (inside) openPage(inside.page, inside.block);
+    else system.openUrl(href).catch(() => setToast({ text: t("editor.linkFailed") }));
+  };
+  const host = useStable({ subscribe: space.subscribe, page: (id: string) => space.page(id), openPage });
   const create = (parent: string | null = null) => {
     const id = commands.createPage({ parent });
     if (parent) setExpanded(space, parent, true);
@@ -145,9 +177,9 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       text: t("trash.restored", { title: space.page(id)?.title || t("page.untitled") }),
       action: { label: t("trash.open"), run: () => goTo(id) },
     });
-  const copyLink = (id: string) =>
-    void navigator.clipboard.writeText(`mindfern://page/${id}`).then(
-      () => setToast({ text: t("page.linkCopied") }),
+  const copy = (text: string, done: string) =>
+    void navigator.clipboard.writeText(text).then(
+      () => setToast({ text: done }),
       () => setToast({ text: t("page.linkFailed") }),
     );
   const changeZoom = (factor: number) => {
@@ -158,6 +190,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   /** Arama kutusu gibi alanlar kendi yazdığını geri alır; başka her yerde sayfalar geri alınır. */
   const replay = (side: "undo" | "redo") => {
     const field = document.activeElement;
+    if (field && editor.current?.domElement?.contains(field)) return void editor.current[side]();
     const own = field instanceof HTMLInputElement && field.type !== "radio" && !field.hasAttribute("data-app-undo");
     if (own) document.execCommand(side);
     else commands[side]();
@@ -174,6 +207,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const enabled = (id: ActionId) => {
     if (id === "back") return !!back;
     if (id === "forward") return !!forward;
+    if (id === "find") return !!page;
     return true;
   };
   const run: Record<ActionId, () => void> = {
@@ -186,6 +220,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     closeWindow: () => void leave(system.hideWindow),
     undo: () => replay("undo"),
     redo: () => replay("redo"),
+    find: () => page && setFind(({ count }) => ({ page: page.id, count: count + 1 })),
     toggleSidebar: () => space.putSetting("sidebar", !sidebar),
     toggleMode: () => setMode(shownMode === "dark" ? "light" : "dark"),
     back: () => back && setHistory(back),
@@ -230,6 +265,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   );
   useEffect(() => void system.setZoom(zoom).catch(() => {}), [zoom, system]);
 
+  const spellcheck = space.setting("spellcheck") !== false;
   const trashDays = readTrashDays(space);
   const eraseExpired = useRef(() => {});
   eraseExpired.current = () => commands.eraseExpired(trashDays);
@@ -310,10 +346,15 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         label: t("page.moveTo"),
         run: () => setOverlay({ name: "move", id, anchor }),
       },
-      { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copyLink(id) },
+      { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) },
       "-",
       { id: "trash", icon: <Trash />, label: t("page.trash"), danger: true, run: () => trash(id) },
     ];
+  };
+  const count = () => {
+    if (!editor.current) return undefined;
+    const { words, characters } = countText(summarize(toStored(editor.current.document as EditorBlock[])).text);
+    return t("editor.count", { words: words.toLocaleString(language), characters: characters.toLocaleString(language) });
   };
   const fontMenu = (id: string): MenuItem[] => {
     const now = readStyle(space.page(id)!.style).font;
@@ -439,7 +480,37 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onCover={(anchor) => setOverlay({ name: "cover", id: page.id, anchor })}
               onMenu={(anchor) => setOverlay({ name: "pageMenu", id: page.id, anchor })}
               tools={tools}
-            />
+              onEnter={() => {
+                const open = editor.current;
+                if (!open) return;
+                open.focus();
+                open.setTextCursorPosition(open.document[0]!, "start");
+              }}
+            >
+              <EditorView
+                documents={documents}
+                page={page}
+                editable={!page.locked}
+                spellcheck={spellcheck}
+                linkable={() => {
+                  const recent = readRecent(space);
+                  const seen = new Set(recent.map(({ id }) => id));
+                  return [...recent, ...space.livePages().filter(({ id }) => !seen.has(id))].filter(({ id }) => id !== page.id);
+                }}
+                host={host}
+                target={target?.page === page.id ? target : undefined}
+                find={find.page === page.id ? find.count : 0}
+                onFindClose={() => setFind(({ count }) => ({ page: "", count }))}
+                onCreatePage={(title) => {
+                  const id = commands.createPage({ parent: page.id, title });
+                  setExpanded(space, page.id, true);
+                  return id;
+                }}
+                onOpenNew={(id) => open(id, true)}
+                onCopy={(text, done) => (text ? copy(text, done) : setToast({ text: done }))}
+                onReady={setEditor}
+              />
+            </PageView>
           ) : (
             <Paper title={t(place === TRASH ? "trash.title" : "start.title")} tools={tools}>
               {place === TRASH && <TrashView space={space} commands={commands} onRestored={restored} />}
@@ -484,6 +555,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           keymap={keymap}
           onChange={(next) => space.putSetting("shortcuts", next as NonNullable<Json>)}
           onRecording={setRecording}
+          spellcheck={spellcheck}
+          onSpellcheck={(on) => space.putSetting("spellcheck", on)}
           trashDays={trashDays}
           expired={(days) => commands.expired(days).reduce((sum, { inside }) => sum + 1 + inside.length, 0)}
           onTrashDays={(days) => {
@@ -498,6 +571,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           label={t("page.menu")}
           items={pageMenu(overlay.id, overlay.anchor, overlay.name === "pageMenu")}
           anchor={overlay.anchor}
+          footer={overlay.name === "pageMenu" ? count() : undefined}
           onClose={closeOverlay}
         />
       )}

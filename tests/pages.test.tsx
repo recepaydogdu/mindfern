@@ -315,7 +315,7 @@ describe("ekranda", () => {
     made.space.putPages([{ id: a, set: { trashed_at: Date.now() - 8 * DAY } }]);
     await show(made);
     await click("Ayarlar");
-    await click("Sayfalar ve çöp");
+    await click("Yazı ve sayfalar");
     await click("30 gün");
     expect(made.space.setting("trashDays")).toBe(30);
     await click("7 gün");

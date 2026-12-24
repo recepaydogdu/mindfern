@@ -1,0 +1,684 @@
+/* Editör kitaplığının görünümü burada Mindfern'in temasına bağlanır. */
+
+.editor {
+  position: relative;
+  margin-top: 22px;
+  padding-bottom: 32vh;
+}
+
+.editor .bn-editor {
+  padding: 0;
+  background: none;
+  caret-color: var(--ink);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.editor .bn-block-outer {
+  line-height: inherit;
+}
+
+.editor :is(.bn-block-outer, .bn-block-content, .bn-block-content::before) {
+  transition: none;
+}
+
+.editor .bn-block-content {
+  padding: 4px 0;
+}
+
+.editor .bn-inline-content {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.editor .bn-has-placeholder > .bn-inline-content {
+  flex: none;
+  width: auto;
+  min-width: 2px;
+}
+
+.editor .bn-has-placeholder::after,
+.editor .bn-has-placeholder > .bn-block-content::after {
+  color: var(--text-3);
+  font-style: normal;
+}
+
+.editor strong {
+  font-weight: 660;
+}
+
+.editor .bn-inline-content code {
+  padding: 0.14em 0.38em;
+  border-radius: 5px;
+  background: var(--wash-strong);
+  font-family: var(--font-mono);
+  font-size: 0.87em;
+}
+
+.editor .bn-inline-content a[href] {
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink) 55%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.editor .bn-inline-content a[href]:hover {
+  text-decoration-color: var(--ink);
+}
+
+/* Başlıklar */
+.editor [data-content-type="heading"] {
+  --level: 1.62em;
+
+  padding: 28px 0 5px;
+  font-family: var(--font-page-title);
+  letter-spacing: -0.022em;
+  line-height: 1.28;
+}
+
+.editor [data-content-type="heading"][data-level="2"] {
+  --level: 1.375em;
+
+  padding-top: 24px;
+}
+
+.editor [data-content-type="heading"][data-level="3"] {
+  --level: 1.1em;
+
+  padding-top: 16px;
+  letter-spacing: -0.012em;
+}
+
+.editor [data-content-type="heading"] :is(h1, h2, h3) {
+  font: inherit;
+  font-weight: 670;
+  letter-spacing: inherit;
+}
+
+.editor .bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > [data-content-type="heading"] {
+  padding-top: 4px;
+}
+
+/* Yapılacaklar */
+.editor [data-content-type="checkListItem"] {
+  align-items: flex-start;
+}
+
+.editor [data-content-type="checkListItem"] > div:has(> input) {
+  display: grid;
+  place-items: center;
+  height: calc(var(--text-line) * 1em);
+}
+
+.editor [data-content-type="checkListItem"] > div > input {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  margin: 0 11px 0 0;
+  border-radius: 5.5px;
+  appearance: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 45%, transparent);
+  cursor: default;
+  transition: background-color var(--time-fast), box-shadow var(--time-fast);
+}
+
+.editor input[type="checkbox"]::before {
+  position: absolute;
+  inset: 0;
+  background: var(--on-ink);
+  clip-path: inset(0 100% 0 0);
+  content: "";
+  mask: var(--tick) center / 100% no-repeat;
+}
+
+.editor input[type="checkbox"]:checked {
+  background: var(--ink);
+  box-shadow: none;
+}
+
+.editor input[type="checkbox"]:checked::before {
+  clip-path: inset(0);
+  transition: clip-path var(--time-check) var(--ease-out);
+}
+
+.editor input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.editor [data-content-type="checkListItem"] .bn-inline-content {
+  text-decoration: line-through transparent;
+  transition: color var(--time-strike), text-decoration-color var(--time-strike);
+}
+
+.editor [data-content-type="checkListItem"][data-checked="true"] .bn-inline-content {
+  color: var(--text-3);
+  text-decoration: line-through currentColor;
+}
+
+/* Listeler */
+.editor .bn-block-content:is([data-content-type="bulletListItem"], [data-content-type="numberedListItem"])::before {
+  flex: none;
+  justify-content: flex-start;
+  min-width: 24px;
+  padding: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 560;
+}
+
+.editor .bn-block-content[data-content-type="bulletListItem"]::before {
+  box-sizing: border-box;
+  width: 6px;
+  min-width: 6px;
+  height: 6px;
+  margin: calc(var(--text-line) * 0.5em - 3px) 14px 0 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+/* Kitaplığın kendi noktası; yerine yukarıdaki yuvarlak çizilir. */
+.editor .bn-block-group {
+  --bn-bullet-marker: "" !important;
+}
+
+.editor .bn-block-group .bn-block-group .bn-block-content[data-content-type="bulletListItem"]::before {
+  background: none;
+}
+
+.editor .bn-block-group .bn-block-group .bn-block-outer:not([data-prev-depth-changed])::before {
+  display: none;
+}
+
+/* Açılır liste */
+.editor .bn-toggle-button {
+  --bn-toggle-button-color: var(--text-2);
+
+  margin-inline: -4px 4px;
+}
+
+.editor :is(.bn-toggle-button, .bn-toggle-add-block-button) {
+  --bn-toggle-control-radius: 6px;
+  --bn-toggle-control-hover-background: var(--wash-strong);
+  --bn-toggle-add-button-color: var(--text-3);
+
+  font: inherit;
+}
+
+.editor .bn-toggle-button > svg {
+  transition: none;
+}
+
+/* Alıntı */
+.editor .bn-block-content[data-content-type="quote"] {
+  padding: 9px 0;
+}
+
+.editor [data-content-type="quote"] blockquote {
+  position: relative;
+  padding-inline-start: 20px;
+  border: 0;
+  color: inherit;
+  font: 500 1.14em / 1.5 var(--font-page-title);
+  letter-spacing: -0.012em;
+}
+
+.editor [data-content-type="quote"] blockquote::before {
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: 2px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ink);
+  content: "";
+}
+
+.editor [data-content-type="divider"] hr {
+  height: 9px;
+  margin: 18px auto;
+  border: 0;
+  background: color-mix(in srgb, var(--ink) 65%, transparent);
+  mask: var(--wave) center / 58px 9px no-repeat;
+}
+
+/* Kod ve tablo; ayrıntıları kendi adımında */
+.editor .bn-block-content[data-content-type="codeBlock"] {
+  margin: 7px 0;
+  border-radius: 12px;
+  background: var(--wash);
+  color: inherit;
+}
+
+.editor [data-content-type="codeBlock"] > pre {
+  padding: 17px 20px;
+  font: 13.5px / 1.62 var(--font-mono);
+}
+
+.editor [data-content-type="codeBlock"] code {
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+
+.editor [data-content-type="table"] :is(td, th) {
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+}
+
+.editor [data-content-type="table"] th {
+  background: var(--wash);
+  font-weight: 620;
+}
+
+/* Renkler. Kitaplığın kendi renk adları kullanılmaz. */
+:is(.editor, .toolbar, .color-choices) [data-text-color],
+.editor [data-style-type="textColor"] {
+  color: var(--color-now, inherit);
+}
+
+:is(.editor, .toolbar, .color-choices) [data-background-color]:not([data-background-color="default"]),
+.editor [data-style-type="backgroundColor"] {
+  background: color-mix(in srgb, var(--fill-now, transparent) 24%, transparent);
+}
+
+:is([data-text-color="gray"], [data-style-type="textColor"][data-value="gray"]) { --color-now: var(--tag-gray); }
+:is([data-text-color="red"], [data-style-type="textColor"][data-value="red"]) { --color-now: var(--tag-red); }
+:is([data-text-color="orange"], [data-style-type="textColor"][data-value="orange"]) { --color-now: var(--tag-orange); }
+:is([data-text-color="amber"], [data-style-type="textColor"][data-value="amber"]) { --color-now: var(--tag-amber); }
+:is([data-text-color="green"], [data-style-type="textColor"][data-value="green"]) { --color-now: var(--tag-green); }
+:is([data-text-color="teal"], [data-style-type="textColor"][data-value="teal"]) { --color-now: var(--tag-teal); }
+:is([data-text-color="blue"], [data-style-type="textColor"][data-value="blue"]) { --color-now: var(--tag-blue); }
+:is([data-text-color="purple"], [data-style-type="textColor"][data-value="purple"]) { --color-now: var(--tag-purple); }
+:is([data-text-color="pink"], [data-style-type="textColor"][data-value="pink"]) { --color-now: var(--tag-pink); }
+:is([data-background-color="gray"], [data-style-type="backgroundColor"][data-value="gray"]) { --fill-now: var(--tag-gray-fill); }
+:is([data-background-color="red"], [data-style-type="backgroundColor"][data-value="red"]) { --fill-now: var(--tag-red-fill); }
+:is([data-background-color="orange"], [data-style-type="backgroundColor"][data-value="orange"]) { --fill-now: var(--tag-orange-fill); }
+:is([data-background-color="amber"], [data-style-type="backgroundColor"][data-value="amber"]) { --fill-now: var(--tag-amber-fill); }
+:is([data-background-color="green"], [data-style-type="backgroundColor"][data-value="green"]) { --fill-now: var(--tag-green-fill); }
+:is([data-background-color="teal"], [data-style-type="backgroundColor"][data-value="teal"]) { --fill-now: var(--tag-teal-fill); }
+:is([data-background-color="blue"], [data-style-type="backgroundColor"][data-value="blue"]) { --fill-now: var(--tag-blue-fill); }
+:is([data-background-color="purple"], [data-style-type="backgroundColor"][data-value="purple"]) { --fill-now: var(--tag-purple-fill); }
+:is([data-background-color="pink"], [data-style-type="backgroundColor"][data-value="pink"]) { --fill-now: var(--tag-pink-fill); }
+
+.editor [data-style-type="backgroundColor"] {
+  margin: 0 -0.1em;
+  padding: 0.08em 0.14em;
+  border-radius: 5px;
+  box-decoration-break: clone;
+}
+
+.editor .bn-block-content[data-background-color]:not([data-background-color="default"]) {
+  margin-inline: -10px;
+  padding-inline: 10px;
+  border-radius: 9px;
+}
+
+/* Sayfa bağlantısı ve tarih */
+.page-mention,
+.page-line {
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.page-mention {
+  display: inline;
+  border-radius: 6px;
+  font-weight: 540;
+}
+
+.page-mention > span:last-child {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink) 55%, transparent);
+  text-underline-offset: 3px;
+}
+
+.page-mention .page-icon {
+  display: inline-grid;
+  margin-inline-end: 0.3em;
+  vertical-align: -0.2em;
+}
+
+.page-line {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  margin-inline: -8px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  font-weight: 560;
+}
+
+.page-line:hover,
+.page-mention:hover {
+  background: var(--wash);
+}
+
+[data-gone] {
+  color: var(--text-3);
+}
+
+[data-gone] > span:last-child {
+  text-decoration: line-through;
+}
+
+.date-chip {
+  padding: 0.1em 0.42em;
+  border-radius: 7px;
+  background: var(--ink-wash);
+  color: var(--ink);
+  font-weight: 540;
+  white-space: nowrap;
+}
+
+.unknown-block,
+.editor-problem {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--wash);
+  color: var(--text-2);
+  font: var(--ui-size) / 1.5 var(--font-text);
+}
+
+.editor-problem {
+  justify-content: space-between;
+  margin-top: 22px;
+}
+
+/* Seçim, bırakma çizgisi, bulunanlar */
+.editor .ProseMirror-selectednode {
+  outline: none;
+}
+
+.editor .bn-block-content.ProseMirror-selectednode > *::after {
+  border-radius: 9px;
+  background: var(--ink-wash);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+.found {
+  border-radius: 3px;
+  background: var(--marker);
+}
+
+.found.now {
+  background: var(--marker-now);
+}
+
+.editor .flash {
+  animation: flash var(--time-flash) var(--ease-out);
+}
+
+@keyframes flash {
+  0%,
+  45% {
+    border-radius: 9px;
+    background: var(--marker);
+  }
+}
+
+/* Bloğun yanındaki düğmeler */
+.side-buttons {
+  display: flex;
+  align-items: center;
+  height: calc(var(--text-line) * var(--text-size) + 8px);
+  padding-inline-end: 6px;
+}
+
+.side-buttons button {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 25px;
+  padding: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-3);
+}
+
+.side-buttons button:hover {
+  background: var(--wash-strong);
+  color: var(--text);
+}
+
+.side-buttons svg {
+  width: 15px;
+  height: 15px;
+}
+
+.side-buttons .grip {
+  cursor: grab;
+}
+
+/* Açılan kutular */
+.suggest,
+.toolbar,
+.find-bar {
+  border-radius: var(--menu-radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font: var(--ui-size) / 1.4 var(--font-text);
+  letter-spacing: normal;
+}
+
+.suggest {
+  width: 288px;
+  max-height: min(340px, 48vh);
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.suggest p {
+  margin: 8px 10px 4px;
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+}
+
+.suggest .menu-row[aria-selected="true"] {
+  background: var(--wash-strong);
+}
+
+.suggest kbd {
+  color: var(--text-3);
+  font: 12px / 1 var(--font-mono);
+}
+
+.toolbar-row {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  padding: 5px;
+}
+
+.toolbar-kind {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: none;
+  white-space: nowrap;
+}
+
+.toolbar-kind:hover {
+  background: var(--wash-strong);
+}
+
+.toolbar-kind svg {
+  width: 10px;
+  height: 10px;
+}
+
+.toolbar .icon-button[aria-pressed="true"] {
+  background: var(--ink-wash);
+  color: var(--ink);
+}
+
+.toolbar-panel {
+  max-height: 260px;
+  padding: 5px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+.toolbar-panel .menu-row[aria-checked="true"] {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.toolbar .color-choices {
+  border-top: 1px solid var(--line);
+}
+
+.color-choices {
+  padding: 8px 12px 12px;
+}
+
+.color-row {
+  display: grid;
+  grid-template-columns: repeat(10, 25px);
+  gap: 4px;
+}
+
+.color-row p {
+  grid-column: 1 / -1;
+  margin: 5px 0 2px;
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+}
+
+.color-row button {
+  height: 25px;
+  padding: 0;
+  border-radius: 7px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-weight: 620;
+}
+
+.color-row button[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.link-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 316px;
+  padding: 8px;
+}
+
+.link-form .field {
+  flex: 1;
+  width: 0;
+  height: 32px;
+}
+
+.link-form p {
+  flex-basis: 100%;
+  margin: 0 4px 2px;
+}
+
+.link-url {
+  max-width: 250px;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.find-bar {
+  position: fixed;
+  z-index: 4;
+  inset-block-start: 62px;
+  inset-inline-end: 28px;
+  width: 372px;
+}
+
+.find-bar .field {
+  flex: 1;
+  width: 0;
+  height: 32px;
+}
+
+.find-bar .toolbar-row + .toolbar-row {
+  padding-top: 0;
+}
+
+.find-count {
+  min-width: 48px;
+  padding-inline: 6px;
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.editor-skeleton {
+  margin-top: 26px;
+}
+
+/* Çizgili kâğıtta her satır bir çizgi aralığı kaplar. */
+[data-lines="ruled"] .editor {
+  --text-line: 2;
+  --drop: 6px;
+
+  margin-top: calc(round(up, var(--head-end, 0px) + 12px, var(--rule)) - var(--head-end, 0px) + var(--drop));
+}
+
+[data-lines="ruled"] .editor .bn-editor {
+  line-height: var(--rule);
+}
+
+[data-lines="ruled"] .editor .bn-block-content:not([data-content-type="codeBlock"], [data-content-type="table"]) {
+  padding-block: 0;
+  line-height: var(--rule);
+}
+
+[data-lines="ruled"] .editor .bn-block-content[data-content-type="heading"] {
+  padding-top: var(--rule);
+}
+
+[data-lines="ruled"] .editor .bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > [data-content-type="heading"] {
+  padding-top: 0;
+}
+
+[data-lines="ruled"] .editor [data-content-type="quote"] blockquote {
+  line-height: var(--rule);
+}
+
+[data-lines="ruled"] .editor [data-content-type="divider"] hr {
+  height: var(--rule);
+  margin-block: 0;
+}
+
+[data-lines="ruled"] .editor .page-line {
+  padding-block: 0;
+}
+
+[data-lines="ruled"] .editor [data-content-type="checkListItem"] > div:has(> input) {
+  height: var(--rule);
+}
+
+[data-lines="ruled"] .editor .bn-block-content[data-content-type="bulletListItem"]::before {
+  margin-top: calc(var(--rule) / 2 - 3px);
+}
+
+[data-lines="ruled"] .editor .side-buttons {
+  height: var(--rule);
+}

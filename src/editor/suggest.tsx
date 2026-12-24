@@ -1,0 +1,194 @@
+import { SuggestionMenu } from "@blocknote/core/extensions";
+import { SuggestionMenuController, type SuggestionMenuProps, useExtension } from "@blocknote/react";
+import { CalendarBlank, Plus } from "@phosphor-icons/react";
+import { type ReactNode, useContext, useEffect, useRef } from "react";
+import { LanguageContext, type Translate, useTranslate } from "../i18n";
+import type { Page } from "../store/types";
+import { fold } from "../ui/Menu";
+import { PageIcon } from "../ui/PageIcon";
+import { newBlock, OTHER_KINDS, PAGE_KINDS, putBlock, TEXT_KINDS } from "./blocks";
+import { addDays, dayId, dayLabel } from "./dates";
+import type { Editor } from "./schema";
+
+export interface Suggestion {
+  id: string;
+  label: string;
+  group?: string;
+  icon: ReactNode;
+  hint?: string;
+  words?: string;
+  run: () => void;
+}
+
+/** 0: adı böyle başlıyor, 1: bir sözcüğü böyle başlıyor, 2: içinde geçiyor, 3: harfleri sırayla var. */
+export function rank(query: string, label: string, words = ""): number {
+  const wanted = fold(query.trim());
+  const name = fold(label);
+  const all = `${name} ${fold(words)}`;
+  if (name.startsWith(wanted)) return 0;
+  if (all.split(/\s+/).some((word) => word.startsWith(wanted))) return 1;
+  if (all.includes(wanted)) return 2;
+  let at = -1;
+  for (const char of wanted) if ((at = name.indexOf(char, at + 1)) < 0) return Number.POSITIVE_INFINITY;
+  return 3;
+}
+
+export function filterSuggestions<T extends { label: string; words?: string }>(items: T[], query: string): T[] {
+  if (!query.trim()) return items;
+  return items
+    .map((item) => ({ item, score: rank(query, item.label, item.words) }))
+    .filter(({ score }) => Number.isFinite(score))
+    .sort((a, b) => a.score - b.score)
+    .map(({ item }) => item);
+}
+
+function SuggestList({ items, selectedIndex, onItemClick, loadingState }: SuggestionMenuProps<Suggestion>) {
+  const t = useTranslate();
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  }, [selectedIndex]);
+  if (loadingState === "loading-initial") return null;
+  return (
+    <div ref={list} role="listbox" className="suggest" aria-label={t("editor.suggestions")}>
+      {items.map((item, i) => (
+        <div key={item.id} role="presentation">
+          {item.group && item.group !== items[i - 1]?.group && <p>{item.group}</p>}
+          <button
+            type="button"
+            role="option"
+            tabIndex={-1}
+            aria-selected={i === selectedIndex}
+            className="menu-row"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => onItemClick?.(item)}
+          >
+            {item.icon}
+            <span className="menu-label">{item.label}</span>
+            {item.hint && <kbd>{item.hint}</kbd>}
+          </button>
+        </div>
+      ))}
+      {items.length === 0 && <p role="status">{t("menu.noResults")}</p>}
+    </div>
+  );
+}
+
+type Source = (query: string) => Promise<Suggestion[]>;
+
+interface Props {
+  editor: Editor;
+  /** Bağlanabilecek sayfalar, en son açılan önce. */
+  pages: () => Page[];
+  /** Bu sayfanın altında yeni sayfa açar ve kimliğini döndürür. */
+  onCreatePage: (title: string) => string;
+  onOpenNew: (id: string) => void;
+}
+
+const PAGES_IN_LINKS = 9;
+const PAGES_IN_MENTIONS = 8;
+
+export function Suggestions({ editor, pages, onCreatePage, onOpenNew }: Props) {
+  const t = useTranslate();
+  const language = useContext(LanguageContext);
+  const menus = useExtension(SuggestionMenu, { editor });
+  const insert = (type: "pageLink" | "date", props: Record<string, string>) =>
+    editor.insertInlineContent([{ type, props }, " "] as never);
+
+  const blockItems = (): Suggestion[] => [
+    ...[...TEXT_KINDS, ...OTHER_KINDS].map((kind) => ({
+      id: kind.id,
+      label: t(kind.label),
+      group: t("editor.group.text"),
+      icon: <kind.Icon />,
+      hint: kind.hint,
+      words: kind.words,
+      run: () => void putBlock(editor, newBlock(kind)),
+    })),
+    {
+      ...describe(PAGE_KINDS.page, t),
+      id: "page",
+      run: () => {
+        const id = onCreatePage("");
+        putBlock(editor, { type: "page", props: { page: id } });
+        onOpenNew(id);
+      },
+    },
+    {
+      ...describe(PAGE_KINDS.link, t),
+      id: "link",
+      run: () => menus.openSuggestionMenu("[["),
+    },
+  ];
+  const pageItems = (query: string, most: number): Suggestion[] =>
+    filterSuggestions(
+      pages().map((page) => ({ page, label: page.title || t("page.untitled") })),
+      query,
+    )
+      .slice(0, most)
+      .map(({ page, label }) => ({
+        id: page.id,
+        label,
+        icon: <PageIcon value={page.icon} />,
+        run: () => insert("pageLink", { page: page.id }),
+      }));
+  const linkItems = (query: string): Suggestion[] => {
+    const title = query.replace(/\]+$/, "").trim();
+    const found = pageItems(title, PAGES_IN_LINKS);
+    if (!title) return found;
+    return [
+      ...found,
+      {
+        id: "new",
+        label: t("editor.createPage", { title }),
+        icon: <Plus />,
+        run: () => insert("pageLink", { page: onCreatePage(title) }),
+      },
+    ];
+  };
+  const dateItems = (query: string): Suggestion[] => {
+    const now = new Date();
+    const days = [
+      { label: t("date.today"), days: 0 },
+      { label: t("date.tomorrow"), days: 1 },
+      { label: t("date.nextWeek"), days: 7 },
+    ];
+    return filterSuggestions(days, query).map(({ label, days: away }) => {
+      const date = dayId(addDays(now, away));
+      return {
+        id: `day${away}`,
+        label,
+        group: t("editor.group.date"),
+        icon: <CalendarBlank />,
+        hint: away > 1 ? dayLabel(date, language) : undefined,
+        run: () => insert("date", { date }),
+      };
+    });
+  };
+  const mentions = (query: string) => {
+    // "@" e-posta yazarken de geçer; hiçbir şeye uymuyorsa menü görünmez.
+    const found = pageItems(query, PAGES_IN_MENTIONS).map((item) => ({ ...item, group: t("editor.group.pages") }));
+    return [...dateItems(query), ...found];
+  };
+
+  const menu = { suggestionMenuComponent: SuggestList, onItemClick: (item: Suggestion) => item.run() };
+  return (
+    <>
+      <SuggestionMenuController<Source>
+        triggerCharacter="/"
+        getItems={async (query) => filterSuggestions(blockItems(), query)}
+        {...menu}
+      />
+      <SuggestionMenuController<Source> triggerCharacter="[[" getItems={async (query) => linkItems(query)} {...menu} />
+      <SuggestionMenuController<Source> triggerCharacter="@" getItems={async (query) => mentions(query)} {...menu} />
+    </>
+  );
+}
+
+const describe = (kind: (typeof PAGE_KINDS)[keyof typeof PAGE_KINDS], t: Translate) => ({
+  label: t(kind.label),
+  group: t("editor.group.pages"),
+  icon: <kind.Icon />,
+  words: kind.words,
+  hint: "hint" in kind ? kind.hint : undefined,
+});

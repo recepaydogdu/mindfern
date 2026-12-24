@@ -13,7 +13,10 @@ Uygulamayla birlikte dağıtılan parçalar ve lisans dosyaları.
 | Emoji adları (Unicode CLDR) | Unicode License 3.0 | `unicode-cldr.txt` |
 | Phosphor Icons | MIT | `phosphor-icons.txt` |
 | React | MIT | `react.txt` |
+| BlockNote (core, react) | MPL 2.0 | `blocknote.txt` |
+| Tiptap | MIT | `tiptap.txt` |
+| ProseMirror | MIT | `prosemirror.txt` |
 | fractional-indexing | CC0 1.0 | `fractional-indexing.txt` |
-| Tauri | MIT veya Apache 2.0 | `tauri.txt` |
+| Tauri ve opener eklentisi | MIT veya Apache 2.0 | `tauri.txt` |
 
 Rust bağımlılıklarının tam dökümü yayımdan önce çıkarılacak.
