@@ -7,6 +7,7 @@ import { PageIcon } from "../ui/PageIcon";
 import { dayLabel } from "./dates";
 import { UNKNOWN } from "./format";
 import { HostContext } from "./host";
+import { audioBlock, bookmarkBlock, embedBlock, fileBlock, imageBlock, videoBlock } from "./media";
 import { calloutBlock, codeBlock, columnBlock, columnsBlock, contentsBlock, mathBlock } from "./rich";
 import { SyncedBlock } from "./synced";
 
@@ -107,6 +108,12 @@ export const schema = BlockNoteSchema.create({
     column: columnBlock(),
     page: pageBlock(),
     synced: syncedBlock(),
+    image: imageBlock(),
+    video: videoBlock(),
+    audio: audioBlock(),
+    file: fileBlock(),
+    embed: embedBlock(),
+    bookmark: bookmarkBlock(),
     unknown: unknownBlock(),
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageLink: pageLinkInline, date: dateInline },

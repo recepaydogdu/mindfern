@@ -26,7 +26,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: mindfern-file: http://mindfern-file.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: mindfern-file: http://mindfern-file.localhost; font-src 'self' data:; media-src 'self' mindfern-file: http://mindfern-file.localhost; frame-src http://127.0.0.1:* https://player.vimeo.com https://open.spotify.com https://www.figma.com https://docs.google.com https://www.google.com; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {

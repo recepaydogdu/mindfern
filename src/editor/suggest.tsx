@@ -1,13 +1,14 @@
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { SuggestionMenuController, type SuggestionMenuProps, useExtension } from "@blocknote/react";
-import { ArrowsClockwise, CalendarBlank, Plus } from "@phosphor-icons/react";
-import { type ReactNode, useContext, useEffect, useRef } from "react";
+import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, Plus } from "@phosphor-icons/react";
+import { type ReactNode, useContext, useEffect, useRef, type ReactElement } from "react";
 import { LanguageContext, type MessageKey, type Translate, useTranslate } from "../i18n";
 import { fold } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 import { type BlockKind, newBlock, OTHER_KINDS, PAGE_KINDS, putBlock, RICH_KINDS, TEXT_KINDS } from "./blocks";
 import { addDays, dayId, dayLabel } from "./dates";
 import type { EditorHost } from "./host";
+import { chooseFiles, FILE_KINDS } from "./media";
 import type { Editor } from "./schema";
 
 export interface Suggestion {
@@ -76,7 +77,7 @@ function SuggestList({ items, selectedIndex, onItemClick, loadingState }: Sugges
 
 type Source = (query: string) => Promise<Suggestion[]>;
 
-type Host = Pick<EditorHost, "linkable" | "createPage" | "openNew" | "createSynced" | "documents" | "edit" | "inside">;
+type Host = Pick<EditorHost, "linkable" | "createPage" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside">;
 
 const PAGES_IN_LINKS = 9;
 const PAGES_IN_MENTIONS = 8;
@@ -106,6 +107,32 @@ export function Suggestions({ editor, host }: { editor: Editor; host: Host }) {
       }
     },
   });
+  const describeFile = (kind: (typeof FILE_KINDS)[number]): Suggestion => ({
+    id: kind.id,
+    label: t(kind.label),
+    group: t("editor.group.media"),
+    icon: <kind.Icon />,
+    words: kind.words,
+    run: () => {
+      const { id } = editor.getTextCursorPosition().block;
+      void chooseFiles(kind.accept).then((files) => {
+        if (files.length) host.documents.onFiles(editor, files, id);
+        else editor.focus();
+      });
+    },
+  });
+  const describeAddress = (kind: "embed" | "bookmark", icon: ReactElement, words: string): Suggestion => ({
+    id: kind,
+    label: t(`block.${kind}`),
+    group: t("editor.group.media"),
+    icon,
+    words,
+    run: () => {
+      const { id } = editor.getTextCursorPosition().block;
+      const box = editor.domElement?.querySelector(`[data-node-type=blockOuter][data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+      host.edit({ name: "address", kind, block: id, anchor: { x: box?.left ?? 0, y: (box?.top ?? 0) + 4 } });
+    },
+  });
   const blockItems = (): Suggestion[] => [
     ...[...TEXT_KINDS, ...OTHER_KINDS].map((kind) => describeKind(kind, "editor.group.text")),
     {
@@ -122,6 +149,9 @@ export function Suggestions({ editor, host }: { editor: Editor; host: Host }) {
       id: "link",
       run: () => menus.openSuggestionMenu("[["),
     },
+    ...FILE_KINDS.map(describeFile),
+    describeAddress("embed", <Browser />, "gömme embed youtube vimeo spotify figma harita maps google docs"),
+    describeAddress("bookmark", <BookmarkSimple />, "yer imi bağlantı kart site bookmark link card"),
     ...RICH_KINDS.map((kind) => describeKind(kind, "editor.group.layout")),
     ...(host.inside
       ? []

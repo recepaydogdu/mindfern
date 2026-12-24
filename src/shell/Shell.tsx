@@ -23,6 +23,9 @@ import { ACTIONS, type ActionId, readOverrides, resolveShortcuts } from "../acti
 import { formatCombo, type Keymap, US_KEYMAP } from "../actions/keys";
 import { menuSpec } from "../actions/menu";
 import type { Commands } from "../commands";
+import { addFiles, followTimeLink } from "../editor/media";
+import { backend } from "../store/backend";
+import { errorKind } from "../store/types";
 import { writeAtTop } from "../editor/blocks";
 import { Documents } from "../editor/documents";
 import { EditorView } from "../editor/EditorView";
@@ -137,8 +140,17 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   documents.onLink = (href) => {
     const inside = readPageLink(href);
     if (inside) openPage(inside.page, inside.block);
+    else if (followTimeLink(href)) return;
     else system.openUrl(href).catch(() => setToast({ text: t("editor.linkFailed") }));
   };
+  const addTo: Documents["onFiles"] = (editor, files, at) =>
+    void addFiles(
+      editor,
+      files,
+      ({ name }, error) => setToast({ text: t(errorKind(error) === "invalid" ? "file.tooBig" : "file.addFailed", { name }) }),
+      at,
+    );
+  documents.onFiles = addTo;
   const create = (parent: string | null = null) => {
     const id = commands.createPage({ parent });
     if (parent) setExpanded(space, parent, true);
@@ -273,6 +285,21 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     page: (id: string) => space.page(id),
     openPage,
     copy: (text: string, done: string) => copy(text, done),
+    notify: (text: string) => setToast({ text }),
+    openLink: (href: string) => documents.onLink(href),
+    openFile: (id: string, name: string) =>
+      void backend
+        .openFile(id, name)
+        .catch((error) => setToast({ text: t(errorKind(error) === "invalid" ? "file.cantOpen" : "file.openFailed") })),
+    saveFile: (id: string, name: string) =>
+      void backend.saveFile(id, name).then(
+        (path) =>
+          setToast({
+            text: t("file.saved", { name }),
+            action: { label: t("file.reveal"), run: () => void backend.revealFile(path) },
+          }),
+        () => setToast({ text: t("file.saveFailed") }),
+      ),
     openNew: (id: string) => open(id, true),
     createSynced: (content: StoredContent) => commands.createSynced(content),
     linkable: () => {
@@ -290,6 +317,18 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     () => ({ ...actionsForEditor, documents, language, spellcheck }),
     [actionsForEditor, documents, language, spellcheck],
   );
+  // Yazının dışına bırakılan dosya pencerede açılıp uygulamanın yerini almasın.
+  useEffect(() => {
+    const stop = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    addEventListener("dragover", stop);
+    addEventListener("drop", stop);
+    return () => {
+      removeEventListener("dragover", stop);
+      removeEventListener("drop", stop);
+    };
+  }, []);
   const trashDays = readTrashDays(space);
   const eraseExpired = useRef(() => {});
   eraseExpired.current = () => commands.eraseExpired(trashDays);

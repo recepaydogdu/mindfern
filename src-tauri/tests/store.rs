@@ -416,3 +416,154 @@ fn an_image_is_downloaded_once_and_bad_addresses_are_refused() {
     );
     assert_eq!(fetch("ornek").unwrap_err().kind, ErrorKind::Invalid);
 }
+
+#[test]
+fn files_of_an_erased_page_leave_the_disk_unless_used_elsewhere() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let mut add = |name: &str| {
+        store
+            .add_file(name, "image/png", name.as_bytes())
+            .unwrap()
+            .id
+    };
+    let (own, shared, icon, old) = (add("own"), add("shared"), add("icon"), add("old"));
+    let shows = |id: &str, files: &[&String]| Op::Content {
+        id: id.into(),
+        content: json!({ "blocks": files }),
+        text: String::new(),
+        links: vec![],
+        tasks: vec![],
+    };
+    store
+        .apply(&[
+            put(Table::Pages, "a", json!({ "icon": { "file": icon } })),
+            put(Table::Pages, "b", json!({})),
+            shows("a", &[&own, &shared]),
+            shows("b", &[&shared]),
+            put(
+                Table::Versions,
+                "v",
+                json!({ "page": "b", "content": { "file": old } }),
+            ),
+        ])
+        .unwrap();
+    let erase = |id: &str| Op::Erase {
+        table: Table::Pages,
+        ids: vec![id.into()],
+    };
+    store.apply(&[erase("a")]).unwrap();
+    let left = |store: &Store, id: &str| store.file_path(id).unwrap().is_file();
+    assert!(!left(&store, &own) && !left(&store, &icon));
+    assert!(left(&store, &shared) && left(&store, &old));
+    assert_eq!(count(&store, "SELECT count(*) FROM files"), 2);
+    store.apply(&[erase("b")]).unwrap();
+    assert!(!left(&store, &shared) && !left(&store, &old));
+}
+
+#[test]
+fn file_kinds_ranges_and_names_are_safe() {
+    use mindfern_lib::files::{can_open, copy_to, mime, range, safe_name, PLAIN};
+    assert_eq!(mime("a.MP4", b"x"), "video/mp4");
+    assert_eq!(mime("a.txt", b"\x89PNG\r\n\x1a\n"), "image/png");
+    assert_eq!(mime("a.svg", b"<svg/>"), PLAIN);
+    assert_eq!(mime("a.html", b"<script>"), PLAIN);
+    assert_eq!(mime("mp4", b""), PLAIN);
+
+    assert_eq!(range("bytes=0-1", 10), Some((0, 1)));
+    assert_eq!(range("bytes=4-", 10), Some((4, 9)));
+    assert_eq!(range("bytes=4-99", 10), Some((4, 9)));
+    assert_eq!(range("bytes=-3", 10), Some((7, 9)));
+    for bad in ["bytes=10-", "bytes=5-2", "bytes=-0", "bytes=", "x"] {
+        assert_eq!(range(bad, 10), None, "{bad}");
+    }
+    assert_eq!(range("bytes=0-", 0), None);
+
+    assert_eq!(safe_name("../../.gizli/şarkı: 1.mp3"), "gizlişarkı 1.mp3");
+    assert_eq!(safe_name("fatura\u{202e}fdp.app"), "faturafdp.app");
+    assert_eq!(safe_name(" .. "), "dosya");
+    assert!(can_open("rapor.PDF") && can_open("a.docx"));
+    assert!(!can_open("kur.command") && !can_open("a.App") && !can_open("uzantısız"));
+
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("kaynak");
+    fs::write(&source, "veri").unwrap();
+    let to = dir.path().join("indir");
+    let first = copy_to(&to, "not.txt", &source).unwrap();
+    fs::write(&first, "kullanıcı değiştirdi").unwrap();
+    let second = copy_to(&to, "not.txt", &source).unwrap();
+    assert_eq!(second.file_name().unwrap(), "not 2.txt");
+    assert_eq!(fs::read_to_string(first).unwrap(), "kullanıcı değiştirdi");
+}
+
+#[test]
+fn a_site_is_read_for_its_bookmark() {
+    use mindfern_lib::files::read_site;
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", server.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for client in server.incoming() {
+            let mut client = client.unwrap();
+            let mut request = [0; 2048];
+            let n = client.read(&mut request).unwrap();
+            let moved = request[..n].starts_with(b"GET /eski");
+            let (head, body) = if moved {
+                ("302 Found\r\nLocation: /yeni", String::new())
+            } else {
+                (
+                    "200 OK\r\nContent-Type: text/html; charset=utf-8",
+                    "ş".repeat(1024 * 1024),
+                )
+            };
+            let size = body.len();
+            let answer = format!(
+                "HTTP/1.1 {head}\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n{body}"
+            );
+            let _ = client.write_all(answer.as_bytes());
+        }
+    });
+    let (last, kind, bytes) = read_site(&format!("{address}/eski")).unwrap();
+    assert_eq!(last, format!("{address}/yeni"));
+    assert!(kind.starts_with("text/html"));
+    assert_eq!(bytes.len(), 1024 * 1024);
+    assert_eq!(
+        read_site("file:///etc/hosts").unwrap_err().kind,
+        ErrorKind::Invalid
+    );
+}
+
+#[test]
+fn oynatici_sayfasi_yalniz_bilinen_istege_yanit_verir() {
+    use mindfern_lib::player::{address, page};
+    use std::io::{Read, Write};
+
+    let good = page("GET /youtube/dQw4w9WgXcQ?enablejsapi=1&start=42 HTTP/1.1").unwrap();
+    assert!(good.contains("/embed/dQw4w9WgXcQ?enablejsapi=1&amp;start=42"));
+    for bad in [
+        "GET / HTTP/1.1",
+        "POST /youtube/dQw4w9WgXcQ HTTP/1.1",
+        "GET /youtube/\"><script>x HTTP/1.1",
+        "GET /youtube/dQw4w9WgXcQ/../x HTTP/1.1",
+        "",
+    ] {
+        assert!(page(bad).is_none(), "{bad}");
+    }
+
+    let address = address().unwrap();
+    assert_eq!(address, mindfern_lib::player::address().unwrap());
+    let host = address.strip_prefix("http://").unwrap();
+    let ask = |name: &str| {
+        let mut client = std::net::TcpStream::connect(host).unwrap();
+        write!(
+            client,
+            "GET /youtube/dQw4w9WgXcQ HTTP/1.1\r\nHost: {name}\r\n\r\n"
+        )
+        .unwrap();
+        let mut answer = String::new();
+        client.read_to_string(&mut answer).unwrap();
+        answer
+    };
+    assert!(ask(host).starts_with("HTTP/1.1 200"));
+    assert!(ask("kotu.example").starts_with("HTTP/1.1 404"));
+}

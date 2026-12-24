@@ -7,6 +7,8 @@ import type { StoredContent } from "./format";
 /** Bir bloğun, editörün dışında açılan küçük penceresi. */
 export type BlockEdit = { block: string; anchor: Anchor } & (
   | { name: "icon" | "math" | "language" }
+  | { name: "viewer" }
+  | { name: "address"; kind: "embed" | "bookmark" }
   | { name: "cells"; line: TableLine }
 );
 
@@ -34,6 +36,10 @@ export interface EditorHost {
   spellcheck: boolean;
   /** Metni panoya koyar ve verilen bildirimi gösterir. */
   copy: (text: string, done: string) => void;
+  notify: (text: string) => void;
+  openLink: (href: string) => void;
+  openFile: (id: string, name: string) => void;
+  saveFile: (id: string, name: string) => void;
   documents: Documents;
   edit: (edit: BlockEdit) => void;
   /** Bu editör bir eşzamanlı bloğun içinde mi? */

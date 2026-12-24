@@ -50,6 +50,12 @@ const TYPES: Record<string, string> = {
   math: "math",
   contents: "contents",
   synced: "synced",
+  image: "image",
+  video: "video",
+  audio: "audio",
+  file: "file",
+  embed: "embed",
+  bookmark: "bookmark",
 };
 const PROPS: Record<string, string> = {
   color: "textColor",
@@ -69,6 +75,8 @@ const DEFAULTS: Record<string, Json> = {
   isToggleable: false,
   colspan: 1,
   rowspan: 1,
+  width: 0,
+  size: 0,
 };
 
 /** Kitaplığın bloğu; şemaya bağlı ayrıntılı türü yerine kullanılan yalın hâli. */
@@ -103,7 +111,7 @@ const isColor = (value: unknown): value is string => (TAG_COLORS as readonly unk
 function storeProps(props: Record<string, unknown>) {
   const kept: Record<string, Json> = {};
   for (const [name, value] of Object.entries(props)) {
-    if (value === undefined || value === DEFAULTS[name]) continue;
+    if (value === undefined || value === "" || value === DEFAULTS[name]) continue;
     if ((name === "textColor" || name === "backgroundColor") && !isColor(value)) continue;
     kept[OUR_PROPS[name] ?? name] = value as Json;
   }
@@ -264,6 +272,11 @@ export function summarize({ blocks }: StoredContent): { text: string; links: str
   const visit = (block: StoredBlock) => {
     if ((block.type === "page" || block.type === "synced") && typeof block.props?.page === "string") links.add(block.props.page);
     const line = read(block.content);
+    // Eklerin adı ve açıklaması da aranır.
+    for (const name of ["name", "caption", "title", "description", "url"]) {
+      const value = block.props?.[name];
+      if (typeof value === "string" && value) lines.push(value);
+    }
     if (block.type === "todo") tasks.push({ block: block.id, text: line, done: block.props?.done === true });
     for (const cell of block.table?.rows.flat() ?? []) read(cell.content);
     block.children?.forEach(visit);

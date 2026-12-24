@@ -4,7 +4,7 @@
 
 Notların kendi bilgisayarında durduğu bir not uygulaması. Hesap ve internet gerekmez.
 
-**Durum:** yapım aşamasında. İç içe sayfalar, simgeler, kapaklar, çöp kutusu, 15 kâğıt teması, değiştirilebilir kısayollar ve metin editörü (başlık, liste, yapılacak, açılır liste, alıntı, tablo, sütun, vurgu kutusu, formül, renkli kod, eşzamanlı blok, sayfa bağlantıları, sayfada bul) çalışıyor.
+**Durum:** yapım aşamasında. İç içe sayfalar, simgeler, kapaklar, çöp kutusu, 15 kâğıt teması, değiştirilebilir kısayollar ve metin editörü (başlık, liste, yapılacak, açılır liste, alıntı, tablo, sütun, vurgu kutusu, formül, renkli kod, eşzamanlı blok, resim, video, ses, dosya, gömme, yer imi, sayfa bağlantıları, sayfada bul) çalışıyor.
 
 ## Hedeflenenler
 

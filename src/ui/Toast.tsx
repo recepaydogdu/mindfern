@@ -6,6 +6,9 @@ export interface ToastMessage {
 }
 
 /** Kısa bildirim şeridi. Üzerinde durulurken kapanmaz. */
+/** Bildirim, açık bir pencerenin ya da görüntüleyicinin de önünde durur. */
+const raise = (box: HTMLElement | null) => box?.showPopover?.();
+
 export function Toast({ message, onClose }: { message: ToastMessage | undefined; onClose: () => void }) {
   const [held, setHeld] = useState(false);
   useEffect(() => {
@@ -17,7 +20,11 @@ export function Toast({ message, onClose }: { message: ToastMessage | undefined;
   return (
     <div role="status" className="toast-place">
       {message && (
+        // Her yeni bildirim yeniden en öne gelsin.
         <div
+          key={message.text}
+          ref={raise}
+          popover="manual"
           className="notice"
           onPointerEnter={() => setHeld(true)}
           onPointerLeave={() => setHeld(false)}

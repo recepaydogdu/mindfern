@@ -1,0 +1,257 @@
+//! Notlara eklenen dosyalar: türünü bulma, ekrana verme, açma, kaydetme ve yer imi için site okuma.
+
+use crate::{
+    commands::Data,
+    images,
+    store::{ErrorKind, Result, StoreError},
+};
+use std::{
+    fs::{self, File},
+    io::{Read, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+    sync::PoisonError,
+    time::Duration,
+};
+use tauri::{
+    async_runtime::spawn_blocking,
+    http::{header, Request, Response, StatusCode},
+    Manager, UriSchemeContext, UriSchemeResponder, Wry,
+};
+
+/// Saklanan dosyaların arayüzdeki adresi: `mindfern-file://localhost/<kimlik>`.
+pub const SCHEME: &str = "mindfern-file";
+pub const PLAIN: &str = "application/octet-stream";
+
+fn extension(name: &str) -> String {
+    let (_, end) = name.rsplit_once('.').unwrap_or_default();
+    end.trim().to_lowercase()
+}
+
+/// Resmin türü içeriğinden, ses ve videonunki adından bulunur; kalanlar ekranda gösterilmez.
+pub fn mime(name: &str, bytes: &[u8]) -> &'static str {
+    if let Some(image) = images::mime(bytes) {
+        return image;
+    }
+    match extension(name).as_str() {
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "webm" => "video/webm",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
+        "wav" => "audio/wav",
+        "flac" => "audio/flac",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "aif" | "aiff" => "audio/aiff",
+        _ => PLAIN,
+    }
+}
+
+/// `bytes=10-`, `bytes=10-20` ve `bytes=-5` biçimlerini okur; aralık dosyanın dışındaysa `None`.
+pub fn range(text: &str, size: u64) -> Option<(u64, u64)> {
+    let (from, to) = text.strip_prefix("bytes=")?.split_once('-')?;
+    let last = size.checked_sub(1)?;
+    let (from, to) = match (from.trim(), to.trim()) {
+        ("", tail) => (size.saturating_sub(tail.parse().ok()?), last),
+        (from, "") => (from.parse().ok()?, last),
+        (from, to) => (from.parse().ok()?, to.parse::<u64>().ok()?.min(last)),
+    };
+    (from <= to).then_some((from, to))
+}
+
+fn read_part(path: &Path, from: u64, length: u64) -> std::io::Result<Vec<u8>> {
+    let mut file = File::open(path)?;
+    file.seek(SeekFrom::Start(from))?;
+    let mut bytes = Vec::with_capacity(length as usize);
+    file.take(length).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn answer(path: &Path, mime: &str, wanted: Option<&str>) -> Option<Response<Vec<u8>>> {
+    let size = fs::metadata(path).ok()?.len();
+    let reply = Response::builder()
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .header(header::ACCEPT_RANGES, "bytes")
+        // Kimlik içeriğin özetidir; aynı adresteki dosya hiç değişmez.
+        .header(
+            header::CACHE_CONTROL,
+            "private, max-age=31536000, immutable",
+        );
+    // Video ve ses oynatıcı dosyayı parça parça ister; ileri sarma bununla çalışır.
+    match wanted {
+        None => reply.body(read_part(path, 0, size).ok()?).ok(),
+        Some(text) => match range(text, size) {
+            Some((from, to)) => reply
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(header::CONTENT_RANGE, format!("bytes {from}-{to}/{size}"))
+                .body(read_part(path, from, to - from + 1).ok()?)
+                .ok(),
+            None => reply
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(header::CONTENT_RANGE, format!("bytes */{size}"))
+                .body(Vec::new())
+                .ok(),
+        },
+    }
+}
+
+pub fn serve(ctx: UriSchemeContext<'_, Wry>, request: Request<Vec<u8>>, reply: UriSchemeResponder) {
+    let app = ctx.app_handle().clone();
+    spawn_blocking(move || {
+        let id = request.uri().path().trim_start_matches('/');
+        let found = {
+            let data = app.state::<Data>();
+            let store = data.store.lock().unwrap_or_else(PoisonError::into_inner);
+            store
+                .as_ref()
+                .and_then(|store| store.file(id).ok().flatten())
+        };
+        let wanted = request
+            .headers()
+            .get(header::RANGE)
+            .and_then(|value| value.to_str().ok());
+        let shown = ["image/", "video/", "audio/"];
+        let response = found
+            .filter(|(_, mime)| shown.iter().any(|kind| mime.starts_with(kind)))
+            .and_then(|(path, mime)| answer(&path, &mime, wanted))
+            .unwrap_or_else(|| {
+                let mut missing = Response::new(Vec::new());
+                *missing.status_mut() = StatusCode::NOT_FOUND;
+                missing
+            });
+        reply.respond(response);
+    });
+}
+
+/// Dosya adını klasör dışına çıkamayacak ve gizli olamayacak hâle getirir.
+pub fn safe_name(name: &str) -> String {
+    let clean: String = name
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '/' | '\\' | ':'))
+        // Yazı yönünü çeviren görünmez işaretler uzantıyı gizleyebilir.
+        .filter(|c| !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        .collect();
+    let clean: String = clean
+        .trim_matches(|c: char| c == '.' || c.is_whitespace())
+        .chars()
+        .take(80)
+        .collect();
+    if clean.is_empty() {
+        "dosya".into()
+    } else {
+        clean
+    }
+}
+
+/// Çift tıklayınca kod çalıştırabilen türler buradan açılmaz; yalnız kaydedilir.
+pub fn can_open(name: &str) -> bool {
+    const RUNS: &[&str] = &[
+        "app",
+        "applescript",
+        "action",
+        "bat",
+        "bash",
+        "cmd",
+        "command",
+        "csh",
+        "desktop",
+        "dmg",
+        "exe",
+        "fileloc",
+        "inetloc",
+        "jar",
+        "js",
+        "jnlp",
+        "ksh",
+        "mobileconfig",
+        "mpkg",
+        "msi",
+        "osax",
+        "pkg",
+        "pl",
+        "prefpane",
+        "ps1",
+        "py",
+        "pyc",
+        "rb",
+        "scpt",
+        "scptd",
+        "sh",
+        "shortcut",
+        "terminal",
+        "tool",
+        "url",
+        "vbs",
+        "webloc",
+        "workflow",
+        "zsh",
+        "",
+    ];
+    !RUNS.contains(&extension(name).as_str())
+}
+
+/// Adı doluysa sonuna sayı ekleyerek kopyalar; var olan dosyanın üstüne yazmaz.
+pub fn copy_to(dir: &Path, name: &str, source: &Path) -> Result<PathBuf> {
+    fs::create_dir_all(dir)?;
+    let bytes = fs::read(source)?;
+    let name = safe_name(name);
+    let (stem, end) = match name.rsplit_once('.') {
+        Some((stem, end)) => (stem, format!(".{end}")),
+        None => (name.as_str(), String::new()),
+    };
+    for n in 1..1000 {
+        let path = dir.join(match n {
+            1 => name.clone(),
+            n => format!("{stem} {n}{end}"),
+        });
+        match File::options().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                file.write_all(&bytes)?;
+                return Ok(path);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Err(StoreError::invalid("bu adda çok fazla dosya var"))
+}
+
+const PAGE_LIMIT: u64 = 1024 * 1024;
+
+/// Yer imi için sitenin başını okur: son adresi, içerik türü ve en çok 1 MB'ı.
+pub fn read_site(url: &str) -> Result<(String, String, Vec<u8>)> {
+    use ureq::ResponseExt;
+    let failed = |error: ureq::Error| StoreError {
+        kind: ErrorKind::Other,
+        message: error.to_string(),
+    };
+    let uri = images::web_address(url)?;
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(15)))
+        .user_agent("Mozilla/5.0 (compatible)")
+        .build()
+        .into();
+    let mut answer = agent
+        .get(uri)
+        .header("accept", "text/html")
+        .call()
+        .map_err(failed)?;
+    let address = answer.get_uri().to_string();
+    let kind = answer
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    let mut bytes = Vec::new();
+    if kind.contains("html") {
+        // Uzun sayfanın kalanı okunmaz; başlık ve açıklama baştadır.
+        answer
+            .body_mut()
+            .as_reader()
+            .take(PAGE_LIMIT)
+            .read_to_end(&mut bytes)?;
+    }
+    Ok((address, kind, bytes))
+}

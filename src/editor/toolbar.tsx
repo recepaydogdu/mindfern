@@ -250,7 +250,13 @@ function LinkBar({
   return (
     <div className="toolbar" role="toolbar" aria-label={t("style.link")}>
       <div className="toolbar-row">
-        <span className="link-url">{url}</span>
+        <span className="link-url">
+          {url.startsWith("mindfern://time/")
+            ? t("media.timeLink")
+            : url.startsWith("mindfern:")
+              ? t("editor.insideLink")
+              : url}
+        </span>
         <button
           type="button"
           className="icon-button"

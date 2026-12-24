@@ -3,7 +3,8 @@
 .editor {
   position: relative;
   min-height: calc(100vh - 190px);
-  margin-top: 22px;
+  /* Sayfanın alt kenar boşluğu da tıklanınca yazıya geçsin. */
+  margin: 22px 0 calc(-1 * var(--page-bottom));
   padding-bottom: 32vh;
 }
 
@@ -781,7 +782,7 @@
   white-space: nowrap;
 }
 
-.unknown-block,
+.editor .unknown-block,
 .editor-problem {
   display: flex;
   gap: 10px;
@@ -1100,4 +1101,424 @@
 
 [data-lines="ruled"] .editor .callout .bn-block-content {
   line-height: calc(var(--rule) - 4px);
+}
+
+/* Resim, video, ses, dosya */
+.media {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin: 7px 0;
+}
+
+.sized {
+  position: relative;
+  max-width: 100%;
+}
+
+.media-image {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 11px;
+  background: none;
+  cursor: zoom-in;
+}
+
+.media-image img {
+  display: block;
+  width: 100%;
+  min-height: 24px;
+}
+
+.size-handle {
+  position: absolute;
+  inset-block: 0;
+  width: 18px;
+  padding: 0;
+  background: none;
+  cursor: ew-resize;
+  opacity: 0;
+  touch-action: none;
+  transition: opacity var(--time-fast);
+}
+
+.size-handle::after {
+  position: absolute;
+  inset-block-start: calc(50% - min(24px, 30%));
+  inset-inline-start: 6px;
+  width: 6px;
+  height: min(48px, 60%);
+  border-radius: 6px;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  content: "";
+}
+
+.size-handle[data-side="start"] {
+  inset-inline-start: 0;
+}
+
+.size-handle[data-side="end"] {
+  inset-inline-end: 0;
+}
+
+.sized:hover .size-handle,
+.size-handle:is(:active, :focus-visible) {
+  opacity: 1;
+}
+
+.caption,
+.media figcaption {
+  width: 100%;
+  margin: 5px 0 0;
+  padding: 2px 8px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: 0.87em / 1.5 inherit;
+  font-family: inherit;
+  text-align: center;
+}
+
+.caption {
+  outline: none;
+  transition: opacity var(--time-fast);
+}
+
+.caption::placeholder {
+  color: var(--text-3);
+}
+
+.caption[data-empty] {
+  opacity: 0;
+}
+
+.media:hover .caption,
+.caption:focus {
+  opacity: 1;
+}
+
+.media-frame {
+  position: relative;
+  width: 100%;
+}
+
+.media-frame :is(video, iframe) {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 11px;
+  background: var(--wash);
+}
+
+.media-frame video {
+  max-height: 70vh;
+}
+
+.media-tools {
+  position: absolute;
+  inset-block-start: 9px;
+  /* Köşelerde oynatıcının kendi düğmeleri var. */
+  inset-inline-start: calc(50% - 15px);
+  border-radius: 9px;
+  background: var(--raised);
+  opacity: 0;
+  transition: opacity var(--time-fast);
+}
+
+/* YouTube başlığı ve düğmeleri üst ve alt kenardadır. */
+.media-frame iframe + .media-tools {
+  inset-block-start: 64px;
+  inset-inline: auto 14px;
+}
+
+.media-frame:hover .media-tools,
+.media-tools:focus-within {
+  opacity: 1;
+}
+
+:is(.media-tools, .file-card, .embed-bar) > button {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
+  font: 560 var(--ui-size-small) / 1 var(--font-text);
+}
+
+:is(.media-tools, .file-card, .embed-bar) > button:hover {
+  background: var(--wash-strong);
+  color: var(--text);
+}
+
+:is(.media-tools, .file-card, .embed-bar) > button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.audio,
+.file-card,
+.embed-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  margin: 5px 0;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: var(--wash);
+  font: var(--ui-size) / 1.4 var(--font-text);
+}
+
+.audio {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.audio audio {
+  width: 100%;
+  height: 40px;
+}
+
+.file-card > svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  color: var(--ink);
+}
+
+.file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-size {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+}
+
+.embed {
+  width: 100%;
+  margin: 7px 0;
+}
+
+.embed .embed-bar {
+  margin: 0;
+}
+
+.embed .media-frame + .embed-bar {
+  margin-top: 6px;
+  padding-block: 4px;
+  background: none;
+}
+
+.embed-bar .embed-load {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.embed-bar .embed-load:hover {
+  background: var(--ink);
+  color: var(--on-ink);
+  filter: brightness(1.08);
+}
+
+.bookmark {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 108px;
+  margin: 7px 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--wash);
+  color: inherit;
+  text-align: start;
+}
+
+.bookmark:hover {
+  background: var(--wash-strong);
+}
+
+.bookmark-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  justify-content: center;
+  min-width: 0;
+  padding: 12px 16px;
+  font: var(--ui-size) / 1.45 var(--font-text);
+}
+
+.bookmark-text b {
+  overflow: hidden;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bookmark-about {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.bookmark-address {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+  white-space: nowrap;
+}
+
+.bookmark-address svg {
+  flex: none;
+  color: var(--ink);
+}
+
+.bookmark img {
+  flex: none;
+  width: 32%;
+  max-width: 210px;
+  height: 100%;
+  object-fit: cover;
+}
+
+.address-editor {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  width: 400px;
+  padding: 6px;
+}
+
+.address-editor p {
+  /* Uzun uyarı çıkınca pencere büyüyüp ekrandan taşmasın. */
+  min-height: 2.9em;
+  grid-column: 1 / -1;
+  margin: 0 4px 3px;
+  color: var(--text-3);
+  font: var(--ui-size-small) / 1.45 var(--font-text);
+}
+
+.address-editor .problem {
+  color: var(--danger);
+}
+
+/* Resim görüntüleyici */
+.viewer {
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--viewer);
+  color: var(--on-viewer);
+}
+
+.viewer::backdrop {
+  background: none;
+}
+
+.viewer-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.viewer-bar {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 52px;
+  padding: 0 14px 0 88px;
+  font: var(--ui-size) / 1 var(--font-text);
+}
+
+.viewer-bar .file-name {
+  padding-block: 4px;
+}
+
+.viewer-bar i {
+  margin-inline-start: 8px;
+  font-style: normal;
+  opacity: 0.65;
+}
+
+.viewer button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font-size: 19px;
+}
+
+.viewer button:hover:enabled {
+  background: color-mix(in srgb, var(--on-viewer) 15%, transparent);
+}
+
+.viewer button:disabled {
+  opacity: 0.35;
+}
+
+.viewer-stage {
+  flex: 1;
+  min-height: 0;
+  margin: 0 20px 20px;
+  overflow: hidden;
+}
+
+.viewer-stage[data-big] {
+  overflow: auto;
+  cursor: grab;
+}
+
+.viewer-stage[data-big]:active {
+  cursor: grabbing;
+}
+
+.viewer-stage img {
+  display: block;
+  object-fit: contain;
+}
+
+.viewer .viewer-step {
+  position: absolute;
+  inset-block-start: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+  background: color-mix(in srgb, var(--viewer) 60%, transparent);
+}
+
+.viewer-step[data-side="start"] {
+  inset-inline-start: 18px;
+}
+
+.viewer-step[data-side="end"] {
+  inset-inline-end: 18px;
 }

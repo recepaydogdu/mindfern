@@ -244,8 +244,7 @@ button {
 
 .notice {
   position: fixed;
-  inset-block-end: 24px;
-  inset-inline: 0;
+  inset: auto 0 24px;
   display: flex;
   gap: 16px;
   align-items: center;
@@ -253,8 +252,10 @@ button {
   max-width: min(640px, calc(100% - 48px));
   margin-inline: auto;
   padding: 12px 12px 12px 18px;
+  border: 0;
   border-radius: var(--paper-radius);
   background: var(--raised);
+  color: inherit;
   box-shadow: var(--shadow-paper);
 }
 

@@ -71,6 +71,26 @@ const PickedBlocks = createExtension({
   ],
 });
 
+/** Finder'dan bırakılan dosyalar, bırakıldıkları bloğun altına eklenir. */
+const DroppedFiles = (onFiles: OnFiles) =>
+  createExtension(({ editor }) => ({
+    key: "droppedFiles",
+    prosemirrorPlugins: [
+      new Plugin({
+        props: {
+          handleDrop(view, event) {
+            const files = [...(event.dataTransfer?.files ?? [])];
+            if (!files.length || !view.editable) return false;
+            event.preventDefault();
+            const at = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-node-type=blockOuter]");
+            onFiles(editor as unknown as Editor, files, at?.getAttribute("data-id") ?? editor.document.at(-1)!.id);
+            return true;
+          },
+        },
+      }),
+    ],
+  }))();
+
 /** macOS iki tireyi uzun tireye çevirir; üçüncüsü yine ayraç yapar. */
 const DashDivider = createExtension({
   key: "dashDivider",
@@ -95,10 +115,29 @@ const DashDivider = createExtension({
   ],
 });
 
+/** Çalıştırılabilen adresler (javascript: gibi) bağlantı olamaz; araya gizli karakter konmuş olsa da. */
+export function isSafeLink(href: string): boolean {
+  const scheme = /^([a-z][a-z\d+.-]*):/i.exec(href.replace(/[\s\p{C}]/gu, ""))?.[1];
+  return !scheme || /^(https?|ftps?|mailto|tel|sms|mindfern)$/i.test(scheme);
+}
+
 const SYNCED_LINK = /^mindfern:\/\/synced\/([\w-]+)$/;
 export const syncedLink = (page: string) => `mindfern://synced/${page}`;
 
-export function createEditor(blocks: EditorBlock[], language: Language, onLink: (href: string) => void): Editor {
+type OnFiles = (editor: Editor, files: File[], at?: string) => void;
+
+/** Resim kopyalanınca tarayıcı, resmin kendisiyle birlikte adresini taşıyan bir HTML de koyar. */
+const onlyPicture = (html: string) => {
+  const { body } = new DOMParser().parseFromString(html, "text/html");
+  return !body.textContent!.trim() && body.querySelectorAll("img").length === 1;
+};
+
+export function createEditor(
+  blocks: EditorBlock[],
+  language: Language,
+  onLink: (href: string) => void,
+  onFiles: OnFiles = () => {},
+): Editor {
   const t = (key: Parameters<typeof translate>[1]) => translate(language, key);
   const { en } = locales;
   return BlockNoteEditor.create({
@@ -124,6 +163,8 @@ export function createEditor(blocks: EditorBlock[], language: Language, onLink: 
       },
     },
     links: {
+      // Sayfaya, bloğa ya da videonun bir anına giden kendi adreslerimiz.
+      isValidLink: isSafeLink,
       onClick: (event) => {
         const link = (event.target as Element).closest("a");
         if (link) onLink(link.getAttribute("href")!);
@@ -132,6 +173,13 @@ export function createEditor(blocks: EditorBlock[], language: Language, onLink: 
     },
     tables: { headers: true, splitCells: true, cellBackgroundColor: true, cellTextColor: true },
     pasteHandler: ({ event, editor, defaultPasteHandler }) => {
+      const data = event.clipboardData;
+      const files = [...(data?.files ?? [])];
+      const html = data?.getData("text/html") ?? "";
+      if (files.length && !data!.getData("blocknote/html") && (!html || onlyPicture(html))) {
+        onFiles(editor as unknown as Editor, files);
+        return true;
+      }
       const [, page] = SYNCED_LINK.exec(event.clipboardData?.getData("text/plain").trim() ?? "") ?? [];
       if (!page) return defaultPasteHandler();
       putBlock(editor as unknown as Editor, { type: "synced", props: { page } });
@@ -143,6 +191,7 @@ export function createEditor(blocks: EditorBlock[], language: Language, onLink: 
       DashDivider,
       NoControlKeys,
       PickedBlocks,
+      DroppedFiles(onFiles),
       SyntaxHighlightingExtension({ createHighlighter: createHighlighter as never }),
     ],
   }) as unknown as Editor;
@@ -160,6 +209,9 @@ export class Documents {
   readonly mounted = new Set<Editor>();
   /** Yeni açılan ve içine girilecek eşzamanlı içerik. */
   fresh?: string;
+  /** Yapıştırılan veya bırakılan dosyalar; kabuk her çizimde günceller. */
+  onFiles: OnFiles = () => {};
+  private readonly addFiles: OnFiles = (...given) => this.onFiles(...given);
   /** Bağlantıya tıklanınca çağrılır; kabuk her çizimde günceller. */
   onLink: (href: string) => void = () => {};
 
@@ -179,7 +231,7 @@ export class Documents {
 
   /** Eşzamanlı içeriğin bir kopyası. Bir kopyada yazılan, açık olan öbür kopyalara da geçer. */
   async openCopy(id: string): Promise<{ editor: Editor; close: () => void }> {
-    const editor = createEditor(fromStored(await this.space.content(id)), this.language, (href) => this.onLink(href));
+    const editor = createEditor(fromStored(await this.space.content(id)), this.language, (href) => this.onLink(href), this.addFiles);
     const copies = this.copies.get(id) ?? new Set();
     this.copies.set(id, copies.add(editor));
     editor.onChange(() => {
@@ -215,7 +267,7 @@ export class Documents {
   }
 
   private async load(id: string): Promise<Editor> {
-    const editor = createEditor(fromStored(await this.space.content(id)), this.language, (href) => this.onLink(href));
+    const editor = createEditor(fromStored(await this.space.content(id)), this.language, (href) => this.onLink(href), this.addFiles);
     const read = () => toStored(editor.document as EditorBlock[]) as unknown as Json;
     editor.onChange(() => this.space.touchContent(id, read));
     return editor;

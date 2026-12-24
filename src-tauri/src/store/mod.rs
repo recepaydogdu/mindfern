@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::BTreeSet,
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -286,6 +287,21 @@ impl Store {
             [],
             |r| r.get(0),
         )?;
+        let erased: Vec<&String> = ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Erase {
+                    table: Table::Pages,
+                    ids,
+                } => Some(ids),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let mut loose = BTreeSet::new();
+        for page in erased {
+            used_files(&tx, Some(page), &mut loose)?;
+        }
         for op in ops {
             rev += 1;
             Writer {
@@ -300,7 +316,19 @@ impl Store {
             "UPDATE meta SET value = ?1 WHERE key = 'rev'",
             [rev.to_string()],
         )?;
+        if !loose.is_empty() {
+            let mut used = BTreeSet::new();
+            used_files(&tx, None, &mut used)?;
+            loose.retain(|id| !used.contains(id));
+            for id in &loose {
+                tx.execute("DELETE FROM files WHERE id = ?1", [id])?;
+            }
+        }
         tx.commit()?;
+        // Kalıcı silinen sayfanın, başka yerde geçmeyen dosyaları diskten de gider.
+        for id in loose {
+            let _ = fs::remove_file(self.file_path(&id)?);
+        }
         Ok(())
     }
 
@@ -350,6 +378,37 @@ impl Store {
     pub fn connection(&self) -> &Connection {
         &self.db
     }
+}
+
+/// Bir sayfada veya bütün depoda adı geçen dosyalar. Yeni bir yerde dosya kullanılırsa
+/// buraya da eklenmeli; yoksa kullanılan dosya silinebilir.
+fn used_files(tx: &Transaction, page: Option<&str>, found: &mut BTreeSet<String>) -> Result<()> {
+    let sources: &[(&str, &str)] = &[
+        ("SELECT coalesce(icon, '') || ' ' || coalesce(cover, '') || ' ' || coalesce(props, '') || ' ' || coalesce(fields, '') || ' ' || coalesce(views, '') || ' ' || coalesce(style, '') FROM pages", "id"),
+        ("SELECT content FROM contents", "page"),
+        ("SELECT content FROM versions", "page"),
+        ("SELECT coalesce(anchor, '') || ' ' || text FROM comments", "page"),
+        ("SELECT messages FROM chats", ""),
+        ("SELECT value FROM settings", ""),
+    ];
+    for (sql, column) in sources {
+        let sql = match page {
+            Some(_) if column.is_empty() => continue,
+            Some(_) => format!("{sql} WHERE {column} = ?1"),
+            None => (*sql).to_owned(),
+        };
+        let mut query = tx.prepare(&sql)?;
+        let mut rows = query.query(rusqlite::params_from_iter(page))?;
+        while let Some(row) = rows.next()? {
+            let text: String = row.get(0)?;
+            found.extend(
+                text.split(|c: char| !c.is_ascii_alphanumeric())
+                    .filter(|word| word.len() == 64 && word.bytes().all(|b| b.is_ascii_hexdigit()))
+                    .map(str::to_owned),
+            );
+        }
+    }
+    Ok(())
 }
 
 struct Writer<'a> {

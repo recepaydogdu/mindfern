@@ -1,7 +1,9 @@
 mod commands;
+pub mod files;
 pub mod images;
 mod keyboard;
 mod menu;
+pub mod player;
 pub mod store;
 
 use commands::Data;
@@ -11,13 +13,17 @@ use tauri::{Manager, RunEvent, WindowEvent};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .register_asynchronous_uri_scheme_protocol(images::SCHEME, images::serve)
+        .register_asynchronous_uri_scheme_protocol(files::SCHEME, files::serve)
         .setup(|app| {
             // Denemelerde asıl notlardan ayrı bir klasör kullanılabilir.
             let dir = match std::env::var_os("MINDFERN_DATA").filter(|_| cfg!(debug_assertions)) {
                 Some(dir) => dir.into(),
                 None => app.path().app_data_dir()?,
             };
+            // Önceki oturumda başka uygulamada açılan dosyaların geçici kopyaları.
+            if let Ok(cache) = app.path().app_cache_dir() {
+                let _ = std::fs::remove_dir_all(cache.join("opened"));
+            }
             app.manage(Data {
                 dir,
                 store: Mutex::new(None),
@@ -32,6 +38,13 @@ pub fn run() {
             commands::page_records,
             commands::image_add,
             commands::image_fetch,
+            commands::file_add,
+            commands::file_exists,
+            commands::file_open,
+            commands::file_save,
+            commands::file_reveal,
+            commands::site_read,
+            commands::player_address,
             keyboard::keymap,
             menu::set_menu,
             open_url,
@@ -76,10 +89,7 @@ fn hide(window: &tauri::Window) {
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
     let scheme = url.split_once(':').map(|(scheme, _)| scheme.to_lowercase());
-    if !matches!(
-        scheme.as_deref(),
-        Some("http" | "https" | "mailto" | "tel")
-    ) {
+    if !matches!(scheme.as_deref(), Some("http" | "https" | "mailto" | "tel")) {
         return Err("Bu adres türü açılamaz".into());
     }
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(|error| error.to_string())

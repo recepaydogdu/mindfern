@@ -1,12 +1,16 @@
 import { BlockNoteViewRaw } from "@blocknote/react";
+import { mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { selectedFragmentToHTML } from "@blocknote/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { decodeSite, readEmbed, readSiteCard } from "../src/editor/embeds";
+import { addFiles, addTimeNote, followTimeLink } from "../src/editor/media";
+import { backend } from "../src/store/backend";
 import { Commands } from "../src/commands";
 import { convertBlocks, duplicateBlocks, putBlock, TEXT_KINDS } from "../src/editor/blocks";
 import { dayId, dayLabel } from "../src/editor/dates";
-import { createEditor, Documents } from "../src/editor/documents";
+import { createEditor, Documents, isSafeLink } from "../src/editor/documents";
 import { FindExtension, findInText } from "../src/editor/find";
 import {
   countText,
@@ -99,6 +103,12 @@ const EVERYTHING = page(
   { id: "p", type: "math", props: { tex: "\\frac{a}{b}" } },
   { id: "q", type: "contents" },
   { id: "r", type: "synced", props: { page: "s1" } },
+  { id: "s", type: "image", props: { file: "f1", name: "göl.png", width: 300, caption: "Göl kıyısı" } },
+  { id: "u", type: "video", props: { file: "f2", name: "kısa.mp4" } },
+  { id: "v", type: "audio", props: { file: "f3", name: "kuş.m4a" } },
+  { id: "w", type: "file", props: { file: "f4", name: "rapor.pdf", size: 1200 } },
+  { id: "y", type: "embed", props: { url: "https://youtu.be/dQw4w9WgXcQ" } },
+  { id: "z", type: "bookmark", props: { url: "https://example.com/", title: "Örnek", description: "Açıklama", file: "f5" } },
   text("m", "son"),
 );
 
@@ -275,6 +285,8 @@ describe("öneriler ve adresler", () => {
 /** Çerçeveli bloklar ancak React ile çizilen editörde görünür. */
 async function show(editor: Editor) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mockConvertFileSrc("macos");
+  mockIPC(() => true);
   const place = document.body.appendChild(document.createElement("div"));
   await act(async () => createRoot(place).render(createElement(BlockNoteViewRaw, { editor: editor as never })));
 }
@@ -313,6 +325,120 @@ it("Esc, seçili formülün yerine karakter yazmaz", () => {
     editor.domElement!.dispatchEvent(new KeyboardEvent("keypress", { charCode: code, bubbles: true, cancelable: true }));
   press(27);
   expect(editor.document[0]!.type).toBe("math");
+});
+
+describe("dosyalar ve web", () => {
+  it("çalıştırılabilen adresler bağlantı olamaz", () => {
+    for (const good of ["https://a.b", "mailto:a@b.c", "mindfern://page/x", "a.b/c"]) expect(isSafeLink(good)).toBe(true);
+    for (const bad of ["javascript:alert(1)", " java\tscript:x", "\u0001javascript:x", "data:text/html,x", "file:///etc"]) {
+      expect(isSafeLink(bad)).toBe(false);
+    }
+  });
+
+  it("tanınan siteler gömülür, başkası gömülmez", () => {
+    const src = (url: string) => readEmbed(url)?.src;
+    const video = "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?enablejsapi=1";
+    expect(src("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m5s")).toBe(`${video}&start=65`);
+    expect(src("https://youtu.be/dQw4w9WgXcQ?t=42")).toBe(`${video}&start=42`);
+    expect(src("https://m.youtube.com/shorts/dQw4w9WgXcQ")).toBe(video);
+    expect(src("https://vimeo.com/123456/abcdef0123")).toBe("https://player.vimeo.com/video/123456?dnt=1&h=abcdef0123");
+    expect(src("https://open.spotify.com/intl-tr/track/4uLU6hMCjMI75M1A2tKUQC?si=x")).toBe(
+      "https://open.spotify.com/embed/track/4uLU6hMCjMI75M1A2tKUQC",
+    );
+    expect(src("https://docs.google.com/document/d/abc/edit#heading")).toBe("https://docs.google.com/document/d/abc/preview");
+    expect(src("https://www.google.com/maps/place/Galata+Kulesi/@41.02,28.97,17z/data=x")).toBe(
+      "https://www.google.com/maps?q=Galata%20Kulesi&ll=41.02,28.97&z=17&output=embed",
+    );
+    expect(src("https://www.figma.com/design/abc/Ad")).toContain("figma.com/embed?embed_host=mindfern&url=https%3A%2F%2F");
+    for (const other of [
+      "https://example.com/watch?v=dQw4w9WgXcQ",
+      "https://youtube.com.kotu.net/watch?v=dQw4w9WgXcQ",
+      "https://www.youtube.com/watch?v=<script>",
+      "javascript:alert(1)",
+      "https://www.google.com/search?q=x",
+    ]) {
+      expect(readEmbed(other)).toBeUndefined();
+    }
+  });
+
+  it("yer imi kartı sitenin başlığından, eski Türkçe kodlamadan da okunur", () => {
+    const html = `<title>Yedek</title><meta property="og:title" content="Işıklı  bahçe"><meta name="description" content="${"a".repeat(400)}">
+      <meta property="og:image" content="/kapak.png"><script>window.kotu = 1</script>`;
+    const card = readSiteCard(html, "https://ornek.com/yazi/1");
+    expect(card).toMatchObject({ title: "Işıklı bahçe", image: "https://ornek.com/kapak.png" });
+    expect(card.description).toHaveLength(300);
+    expect(readSiteCard("<title> Yalnız başlık </title>", "https://a.b/")).toEqual({ title: "Yalnız başlık", description: "" });
+    expect("kotu" in window).toBe(false);
+    const old = new Uint8Array([...new TextEncoder().encode('<meta charset="windows-1254">'), 0xfe, 0xf0, 0xdd]);
+    expect(decodeSite(old, "text/html")).toContain("şğİ");
+  });
+
+  it("zaman notları videonun altına sırayla eklenir", () => {
+    const editor = open(page({ id: "v", type: "embed", props: { url: "https://youtu.be/dQw4w9WgXcQ" } }, text("a", "sonra")));
+    mount(editor);
+    addTimeNote(editor, "v", 83.7);
+    addTimeNote(editor, "v", 3700);
+    expect(save(editor).blocks.slice(1).map(({ content }) => (content![0] as { text: string }).text)).toEqual([
+      "1:23",
+      "1:01:40",
+      "sonra",
+    ]);
+    // Kitaplık tanımadığı adresleri boş yazar; kendi adresimiz ekranda da durmalı.
+    expect(document.querySelectorAll('a[href="mindfern://time/v/83"]')).toHaveLength(1);
+    expect(followTimeLink("mindfern://time/v/83")).toBe(true);
+    expect(followTimeLink("mindfern://page/v")).toBe(false);
+  });
+
+  it("dosyalar sırayla eklenir, eklenemeyen ötekileri durdurmaz", async () => {
+    const add = vi.spyOn(backend, "addFile").mockImplementation(async (file) => {
+      if (file.name === "büyük.zip") throw { kind: "invalid" };
+      return { id: `f-${file.name}`, name: file.name, mime: file.name === "a.png" ? "image/png" : "application/octet-stream", size: 4 };
+    });
+    const editor = open(page(text("a", ""), text("b", "altta")));
+    mount(editor);
+    const problem = vi.fn();
+    const files = ["a.png", "büyük.zip", "c.pdf"].map((name) => new File(["x"], name));
+    await addFiles(editor, files, problem, "a");
+    expect(save(editor).blocks.map(({ type, props }) => [type, props?.name])).toEqual([
+      ["image", "a.png"],
+      ["file", "c.pdf"],
+      ["text", undefined],
+    ]);
+    expect(problem).toHaveBeenCalledExactlyOnceWith(files[1], { kind: "invalid" });
+    add.mockRestore();
+  });
+
+  it("bırakılan dosyalar üstüne geldikleri bloğun altına eklenir", () => {
+    const onFiles = vi.fn();
+    const editor = createEditor(fromStored(page(text("a", "bir"), text("b", "iki")) as unknown as Json), "tr", () => {}, onFiles);
+    mount(editor);
+    const first = document.querySelector('[data-node-type=blockOuter][data-id="a"]')!;
+    const files = [new File(["x"], "a.png")];
+    const drop = (at: Element | null) => {
+      document.elementFromPoint = () => at;
+      const event = Object.assign(new Event("drop", { bubbles: true, cancelable: true }), { dataTransfer: { files }, clientX: 0, clientY: 0 });
+      editor.prosemirrorView!.someProp("handleDrop", (handle) => handle.call(undefined as never, editor.prosemirrorView!, event as never, null as never, false));
+      return event.defaultPrevented;
+    };
+    expect(drop(first)).toBe(true);
+    expect(onFiles).toHaveBeenLastCalledWith(expect.anything(), files, "a");
+    drop(null);
+    expect(onFiles).toHaveBeenLastCalledWith(expect.anything(), files, "b");
+  });
+
+  it("internet yokken gömme, yüklemek yerine bunu söyler", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const editor = open(page({ id: "v", type: "embed", props: { url: "https://youtu.be/dQw4w9WgXcQ" } }));
+    const close = await show(editor);
+    const card = [...document.querySelectorAll(".embed")].at(-1)!;
+    expect(card.textContent).toContain("No internet connection");
+    expect(card.querySelector(".embed-load, iframe")).toBeNull();
+    online.mockReturnValue(true);
+    await act(async () => void dispatchEvent(new Event("online")));
+    expect(card.querySelector(".embed-load")).not.toBeNull();
+    if (typeof close === "function") (close as () => void)();
+    online.mockRestore();
+  });
 });
 
 describe("eşzamanlı blok ve çoğaltma", () => {

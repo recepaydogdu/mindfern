@@ -1,17 +1,21 @@
 import { TableBehaviorExtension } from "@blocknote/core/extensions";
 import { useExtension } from "@blocknote/react";
-import { useState } from "react";
-import { useTranslate } from "../i18n";
+import { type FormEvent, use, useState } from "react";
+import { type MessageKey, useTranslate } from "../i18n";
+import { backend } from "../store/backend";
 import { IconPicker } from "../ui/IconPicker";
 import { Menu } from "../ui/Menu";
 import { PLAIN_TYPING } from "../ui/plain";
-import { writeAfter } from "./blocks";
+import { putBlock, writeAfter } from "./blocks";
 import { ColorChoices } from "./ColorChoices";
-import type { BlockEdit, TableLine } from "./host";
+import { decodeSite, readEmbed, readSiteCard } from "./embeds";
+import { type BlockEdit, HostContext, type TableLine } from "./host";
 import { languageId, LANGUAGES } from "./languages";
 import { Popover } from "./Popover";
 import { Formula, readBlockIcon } from "./rich";
-import type { Editor } from "./schema";
+import type { Editor, EditorBlockOf } from "./schema";
+import { readAddress } from "./toolbar";
+import { Viewer } from "./Viewer";
 
 interface Props {
   editor: Editor;
@@ -53,6 +57,10 @@ export function BlockEditor({ editor, edit, onClose }: Props) {
       />
     );
   }
+  if (edit.name === "viewer") return <Viewer editor={editor} start={edit.block} onClose={onClose} />;
+  if (edit.name === "address") {
+    return <AddressEditor editor={editor} kind={edit.kind} block={edit.block} anchor={edit.anchor} onClose={onClose} />;
+  }
   if (edit.name === "cells") return <CellColors editor={editor} line={edit.line} anchor={edit.anchor} onClose={onClose} />;
   return (
     <MathEditor
@@ -64,6 +72,64 @@ export function BlockEditor({ editor, edit, onClose }: Props) {
         onClose();
       }}
     />
+  );
+}
+
+interface AddressProps {
+  editor: Editor;
+  kind: "embed" | "bookmark";
+  block: string;
+  anchor: BlockEdit["anchor"];
+  onClose: () => void;
+}
+
+/** Yer imi hemen eklenir; sitenin başlığı ve resmi gelince yerine oturur. */
+async function fillBookmark(editor: Editor, id: string, url: string) {
+  const { address, kind, body } = await backend.readSite(url);
+  const { image, ...card } = readSiteCard(decodeSite(body, kind), address);
+  const file = image ? await backend.fetchImage(image).then(({ id: saved }) => saved, () => "") : "";
+  if (editor.getBlock(id)) editor.updateBlock(id, { type: "bookmark", props: { ...card, file } });
+}
+
+function AddressEditor({ editor, kind, block, anchor, onClose }: AddressProps) {
+  const t = useTranslate();
+  const host = use(HostContext);
+  const [text, setText] = useState("");
+  const [problem, setProblem] = useState<MessageKey>();
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    const url = readAddress(text);
+    if (!url || !/^https?:/i.test(url)) return setProblem("address.wrong");
+    if (kind === "embed" && !readEmbed(url)) return setProblem("address.unsupported");
+    const { id } = putBlock(editor, { type: kind, props: { url } }, editor.getBlock(block) as EditorBlockOf);
+    if (kind === "bookmark") fillBookmark(editor, id, url).catch(() => host?.notify(t("bookmark.unreachable")));
+    onClose();
+  };
+  const label = t(kind === "embed" ? "address.embed" : "address.bookmark");
+  return (
+    <Popover label={label} anchor={anchor} onClose={onClose}>
+      <form className="address-editor" onSubmit={add}>
+        <input
+          data-autofocus
+          className="field"
+          aria-label={label}
+          aria-invalid={!!problem}
+          placeholder="https://"
+          {...PLAIN_TYPING}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setProblem(undefined);
+          }}
+        />
+        <button type="submit" className="button-main">
+          {t("address.add")}
+        </button>
+        <p role={problem && "alert"} className={problem ? "problem" : undefined}>
+          {t(problem ?? (kind === "embed" ? "address.embedHelp" : "address.bookmarkHelp"))}
+        </p>
+      </form>
+    </Popover>
   );
 }
 
