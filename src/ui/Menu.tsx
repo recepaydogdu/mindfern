@@ -38,12 +38,21 @@ const MOST = 100;
 export function usePlace(box: RefObject<HTMLElement | null>, { x, y }: Anchor): Anchor {
   const [place, setPlace] = useState({ x, y });
   useLayoutEffect(() => {
-    // Açılış canlandırması kutuyu küçük gösterir; asıl boyu alınır.
-    const { offsetWidth: width, offsetHeight: height } = box.current!;
-    setPlace({
-      x: Math.max(EDGE, Math.min(x, innerWidth - width - EDGE)),
-      y: Math.max(EDGE, Math.min(y, innerHeight - height - EDGE)),
-    });
+    const element = box.current!;
+    const settle = (from: Anchor) => {
+      // Açılış canlandırması kutuyu küçük gösterir; asıl boyu alınır.
+      const { offsetWidth: width, offsetHeight: height } = element;
+      const next = {
+        x: Math.max(EDGE, Math.min(from.x, innerWidth - width - EDGE)),
+        y: Math.max(EDGE, Math.min(from.y, innerHeight - height - EDGE)),
+      };
+      return next.x === from.x && next.y === from.y ? from : next;
+    };
+    setPlace(settle({ x, y }));
+    // İçeriği uzayan kutu taşmasın; kısalınca da yerinden oynamasın.
+    const observer = new ResizeObserver(() => setPlace(settle));
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [box, x, y]);
   return place;
 }

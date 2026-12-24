@@ -1,6 +1,9 @@
 import { relink, type StoredContent } from "../editor/format";
-import { DATABASE, type Field, readFields, readViews, type Value, valueOf, type View } from "../database/model";
+import { resolveFields, rowsOf } from "../database/compute";
+import { DATABASE, type Field, hasOptions, isDone, newId, readFields, readViews, UNDER, type Value, valueOf, type View } from "../database/model";
+import { nextTurn, uncheck } from "../database/repeat";
 import { parseValue, textOf } from "../database/values";
+import { generateKeyBetween } from "fractional-indexing";
 import type { Json, Page } from "../store/types";
 import { type PageStyle, readStyle } from "../store/look";
 import { SYNCED, type Workspace } from "../store/workspace";
@@ -46,24 +49,164 @@ export class Commands {
     return id;
   }
 
-  addRow(database: string, options: { title?: string; values?: Record<string, Value>; index?: number } = {}): string {
-    this.requireDatabase(database);
-    const { title = "", values = {}, index = this.space.children(database).length } = options;
+  /** `template` verilirse görünüşü, değerleri ve yazısı ondan gelir; `under` alt görev yapar. */
+  addRow(
+    database: string,
+    options: { title?: string; values?: Record<string, Value>; index?: number; template?: string; under?: string } = {},
+  ): string {
+    const page = this.requireDatabase(database);
+    const { title, values = {}, index = this.space.children(database).length, template, under } = options;
+    const from = template === undefined ? undefined : this.requireLive(template);
+    if (under !== undefined && this.requireLive(under).parent !== database) throw new Error("Üst görev bu veritabanında değil");
     const id = crypto.randomUUID();
-    const now = Date.now();
-    const position = this.space.positionAt(database, index);
-    const props = Object.keys(values).length ? (values as Json) : null;
-    this.run([{ id, set: { kind: "page", title, parent: database, position, props, created_at: now, edited_at: now, trashed_at: null } }]);
+    const { serials, change } = this.number(page, 1);
+    const props = { ...(from?.props as object | undefined), ...values, ...serials(0), ...(under && { [UNDER]: under }) };
+    const look = from && { icon: from.icon, cover: from.cover, style: from.style };
+    this.run([this.newRow(id, database, title ?? from?.title ?? "", this.space.positionAt(database, index), props, look), ...change]);
+    if (from) this.copyContent(from.id, id);
     return id;
   }
 
-  /** Satırın bir değerini değiştirir; `undefined` boşaltır. İstenirse satırın yeri de aynı adımda değişir. */
-  setValue(row: string, field: string, value: Value | undefined, index?: number) {
+  /** Birçok satırı, gerekiyorsa yeni alanlarla birlikte tek adımda ekler. */
+  addRows(database: string, rows: { title: string; values: Record<string, Value> }[], fields?: Field[]): Revert {
+    const page = this.requireDatabase(database);
+    const { serials, change } = this.number(fields ? { ...page, fields: fields as unknown as Json } : page, rows.length);
+    let position = this.space.positionAt(database, this.space.children(database).length);
+    const added = rows.map(({ title, values }, i) => {
+      if (i) position = generateKeyBetween(position, null);
+      return this.newRow(crypto.randomUUID(), database, title, position, { ...values, ...serials(i) });
+    });
+    const shape = fields && !change.length ? [{ id: database, set: { fields: fields as unknown as Json } }] : change;
+    return this.run([...shape, ...added]);
+  }
+
+  private newRow(id: string, parent: string, title: string, position: string, props: object, look: Partial<Page> = {}): Changes[number] {
+    const now = Date.now();
+    const kept = Object.keys(props).length ? (props as Json) : null;
+    return { id, set: { kind: "page", title, parent, position, ...look, props: kept, created_at: now, edited_at: now, trashed_at: null } };
+  }
+
+  /** Kendiliğinden artan kimliklerden `count` tane ayırır. Silinen satırın sayısı yeniden verilmez. */
+  private number(database: Page, count: number) {
+    const fields = readFields(database.fields);
+    const counters = fields.filter(({ type }) => type === "serial");
+    const serials = (at: number) => Object.fromEntries(counters.map(({ id, next = 1 }) => [id, next + at]));
+    const moved = fields.map((field) => (field.type === "serial" ? { ...field, next: (field.next ?? 1) + count } : field));
+    const change: Changes = counters.length ? [{ id: database.id, set: { fields: moved as unknown as Json } }] : [];
+    return { serials, change };
+  }
+
+  private copyContent(from: string, to: string, change: (content: StoredContent) => StoredContent = (content) => content) {
+    void this.space.content(from).then((content) => {
+      if (content && this.space.isLive(to)) this.space.putContent(to, change(structuredClone(content) as unknown as StoredContent) as unknown as Json);
+    });
+  }
+
+  /** Yeni satırların başlangıç hâli olan, satırlar arasında görünmeyen sayfa. */
+  addTemplate(database: string, title: string): string {
+    this.requireDatabase(database);
+    const id = crypto.randomUUID();
+    const position = this.space.positionAt(database, this.space.children(database).length);
+    this.run([this.newRow(id, database, title, position, {}, { template: true })]);
+    return id;
+  }
+
+  /** Alt görevi üstündeki satırdan ayırır. */
+  detachRow(row: string) {
+    const { [UNDER]: _, ...props } = (this.requireRow(row).props ?? {}) as Record<string, Json>;
+    this.run([{ id: row, set: { props } }]);
+  }
+
+  /** Alan ekler. İlişkide öbür veritabanına da karşılığı, kimlikte eldeki satırlara sayıları eklenir. */
+  addField(database: string, field: Field): Revert {
+    const page = this.requireDatabase(database);
+    const fields = [...readFields(page.fields), field];
+    const put = (id: string, all: Field[]) => ({ id, set: { fields: all as unknown as Json } });
+    if (field.type === "relation" && field.to) {
+      const back: Field = { id: newId(), name: page.title || field.name, type: "relation", to: database, mirror: field.id };
+      if (field.to === database) return this.run([put(database, [...fields, { ...back, name: `${field.name} ↩` }])]);
+      const target = this.requireDatabase(field.to);
+      return this.run([put(database, fields), put(field.to, [...readFields(target.fields), back])]);
+    }
+    if (field.type !== "serial") return this.run([put(database, fields)]);
+    const rows = [...rowsOf(this.space, database)].sort((a, b) => a.created_at - b.created_at);
+    fields[fields.length - 1] = { ...field, next: rows.length + 1 };
+    const numbered = rows.map((row, i) => ({ id: row.id, set: { props: { ...(row.props as object), [field.id]: i + 1 } as Json } }));
+    return this.run([put(database, fields), ...numbered]);
+  }
+
+  /** Alanı siler; ilişkiyse öbür veritabanındaki karşılığı da gider. */
+  removeField(database: string, field: string): Revert {
+    const fields = readFields(this.requireDatabase(database).fields);
+    const left = fields.filter(({ id, mirror, to }) => id !== field && !(mirror === field && to === database));
+    return this.run([{ id: database, set: { fields: left as unknown as Json } }, ...this.dropMirror(database, field)]);
+  }
+
+  private dropMirror(database: string, field: string): Changes {
+    const old = readFields(this.space.page(database)!.fields).find(({ id }) => id === field);
+    const target = old?.type === "relation" && !old.mirror && old.to && old.to !== database ? this.space.page(old.to) : undefined;
+    if (!target) return [];
+    const left = readFields(target.fields).filter(({ mirror, to }) => !(mirror === field && to === database));
+    return [{ id: target.id, set: { fields: left as unknown as Json } }];
+  }
+
+  /**
+   * Satırın bir değerini değiştirir; `undefined` boşaltır. İstenirse satırın yeri de aynı adımda değişir.
+   * Tekrarlayan iş bitince bir sonraki satır da oluşur ve kimliği döner.
+   */
+  setValue(row: string, field: string, value: Value | undefined, index?: number): string | undefined {
     const page = this.requireRow(row);
+    const home = page.parent === null ? undefined : this.space.page(page.parent);
+    const fields = home?.kind === DATABASE ? readFields(home.fields) : [];
+    const shape = fields.find(({ id }) => id === field);
+    if (shape?.type === "relation" && shape.mirror) return void this.setMirror(row, shape, (value as string[] | undefined) ?? []);
     const { [field]: _, ...others } = (page.props ?? {}) as Record<string, Json>;
     const props = value === undefined || value === false ? others : { ...others, [field]: value as Json };
     const place = index === undefined ? {} : { position: this.space.positionAt(page.parent, index, row) };
+    const change = { id: row, set: { props, edited_at: Date.now(), ...place } };
+    const after = { ...page, props };
+    const turn = home && isDone(page, fields) === false && isDone(after, fields) ? nextTurn(after, fields, new Date()) : undefined;
+    if (!turn) return void this.run([change]);
+    // Tekrar yeni satıra geçer; bitmiş işin kutusu yeniden işaretlenirse ikinci bir satır oluşmaz.
+    change.set.props = turn.done as typeof props;
+    const id = crypto.randomUUID();
+    const { serials, change: counted } = this.number(home!, 1);
+    const place_ = this.space.children(home!.id).findIndex((each) => each.id === row) + 1;
+    const look = { icon: page.icon, cover: page.cover, style: page.style };
+    const next = this.newRow(id, home!.id, page.title, this.space.positionAt(home!.id, place_), { ...(turn.next as object), ...serials(0) }, look);
+    this.run([change, next, ...counted]);
+    this.copyContent(row, id, uncheck);
+    return id;
+  }
+
+  /** Birkaç değeri tek adımda değiştirir; `undefined` olanlar boşalır. */
+  setValues(row: string, values: Record<string, Value | undefined>, index?: number): string | undefined {
+    const entries = Object.entries(values);
+    if (entries.length === 1) return this.setValue(row, entries[0]![0], entries[0]![1], index);
+    const page = this.requireRow(row);
+    const props = { ...(page.props as Record<string, Json> | null) };
+    for (const [field, value] of entries) {
+      if (value === undefined || value === false) delete props[field];
+      else props[field] = value as Json;
+    }
+    const place = index === undefined ? {} : { position: this.space.positionAt(page.parent, index, row) };
     this.run([{ id: row, set: { props, edited_at: Date.now(), ...place } }]);
+    return undefined;
+  }
+
+  /** Karşı taraftan değiştirilen bağ, saklandığı satırlarda değişir. */
+  private setMirror(row: string, { to, mirror }: Field, ids: string[]) {
+    this.requireDatabase(to!);
+    const changes: Changes = [];
+    for (const other of rowsOf(this.space, to!)) {
+      const props = (other.props ?? {}) as Record<string, Json>;
+      const linked = (Array.isArray(props[mirror!]) ? props[mirror!] : []) as string[];
+      if (linked.includes(row) === ids.includes(other.id)) continue;
+      const next = linked.includes(row) ? linked.filter((id) => id !== row) : [...linked, row];
+      const { [mirror!]: _, ...others } = props;
+      changes.push({ id: other.id, set: { props: next.length ? { ...others, [mirror!]: next } : others, edited_at: Date.now() } });
+    }
+    if (changes.length) this.run(changes);
   }
 
   /** `key` verilirse art arda gelen değişiklikler tek adımda geri alınır. */
@@ -93,10 +236,13 @@ export class Commands {
   changeType(database: string, field: string, type: string, language: string): { lost: number; revert: Revert } {
     const page = this.requireDatabase(database);
     const fields = readFields(page.fields);
-    const old = fields.find(({ id }) => id === field);
-    if (!old || old.type === type) return { lost: 0, revert: () => {} };
-    const { format: _, options = [], ...rest } = old;
-    const keeps = ["select", "multi", "status"].includes(old.type);
+    const raw = fields.find(({ id }) => id === field);
+    if (!raw || raw.type === type) return { lost: 0, revert: () => {} };
+    // Hesaplanan alan başka türe dönünce o anki sonuçları yazılır.
+    const old = resolveFields(this.space, page, language).find(({ id }) => id === field)!;
+    const { id: _id, name, options = [] } = raw;
+    const rest = { id: _id, name };
+    const keeps = hasOptions(raw);
     const added = keeps ? [...options] : [];
     const next: Field = { ...rest, type, options: added };
     let lost = 0;
@@ -112,9 +258,9 @@ export class Commands {
       if (known === false && value === undefined && raw === undefined) continue;
       changes.push({ id: row.id, set: { props: value === undefined ? others : { ...others, [field]: value as Json } } });
     }
-    if (!["select", "multi", "status"].includes(type)) delete next.options;
+    if (!hasOptions(next)) delete next.options;
     const all = fields.map((each) => (each.id === field ? next : each)) as unknown as Json;
-    return { lost, revert: this.run([{ id: database, set: { fields: all } }, ...changes]) };
+    return { lost, revert: this.run([{ id: database, set: { fields: all } }, ...changes, ...this.dropMirror(database, field)]) };
   }
 
   /** Eşzamanlı içeriği saklar. Yazının parçasıdır; geri alması da editördedir. */
@@ -135,21 +281,30 @@ export class Commands {
     const ids = new Map(pages.map((page) => [page.id, crypto.randomUUID() as string]));
     const now = Date.now();
     const place = this.space.children(source.parent).findIndex((page) => page.id === id) + 1;
-    this.run(
-      pages.map(({ id: old, ...page }) => ({
+    // Satırın kopyası kendi kimlik sayısını alır.
+    const home = source.parent === null ? undefined : this.space.page(source.parent);
+    const { serials, change } = home?.kind === DATABASE && !source.template ? this.number(home, 1) : { serials: () => ({}), change: [] };
+    this.run([
+      ...change,
+      ...pages.map(({ id: old, ...page }) => ({
         id: ids.get(old)!,
         set: {
           ...page,
+          ...copiedData(pages[0]!, old, page, ids),
           pinned: false,
           locked: false,
           created_at: now,
           edited_at: now,
           ...(old === id
-            ? { title: name(page.title), position: this.space.positionAt(source.parent, place) }
+            ? {
+                title: name(page.title),
+                position: this.space.positionAt(source.parent, place),
+                ...(change.length && { props: { ...(page.props as object), ...serials(0) } as Json }),
+              }
             : { parent: ids.get(page.parent!)! }),
         },
       })),
-    );
+    ]);
     pages.forEach((page, i) => {
       if (contents[i]) this.space.putContent(ids.get(page.id)!, relink(contents[i]!, ids));
     });
@@ -324,4 +479,24 @@ export class Commands {
     if (!page) throw new Error("Sayfa bulunamadı");
     return page;
   }
+}
+
+/**
+ * Kopyalanan veritabanının kendi içindeki bağları kopyaları gösterir. Başka veritabanından okunan
+ * ilişki, bağlar aslına ait olduğu için kopyaya geçmez.
+ */
+function copiedData(root: Page, id: string, page: Omit<Page, "id">, ids: ReadonlyMap<string, string>): Pick<Page, "props" | "fields"> {
+  const { props, fields } = page;
+  if (page.kind === DATABASE) {
+    const kept = readFields(fields)
+      .filter(({ mirror, to }) => !mirror || to === id)
+      .map((field) => (field.to && ids.has(field.to) ? { ...field, to: ids.get(field.to)! } : field));
+    return { props, fields: kept as unknown as Json };
+  }
+  if (id === root.id || !props) return { props, fields };
+  const relinked = Object.entries(props).map(([key, value]) => {
+    if (key === UNDER) return [key, ids.get(value as string) ?? value];
+    return [key, Array.isArray(value) ? value.map((each) => (typeof each === "string" ? (ids.get(each) ?? each) : each)) : value];
+  });
+  return { props: Object.fromEntries(relinked) as Json, fields };
 }

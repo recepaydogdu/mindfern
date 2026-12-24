@@ -8,7 +8,10 @@ import { CoverArt } from "../ui/CoverArt";
 import { PageIcon } from "../ui/PageIcon";
 import { useDatabase } from "./host";
 import { anchorOf, groundOf } from "./menus";
-import { type Field, valueOf } from "./model";
+import { GroupHead } from "./GroupHead";
+import { groupFields, useFolded, useLines } from "./lines";
+import { canPlace, type Field, type Value, valueOf } from "./model";
+import { canGroup, groupRows } from "./query";
 import { Chip, Ghost, useDrag, useVisible } from "./parts";
 import { placeBefore, ROW, type ViewProps } from "./Table";
 import { ValueView } from "./cells";
@@ -49,10 +52,12 @@ interface CardProps {
   moving?: boolean;
   onGrab?: (event: React.PointerEvent, id: string) => void;
   before?: ReactNode;
+  /** Alt görevler içeriden başlar. */
+  depth?: number;
 }
 
 /** Tıklanınca satırı yanda açan kart ya da liste satırı. */
-export function RowCard({ row, fields, shown, className = "card", moving, onGrab, before }: CardProps) {
+export function RowCard({ row, fields, shown, className = "card", moving, onGrab, before, depth }: CardProps) {
   const t = useTranslate();
   const { peek, rowMenu } = useDatabase();
   const values = shown.filter((field) => filled(row, field)).slice(0, FIELDS_ON_CARD);
@@ -61,6 +66,7 @@ export function RowCard({ row, fields, shown, className = "card", moving, onGrab
       role="button"
       tabIndex={0}
       className={className}
+      style={depth ? { paddingInlineStart: 10 + depth * 22 } : undefined}
       data-row={row.id}
       data-moving={moving ? "" : undefined}
       onPointerDown={(event) => onGrab?.(event, row.id)}
@@ -107,7 +113,30 @@ function More({ left, onMore }: { left: number; onMore: () => void }) {
 
 type Drop = { column: string; before?: string };
 
-export function BoardView({ database, view, fields, shown, rows, editable, onAdd }: ViewProps) {
+/** İkinci düzeyde bölünen panoda her bölümün kendi sütunları olur. */
+export function BoardView(props: ViewProps) {
+  const { view, fields, rows } = props;
+  const { language } = useDatabase();
+  const [folded, toggle] = useFolded(view.id);
+  const split = fields.find((field) => field.id === view.split && canGroup(field));
+  if (!split || split.id === groundOf(view, fields)?.id) return <Lane {...props} />;
+  return groupRows(rows, split, language)
+    .filter((group) => group.rows.length)
+    .map((group) => {
+      const key = `/${split.id}:${group.key}`;
+      const open = !folded.has(key);
+      const values = group.value === undefined ? undefined : { [split.id]: group.value };
+      const fixed = !canPlace(split) || (group.key !== "" && !values);
+      return (
+        <section key={key} className="lane">
+          <GroupHead group={group} field={split} open={open} onToggle={() => toggle(key)} />
+          {open && <Lane {...props} rows={group.rows} onAdd={(more) => props.onAdd({ ...values, ...more })} fixed={fixed} />}
+        </section>
+      );
+    });
+}
+
+function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = false }: ViewProps & { fixed?: boolean }) {
   const t = useTranslate();
   const { space, commands, peek } = useDatabase();
   const board = useRef<HTMLDivElement>(null);
@@ -152,7 +181,7 @@ export function BoardView({ database, view, fields, shown, rows, editable, onAdd
             <h3>
               {option ? <Chip option={option} dot={by.type === "status"} /> : <span className="quiet">{name}</span>}
               <span className="quiet">{group.length}</span>
-              {editable && (
+              {editable && !fixed && (
                 <button
                   type="button"
                   className="icon-button"
@@ -185,7 +214,33 @@ export function BoardView({ database, view, fields, shown, rows, editable, onAdd
   );
 }
 
-export function GalleryView({ fields, shown, rows, editable, onAdd }: ViewProps) {
+export function GalleryView({ view, fields, shown, rows, editable, onAdd }: ViewProps) {
+  const { language } = useDatabase();
+  const [folded, toggle] = useFolded(view.id);
+  const [first, second] = groupFields(view, fields);
+  const cards = (list: Page[], values?: Record<string, Value>, canAdd = true) => (
+    <Cards rows={list} fields={fields} shown={shown} onAdd={editable && canAdd ? () => onAdd(values) : undefined} />
+  );
+  if (!first) return cards(rows);
+  const sections = (list: Page[], field: Field, depth: number, above: string, values: Record<string, Value>): ReactNode =>
+    groupRows(list, field, language)
+      .filter((group) => group.rows.length)
+      .map((group) => {
+        const key = `${above}/${field.id}:${group.key}`;
+        const open = !folded.has(key);
+        const inside = { ...values, ...(group.value !== undefined && { [field.id]: group.value }) };
+        const settable = canPlace(field) && (group.key === "" || group.value !== undefined);
+        return (
+          <section key={key} className="lane">
+            <GroupHead group={group} field={field} depth={depth} open={open} onToggle={() => toggle(key)} />
+            {open && (second && !depth ? sections(group.rows, second, 1, key, inside) : cards(group.rows, inside, settable))}
+          </section>
+        );
+      });
+  return sections(rows, first, 0, "", {});
+}
+
+function Cards({ rows, fields, shown, onAdd }: { rows: Page[]; fields: Field[]; shown: Field[]; onAdd?: () => string }) {
   const t = useTranslate();
   const { peek } = useDatabase();
   const [limit, setLimit] = useState(STEP);
@@ -195,7 +250,7 @@ export function GalleryView({ fields, shown, rows, editable, onAdd }: ViewProps)
         {rows.slice(0, limit).map((row) => (
           <Card key={row.id} row={row} fields={fields} shown={shown} before={<CardCover row={row} />} />
         ))}
-        {editable && (
+        {onAdd && (
           <button type="button" className="card card-new" onClick={() => peek(onAdd(), true)}>
             <Plus aria-hidden />
             {t("row.new")}
@@ -207,17 +262,30 @@ export function GalleryView({ fields, shown, rows, editable, onAdd }: ViewProps)
   );
 }
 
-export function ListView({ fields, shown, rows, editable, onAdd }: ViewProps) {
+export function ListView({ database, view, fields, shown, rows, editable, onAdd }: ViewProps) {
   const t = useTranslate();
   const { peek } = useDatabase();
   const list = useRef<HTMLDivElement>(null);
-  const { from, to } = useVisible(list, rows.length, ROW);
+  const { lines, toggle } = useLines(database.id, view, fields, rows);
+  const { from, to } = useVisible(list, lines.length, ROW);
   return (
     <>
-      <div ref={list} className="list" style={{ paddingTop: from * ROW, height: rows.length * ROW }}>
-        {rows.slice(from, to).map((row) => (
-          <Card key={row.id} row={row} fields={fields} shown={shown} className="list-row" />
-        ))}
+      <div ref={list} className="list" style={{ paddingTop: from * ROW, height: lines.length * ROW }}>
+        {lines.slice(from, to).map((line) =>
+          line.kind === "group" ? (
+            <GroupHead
+              key={line.key}
+              group={line.group}
+              field={line.field}
+              depth={line.depth}
+              open={line.open}
+              onToggle={() => toggle(line.key)}
+              onAdd={editable && line.settable ? () => peek(onAdd(line.values), true) : undefined}
+            />
+          ) : (
+            <Card key={line.key} row={line.row} depth={line.depth} fields={fields} shown={shown} className="list-row" />
+          ),
+        )}
       </div>
       {editable && (
         <button type="button" className="add-row" onClick={() => peek(onAdd(), true)}>

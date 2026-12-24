@@ -105,11 +105,12 @@ export function Suggestions({ editor, host }: { editor: Editor; host: Host }) {
     words: kind.words,
     run: () => {
       const { id } = putBlock(editor, newBlock(kind));
-      // Boş formülün kendisine bakılmaz; yazma kutusu hemen açılır.
-      if (kind.id === "math") {
+      // Boş formüle ya da düğmeye bakılmaz; ayar penceresi hemen açılır.
+      const name = kind.id;
+      if (name === "math" || name === "button") {
         requestAnimationFrame(() => {
-          const box = editor.domElement?.querySelector(`[data-id="${CSS.escape(id)}"] .math`)?.getBoundingClientRect();
-          if (box) host.edit({ name: "math", block: id, anchor: { x: box.left, y: box.bottom + 6 } });
+          const box = editor.domElement?.querySelector(`[data-id="${CSS.escape(id)}"] .${name === "math" ? "math" : "button-block"}`)?.getBoundingClientRect();
+          if (box) host.edit({ name, block: id, anchor: { x: box.left, y: box.bottom + 6 } });
         });
       }
     },

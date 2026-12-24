@@ -1,6 +1,6 @@
-import { ArrowLeft, File as FileGlyph, PencilSimple, Plus, Star, Trash, X } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowsClockwise, File as FileGlyph, PencilSimple, Plus, Star, Trash, X } from "@phosphor-icons/react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
-import { useTranslate } from "../i18n";
+import { type Translate, useTranslate } from "../i18n";
 import { fileUrl } from "../store/backend";
 import type { Page } from "../store/types";
 import { Colors } from "../ui/Colors";
@@ -11,19 +11,23 @@ import { type Anchor, fold } from "../ui/Menu";
 import { PLAIN_TYPING } from "../ui/plain";
 import { DatePicker } from "./DatePicker";
 import { useDatabase } from "./host";
-import { type DateValue, type Field, type FileValue, isLate, newOption, optionOf, type Option, type Value, valueOf } from "./model";
-import { Chip } from "./parts";
+import { type DateValue, type Field, type FieldError, type FileValue, isLate, isMulti, newOption, optionOf, type Option, type Value, valueOf } from "./model";
+import { Chip, originOf } from "./parts";
 import { dateLabel, editNumber, formatNumber, momentId, parseNumber, timeLabel } from "./values";
 
 const PICTURE = /\.(png|jpe?g|gif|webp|heic|avif)$/i;
-export const isTyped = ({ type }: Pick<Field, "type">) => ["text", "number", "url", "email", "phone"].includes(type);
-export const isFixed = ({ type }: Pick<Field, "type">) => type === "created" || type === "edited";
+export const isTyped = ({ type, compute }: Field) => !compute && ["text", "number", "url", "email", "phone"].includes(type);
+/** Elle yazılamayan alan. İlişkinin değeri hesaplansa da seçilebilir. */
+export const isFixed = (field: Field) => field.type === "created" || field.type === "edited" || !!field.error || (!!field.compute && originOf(field) !== "relation");
 
 const linkOf = (type: string, text: string) => {
   if (type === "email") return `mailto:${text}`;
   if (type === "phone") return `tel:${text.replace(/[^\d+*#]/g, "")}`;
   return /^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`;
 };
+
+/** Formülün ya da ilişkinin neden hesaplanamadığı. */
+export const errorText = ({ problem, part }: FieldError, t: Translate) => t(`formula.${problem}`, { part });
 
 interface ViewProps {
   row: Page;
@@ -36,7 +40,9 @@ interface ViewProps {
 /** Değerin okunan hâli. */
 export function ValueView({ row, field, fields, onChange }: ViewProps) {
   const t = useTranslate();
-  const { language, openLink } = useDatabase();
+  const { language, openLink, peek } = useDatabase();
+  if (field.error) return <span className="late" title={errorText(field.error, t)}>{t("value.wrong")}</span>;
+  if (isFixed(field)) onChange = undefined;
   const value = valueOf(row, field);
   if (field.type === "check") {
     return (
@@ -92,11 +98,31 @@ export function ValueView({ row, field, fields, onChange }: ViewProps) {
     case "select":
     case "status":
       return <Chip option={optionOf(field, value)!} dot={field.type === "status"} />;
-    case "multi":
+    case "relation":
       return (
         <span className="chips">
           {(value as string[]).map((id) => (
-            <Chip key={id} option={optionOf(field, id)!} />
+            <button
+              key={id}
+              type="button"
+              tabIndex={-1}
+              className="chip"
+              onClick={(event) => {
+                event.stopPropagation();
+                peek(id);
+              }}
+            >
+              {optionOf(field, id)!.name || t("page.untitled")}
+            </button>
+          ))}
+        </span>
+      );
+    case "multi":
+    case "person":
+      return (
+        <span className="chips">
+          {(value as string[]).map((id) => (
+            <Chip key={id} option={optionOf(field, id)!} person={field.type === "person"} />
           ))}
         </span>
       );
@@ -105,6 +131,7 @@ export function ValueView({ row, field, fields, onChange }: ViewProps) {
       return (
         <time className={late ? "late" : undefined} title={late ? t("value.late") : undefined}>
           {dateLabel(value as DateValue, language)}
+          {(value as DateValue).repeat && <ArrowsClockwise role="img" aria-label={t("value.repeats")} />}
           {late && <span className="unseen"> ({t("value.late")})</span>}
         </time>
       );
@@ -218,6 +245,8 @@ function useTyped(row: Page, field: Field) {
   };
 }
 
+const MOST = 60;
+
 interface PickerProps {
   database: string;
   field: Field;
@@ -235,12 +264,15 @@ export function OptionPicker({ database, field, chosen, onPick, onClose }: Picke
   const [at, setAt] = useState(0);
   const [editing, setEditing] = useState<string>();
   const list = useId();
+  const linked = field.type === "relation";
   const options = field.options ?? [];
   const wanted = fold(query.trim());
-  const found = options.filter(({ name }) => fold(name).includes(wanted));
+  // Bağlı satırlar başta durur; binlerce satırın yalnız ilkleri çizilir.
+  const matching = options.filter(({ name }) => fold(name).includes(wanted));
+  const found = linked ? [...matching.filter(({ id }) => chosen.includes(id)), ...matching.filter(({ id }) => !chosen.includes(id))].slice(0, MOST) : matching;
   const canAdd = !!wanted && !options.some(({ name }) => fold(name) === wanted);
   const count = found.length + (canAdd ? 1 : 0);
-  const multi = field.type === "multi";
+  const multi = isMulti(field);
 
   const change = (next: (options: Option[]) => Option[], key?: string) =>
     commands.setFields(database, (fields) => fields.map((each) => (each.id === field.id ? { ...each, options: next(each.options ?? []) } : each)), key);
@@ -258,6 +290,7 @@ export function OptionPicker({ database, field, chosen, onPick, onClose }: Picke
     const option = found[index];
     if (option) return pick(option.id);
     if (!canAdd) return;
+    if (linked) return pick(commands.addRow(field.to!, { title: query.trim() }));
     const added = newOption(query.trim(), options);
     change((all) => [...all, added]);
     pick(added.id);
@@ -318,11 +351,11 @@ export function OptionPicker({ database, field, chosen, onPick, onClose }: Picke
         data-autofocus
         className="field"
         role="combobox"
-        aria-label={t("option.find")}
+        aria-label={t(linked ? "relation.find" : "option.find")}
         aria-expanded
         aria-controls={list}
         aria-activedescendant={count ? `${list}-${at}` : undefined}
-        placeholder={t("option.find")}
+        placeholder={t(linked ? "relation.find" : "option.find")}
         {...PLAIN_TYPING}
         value={query}
         onChange={(event) => {
@@ -344,21 +377,23 @@ export function OptionPicker({ database, field, chosen, onPick, onClose }: Picke
             onClick={() => pick(option.id)}
           >
             <span className="menu-label">
-              <Chip option={option} dot={field.type === "status"} />
+              {linked ? option.name || t("page.untitled") : <Chip option={option} dot={field.type === "status"} person={field.type === "person"} />}
             </span>
             {chosen.includes(option.id) && <X aria-hidden />}
-            <button
-              type="button"
-              tabIndex={-1}
-              className="option-edit"
-              aria-label={t("option.edit", { name: option.name })}
-              onClick={(event) => {
-                event.stopPropagation();
-                setEditing(option.id);
-              }}
-            >
-              <PencilSimple />
-            </button>
+            {!linked && (
+              <button
+                type="button"
+                tabIndex={-1}
+                className="option-edit"
+                aria-label={t("option.edit", { name: option.name })}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setEditing(option.id);
+                }}
+              >
+                <PencilSimple />
+              </button>
+            )}
           </div>
         ))}
         {canAdd && (
@@ -423,21 +458,27 @@ function FilesEditor({ value, onChange }: { value: FileValue[]; onChange: (files
   );
 }
 
+interface EditorProps {
+  database: string;
+  field: Field;
+  value: Value | undefined;
+  onChange: (value: Value | undefined) => void;
+  onClose: () => void;
+}
+
 /** Seçim, tarih ve dosya alanlarının açılan kutusunun içi. */
-export function ValueEditor({ row, field, onClose }: { row: Page; field: Field; onClose: () => void }) {
-  const { commands, language } = useDatabase();
-  const value = valueOf(row, field);
-  const set = (next: Value | undefined) => commands.setValue(row.id, field.id, next);
-  if (field.type === "date") return <DatePicker value={value as DateValue | undefined} language={language} onChange={set} />;
+export function ValueEditor({ database, field, value, onChange: set, onClose }: EditorProps) {
+  const { language } = useDatabase();
+  if (field.type === "date") return <DatePicker repeats value={value as DateValue | undefined} language={language} onChange={set} />;
   if (field.type === "files") {
     return <FilesEditor value={(value as FileValue[] | undefined) ?? []} onChange={(files) => set(files.length ? files : undefined)} />;
   }
   return (
     <OptionPicker
-      database={row.parent!}
+      database={database}
       field={field}
       chosen={[value ?? []].flat() as string[]}
-      onPick={(ids) => set(field.type === "multi" ? (ids.length ? ids : undefined) : ids[0])}
+      onPick={(ids) => set(isMulti(field) ? (ids.length ? ids : undefined) : ids[0])}
       onClose={onClose}
     />
   );
@@ -450,10 +491,17 @@ export function TypedCell({ row, field, typed, onDone }: { row: Page; field: Fie
 
 /** Seçim, tarih ve dosya hücrelerinin altında açılan kutu. */
 export function ValuePopover({ row, field, anchor, onClose }: { row: Page; field: Field; anchor: Anchor; onClose: () => void }) {
+  const { commands } = useDatabase();
   return (
     <Popover label={field.name} anchor={anchor} onClose={onClose}>
       <div className="menu-body">
-        <ValueEditor row={row} field={field} onClose={onClose} />
+        <ValueEditor
+          database={row.parent!}
+          field={field}
+          value={valueOf(row, field)}
+          onChange={(value) => commands.setValue(row.id, field.id, value)}
+          onClose={onClose}
+        />
       </div>
     </Popover>
   );

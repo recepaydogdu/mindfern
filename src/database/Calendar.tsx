@@ -5,7 +5,8 @@ import { Popover } from "../editor/Popover";
 import { useTranslate } from "../i18n";
 import type { Page } from "../store/types";
 import type { Anchor } from "../ui/Menu";
-import { monthDays, monthName, moveMonth, weekdayNames } from "./DatePicker";
+import { monthDays, weekdayNames } from "./DatePicker";
+import { monthName, moveMonth } from "./month";
 import { useDatabase } from "./host";
 import { anchorOf, groundOf } from "./menus";
 import { type DateValue, isLate, valueOf } from "./model";
@@ -19,7 +20,7 @@ const MOST = 4;
 export function moveTo(value: DateValue, day: string): DateValue {
   const shift = Math.round((dayDate(day).getTime() - dayDate(value.start.slice(0, 10)).getTime()) / 86_400_000);
   const move = (moment: string) => dayId(addDays(dayDate(moment.slice(0, 10)), shift)) + moment.slice(10);
-  return { start: move(value.start), ...(value.end && { end: move(value.end) }) };
+  return { ...value, start: move(value.start), ...(value.end && { end: move(value.end) }) };
 }
 
 export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps) {
@@ -75,7 +76,7 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
         data-moving={drag?.id === row.id ? "" : undefined}
         title={row.title || t("page.untitled")}
         onPointerDown={(event) => {
-          if (!editable || row.locked || onOpen) return;
+          if (!editable || row.locked || onOpen || by.compute) return;
           grabbed.current = day;
           start(event, row.id);
         }}
@@ -127,7 +128,7 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
             >
               <header>
                 <span>{Number(day.slice(8))}</span>
-                {editable && (
+                {editable && !by.compute && (
                   <button
                     type="button"
                     className="icon-button"

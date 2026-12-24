@@ -1,6 +1,7 @@
 import type { StoredBlock, StoredContent, StoredInline } from "../editor/format";
 import { readPageLink } from "../editor/format";
-import { DATABASE, type Field, readFields, valueOf } from "../database/model";
+import { resolveFields, rowsOf } from "../database/compute";
+import { DATABASE, type Field, valueOf } from "../database/model";
 import { textOf } from "../database/values";
 import type { Attachment, TextFile } from "../store/backend";
 import type { Page } from "../store/types";
@@ -121,6 +122,11 @@ function write(blocks: StoredBlock[], places: Places): string {
     } else if (type === "image" || type === "video" || type === "audio" || type === "file") {
       const label = escape(string("caption") || string("name"));
       out = `${type === "image" ? "!" : ""}[${label}](${address(places.file(string("file"), string("name")))})`;
+    } else if (type === "button") {
+      // Dışarıda satır ekleyemez; gittiği yer varsa bağlantı olarak kalır.
+      const label = escape(string("label"));
+      const target = string("action") === "web" ? url(string("url")) : string("action") === "page" ? address(places.page(string("page")) ?? "") : "";
+      out = target ? `[${label || target}](${target})` : label;
     } else if (type === "embed" || type === "bookmark") {
       const about = escape(string("description"));
       out = `[${escape(string("title") || string("url"))}](${url(string("url"))})${about && `  \n${about}`}`;
@@ -251,13 +257,13 @@ export async function toMarkdown(
     const home = parent === null ? undefined : space.page(parent);
     const about =
       home?.kind === DATABASE
-        ? readFields(home.fields)
+        ? resolveFields(space, home, names.language)
             .map((field) => ({ name: escape(field.name), text: value(page, field, names.language, places) }))
             .filter(({ text }) => text)
             .map(({ name, text }) => `- **${name}:** ${text}`)
             .join("\n")
         : "";
-    const rows = page.kind === DATABASE ? rowsTable(space.children(page.id), readFields(page.fields), names.name, names.language, places) : "";
+    const rows = page.kind === DATABASE ? rowsTable(rowsOf(space, page.id), resolveFields(space, page, names.language), names.name, names.language, places) : "";
     const body = [about, rows, write(blocks, places)].filter(Boolean).join("\n\n");
     texts.push({ path, text: `# ${escape(title(page.id))}\n${body && `\n${body}\n`}` });
   }

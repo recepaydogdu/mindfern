@@ -1,23 +1,30 @@
 import { addDays, dayId } from "../editor/dates";
 import type { Json, Page } from "../store/types";
 import { fold } from "../ui/Menu";
-import {
+import { canPlace,
   type DateValue,
   type Field,
   type Filter,
   isDay,
+  isDone,
   isLate,
+  isMulti,
   optionOf,
   TITLE,
+  type Option,
+  underOf,
   type Value,
   valueOf,
   type View,
 } from "./model";
+import { monthName } from "./month";
 import { momentId, textOf } from "./values";
 
 const EMPTINESS = ["empty", "notEmpty"];
 const TEXT = ["contains", "notContains", "is", "isNot", "starts", "ends", ...EMPTINESS];
 const DATE = ["is", "before", "after", "until", "since", "today", "thisWeek", "thisMonth", "late", ...EMPTINESS];
+
+const MULTI = ["contains", "notContains", ...EMPTINESS];
 
 /** Her alan türünde kullanılabilen süzgeç işleçleri; ilki öntanımlıdır. */
 export const OPERATORS: Record<string, readonly string[]> = {
@@ -29,7 +36,9 @@ export const OPERATORS: Record<string, readonly string[]> = {
   number: ["is", "isNot", "gt", "lt", "gte", "lte", ...EMPTINESS],
   select: ["is", "isNot", ...EMPTINESS],
   status: ["is", "isNot", ...EMPTINESS],
-  multi: ["contains", "notContains", ...EMPTINESS],
+  multi: MULTI,
+  person: MULTI,
+  relation: MULTI,
   check: ["is"],
   files: EMPTINESS,
   date: DATE,
@@ -121,7 +130,9 @@ export function matches(row: Page, filter: Filter, context: Context): boolean {
       return value === (wanted === true);
     case "select":
     case "status":
-    case "multi": {
+    case "multi":
+    case "person":
+    case "relation": {
       const chosen = [value ?? []].flat() as string[];
       const asked = [wanted].flat();
       return asked.some((id) => chosen.includes(id as string)) === (op === "is" || op === "contains");
@@ -154,6 +165,8 @@ function sortKey(row: Page, field: Field | undefined): string | number | undefin
     case "status":
       return field.options!.findIndex(({ id }) => id === value);
     case "multi":
+    case "person":
+    case "relation":
       return (value as string[]).map((id) => optionOf(field, id)!.name).join(", ");
     case "date":
       return (value as DateValue).start;
@@ -205,9 +218,11 @@ export function valuesForNew(view: View, fields: Field[]): Record<string, Value>
   const values: Record<string, Value> = {};
   if (view.match === "any" && view.filters.length > 1) return values;
   for (const filter of view.filters.filter(isComplete)) {
-    const type = fields.find(({ id }) => id === filter.field)?.type;
+    const field = fields.find(({ id }) => id === filter.field);
+    if (!field || !canPlace(field)) continue;
+    const { type } = field;
     const first = Array.isArray(filter.value) ? filter.value[0] : filter.value;
-    if (type === "multi" && filter.op === "contains") values[filter.field] = [filter.value].flat().slice(0, 1) as string[];
+    if (isMulti(field) && filter.op === "contains") values[filter.field] = [filter.value].flat().slice(0, 1) as string[];
     else if (filter.op !== "is") continue;
     else if (type === "date") values[filter.field] = { start: first as string };
     else if (type && ["select", "status", "check", "number"].includes(type)) values[filter.field] = first as Value;
@@ -248,7 +263,7 @@ export function summarize(rows: readonly Page[], field: Field | undefined, summa
   if (summary === "empty") return all.length - values.length;
   if (summary === "unique") {
     // Çoklu seçimde tek tek etiketler sayılır.
-    const parts = field?.type === "multi" ? (values as string[][]).flat() : values;
+    const parts = field && isMulti(field) ? (values as string[][]).flat() : values;
     return new Set(parts.map((value) => (typeof value === "object" ? JSON.stringify(value) : value))).size;
   }
   if (field?.type === "date" || field?.type === "created" || field?.type === "edited") {
@@ -277,3 +292,90 @@ export function summarize(rows: readonly Page[], field: Field | undefined, summa
 
 /** 0,1 + 0,2 sonucu 0,30000000000000004 görünmesin. */
 const tidy = (value: number) => Number(value.toPrecision(12));
+
+export interface Group {
+  key: string;
+  /** Boş değerlerin bölümünde ad yoktur. */
+  name?: string;
+  option?: Option;
+  rows: Page[];
+  /** Bu bölüme eklenen satırın alacağı değer. */
+  value?: Value;
+}
+
+export const canGroup = ({ type, error }: Field) => !error && type !== "files" && type in OPERATORS;
+
+/** Satırları alanın değerine göre böler. Birden çok etiketi olan satır her birinde görünür; boşlar sondadır. */
+export function groupRows(rows: readonly Page[], field: Field, language: string): Group[] {
+  const groups = new Map<string, Group>();
+  const { type } = field;
+  const writable = canPlace(field);
+  if (type === "select" || type === "status") {
+    for (const option of field.options!) groups.set(option.id, { key: option.id, name: option.name, option, rows: [], value: option.id });
+  }
+  const blank: Group = { key: "", rows: [] };
+  const put = (row: Page, key: string, make: () => Omit<Group, "key" | "rows">) => {
+    let group = groups.get(key);
+    if (!group) groups.set(key, (group = { key, rows: [], ...make() }));
+    group.rows.push(row);
+  };
+  for (const row of rows) {
+    const value = valueOf(row, field);
+    if (value === undefined) blank.rows.push(row);
+    else if (isMulti(field)) {
+      for (const id of value as string[]) {
+        const option = optionOf(field, id)!;
+        put(row, id, () => ({ name: option.name, ...(type !== "relation" && { option }), ...(writable && { value: [id] }) }));
+      }
+    } else if (type === "check") put(row, String(value), () => ({ name: value ? "✓" : "–", ...(writable && { value }) }));
+    else if (["date", "created", "edited"].includes(type)) {
+      const month = (typeof value === "number" ? momentId(value) : (value as DateValue).start).slice(0, 7);
+      put(row, month, () => ({ name: monthName(month, language) }));
+    } else put(row, String(value), () => ({ name: textOf(row, field, language), ...(writable && { value }) }));
+  }
+  const list = [...groups.values()];
+  if (type === "multi" || type === "person") {
+    const order = new Map(field.options!.map(({ id }, i) => [id, i]));
+    list.sort((a, b) => order.get(a.key)! - order.get(b.key)!);
+  } else if (type === "number") list.sort((a, b) => Number(a.key) - Number(b.key));
+  else if (type === "check" || ["date", "created", "edited"].includes(type)) list.sort((a, b) => (a.key < b.key ? -1 : 1));
+  else if (type !== "select" && type !== "status") list.sort((a, b) => collator(language).compare(a.name!, b.name!));
+  return blank.rows.length ? [...list, blank] : list;
+}
+
+export interface Branch {
+  row: Page;
+  depth: number;
+  /** Bütün alt görevler ve bitenleri; alt görevi yoksa boş. */
+  under?: { all: number; done: number };
+}
+
+/** Alt görevleri üstlerinin altına dizer. Üstü görünmeyen satır kendi başına durur. */
+export function branches(rows: readonly Page[], all: readonly Page[], fields: Field[], folded: ReadonlySet<string>): Branch[] {
+  const inside = (list: readonly Page[]) => {
+    const map = new Map<string, Page[]>();
+    for (const row of list) {
+      const under = underOf(row);
+      if (!under) continue;
+      const known = map.get(under);
+      if (known) known.push(row);
+      else map.set(under, [row]);
+    }
+    return map;
+  };
+  const every = inside(all);
+  if (!every.size) return rows.map((row) => ({ row, depth: 0 }));
+  const shown = inside(rows);
+  const seen = new Set(rows.map(({ id }) => id));
+  const result: Branch[] = [];
+  const placed = new Set<string>();
+  const walk = (row: Page, depth: number) => {
+    if (placed.has(row.id)) return;
+    placed.add(row.id);
+    const under = every.get(row.id);
+    result.push({ row, depth, ...(under && { under: { all: under.length, done: under.filter((each) => isDone(each, fields)).length } }) });
+    if (!folded.has(row.id)) for (const child of shown.get(row.id) ?? []) walk(child, depth + 1);
+  };
+  for (const row of rows) if (!seen.has(underOf(row) ?? "")) walk(row, 0);
+  return result;
+}

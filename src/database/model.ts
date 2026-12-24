@@ -1,5 +1,6 @@
 import { isFileId, readColor, type TagColor, TAG_COLORS } from "../store/look";
 import type { Json, Page } from "../store/types";
+import type { Problem } from "./formula";
 
 /**
  * Veritabanı bir sayfadır: alan tanımları ve görünümleri kendinde, satırları alt sayfalarında durur.
@@ -19,6 +20,11 @@ export const FIELD_TYPES = [
   "url",
   "email",
   "phone",
+  "person",
+  "relation",
+  "rollup",
+  "formula",
+  "serial",
   "created",
   "edited",
 ] as const;
@@ -42,12 +48,38 @@ export interface Field {
   type: FieldType | (string & {});
   format?: NumberFormat;
   options?: Option[];
+  /** İlişkinin bağlandığı veritabanı. */
+  to?: string;
+  /** Varsa ilişki öbür veritabanındaki bu alandan okunur; bağ yalnız orada saklanır. */
+  mirror?: string;
+  /** Özetin okuduğu ilişki, öbür satırdaki alan ve hesap. */
+  relation?: string;
+  target?: string;
+  how?: RollupHow;
+  formula?: string;
+  /** Kendiliğinden artan kimliğin sıradaki sayısı ve ön eki. */
+  next?: number;
+  prefix?: string;
+
+  // Aşağıdakiler saklanmaz; `resolveFields` ekler.
+  /** Hesaplanan alanın kayıttaki türü; `type` sonucun türü olur. */
+  origin?: string;
+  compute?: (row: Page) => Value | undefined;
+  error?: FieldError;
 }
+
+export const ROLLUPS = ["show", "count", "sum", "average", "min", "max", "percent"] as const;
+export type RollupHow = (typeof ROLLUPS)[number];
+export type FieldError = { problem: Problem | "cycle" | "relation"; part: string; at?: number };
+
+/** Alt görevin üstündeki satır, alanların yanında bu adla durur. */
+export const UNDER = "under";
+export const underOf = (row: Page) => text(record(row.props)[UNDER]) || undefined;
 
 /** Satırın adı da bir alan gibi süzülür ve sıralanır. */
 export const TITLE = "title";
 
-export const VIEW_TYPES = ["table", "board", "calendar", "list", "gallery"] as const;
+export const VIEW_TYPES = ["table", "board", "calendar", "timeline", "list", "gallery", "chart", "form"] as const;
 export type ViewType = (typeof VIEW_TYPES)[number];
 
 export interface Filter {
@@ -73,10 +105,29 @@ export interface View {
   sums: Record<string, string>;
   /** Panonun sütunlarını, takvimin günlerini belirleyen alan. */
   by?: string;
+  /** Satırları bölümlere ayıran alanlar; panoda yalnız `split` kullanılır. */
+  group?: string;
+  split?: string;
+  /** Zaman çizelgesinin ölçeği. */
+  scale?: Scale;
+  chart?: ChartType;
+  /** Grafikte sayılan ya da toplanan alan ve hesap. */
+  measure?: ChartMeasure;
+  of?: string;
+  /** Formun üstündeki açıklama. */
+  note?: string;
 }
+export const SCALES = ["week", "month", "quarter"] as const;
+export type Scale = (typeof SCALES)[number];
+export const CHARTS = ["bar", "line", "ring"] as const;
+export type ChartType = (typeof CHARTS)[number];
+export const MEASURES = ["count", "sum", "average"] as const;
+export type ChartMeasure = (typeof MEASURES)[number];
 
 /** `2026-12-25` veya saatiyle `2026-12-25T14:30`; hep yerel saattir. */
-export type DateValue = { start: string; end?: string };
+export type DateValue = { start: string; end?: string; repeat?: Repeat };
+export const REPEAT_UNITS = ["day", "week", "month", "year"] as const;
+export type Repeat = { every: number; unit: (typeof REPEAT_UNITS)[number] };
 export type FileValue = { file: string; name: string };
 export type Value = string | number | boolean | string[] | DateValue | FileValue[];
 
@@ -97,7 +148,12 @@ function readOptions(value: unknown): Option[] {
     }));
 }
 
-export const hasOptions = ({ type }: Pick<Field, "type">) => type === "select" || type === "multi" || type === "status";
+export const hasOptions = ({ type }: Pick<Field, "type">) => ["select", "multi", "status", "person"].includes(type);
+/** Birden çok parçası olan değerler: etiketler, kişiler, bağlı satırlar. */
+/** Bölüme bırakınca ya da bölümde satır açınca değeri doğrudan yazılabilir mi? Karşı ilişki öbür satırlarda durur. */
+export const canPlace = ({ compute, origin, mirror }: Field) => !compute || (origin === "relation" && !mirror);
+
+export const isMulti = ({ type }: Pick<Field, "type">) => type === "multi" || type === "person" || type === "relation";
 
 /** Kaydın aynısından aynı liste çıkar; ekranda boşuna yeniden çizim olmaz. */
 function cached<T>(read: (value: Json) => T): (value: Json) => T {
@@ -116,7 +172,7 @@ export const readFields = cached((value): Field[] =>
   list(value)
     .filter(({ id, type }) => text(id) && text(type))
     .map((field) => {
-      const { id, name, type, format, options } = field;
+      const { id, name, type, format, options, to, mirror, relation, target, how, formula, next, prefix } = field;
       return {
         ...field,
         id: text(id),
@@ -124,6 +180,14 @@ export const readFields = cached((value): Field[] =>
         type: text(type),
         format: NUMBER_FORMATS.find((known) => known === format),
         options: hasOptions({ type: text(type) }) ? readOptions(options) : undefined,
+        to: text(to) || undefined,
+        mirror: text(mirror) || undefined,
+        relation: text(relation) || undefined,
+        target: text(target) || undefined,
+        how: ROLLUPS.find((known) => known === how),
+        formula: text(formula) || undefined,
+        next: Number.isSafeInteger(next) ? (next as number) : undefined,
+        prefix: text(prefix) || undefined,
       };
     }),
 );
@@ -150,6 +214,13 @@ export const readViews = cached((value): View[] =>
       >,
       sums: Object.fromEntries(Object.entries(record(view.sums)).filter(([, sum]) => text(sum))) as Record<string, string>,
       by: text(view.by) || undefined,
+      group: text(view.group) || undefined,
+      split: text(view.split) || undefined,
+      scale: SCALES.find((known) => known === view.scale),
+      chart: CHARTS.find((known) => known === view.chart),
+      measure: MEASURES.find((known) => known === view.measure),
+      of: text(view.of) || undefined,
+      note: text(view.note) || undefined,
     })),
 );
 
@@ -181,6 +252,7 @@ export const isDay = (value: unknown): value is string => typeof value === "stri
 
 /** Satırdaki değer. Alanın türüne uymuyorsa yok sayılır. */
 export function valueOf(row: Page, field: Field): Value | undefined {
+  if (field.compute) return field.compute(row);
   if (field.type === "created") return row.created_at;
   if (field.type === "edited") return row.edited_at;
   return readValue(record(row.props)[field.id], field);
@@ -199,15 +271,17 @@ function readValue(value: unknown, field: Field): Value | undefined {
       return value === true;
     case "select":
     case "status":
-      return field.options!.some(({ id }) => id === value) ? (value as string) : undefined;
-    case "multi": {
-      const known = texts(value).filter((id) => field.options!.some((option) => option.id === id));
+      return optionOf(field, value) ? (value as string) : undefined;
+    case "multi":
+    case "person": {
+      const known = texts(value).filter((id) => optionOf(field, id));
       return known.length ? known : undefined;
     }
     case "date": {
-      const { start, end } = record(value);
+      const { start, end, repeat } = record(value);
       if (!isDay(start)) return undefined;
-      return isDay(end) && end >= start ? { start, end } : { start };
+      const again = readRepeat(repeat);
+      return { start, ...(isDay(end) && end >= start && { end }), ...(again && { repeat: again }) };
     }
     case "files": {
       const files = list(value).filter(({ file }) => isFileId(file));
@@ -218,13 +292,26 @@ function readValue(value: unknown, field: Field): Value | undefined {
   }
 }
 
-export const optionOf = (field: Field, id: unknown) => field.options?.find((option) => option.id === id);
+function readRepeat(value: unknown): Repeat | undefined {
+  const { every, unit } = record(value);
+  const known = REPEAT_UNITS.find((each) => each === unit);
+  return known && Number.isInteger(every) && (every as number) >= 1 && (every as number) <= 999 ? { every: every as number, unit: known } : undefined;
+}
+
+const byId = new WeakMap<Option[], Map<string, Option>>();
+/** İlişkide binlerce satır seçenek olabilir; her değer için liste baştan taranmaz. */
+export function optionOf({ options }: Field, id: unknown): Option | undefined {
+  if (!options) return undefined;
+  let known = byId.get(options);
+  if (!known) byId.set(options, (known = new Map(options.map((option) => [option.id, option]))));
+  return known.get(id as string);
+}
 
 /** İş bitmiş mi? Ne durum ne onay kutusu varsa satır bir iş sayılmaz. */
 export function isDone(row: Page, fields: Field[]): boolean | undefined {
   const status = fields.find(({ type }) => type === "status");
   if (status) return !!optionOf(status, valueOf(row, status))?.done;
-  const check = fields.find(({ type }) => type === "check");
+  const check = fields.find(({ type, compute }) => type === "check" && !compute);
   return check && valueOf(row, check) === true;
 }
 

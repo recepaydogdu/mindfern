@@ -19,10 +19,18 @@ import {
   Tag,
   TextT,
   CircleHalf,
+  ArrowsLeftRight,
+  ChartBar,
+  ChartBarHorizontal,
+  Function as FunctionGlyph,
+  IdentificationBadge,
+  ListMagnifyingGlass,
+  Textbox,
+  User,
 } from "@phosphor-icons/react";
 import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MessageKey } from "../i18n";
-import type { FieldType, Option, ViewType } from "./model";
+import type { Field, FieldType, Option, ViewType } from "./model";
 
 export const FIELD_ICONS: Record<FieldType, Icon> = {
   text: TextT,
@@ -36,6 +44,11 @@ export const FIELD_ICONS: Record<FieldType, Icon> = {
   url: LinkSimple,
   email: At,
   phone: Phone,
+  person: User,
+  relation: ArrowsLeftRight,
+  rollup: ListMagnifyingGlass,
+  formula: FunctionGlyph,
+  serial: IdentificationBadge,
   created: Clock,
   edited: PencilSimple,
 };
@@ -43,8 +56,11 @@ export const VIEW_ICONS: Record<ViewType, Icon> = {
   table: Table,
   board: Kanban,
   calendar: CalendarDots,
+  timeline: ChartBarHorizontal,
   list: List,
   gallery: SquaresFour,
+  chart: ChartBar,
+  form: Textbox,
 };
 
 export function FieldIcon({ type }: { type: string }) {
@@ -53,10 +69,13 @@ export function FieldIcon({ type }: { type: string }) {
 }
 export const viewLabel = (type: string): MessageKey => (type in VIEW_ICONS ? `view.${type as ViewType}` : "view.unknown");
 
-export function Chip({ option, dot }: { option: Option; dot?: boolean }) {
+export const originOf = ({ type, origin }: Pick<Field, "type" | "origin">) => origin ?? type;
+
+export function Chip({ option, dot, person }: { option: Option; dot?: boolean; person?: boolean }) {
   return (
     <span className="chip" style={{ "--chip": `var(--tag-${option.color})` } as React.CSSProperties}>
       {dot && <i />}
+      {person && <b aria-hidden>{[...option.name][0]?.toLocaleUpperCase()}</b>}
       {option.name}
     </span>
   );

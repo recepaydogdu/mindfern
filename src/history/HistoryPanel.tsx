@@ -22,6 +22,7 @@ const NAMES: Record<string, MessageKey> = {
   synced: "block.synced",
   code: "block.code",
   callout: "block.callout",
+  button: "block.button",
 };
 
 function ChangeRow({ change, onRestore }: { change: Change; onRestore?: (id: string) => void }) {

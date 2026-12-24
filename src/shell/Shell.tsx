@@ -20,7 +20,10 @@ import {
   TextAa,
   TextT,
   Trash,
+  TreeStructure,
+  ArrowBendUpLeft,
 } from "@phosphor-icons/react";
+import { underOf } from "../database/model";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ACTIONS, type ActionId, readOverrides, resolveShortcuts } from "../actions/actions";
 import { formatCombo, type Keymap, US_KEYMAP } from "../actions/keys";
@@ -29,13 +32,14 @@ import type { Commands } from "../commands";
 import { DatabaseView, starter } from "../database/DatabaseView";
 import { DatabaseContext, type DatabaseHost } from "../database/host";
 import { DATABASE } from "../database/model";
+import type { ButtonProps } from "../editor/host";
 import { databaseOf, RowFields } from "../database/Row";
 import { addFiles, followTimeLink } from "../editor/media";
 import { fileName, toMarkdown } from "../export/markdown";
 import { HistoryPanel } from "../history/HistoryPanel";
 import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
-import { backend, type Restored } from "../store/backend";
+import { backend, type Restored, type TextFile } from "../store/backend";
 import { errorKind } from "../store/types";
 import { writeAtTop } from "../editor/blocks";
 import { Documents } from "../editor/documents";
@@ -338,6 +342,28 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     copy: (text: string, done: string) => copy(text, done),
     notify: (text: string) => setToast({ text }),
     openLink: (href: string) => documents.onLink(href),
+    templatesOf: (database: string) => space.children(database).filter((row) => row.template),
+    runButton: ({ action, page: id, template, url }: ButtonProps) => {
+      if (action === "web") {
+        if (!url) return false;
+        documents.onLink(url);
+        return true;
+      }
+      const target = space.page(id);
+      if (!target || target.trashed_at !== null) return false;
+      if (action === "page") {
+        openPage(id);
+        return true;
+      }
+      if (action !== "row" || target.kind !== DATABASE) return false;
+      if (target.locked) {
+        setToast({ text: t("button.locked") });
+        return true;
+      }
+      const base = space.page(template);
+      openPeek(commands.addRow(id, { template: base?.trashed_at === null ? template : undefined }), true);
+      return true;
+    },
     openFile: (id: string, name: string) =>
       void backend
         .openFile(id, name)
@@ -356,7 +382,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     linkableFrom: (from: string | undefined) => {
       const recent = readRecent(space);
       const seen = new Set(recent.map(({ id }) => id));
-      return [...recent, ...space.livePages().filter(({ id }) => !seen.has(id))].filter(({ id }) => id !== from);
+      return [...recent, ...space.livePages().filter(({ id }) => !seen.has(id))].filter(({ id, template }) => id !== from && !template);
     },
     createIn: (parent: string | null, title: string) => {
       const id = commands.createPage({ parent, title });
@@ -380,6 +406,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     peek: openPeek,
     notify: (text: string, undo?: () => void) => setToast({ text, action: undo && { label: t("action.undo"), run: undo } }),
     rowMenu: (id: string, anchor: Anchor) => setOverlay({ name: "rowMenu", id, anchor }),
+    save: (name: string, content: string | TextFile[]) =>
+      void (typeof content === "string" ? backend.exportText(name, content) : backend.exportZip(name, content, [], false))
+        .then(saved)
+        .catch(() => setToast({ text: t("export.failed") })),
     addFiles: async (files: File[]) => {
       const added: { file: string; name: string }[] = [];
       for (const file of files) {
@@ -581,7 +611,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     ];
   };
   const rowMenu = (id: string): MenuItem[] => {
-    const locked = space.parentOf(space.page(id)!) !== null && space.page(space.page(id)!.parent!)!.locked;
+    const row = space.page(id)!;
+    const locked = space.parentOf(row) !== null && space.page(row.parent!)!.locked;
     return [
       { id: "peek", icon: <SidebarSimple mirrored />, label: t("row.openSide"), run: () => openPeek(id) },
       { id: "open", icon: <ArrowsOutSimple />, label: t("row.expand"), run: () => open(id) },
@@ -597,6 +628,21 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                   .duplicatePage(id, (title) => t("page.copyName", { title: title || t("page.untitled") }))
                   .catch(() => setToast({ text: t("page.duplicateFailed") })),
             },
+            ...(row.template
+              ? []
+              : [
+                  {
+                    id: "under",
+                    icon: <TreeStructure />,
+                    label: t("row.addUnder"),
+                    run: () => {
+                      // Üstü kapalıysa yeni alt görev görünmez kalmasın diye yanda açılır.
+                      const siblings = space.children(row.parent);
+                      openPeek(commands.addRow(row.parent!, { under: id, index: siblings.length }), true);
+                    },
+                  },
+                ]),
+            ...(underOf(row) ? [{ id: "detach", icon: <ArrowBendUpLeft />, label: t("row.detach"), run: () => commands.detachRow(id) }] : []),
             { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) },
             "-",
             { id: "trash", icon: <Trash />, label: t("page.trash"), danger: true, run: () => trash(id) },

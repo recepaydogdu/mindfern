@@ -87,6 +87,8 @@ export function textOf(row: Page, field: Field, language: string): string {
     case "status":
       return optionOf(field, value)!.name;
     case "multi":
+    case "person":
+    case "relation":
       return (value as string[]).map((id) => optionOf(field, id)!.name).join(", ");
     case "date": {
       const { start, end } = value as DateValue;
@@ -145,6 +147,7 @@ export function parseValue(typed: string, field: Field, language: string, option
     case "status":
       return option(clean);
     case "multi":
+    case "person":
       return [...new Set(clean.split(",").map((name) => name.trim()).filter(Boolean).map(option))];
     case "date":
       return parseDate(clean);

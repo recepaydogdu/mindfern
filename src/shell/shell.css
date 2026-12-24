@@ -620,7 +620,7 @@ button {
   align-items: center;
 }
 
-.icon-row svg {
+.icon-row > svg {
   flex: none;
   width: 17px;
   height: 17px;
@@ -651,6 +651,10 @@ button {
 
 .icon-button:hover:enabled {
   background: var(--wash-strong);
+}
+
+.button-main:disabled {
+  opacity: 0.45;
 }
 
 .icon-button:disabled {

@@ -3,7 +3,8 @@ import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 import { addDays, dayDate, dayId, dayLabel } from "../editor/dates";
 import { useTranslate } from "../i18n";
 import { Switch } from "../ui/Controls";
-import type { DateValue } from "./model";
+import { type DateValue, type Repeat, REPEAT_UNITS } from "./model";
+import { monthName, moveMonth } from "./month";
 import { weekStart } from "./query";
 
 /** Ayın görünen günleri: ilk haftanın başından altı hafta. */
@@ -21,22 +22,22 @@ export const weekdayNames = (language: string) => {
   return Array.from({ length: 7 }, (_, i) => format.format(addDays(first, i)));
 };
 
-export const monthName = (month: string, language: string) =>
-  new Intl.DateTimeFormat(language, { month: "long", year: "numeric" }).format(dayDate(`${month}-01`));
-
-export const moveMonth = (month: string, by: number) => {
-  const date = dayDate(`${month}-01`);
-  return dayId(new Date(date.getFullYear(), date.getMonth() + by, 1, 12)).slice(0, 7);
-};
-
 interface Props {
   value: DateValue | undefined;
   language: string;
   onChange: (value: DateValue | undefined) => void;
+  /** Yalnız satırın tarihinde: iş bitince bir sonraki oluşur. */
+  repeats?: boolean;
 }
 
 /** Başlangıç, bitiş ve saat seçilen takvim. */
-export function DatePicker({ value, language, onChange }: Props) {
+export function DatePicker({ value, language, onChange: save, repeats }: Props) {
+  const repeat = value?.repeat;
+  const onChange = (next: DateValue | undefined) => save(next && repeat ? { ...next, repeat } : next);
+  const setRepeat = (next: Repeat | undefined) => {
+    const { repeat: _, ...once } = value!;
+    save(next ? { ...once, repeat: next } : once);
+  };
   const t = useTranslate();
   const today = dayId(new Date());
   const [side, setSide] = useState<"start" | "end">("start");
@@ -169,6 +170,40 @@ export function DatePicker({ value, language, onChange }: Props) {
               }}
             />
           </li>
+          {repeats && (
+            <li>
+              <span id={`${ids}-repeat`}>{t("date.repeat")}</span>
+              {repeat && (
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  aria-label={t("date.every")}
+                  value={repeat.every}
+                  onChange={(event) => {
+                    const every = event.target.valueAsNumber;
+                    if (Number.isInteger(every) && every >= 1 && every <= 999) setRepeat({ ...repeat, every });
+                  }}
+                />
+              )}
+              <select
+                className="select small"
+                aria-labelledby={`${ids}-repeat`}
+                value={repeat?.unit ?? ""}
+                onChange={(event) => {
+                  const unit = REPEAT_UNITS.find((each) => each === event.target.value);
+                  setRepeat(unit && { every: repeat?.every ?? 1, unit });
+                }}
+              >
+                <option value="">{t("date.repeatNone")}</option>
+                {REPEAT_UNITS.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {t(`date.unit.${unit}`)}
+                  </option>
+                ))}
+              </select>
+            </li>
+          )}
           <li>
             <button type="button" className="menu-row" onClick={() => onChange(undefined)}>
               {t("value.clear")}

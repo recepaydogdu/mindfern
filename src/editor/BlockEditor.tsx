@@ -7,6 +7,7 @@ import { IconPicker } from "../ui/IconPicker";
 import { Menu } from "../ui/Menu";
 import { PLAIN_TYPING } from "../ui/plain";
 import { putBlock, writeAfter } from "./blocks";
+import { ButtonEditor } from "./button";
 import { ColorChoices } from "./ColorChoices";
 import { decodeSite, readEmbed, readSiteCard } from "./embeds";
 import { type BlockEdit, HostContext, type TableLine } from "./host";
@@ -61,6 +62,7 @@ export function BlockEditor({ editor, edit, onClose }: Props) {
   if (edit.name === "address") {
     return <AddressEditor editor={editor} kind={edit.kind} block={edit.block} anchor={edit.anchor} onClose={onClose} />;
   }
+  if (edit.name === "button") return <ButtonEditor props={props} anchor={edit.anchor} set={set} onClose={onClose} />;
   if (edit.name === "cells") return <CellColors editor={editor} line={edit.line} anchor={edit.anchor} onClose={onClose} />;
   return (
     <MathEditor

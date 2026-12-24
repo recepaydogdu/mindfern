@@ -1234,3 +1234,533 @@
 .database-name input::placeholder {
   color: var(--text-3);
 }
+
+/* Bölümler ve alt görevler */
+.table-group {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  height: var(--cell);
+  border-bottom: 1px solid var(--line);
+}
+
+.group-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: var(--cell);
+  white-space: nowrap;
+}
+
+.group-head b {
+  font-weight: 580;
+}
+
+.group-head .icon-button {
+  width: 24px;
+  height: 24px;
+}
+
+.group-head .icon-button svg {
+  width: 13px;
+  height: 13px;
+}
+
+.lane {
+  margin-bottom: 14px;
+}
+
+.row-fold {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 24px;
+  margin-inline: -4px -4px;
+  padding: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-3);
+}
+
+.row-fold:hover {
+  background: var(--wash-strong);
+}
+
+.row-fold svg {
+  width: 11px;
+  height: 11px;
+}
+
+.chip b {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: -5px;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--paper);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+button.chip {
+  border: 0;
+  cursor: default;
+}
+
+button.chip:hover {
+  background: var(--wash-strong);
+}
+
+time svg {
+  width: 12px;
+  height: 12px;
+  margin-inline-start: 5px;
+  color: var(--text-3);
+  vertical-align: -1px;
+}
+
+.date-options input[type="number"] {
+  width: 52px;
+  height: 27px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--wash-strong);
+  color: inherit;
+  font: inherit;
+}
+
+/* Formül, özet, şablon */
+.formula {
+  display: grid;
+  gap: 8px;
+  width: min(var(--formula-width), calc(100vw - 16px));
+  padding: 12px;
+}
+
+.formula textarea {
+  height: auto;
+  padding: 9px 11px;
+  font: var(--ui-size) / 1.5 var(--font-mono, ui-monospace, monospace);
+  resize: vertical;
+}
+
+.menu .formula p {
+  min-height: 20px;
+  margin: 0;
+}
+
+.menu .formula .late {
+  color: var(--danger);
+}
+
+.formula-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.chip.plain {
+  background: var(--wash);
+}
+
+.formula .button-main {
+  justify-self: end;
+}
+
+.rules.narrow {
+  width: min(320px, calc(100vw - 16px));
+}
+
+.rules hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.template-row {
+  display: flex;
+  align-items: center;
+}
+
+.template-row .menu-row {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Zaman çizelgesi */
+.timeline .month-bar {
+  gap: 10px;
+}
+
+.timeline-scroll {
+  overflow: auto hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+}
+
+.timeline-inside {
+  position: relative;
+}
+
+.timeline header {
+  position: relative;
+  height: 54px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+  white-space: nowrap;
+}
+
+.timeline header > * {
+  position: absolute;
+  top: 0;
+  line-height: 26px;
+}
+
+.timeline header b {
+  border-inline-start: 1px solid var(--line);
+  color: var(--text-2);
+  font-weight: 580;
+}
+
+.timeline header b span {
+  position: sticky;
+  inset-inline-start: 0;
+  padding: 0 8px;
+}
+
+.timeline header > span {
+  top: 27px;
+  overflow: visible;
+  text-align: center;
+}
+
+.timeline header [data-today] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.timeline-body {
+  position: relative;
+}
+
+.timeline-body > i {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+}
+
+.timeline-body .weekend {
+  background: var(--wash);
+}
+
+.timeline-body .now {
+  z-index: 1;
+  width: 2px;
+  margin-inline-start: -1px;
+  background: var(--ink);
+}
+
+.timeline-bar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ink) 22%, var(--paper));
+  color: var(--text);
+  touch-action: none;
+}
+
+/* Kısa işin adı çubuğun dışına taşar; kaydırınca da çubuğun başında kalır. */
+.timeline-bar span {
+  position: sticky;
+  inset-inline-start: 0;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.timeline-bar:hover,
+.timeline-bar[data-moving] {
+  z-index: 2;
+  background: color-mix(in srgb, var(--ink) 34%, var(--paper));
+}
+
+.timeline-bar[data-late] {
+  background: color-mix(in srgb, var(--danger) 22%, var(--paper));
+}
+
+.timeline-bar i {
+  position: absolute;
+  inset-block: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.timeline-bar [data-side="start"] {
+  inset-inline-start: 0;
+}
+
+.timeline-bar [data-side="end"] {
+  inset-inline-end: 0;
+}
+
+.timeline-undated p {
+  margin: 14px 0 6px;
+  color: var(--text-3);
+}
+
+.timeline-undated div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Grafik */
+.chart {
+  margin: 0;
+  padding: 6px 0 16px;
+}
+
+.chart figcaption {
+  margin-bottom: 14px;
+  color: var(--text-2);
+  font-weight: 580;
+}
+
+.chart table {
+  border-spacing: 0;
+}
+
+.chart-bars {
+  width: 100%;
+}
+
+.chart-bars tr:hover {
+  background: var(--wash);
+}
+
+.chart-bars :is(th, td) {
+  height: 32px;
+  padding: 0;
+}
+
+.chart th {
+  font-weight: 440;
+  text-align: start;
+}
+
+.chart-bars th {
+  max-width: 220px;
+  width: 1%;
+  padding-inline: 8px 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chart-bars td {
+  position: relative;
+}
+
+.chart-bars td + td,
+.chart-ring td {
+  width: 1%;
+  padding-inline: 14px 8px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.chart-bars i {
+  position: absolute;
+  top: 7px;
+  height: 18px;
+  border-radius: 0 4px 4px 0;
+  background: var(--ink);
+}
+
+.chart-bars [data-minus] {
+  border-radius: 4px 0 0 4px;
+}
+
+.chart-line {
+  position: relative;
+}
+
+.chart-line svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.chart-line text {
+  fill: var(--text-3);
+  font: 12px var(--font-text);
+}
+
+.chart-line .grid {
+  stroke: var(--line);
+}
+
+.chart-line .cross {
+  stroke: var(--line-strong);
+}
+
+.chart-line polyline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.chart-line circle {
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+
+.chart-tip {
+  position: absolute;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: var(--shadow-small);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 14px));
+  white-space: nowrap;
+}
+
+.chart-ring {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 40px;
+  align-items: center;
+}
+
+.chart-ring svg {
+  width: 230px;
+}
+
+.chart-ring circle {
+  fill: none;
+  stroke-width: 28;
+}
+
+.chart-ring circle[data-now] {
+  stroke-width: 33;
+}
+
+.chart-ring text {
+  fill: var(--text);
+  font: 640 20px var(--font-text);
+}
+
+.chart-ring table {
+  flex: 1 1 260px;
+  max-width: 460px;
+}
+
+.chart-ring :is(th, td) {
+  height: 32px;
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.chart-ring [data-now] {
+  background: var(--wash);
+}
+
+.chart-ring th i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-inline: 6px 10px;
+  border-radius: 3px;
+}
+
+/* Form */
+.form-card {
+  display: grid;
+  gap: 6px;
+  max-width: var(--form-width);
+  margin: 10px auto 30px;
+  padding: 24px 28px;
+  border-radius: calc(var(--card-radius) + 4px);
+  background: var(--raised);
+  box-shadow: var(--shadow-small);
+}
+
+.form-card label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-weight: 560;
+}
+
+.form-card label svg {
+  width: 15px;
+  height: 15px;
+  color: var(--text-3);
+}
+
+.form-field {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.form-card .field {
+  width: 100%;
+}
+
+.form-pick {
+  display: flex;
+  align-items: center;
+  height: auto;
+  min-height: 34px;
+}
+
+.form-pick .chips {
+  flex-wrap: wrap;
+}
+
+.form-note {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  field-sizing: content;
+  font: inherit;
+  resize: none;
+}
+
+.form-card .button-main {
+  justify-self: start;
+  margin-top: 14px;
+}
+
+.form-sent {
+  justify-items: center;
+  text-align: center;
+}
+
+.form-sent > svg {
+  width: 40px;
+  height: 40px;
+  color: var(--ink);
+}
+
+.form-sent .button-main {
+  justify-self: center;
+}

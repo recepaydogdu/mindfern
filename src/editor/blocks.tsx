@@ -3,6 +3,7 @@ import {
   CheckSquare,
   Columns,
   Lightbulb,
+  HandTap,
   ListDashes,
   MathOperations,
   Code,
@@ -56,6 +57,7 @@ export const RICH_KINDS: BlockKind[] = [
   { id: "columns2", label: "block.columns2", Icon: Columns, words: "iki sütun yan yana kolon columns two 2", type: "columnList", props: { count: 2 } },
   { id: "columns3", label: "block.columns3", Icon: Columns, words: "üç sütun yan yana kolon columns three 3", type: "columnList", props: { count: 3 } },
   { id: "math", label: "block.math", Icon: MathOperations, words: "matematik denklem formül latex math equation", type: "math" },
+  { id: "button", label: "block.button", Icon: HandTap, words: "düğme buton eylem satır ekle button action", type: "button" },
   { id: "contents", label: "block.toc", Icon: ListDashes, words: "içindekiler başlıklar table of contents toc", type: "contents" },
 ];
 export const PAGE_KINDS = {

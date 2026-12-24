@@ -1,14 +1,22 @@
 import "./database.css";
-import { ArrowsDownUp, Copy, Funnel, MagnifyingGlass, PencilSimple, Plus, SlidersHorizontal, Trash, X } from "@phosphor-icons/react";
+import { ArrowsDownUp, CaretDown, Copy, Funnel, MagnifyingGlass, PencilSimple, Plus, SlidersHorizontal, Trash, X } from "@phosphor-icons/react";
 import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Popover } from "../editor/Popover";
 import { type Translate, useTranslate } from "../i18n";
+import { fileName } from "../export/markdown";
 import type { Page } from "../store/types";
+import { chooseFiles } from "../ui/files";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { PLAIN_TYPING } from "../ui/plain";
 import { CalendarView } from "./Calendar";
 import { BoardView, GalleryView, ListView } from "./cards";
+import { ChartView } from "./ChartView";
+import { resolveFields } from "./compute";
+import { FormView } from "./FormView";
 import { useDatabase } from "./host";
+import { TemplateMenu } from "./setup";
+import { parseCsv, readSheet, toCsv, toXlsx } from "./sheet";
+import { TimelineView } from "./Timeline";
 import { anchorOf, FilterPanel, groundOf, groundsOf, newField, newFilter, opLabel, SortPanel, ViewPanel } from "./menus";
 import { type Field, type Filter, newId, newView, optionOf, readFields, readViews, TITLE, type Value, type View, VIEW_TYPES, type ViewType } from "./model";
 import { VIEW_ICONS, viewLabel } from "./parts";
@@ -35,6 +43,9 @@ const VIEWS: Record<ViewType, (props: ViewProps) => ReactNode> = {
   calendar: CalendarView,
   list: ListView,
   gallery: GalleryView,
+  timeline: TimelineView,
+  chart: ChartView,
+  form: FormView,
 };
 
 interface Props {
@@ -45,14 +56,14 @@ interface Props {
   place?: string;
 }
 
-type Panel = { name: "filter" | "sort" | "settings" | "add" | "view" | "rename"; anchor: Anchor };
+type Panel = { name: "filter" | "sort" | "settings" | "add" | "view" | "rename" | "templates"; anchor: Anchor };
 
 export function DatabaseView({ database, find = 0, place = database.id }: Props) {
   const t = useTranslate();
-  const { space, commands, language, peek, notify } = useDatabase();
+  const { space, commands, language, peek, notify, save } = useDatabase();
   const { id } = database;
   const editable = !database.locked;
-  const fields = readFields(database.fields);
+  const fields = resolveFields(space, database, language);
   const views = readViews(database.views);
   const [chosen, setChosen] = useState(() => lastView.get(place));
   const [search, setSearch] = useState<string>();
@@ -86,9 +97,22 @@ export function DatabaseView({ database, find = 0, place = database.id }: Props)
       const Drawn = VIEW_ICONS[type];
       return { id: type, icon: <Drawn />, label: t(viewLabel(type)), run: () => doing(type) };
     });
-  const add = (values?: Record<string, Value>): string => {
+  const add = (values?: Record<string, Value>, template?: string): string => {
     const start = view ? valuesForNew(view, fields) : {};
-    return commands.addRow(id, { values: { ...start, ...values } });
+    return commands.addRow(id, { values: { ...start, ...values }, template });
+  };
+  const sheet = async (what: "import" | "csv" | "xlsx") => {
+    const name = fileName(database.title, t("page.untitled"));
+    // Elde ne görünüyorsa o verilir: süzgeç, sıralama ve gizli alanlar uygulanır.
+    if (what === "csv") return save(`${name}.csv`, toCsv(rows, shown, t("field.title"), language));
+    if (what === "xlsx") return save(`${name}.xlsx`, toXlsx(rows, shown, t("field.title"), database.title, language));
+    const [file] = await chooseFiles(".csv,.tsv,text/csv", false);
+    if (!file) return;
+    const cells = parseCsv(await readText(file));
+    if (cells.length < 2) return notify(t("import.empty"));
+    const { fields: all, rows: added, lost } = readSheet(cells, readFields(database.fields), language);
+    const revert = commands.addRows(id, added, all);
+    notify([t("import.done", { count: String(added.length) }), ...(lost ? [t("import.lost", { count: String(lost) })] : [])].join(", "), revert);
   };
   /** Tabloda yeni satırın adı yerinde yazılır; görünmeyecekse ve öbür görünümlerde yanda açılır. */
   const addAnywhere = () => {
@@ -124,18 +148,18 @@ export function DatabaseView({ database, find = 0, place = database.id }: Props)
   let content: ReactNode;
   if (!Shown) content = <Empty text={t("view.unknownBody")} />;
   else if (grounds && !groundOf(view, fields)) {
-    const type = view.type === "board" ? "status" : "date";
+    const type = view.type === "board" || view.type === "chart" ? "status" : "date";
     content = (
-      <Empty text={t(view.type === "board" ? "board.noField" : "calendar.noField")}>
+      <Empty text={t(({ board: "board.noField", chart: "chart.noField", timeline: "timeline.noField" } as const)[view.type as "board"] ?? "calendar.noField")}>
         {editable && (
           <button type="button" className="button-main" onClick={() => commands.setFields(id, (all) => [...all, newField(type, t)])}>
-            {t(view.type === "board" ? "board.makeField" : "calendar.makeField")}
+            {t(type === "status" ? "board.makeField" : "calendar.makeField")}
           </button>
         )}
       </Empty>
     );
   } else {
-    const nothing = !rows.length && (active.length > 0 || !!sought.trim());
+    const nothing = view.type !== "form" && !rows.length && (active.length > 0 || !!sought.trim());
     const props: ViewProps = {
       database,
       view,
@@ -160,7 +184,7 @@ export function DatabaseView({ database, find = 0, place = database.id }: Props)
             </button>
           </Empty>
         ) : (
-          !rows.length && view.type !== "calendar" && view.type !== "board" && <Empty text={t("view.noRows")} />
+          !rows.length && ["table", "list", "gallery", "chart"].includes(view.type) && <Empty text={t("view.noRows")} />
         )}
       </>
     );
@@ -248,6 +272,9 @@ export function DatabaseView({ database, find = 0, place = database.id }: Props)
                 <Plus aria-hidden />
                 {t("row.new")}
               </button>
+              <button type="button" className="icon-button" aria-label={t("template.title")} title={t("template.title")} onClick={(event) => openPanel("templates", event.currentTarget)}>
+                <CaretDown weight="bold" />
+              </button>
             </>
           )}
         </div>
@@ -283,7 +310,8 @@ export function DatabaseView({ database, find = 0, place = database.id }: Props)
       {content}
       {panel?.name === "filter" && <FilterPanel {...panelProps!} />}
       {panel?.name === "sort" && <SortPanel {...panelProps!} />}
-      {panel?.name === "settings" && <ViewPanel {...panelProps!} />}
+      {panel?.name === "settings" && <ViewPanel {...panelProps!} onSheet={(what) => void sheet(what).catch(() => notify(t("import.failed")))} />}
+      {panel?.name === "templates" && <TemplateMenu database={database} anchor={panel.anchor} onPick={(template) => peek(add(undefined, template))} onClose={close} />}
       {panel?.name === "add" && <Menu key="add" label={t("view.add")} items={viewItems(addView)} anchor={panel.anchor} onClose={close} />}
       {panel?.name === "view" && (
         <Menu
@@ -341,6 +369,16 @@ export function DatabaseView({ database, find = 0, place = database.id }: Props)
       )}
     </div>
   );
+}
+
+/** Excel'in eski Türkçe dosyaları UTF-8 değildir. */
+async function readText(file: File): Promise<string> {
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1254").decode(bytes);
+  }
 }
 
 function SearchField({ find, value, onChange }: { find: number; value: string; onChange: (value: string | undefined) => void }) {

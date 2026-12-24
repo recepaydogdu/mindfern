@@ -7,8 +7,12 @@ import {
   Funnel,
   NumberSquareOne,
   Plus,
+  DownloadSimple,
+  MicrosoftExcelLogo,
   Swap,
+  UploadSimple,
   Trash,
+  Wrench,
   X,
 } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -17,16 +21,18 @@ import { dayLabel } from "../editor/dates";
 import { type Translate, useTranslate } from "../i18n";
 import type { Json, Page } from "../store/types";
 import { Switch } from "../ui/Controls";
-import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
+import { type Anchor, fold, Menu, type MenuItem } from "../ui/Menu";
 import { PLAIN_TYPING } from "../ui/plain";
 import { DatePicker } from "./DatePicker";
 import { useDatabase } from "./host";
 import {
+  CHARTS,
+  DATABASE,
+  MEASURES,
   type Field,
   FIELD_TYPES,
   type FieldType,
   type Filter,
-  hasOptions,
   isDay,
   newId,
   NUMBER_FORMATS,
@@ -34,8 +40,11 @@ import {
   TITLE,
   type View,
 } from "./model";
-import { Chip, FieldIcon } from "./parts";
-import { needsValue, OPERATORS } from "./query";
+import { Chip, FieldIcon, originOf } from "./parts";
+import { FieldSetup, hasSetup } from "./setup";
+import { isComputed } from "./compute";
+import { PageIcon } from "../ui/PageIcon";
+import { canGroup, needsValue, OPERATORS } from "./query";
 import { editNumber, formatNumber, parseNumber } from "./values";
 
 export const anchorOf = (element: Element, gap = 4): Anchor => {
@@ -43,12 +52,13 @@ export const anchorOf = (element: Element, gap = 4): Anchor => {
   return { x: box.left, y: box.bottom + gap };
 };
 
-export const newField = (type: FieldType, t: Translate): Field => ({
+export const newField = (type: FieldType, t: Translate, more: Partial<Field> = {}): Field => ({
   id: newId(),
   name: t(`field.${type}`),
   type,
   ...(type === "status" && { options: statusOptions(t) }),
-  ...((type === "select" || type === "multi") && { options: [] }),
+  ...((type === "select" || type === "multi" || type === "person") && { options: [] }),
+  ...more,
 });
 
 const statusOptions = (t: Translate): Field["options"] => [
@@ -67,18 +77,51 @@ function unique(name: string, fields: Field[]) {
 
 export function AddFieldMenu({ database, anchor, onAdded, onClose }: { database: string; anchor: Anchor; onAdded?: (id: string) => void; onClose: () => void }) {
   const t = useTranslate();
-  const { commands } = useDatabase();
-  const items = FIELD_TYPES.map((type): MenuItem => ({
-    id: type,
-    icon: <FieldIcon type={type} />,
-    label: t(`field.${type}`),
-    run: () => {
-      const field = newField(type, t);
-      commands.setFields(database, (fields) => [...fields, { ...field, name: unique(field.name, fields) }]);
-      onAdded?.(field.id);
-    },
-  }));
-  return <Menu label={t("field.add")} items={items} anchor={anchor} searchable onClose={onClose} />;
+  const { space, commands, notify } = useDatabase();
+  const [part, setPart] = useState<"relation" | { setup: string }>();
+  const page = space.page(database)!;
+  const fields = readFields(page.fields);
+  const add = (type: FieldType, more?: Partial<Field>) => {
+    const field = newField(type, t, more);
+    commands.addField(database, { ...field, name: unique(field.name, fields) });
+    onAdded?.(field.id);
+    return field.id;
+  };
+  /** Menü seçimden hemen önce kapanır; ayarı olan türlerde yerine ayar penceresi gelir. */
+  const next = useRef(false);
+  const closeLater = () => queueMicrotask(() => (next.current ? (next.current = false) : onClose()));
+  const pick = (type: FieldType) => {
+    if (type === "relation") {
+      next.current = true;
+      setPart("relation");
+    } else if (type === "rollup") {
+      const through = fields.find((field) => field.type === "relation");
+      if (!through) return notify(t("rollup.needsRelation"));
+      next.current = true;
+      setPart({ setup: add(type, { relation: through.id, how: "show" }) });
+    } else if (type === "formula") {
+      next.current = true;
+      setPart({ setup: add(type) });
+    } else add(type);
+  };
+  if (part === "relation") {
+    const items = space
+      .livePages()
+      .filter(({ kind }) => kind === DATABASE)
+      .map(
+        ({ id, title, icon }): MenuItem => ({
+          id,
+          icon: <PageIcon value={icon} />,
+          label: title || t("page.untitled"),
+          run: () => add("relation", { to: id, ...(id !== database && title && { name: title }) }),
+        }),
+      );
+    return <Menu key="relation" label={t("relation.pick")} items={items} anchor={anchor} footer={t("relation.pick")} searchable onClose={onClose} />;
+  }
+  const made = part && fields.find(({ id }) => id === part.setup);
+  if (made) return <FieldSetup database={page} field={made} anchor={anchor} onClose={onClose} />;
+  const items = FIELD_TYPES.map((type): MenuItem => ({ id: type, icon: <FieldIcon type={type} />, label: t(`field.${type}`), run: () => pick(type) }));
+  return <Menu label={t("field.add")} items={items} anchor={anchor} searchable onClose={closeLater} />;
 }
 
 interface FieldMenuProps {
@@ -94,8 +137,8 @@ interface FieldMenuProps {
 /** Sütun başlığının menüsü. */
 export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: FieldMenuProps) {
   const t = useTranslate();
-  const { commands, language, notify } = useDatabase();
-  const [part, setPart] = useState<"type" | "format">();
+  const { space, commands, language, notify } = useDatabase();
+  const [part, setPart] = useState<"type" | "format" | "setup">();
   const { id } = database;
   const fields = readFields(database.fields);
   const key = field?.id ?? TITLE;
@@ -103,8 +146,11 @@ export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: 
   const change = (next: Partial<Field>, merge?: string) =>
     commands.setFields(id, (all) => all.map((other) => (other.id === key ? { ...other, ...next } : other)), merge);
 
+  const raw = fields.find((other) => other.id === key);
+  if (part === "setup" && raw) return <FieldSetup database={database} field={raw} anchor={anchor} onClose={onClose} />;
   if (part === "type" && field) {
-    const items = FIELD_TYPES.map((type): MenuItem => ({
+    // Başka satırlara bakan türler değer çevirerek kurulamaz; "Alan ekle" ile açılır.
+    const items = FIELD_TYPES.filter((type) => !isComputed(type)).map((type): MenuItem => ({
       id: type,
       icon: <FieldIcon type={type} />,
       label: t(`field.${type}`),
@@ -162,8 +208,10 @@ export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: 
             onKeyDown={(event) => event.key === "Enter" && onClose()}
           />
         )}
-        {field && row("type", <Swap />, `${t("field.type")}: ${t(typeLabel(field.type))}`, () => setPart("type"), { stay: true })}
-        {field?.type === "number" &&
+        {field && row("type", <Swap />, `${t("field.type")}: ${t(typeLabel(originOf(field)))}`, () => setPart("type"), { stay: true })}
+        {raw && hasSetup(raw) && row("setup", <Wrench />, t(setupLabel(raw.type)), () => setPart("setup"), { stay: true })}
+        {raw?.type === "relation" && <p>{t("relation.to", { name: space.page(raw.to ?? "")?.title || t("page.untitled") })}</p>}
+        {field?.type === "number" && field.origin !== "serial" &&
           row("format", <NumberSquareOne />, `${t("field.format")}: ${t(`number.${field.format ?? "plain"}`)}`, () => setPart("format"), { stay: true })}
         {view && row("up", <ArrowUp />, t("sort.up"), sort(false))}
         {view && row("down", <ArrowDown />, t("sort.down"), sort(true))}
@@ -179,7 +227,7 @@ export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: 
             <Trash />,
             t("field.remove"),
             () => {
-              const revert = commands.setFields(id, (all) => all.filter((other) => other.id !== key));
+              const revert = commands.removeField(id, key);
               notify(t("field.removed", { name: field.name }), revert);
             },
             { danger: true },
@@ -189,6 +237,7 @@ export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: 
   );
 }
 
+const setupLabel = (type: string) => (type === "formula" ? "formula.edit" : type === "rollup" ? "rollup.setup" : "serial.setup");
 export const typeLabel = (type: string) => (FIELD_TYPES.includes(type as FieldType) ? `field.${type as FieldType}` : "field.unknown") as `field.${FieldType}`;
 
 function Choice<T extends string>(props: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
@@ -221,10 +270,13 @@ export const newFilter = (field: string, fields: Field[]): Filter => {
   return { id: newId(), field, op: OPERATORS[type]![0]!, ...(type === "check" && { value: true }) };
 };
 
+const MOST_CHOICES = 24;
+
 function FilterValue({ filter, field, onChange }: { filter: Filter; field?: Field; onChange: (value: Json) => void }) {
   const t = useTranslate();
   const { language } = useDatabase();
   const [anchor, setAnchor] = useState<Anchor>();
+  const [query, setQuery] = useState("");
   const { value } = filter;
   if (!needsValue(filter.op)) return <span className="filter-value" />;
   if (field?.type === "check") {
@@ -240,11 +292,17 @@ function FilterValue({ filter, field, onChange }: { filter: Filter; field?: Fiel
       />
     );
   }
-  if (field && hasOptions(field)) {
+  if (field?.options) {
     const chosen = [value ?? []].flat() as string[];
+    // Çok satırlı ilişkide seçilenler ve aranana uyan ilk birkaçı gösterilir.
+    const wanted = fold(query.trim());
+    const options = field.options.filter(({ id, name }) => chosen.includes(id) || fold(name).includes(wanted)).slice(0, chosen.length + MOST_CHOICES);
     return (
       <span className="filter-options" role="group" aria-label={t("filter.value")}>
-        {field.options!.map((option) => {
+        {field.options.length > MOST_CHOICES && (
+          <input className="field small" aria-label={t("relation.find")} placeholder={t("relation.find")} {...PLAIN_TYPING} value={query} onChange={(event) => setQuery(event.target.value)} />
+        )}
+        {options.map((option) => {
           const on = chosen.includes(option.id);
           return (
             <button
@@ -257,7 +315,7 @@ function FilterValue({ filter, field, onChange }: { filter: Filter; field?: Fiel
             </button>
           );
         })}
-        {!field.options!.length && t("option.none")}
+        {!options.length && t("option.none")}
       </span>
     );
   }
@@ -428,32 +486,47 @@ export function SortPanel({ database, view, fields, anchor, onClose }: PanelProp
 }
 
 /** Görünümün göreceği alanlar, panonun ve takvimin dayandığı alan. */
-export function ViewPanel({ database, view, fields, anchor, onClose }: PanelProps) {
+export function ViewPanel({ database, view, fields, anchor, onClose, onSheet }: PanelProps & { onSheet: (what: "import" | "csv" | "xlsx") => void }) {
   const t = useTranslate();
   const { commands } = useDatabase();
   const ids = useId();
   const [menu, setMenu] = useState<{ anchor: Anchor; field?: string }>();
   const field = menu?.field && fields.find(({ id }) => id === menu.field);
   const grounds = groundsOf(view.type, fields);
+  const groupChoice = (key: "group" | "split", label: string, taken?: string) => (
+    <div className="rule">
+      <span className="rule-name">{label}</span>
+      <Choice
+        label={label}
+        value={fields.some((each) => each.id === view[key] && each.id !== taken) ? view[key]! : ""}
+        options={[{ value: "", label: t("view.noGroup") }, ...fields.filter((each) => canGroup(each) && each.id !== taken).map(({ id, name }) => ({ value: id, label: name }))]}
+        onChange={(id) => commands.setView(database.id, view.id, { [key]: id || undefined, ...(key === "group" && !id && { split: undefined }) })}
+      />
+    </div>
+  );
   return (
     <Popover label={t("view.settings")} anchor={anchor} onClose={onClose}>
       <div className="rules">
         {grounds && grounds.length > 0 && (
           <div className="rule">
-            <span className="rule-name">{t(view.type === "board" ? "view.byColumn" : "view.byDay")}</span>
+            <span className="rule-name">{t(groundLabel(view.type))}</span>
             <Choice
-              label={t(view.type === "board" ? "view.byColumn" : "view.byDay")}
+              label={t(groundLabel(view.type))}
               value={groundOf(view, fields)?.id ?? ""}
               options={grounds.map(({ id, name }) => ({ value: id, label: name }))}
               onChange={(by) => commands.setView(database.id, view.id, { by })}
             />
           </div>
         )}
-        <p>{t("view.fields")}</p>
-        {fields.map(({ id, name, type }, i) => (
+        {["table", "list", "gallery"].includes(view.type) && groupChoice("group", t("view.group"))}
+        {(view.type === "board" || (view.group && ["table", "list", "gallery"].includes(view.type))) &&
+          groupChoice("split", t("view.split"), view.type === "board" ? groundOf(view, fields)?.id : view.group)}
+        {view.type === "chart" && <ChartRules database={database} view={view} fields={fields} />}
+        {view.type !== "chart" && <p>{t("view.fields")}</p>}
+        {(view.type === "chart" ? [] : fields).map(({ id, name, type, origin }, i) => (
           <div key={id} className="rule">
             <button type="button" className="menu-row" id={`${ids}-${id}`} data-autofocus={i ? undefined : ""} onClick={(event) => setMenu({ anchor: anchorOf(event.currentTarget), field: id })}>
-              <FieldIcon type={type} />
+              <FieldIcon type={origin ?? type} />
               <span className="menu-label">{name || t("page.untitled")}</span>
             </button>
             <Switch
@@ -469,6 +542,19 @@ export function ViewPanel({ database, view, fields, anchor, onClose }: PanelProp
           <Plus aria-hidden />
           {t("field.add")}
         </button>
+        <hr />
+        <button type="button" className="menu-row" onClick={() => { onClose(); onSheet("import"); }}>
+          <UploadSimple aria-hidden />
+          {t("view.import")}
+        </button>
+        <button type="button" className="menu-row" onClick={() => { onClose(); onSheet("csv"); }}>
+          <DownloadSimple aria-hidden />
+          {t("view.csv")}
+        </button>
+        <button type="button" className="menu-row" onClick={() => { onClose(); onSheet("xlsx"); }}>
+          <MicrosoftExcelLogo aria-hidden />
+          {t("view.xlsx")}
+        </button>
       </div>
       {field && <FieldMenu database={database} field={field} anchor={menu!.anchor} onClose={() => setMenu(undefined)} />}
       {menu && !menu.field && <AddFieldMenu database={database.id} anchor={menu.anchor} onClose={() => setMenu(undefined)} />}
@@ -476,10 +562,46 @@ export function ViewPanel({ database, view, fields, anchor, onClose }: PanelProp
   );
 }
 
+const groundLabel = (type: string) => (type === "board" ? "view.byColumn" : type === "chart" ? "chart.by" : "view.byDay");
+
+/** Grafiğin türü ve gösterdiği değer. */
+function ChartRules({ database, view, fields }: Pick<PanelProps, "database" | "view" | "fields">) {
+  const t = useTranslate();
+  const { commands } = useDatabase();
+  const set = (next: Partial<View>) => commands.setView(database.id, view.id, next);
+  const numbers = fields.filter(({ type }) => type === "number");
+  const measure = view.measure ?? "count";
+  return (
+    <>
+      <div className="rule">
+        <span className="rule-name">{t("chart.type")}</span>
+        <Choice label={t("chart.type")} value={view.chart ?? "bar"} options={CHARTS.map((value) => ({ value, label: t(`chart.${value}`) }))} onChange={(chart) => set({ chart })} />
+      </div>
+      <div className="rule">
+        <span className="rule-name">{t("chart.measure")}</span>
+        <Choice label={t("chart.measure")} value={measure} options={MEASURES.map((value) => ({ value, label: t(`chart.${value}`) }))} onChange={(next) => set({ measure: next })} />
+      </div>
+      {measure !== "count" && !numbers.length && <p>{t("chart.noNumbers")}</p>}
+      {measure !== "count" && numbers.length > 0 && (
+        <div className="rule">
+          <span className="rule-name">{t("chart.of")}</span>
+          <Choice
+            label={t("chart.of")}
+            value={numbers.some(({ id }) => id === view.of) ? view.of! : numbers[0]!.id}
+            options={numbers.map(({ id, name }) => ({ value: id, label: name }))}
+            onChange={(of) => set({ of })}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Panoyu ya da takvimi kurabilecek alanlar; öbür görünümlerde gerekmez. */
 export function groundsOf(type: string, fields: Field[]): Field[] | undefined {
   if (type === "board") return fields.filter((field) => field.type === "status" || field.type === "select");
-  if (type === "calendar") return fields.filter((field) => field.type === "date");
+  if (type === "chart") return fields.filter(canGroup);
+  if (type === "calendar" || type === "timeline") return fields.filter((field) => field.type === "date");
   return undefined;
 }
 export const groundOf = (view: View, fields: Field[]) => {

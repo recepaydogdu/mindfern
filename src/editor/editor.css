@@ -1522,3 +1522,70 @@
 .viewer-step[data-side="end"] {
   inset-inline-end: 18px;
 }
+
+/* Düğme bloğu */
+.button-block {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 3px 0;
+}
+
+.button-block .button-main,
+.button-editor .button-color {
+  background: var(--fill-now, var(--ink));
+}
+
+.button-block .button-main[data-fill]:not([data-fill="default"]) {
+  color: var(--on-tag);
+}
+
+.button-block > .icon-button {
+  opacity: 0;
+}
+
+.button-block:hover > .icon-button,
+.button-block > .icon-button:focus-visible {
+  opacity: 1;
+}
+
+.button-editor {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 9px 14px;
+  align-items: center;
+  width: min(380px, calc(100vw - 16px));
+  padding: 12px;
+  font: var(--ui-size) / 1.4 var(--font-text);
+}
+
+.button-editor .color-row,
+.button-editor .problem {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.button-editor .problem {
+  color: var(--danger);
+}
+
+.button-editor > .button-main {
+  grid-column: 2;
+  justify-self: end;
+}
+
+[data-fill="gray"]:is(.button-main, .button-color) { --fill-now: var(--tag-gray-fill); }
+[data-fill="red"]:is(.button-main, .button-color) { --fill-now: var(--tag-red-fill); }
+[data-fill="orange"]:is(.button-main, .button-color) { --fill-now: var(--tag-orange-fill); }
+[data-fill="amber"]:is(.button-main, .button-color) { --fill-now: var(--tag-amber-fill); }
+[data-fill="green"]:is(.button-main, .button-color) { --fill-now: var(--tag-green-fill); }
+[data-fill="teal"]:is(.button-main, .button-color) { --fill-now: var(--tag-teal-fill); }
+[data-fill="blue"]:is(.button-main, .button-color) { --fill-now: var(--tag-blue-fill); }
+[data-fill="purple"]:is(.button-main, .button-color) { --fill-now: var(--tag-purple-fill); }
+[data-fill="pink"]:is(.button-main, .button-color) { --fill-now: var(--tag-pink-fill); }
+
+.button-block .button-main {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}

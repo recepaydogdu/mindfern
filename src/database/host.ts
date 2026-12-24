@@ -1,6 +1,7 @@
 import { createContext, use } from "react";
 import type { Commands } from "../commands";
 import type { Language } from "../i18n";
+import type { TextFile } from "../store/backend";
 import type { Workspace } from "../store/workspace";
 import type { Anchor } from "../ui/Menu";
 
@@ -16,6 +17,8 @@ export interface DatabaseHost {
   /** Dosyaları saklar; saklanamayanları kullanıcıya bildirir. */
   addFiles: (files: File[]) => Promise<{ file: string; name: string }[]>;
   notify: (text: string, undo?: () => void) => void;
+  /** Dosyayı İndirilenler'e koyar. Parçalı içerik zip olarak paketlenir (.xlsx de bir zip'tir). */
+  save: (name: string, content: string | TextFile[]) => void;
   rowMenu: (id: string, anchor: Anchor) => void;
 }
 export const DatabaseContext = createContext<DatabaseHost | null>(null);

@@ -6,11 +6,20 @@ import type { StoredContent } from "./format";
 
 /** Bir bloğun, editörün dışında açılan küçük penceresi. */
 export type BlockEdit = { block: string; anchor: Anchor } & (
-  | { name: "icon" | "math" | "language" }
+  | { name: "icon" | "math" | "language" | "button" }
   | { name: "viewer" }
   | { name: "address"; kind: "embed" | "bookmark" }
   | { name: "cells"; line: TableLine }
 );
+
+/** Düğmenin işi: satır ekler, sayfa ya da site açar. */
+export interface ButtonProps {
+  action: string;
+  /** Açılacak sayfa ya da satırın ekleneceği veritabanı. */
+  page: string;
+  template: string;
+  url: string;
+}
 
 /** Tablonun, menüsü açılan satırı veya sütunu. */
 export interface TableLine {
@@ -39,6 +48,10 @@ export interface EditorHost {
   /** Metni panoya koyar ve verilen bildirimi gösterir. */
   copy: (text: string, done: string) => void;
   notify: (text: string) => void;
+  /** Düğmenin işini yapar; işi seçilmemişse ya da hedefi silinmişse `false`. */
+  runButton: (button: ButtonProps) => boolean;
+  /** Veritabanının satır şablonları. */
+  templatesOf: (database: string) => Page[];
   openLink: (href: string) => void;
   openFile: (id: string, name: string) => void;
   saveFile: (id: string, name: string) => void;

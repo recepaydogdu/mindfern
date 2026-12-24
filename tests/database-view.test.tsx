@@ -3,8 +3,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Commands } from "../src/commands";
 import { moveTo } from "../src/database/Calendar";
+import { everyMonth, measureOf, ticks } from "../src/database/ChartView";
 import { starter } from "../src/database/DatabaseView";
 import { readFields, readViews } from "../src/database/model";
+import { stretch } from "../src/database/Timeline";
 import { toMarkdown } from "../src/export/markdown";
 import tr from "../src/i18n/tr.json";
 import { Shell } from "../src/shell/Shell";
@@ -50,6 +52,32 @@ describe("ağaç ve dışa aktarma", () => {
       end: "2026-12-31T10:00",
     });
   });
+});
+
+describe("zaman çizelgesi ve grafik", () => {
+  it("iş kayar, uçlarından uzar; uçlar birbirini geçmez", () => {
+    const work = { start: "2026-12-30T09:00", end: "2027-01-02T10:00" };
+    expect(stretch(work, "move", 2)).toEqual({ start: "2027-01-01T09:00", end: "2027-01-04T10:00" });
+    expect(stretch(work, "end", -1)).toEqual({ start: "2026-12-30T09:00", end: "2027-01-01T10:00" });
+    expect(stretch({ start: "2026-12-30" }, "end", 2)).toEqual({ start: "2026-12-30", end: "2027-01-01" });
+    expect(stretch({ start: "2026-12-30" }, "start", -1)).toEqual({ start: "2026-12-29", end: "2026-12-30" });
+    expect(stretch({ start: "2026-12-30", end: "2027-01-02" }, "end", -9).start).toBe("2026-12-30");
+    expect(stretch({ start: "2026-12-30", end: "2027-01-02" }, "start", 9).start).toBe("2027-01-02");
+  });
+
+  it("eksen sayıları yuvarlaktır ve değerleri kapsar", () => {
+    expect(ticks(0, 38)).toEqual([0, 10, 20, 30, 40]);
+    expect(ticks(-3, 7)).toEqual([-5, 0, 5, 10]);
+    expect(ticks(0, 0)).toEqual([0, 1]);
+    expect(measureOf([], "average", { id: "n", name: "", type: "number" })).toBe(0);
+  });
+});
+
+it("zaman çizgisinde boş aylar sıfırdır, tarihsizler çizilmez", () => {
+  const part = (key: string, value: number) => ({ key, name: key, value });
+  const parts = [part("2026-11", 2), part("2027-01", 3), part("", 9)];
+  expect(everyMonth(parts, true, "tr").map(({ key, value }) => [key, value])).toEqual([["2026-11", 2], ["2026-12", 0], ["2027-01", 3]]);
+  expect(everyMonth(parts, false, "tr")).toHaveLength(2);
 });
 
 describe("ekranda", () => {
@@ -202,5 +230,43 @@ describe("ekranda", () => {
     await click(cell(rows[0]!, "title"));
     expect($(".peek")).not.toBeNull();
     expect($(".peek .row-field-value[role]")).toBeNull();
+  });
+
+  it("form doldurulup gönderilince satır eklenir", async () => {
+    const { space, commands, id } = await open();
+    await act(async () => {
+      commands.addField(id, { id: "n", name: "Saat", type: "number" });
+      commands.setFields(id, (all) => all);
+    });
+    await click($("[aria-label='Görünüm ekle']"));
+    await click(byText("[role=menuitem]", "Form"));
+    const [title, hours] = $$(".form-card input") as HTMLInputElement[];
+    await act(async () => title!.focus());
+    await write("Formdan");
+    await act(async () => hours!.focus());
+    await write("2,5");
+    await click(byText(".form-card button", "Gönder"));
+    expect($(".form-sent")).not.toBeNull();
+    const row = space.children(id)[0]!;
+    expect([row.title, (row.props as Record<string, unknown>).n]).toEqual(["Formdan", 2.5]);
+  });
+
+  it("formül alanı eklenir; yanlış formül kaydedilmez, doğrusu hesaplanır", async () => {
+    const { space, id } = await open(["Bir"]);
+    await click($("[aria-label='Alan ekle']"));
+    await click(byText("[role=menuitem]", "Formül"));
+    const area = $("dialog textarea") as HTMLTextAreaElement;
+    const type = (text: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, text);
+        area.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    await type("2 * (");
+    expect((byText("dialog button", "Kaydet") as HTMLButtonElement).disabled).toBe(true);
+    await type("2 * 21");
+    expect($("dialog [role=status]")!.textContent).toContain("42");
+    await click(byText("dialog button", "Kaydet"));
+    expect(readFields(space.page(id)!.fields).at(-1)).toMatchObject({ type: "formula", formula: "2 * 21" });
+    expect($$(".table-row")[0]!.textContent).toContain("42");
   });
 });
