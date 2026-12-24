@@ -4,6 +4,7 @@
 pub mod backup;
 mod error;
 mod fold;
+mod search;
 
 use rusqlite::{params, types::Value as Sql, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,7 @@ use std::{
 
 pub use error::{ErrorKind, Result, StoreError};
 pub use fold::fold;
+pub use search::Hit;
 
 const DB_NAME: &str = "mindfern.db";
 /// Yeni bir sürüm gerektiğinde sona eklenir; eski satırlar değişmez.

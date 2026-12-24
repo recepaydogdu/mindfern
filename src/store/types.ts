@@ -60,3 +60,12 @@ export function errorKind(error: unknown): ErrorKind {
   const kind = (error as { kind?: unknown } | null)?.kind;
   return kinds.includes(kind) ? (kind as ErrorKind) : "other";
 }
+
+/** Aramada bulunan sayfa. */
+export interface Hit {
+  id: string;
+  /** Eşleşen yerden başlayan birkaç satır; yalnız başlık eşleştiyse sayfanın başı. */
+  lines: string[];
+  cut: boolean;
+  inside: boolean;
+}

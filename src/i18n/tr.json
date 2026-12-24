@@ -442,5 +442,15 @@
   "backup.missing": "{count} ek bulunamadı.",
   "export.markdown": "Markdown olarak kaydet",
   "export.failed": "Sayfa kaydedilemedi.",
-  "export.files": "dosyalar"
+  "export.files": "dosyalar",
+  "action.search": "Ara",
+  "search.title": "Sayfalarda ara",
+  "search.hint": "Başlıkta ve yazıda ara",
+  "search.recent": "Son sayfalar",
+  "search.results": "Sonuçlar",
+  "search.count": "{count} sonuç",
+  "search.none": "Uyan sayfa yok.",
+  "search.create": "“{title}” sayfasını oluştur",
+  "search.failed": "Arama yapılamadı. Biraz sonra yeniden dene.",
+  "search.blank": "Bu sayfada henüz yazı yok."
 }

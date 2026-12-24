@@ -28,6 +28,7 @@ import type { Commands } from "../commands";
 import { addFiles, followTimeLink } from "../editor/media";
 import { fileName, toMarkdown } from "../export/markdown";
 import { HistoryPanel } from "../history/HistoryPanel";
+import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
 import { backend, type Restored } from "../store/backend";
 import { errorKind } from "../store/types";
@@ -72,6 +73,7 @@ interface Props {
 type Overlay =
   | { name: "settings" }
   | { name: "menu" | "pageMenu" | "font" | "cover"; id: string; anchor: Anchor }
+  | { name: "search" }
   | { name: "move"; id: string; anchor: Anchor }
   | { name: "icon"; id: string };
 
@@ -241,6 +243,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       setOverlay(undefined);
       create();
     },
+    search: () => setOverlay((open) => (open?.name === "search" ? undefined : { name: "search" })),
     closeWindow: () => void leave(system.hideWindow),
     undo: () => replay("undo"),
     redo: () => replay("redo"),
@@ -620,6 +623,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onMove={move}
               onAdd={create}
               onMenu={(id, anchor) => setOverlay({ name: "menu", id, anchor })}
+              onSearch={run.search}
+              searchKeys={shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined}
               onNew={() => create()}
               onTrash={() => goTo(TRASH)}
               trashOpen={place === TRASH}
@@ -682,6 +687,15 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             onClose={() => setPanel(undefined)}
           />
         </Section>
+      )}
+      {overlay?.name === "search" && (
+        <SearchBox
+          space={space}
+          language={language}
+          onOpen={open}
+          onCreate={(title) => open(commands.createPage({ title }), true)}
+          onClose={() => setOverlay(undefined)}
+        />
       )}
       {overlay?.name === "settings" && (
         <Settings

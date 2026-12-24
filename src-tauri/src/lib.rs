@@ -36,6 +36,8 @@ pub fn run() {
             commands::store_apply,
             commands::page_content,
             commands::page_records,
+            commands::page_search,
+            commands::page_start,
             commands::image_add,
             commands::image_fetch,
             commands::file_add,

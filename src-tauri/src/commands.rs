@@ -1,7 +1,7 @@
 //! Arayüzün çağırabildiği işler.
 
 use crate::store::backup::{self, Attachment, Day, Restored, TextFile};
-use crate::store::{ErrorKind, FileInfo, Op, Result, Snapshot, Store, StoreError, Table};
+use crate::store::{ErrorKind, FileInfo, Hit, Op, Result, Snapshot, Store, StoreError, Table};
 use crate::{files, images};
 use serde_json::{Map, Value};
 use std::{
@@ -86,6 +86,17 @@ pub async fn page_records(
         opened(store)?.page_records(table, &page)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn page_search(app: AppHandle, query: String) -> Result<Vec<Hit>> {
+    run(app, move |_, store| opened(store)?.search(&query)).await
+}
+
+/// Aramadaki önizleme için sayfanın ilk satırları.
+#[tauri::command]
+pub async fn page_start(app: AppHandle, id: String) -> Result<Vec<String>> {
+    run(app, move |_, store| opened(store)?.page_start(&id)).await
 }
 
 /// Gövdede gelen resmi saklar.

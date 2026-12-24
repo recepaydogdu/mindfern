@@ -368,6 +368,94 @@ fn ten_thousand_pages_open_quickly() {
     );
     assert_eq!(count(&store, "SELECT count(*) FROM pages"), 10_000);
     assert!(time < Duration::from_secs(2), "{time:?}");
+    for query in [
+        "isik",
+        "metni 9999",
+        "sayfa 77",
+        "i",
+        "zzzz",
+        "sayfa ornek isik metni",
+    ] {
+        let start = Instant::now();
+        let hits = store.search(query).unwrap().len();
+        let time = start.elapsed();
+        println!("  \"{query}\": {hits} sonuç, {time:?}");
+        assert!(time < Duration::from_secs(1), "{query}: {time:?}");
+    }
+}
+
+#[test]
+fn search_finds_titles_first_and_ignores_turkish_marks() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let page = |id: &str, title: &str, edited: i64| {
+        put(
+            Table::Pages,
+            id,
+            json!({ "title": title, "edited_at": edited }),
+        )
+    };
+    let synced = Op::Content {
+        id: "host".into(),
+        content: json!([]),
+        text: "".into(),
+        links: vec!["shared".into()],
+        tasks: vec![],
+    };
+    store
+        .apply(&[
+            page("body", "Notlar", 9),
+            content(
+                "body",
+                "giriş\nbahçede Işıklar yandı\nson 100%\nbir \"tırnak\"",
+            ),
+            page("exact", "Işıklar", 1),
+            page("start", "ışıklar ve sesler", 2),
+            page("middle", "Kapalı IŞIKLAR", 3),
+            page("part", "Altışıklar", 4),
+            page("trash", "Işıklar", 5),
+            put(Table::Pages, "trash", json!({ "trashed_at": 1 })),
+            put(Table::Pages, "shared", json!({ "kind": "synced" })),
+            content("shared", "ortak pusula"),
+            page("host", "Ev", 6),
+            synced,
+        ])
+        .unwrap();
+    let ids = |query: &str| -> Vec<String> {
+        let hits = store.search(query).unwrap();
+        hits.into_iter().map(|hit| hit.id).collect()
+    };
+    assert_eq!(ids("isiklar"), ["exact", "start", "middle", "part", "body"]);
+    assert_eq!(ids("  İŞIKLAR sesler "), ["start"]);
+    // Sözcüklerin biri başlıkta, öteki yazıda olabilir.
+    assert_eq!(ids("notlar yandi"), ["body"]);
+    assert_eq!(ids("ev"), ["host"]);
+    assert_eq!(ids("ve isik"), ["start"]);
+    assert_eq!(ids("pusula"), ["host"]);
+    assert_eq!(ids("0%"), ["body"]);
+    assert_eq!(ids("\"tirnak\""), ["body"]);
+    assert_eq!(ids("NOT OR AND"), Vec::<String>::new());
+    assert_eq!(ids("yok*"), Vec::<String>::new());
+    assert!(ids("  ").is_empty());
+
+    let hit = &store.search("bahce isik").unwrap()[0];
+    assert!(hit.inside && hit.cut);
+    assert_eq!(hit.lines[0], "bahçede Işıklar yandı");
+    assert_eq!(hit.lines.len(), 3);
+    assert_eq!(store.page_start("body").unwrap()[0], "giriş");
+    assert!(store.page_start("exact").unwrap().is_empty());
+
+    store
+        .apply(&[content(
+            "exact",
+            &format!("{}hedef{}", "ç ".repeat(900), " x".repeat(900)),
+        )])
+        .unwrap();
+    let line = &store.search("hedef").unwrap()[0].lines[0];
+    assert!(
+        line.contains("hedef") && line.chars().count() < 610,
+        "{line}"
+    );
 }
 
 #[test]

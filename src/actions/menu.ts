@@ -23,7 +23,7 @@ const MENUS: { title: MessageKey; items: Entry[] }[] = [
     title: "menu.app",
     items: [native("about"), "-", "settings", "-", native("hide"), native("hideOthers"), native("showAll"), "-", "quit"],
   },
-  { title: "menu.file", items: ["newPage", "-", "closeWindow"] },
+  { title: "menu.file", items: ["newPage", "search", "-", "closeWindow"] },
   {
     title: "menu.edit",
     items: ["undo", "redo", "-", native("cut"), native("copy"), native("paste"), native("selectAll"), "-", "find"],

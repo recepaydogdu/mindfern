@@ -1,5 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { FileInfo, Json, Op, Snapshot, Version } from "./types";
+import type { FileInfo, Hit, Json, Op, Snapshot, Version } from "./types";
 
 export type TextFile = { path: string; text: string };
 export type Attachment = { path: string; id: string };
@@ -28,6 +28,8 @@ export const backend = {
   revealFile: (path: string) => invoke<void>("file_reveal", { path }),
   /** YouTube oynatıcısını taşıyan, yalnız bu bilgisayardan görünen sayfanın adresi. */
   playerAddress: () => invoke<string>("player_address"),
+  search: (query: string) => invoke<Hit[]>("page_search", { query }),
+  pageStart: (id: string) => invoke<string[]>("page_start", { id }),
   versions: (page: string) => invoke<Version[]>("page_records", { table: "versions", page }),
   clean: () => invoke<void>("store_clean"),
   /** Bugünün yedeği yoksa alır. */

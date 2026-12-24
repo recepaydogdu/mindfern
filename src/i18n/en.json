@@ -442,5 +442,15 @@
   "backup.missing": "{count} attachments weren't found.",
   "export.markdown": "Save as Markdown",
   "export.failed": "Couldn't save the page.",
-  "export.files": "files"
+  "export.files": "files",
+  "action.search": "Search",
+  "search.title": "Search pages",
+  "search.hint": "Search titles and text",
+  "search.recent": "Recent pages",
+  "search.results": "Results",
+  "search.count": "{count} results",
+  "search.none": "No matching pages.",
+  "search.create": "Create a page called “{title}”",
+  "search.failed": "Search didn't work. Try again in a moment.",
+  "search.blank": "This page has no text yet."
 }

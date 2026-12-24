@@ -1,21 +1,29 @@
-import { GearSix, NotePencil, Plus, Trash } from "@phosphor-icons/react";
+import { GearSix, MagnifyingGlass, NotePencil, Plus, Trash } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
 import { PageIcon } from "../ui/PageIcon";
 import { PageTree } from "./PageTree";
 
 interface Props extends ComponentProps<typeof PageTree> {
+  onSearch: () => void;
+  /** Aramanın tuşu, ekranda yazıldığı gibi. */
+  searchKeys?: string;
   onNew: () => void;
   onTrash: () => void;
   trashOpen: boolean;
   onSettings: () => void;
 }
 
-export function Sidebar({ onNew, onTrash, trashOpen, onSettings, ...tree }: Props) {
+export function Sidebar({ onSearch, searchKeys, onNew, onTrash, trashOpen, onSettings, ...tree }: Props) {
   const t = useTranslate();
   const pinned = tree.space.pinned();
   return (
     <>
+      <button type="button" className="sidebar-search" onClick={onSearch}>
+        <MagnifyingGlass aria-hidden />
+        <span>{t("action.search")}</span>
+        {searchKeys && <span aria-hidden>{searchKeys}</span>}
+      </button>
       <div className="sidebar-scroll" data-scroll>
         {pinned.length > 0 && (
           <section className="pinned" aria-labelledby="pinned-title">
