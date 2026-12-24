@@ -1,0 +1,359 @@
+/*
+ * Mindfern'in bütün stil değerleri burada durur.
+ * Bileşenlerde renk veya ölçü yazılmaz, bu değişkenler kullanılır.
+ */
+
+:root {
+  --font-text: "Wix Madefor Text Variable", system-ui, sans-serif;
+  --font-display: "Wix Madefor Display Variable", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --text-size: 16px;
+  --text-line: 1.66;
+  --text-spacing: -0.003em;
+  --title-size: 38px;
+  --title-line: 1.14;
+  --title-weight: 690;
+  --title-spacing: -0.031em;
+  --ui-size: 13.5px;
+  --ui-size-small: 12.5px;
+
+  --sidebar-width: 250px;
+  --sidebar-top: 54px;
+  --sidebar-gap: 10px;
+  --row-height: 31px;
+  --row-radius: 8px;
+  --paper-gap: 10px;
+  --paper-radius: 16px;
+  --topbar-height: 52px;
+  --page-width: 688px;
+  --page-side: 76px;
+  --page-bottom: 150px;
+
+  --line: color-mix(in srgb, var(--text) 11%, transparent);
+  --line-strong: color-mix(in srgb, var(--text) 21%, transparent);
+  --wash: color-mix(in srgb, var(--text) 5%, transparent);
+  --wash-strong: color-mix(in srgb, var(--text) 9%, transparent);
+  --ink-wash: color-mix(in srgb, var(--ink) 9%, transparent);
+  --shadow: #00000059;
+  --shadow-paper: 0 0 0 0.5px var(--line-strong), 0 18px 40px -26px var(--shadow);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --time-press: 0.14s;
+  --time-fast: 0.18s;
+  --time-menu: 0.2s;
+  --time-panel: 0.26s;
+}
+
+:root[data-mode="light"],
+[data-mode="light"][data-paper="soft"] {
+  color-scheme: light;
+  --desk: #dfe1dd;
+  --paper: #eff0ec;
+  --raised: #f6f7f3;
+  --text: #2c302e;
+  --text-2: #4f5551;
+  --text-3: #5a605c;
+  --ink: #2b646a;
+  --on-ink: #f6f7f3;
+}
+
+[data-mode="light"][data-paper="notebook"] {
+  color-scheme: light;
+  --desk: #e0d5c1;
+  --paper: #f3ead9;
+  --raised: #f8f1e3;
+  --text: #35291c;
+  --text-2: #5a4b3a;
+  --text-3: #64553f;
+  --ink: #8a4219;
+  --on-ink: #fdf7ea;
+}
+
+[data-mode="light"][data-paper="cream"] {
+  color-scheme: light;
+  --desk: #e9e1d2;
+  --paper: #f8f3e9;
+  --raised: #fcf8f0;
+  --text: #2f2a22;
+  --text-2: #574f43;
+  --text-3: #625a4d;
+  --ink: #7a4a22;
+  --on-ink: #fcf8f0;
+}
+
+[data-mode="light"][data-paper="kraft"] {
+  color-scheme: light;
+  --desk: #b8976c;
+  --paper: #cfb18a;
+  --raised: #d9bf9b;
+  --text: #2a1c0d;
+  --text-2: #432f19;
+  --text-3: #443019;
+  --ink: #5a2a10;
+  --on-ink: #f3e4cd;
+}
+
+[data-mode="light"][data-paper="sketch"] {
+  color-scheme: light;
+  --desk: #d9d8d3;
+  --paper: #f1efe8;
+  --raised: #f8f6f0;
+  --text: #262626;
+  --text-2: #4b4b48;
+  --text-3: #595854;
+  --ink: #3a3a3a;
+  --on-ink: #f8f6f0;
+}
+
+[data-mode="light"][data-paper="rice"] {
+  color-scheme: light;
+  --desk: #dcdfd0;
+  --paper: #f4f4e8;
+  --raised: #faf9f0;
+  --text: #2c3023;
+  --text-2: #4f5542;
+  --text-3: #5b604d;
+  --ink: #58652a;
+  --on-ink: #faf9f0;
+}
+
+[data-mode="light"][data-paper="mist"] {
+  color-scheme: light;
+  --desk: #d5dce4;
+  --paper: #edf1f5;
+  --raised: #f6f8fb;
+  --text: #232b35;
+  --text-2: #475260;
+  --text-3: #535e6c;
+  --ink: #2f5b8c;
+  --on-ink: #f6f8fb;
+}
+
+[data-mode="light"][data-paper="sage"] {
+  color-scheme: light;
+  --desk: #d2dccf;
+  --paper: #eaf0e7;
+  --raised: #f4f8f2;
+  --text: #232d24;
+  --text-2: #46533f;
+  --text-3: #525e4c;
+  --ink: #2f6844;
+  --on-ink: #f4f8f2;
+}
+
+[data-mode="light"][data-paper="rose"] {
+  color-scheme: light;
+  --desk: #e6d5d0;
+  --paper: #f6ebe7;
+  --raised: #fbf4f1;
+  --text: #34262a;
+  --text-2: #5b474a;
+  --text-3: #665155;
+  --ink: #943f4c;
+  --on-ink: #fbf4f1;
+}
+
+[data-mode="light"][data-paper="lilac"] {
+  color-scheme: light;
+  --desk: #dad6e4;
+  --paper: #efecf5;
+  --raised: #f7f5fb;
+  --text: #2b2735;
+  --text-2: #504a60;
+  --text-3: #5c556c;
+  --ink: #604a92;
+  --on-ink: #f7f5fb;
+}
+
+[data-mode="light"][data-paper="white"] {
+  color-scheme: light;
+  --desk: #e7e8e8;
+  --paper: #fcfcfb;
+  --raised: #ffffff;
+  --text: #1f2223;
+  --text-2: #4c5153;
+  --text-3: #5d6264;
+  --ink: #2b646a;
+  --on-ink: #ffffff;
+}
+
+:root[data-mode="dark"],
+[data-mode="dark"][data-paper="soft"] {
+  color-scheme: dark;
+  --desk: #1a1b1d;
+  --paper: #242628;
+  --raised: #2d3033;
+  --text: #d6d5cf;
+  --text-2: #aeb0ab;
+  --text-3: #979993;
+  --ink: #8fbcae;
+  --on-ink: #16211e;
+}
+
+[data-mode="dark"][data-paper="night"] {
+  color-scheme: dark;
+  --desk: #1a1b1d;
+  --paper: #242628;
+  --raised: #2d3033;
+  --text: #d6d5cf;
+  --text-2: #aeb0ab;
+  --text-3: #979993;
+  --ink: #8fbcae;
+  --on-ink: #16211e;
+}
+
+[data-mode="dark"][data-paper="notebook"] {
+  color-scheme: dark;
+  --desk: #1b1713;
+  --paper: #28221c;
+  --raised: #322b24;
+  --text: #ddd2c0;
+  --text-2: #b7a994;
+  --text-3: #a19480;
+  --ink: #dba177;
+  --on-ink: #1b1713;
+}
+
+[data-mode="dark"][data-paper="cream"] {
+  color-scheme: dark;
+  --desk: #1a1815;
+  --paper: #25221e;
+  --raised: #2f2b26;
+  --text: #dcd5c8;
+  --text-2: #b3aa9b;
+  --text-3: #9c9486;
+  --ink: #d5a877;
+  --on-ink: #1a1815;
+}
+
+[data-mode="dark"][data-paper="kraft"] {
+  color-scheme: dark;
+  --desk: #1c140c;
+  --paper: #2f2316;
+  --raised: #3a2c1d;
+  --text: #e2cfb3;
+  --text-2: #c0a888;
+  --text-3: #b09877;
+  --ink: #e0a878;
+  --on-ink: #1c140c;
+}
+
+[data-mode="dark"][data-paper="sketch"] {
+  color-scheme: dark;
+  --desk: #18181a;
+  --paper: #232324;
+  --raised: #2d2d2e;
+  --text: #dad8d2;
+  --text-2: #b0aea8;
+  --text-3: #999791;
+  --ink: #cfcdc6;
+  --on-ink: #18181a;
+}
+
+[data-mode="dark"][data-paper="rice"] {
+  color-scheme: dark;
+  --desk: #181a14;
+  --paper: #23261d;
+  --raised: #2d3126;
+  --text: #d6d8c6;
+  --text-2: #abb09a;
+  --text-3: #969b86;
+  --ink: #b5c37e;
+  --on-ink: #181a14;
+}
+
+[data-mode="dark"][data-paper="mist"] {
+  color-scheme: dark;
+  --desk: #141920;
+  --paper: #1e242d;
+  --raised: #272f39;
+  --text: #d2d9e2;
+  --text-2: #a3adb9;
+  --text-3: #8d97a4;
+  --ink: #93b8e2;
+  --on-ink: #141920;
+}
+
+[data-mode="dark"][data-paper="sage"] {
+  color-scheme: dark;
+  --desk: #151a15;
+  --paper: #1f261f;
+  --raised: #283028;
+  --text: #d0d9ce;
+  --text-2: #a1ae9e;
+  --text-3: #8c998a;
+  --ink: #8fc79c;
+  --on-ink: #151a15;
+}
+
+[data-mode="dark"][data-paper="rose"] {
+  color-scheme: dark;
+  --desk: #1c1617;
+  --paper: #282021;
+  --raised: #33292a;
+  --text: #dfd1d0;
+  --text-2: #b6a4a4;
+  --text-3: #a18f8f;
+  --ink: #e2a0a5;
+  --on-ink: #1c1617;
+}
+
+[data-mode="dark"][data-paper="lilac"] {
+  color-scheme: dark;
+  --desk: #18161e;
+  --paper: #221f2b;
+  --raised: #2c2836;
+  --text: #d7d3e0;
+  --text-2: #aba4b9;
+  --text-3: #968fa5;
+  --ink: #bba8e6;
+  --on-ink: #18161e;
+}
+
+[data-mode="dark"][data-paper="white"] {
+  color-scheme: dark;
+  --desk: #0e0f10;
+  --paper: #17191a;
+  --raised: #212425;
+  --text: #dfe1e1;
+  --text-2: #a9adae;
+  --text-3: #909596;
+  --ink: #83bfc0;
+  --on-ink: #0e0f10;
+}
+
+[data-mode="dark"][data-paper="blueprint"] {
+  color-scheme: dark;
+  --desk: #12304f;
+  --paper: #1b426b;
+  --raised: #24507d;
+  --text: #e3edf6;
+  --text-2: #b9cfe3;
+  --text-3: #a9c2da;
+  --ink: #f0d58a;
+  --on-ink: #12304f;
+}
+
+[data-mode="dark"][data-paper="board"] {
+  color-scheme: dark;
+  --desk: #1c2622;
+  --paper: #28352f;
+  --raised: #324139;
+  --text: #e1e8dd;
+  --text-2: #b4c1b3;
+  --text-3: #a2b0a2;
+  --ink: #f0cf85;
+  --on-ink: #1c2622;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
