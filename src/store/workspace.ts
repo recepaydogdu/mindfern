@@ -1,0 +1,130 @@
+import { generateKeyBetween } from "fractional-indexing";
+import { Saver } from "./saver";
+import type { Json, Op, Page, PagePatch, Snapshot, Task } from "./types";
+
+const BLANK: Omit<Page, "id"> = {
+  kind: "page",
+  title: "",
+  icon: null,
+  cover: null,
+  parent: null,
+  position: "a0",
+  props: null,
+  fields: null,
+  views: null,
+  style: null,
+  pinned: false,
+  locked: false,
+  template: false,
+  created_at: 0,
+  edited_at: 0,
+  trashed_at: null,
+};
+
+const byPosition = (a: Page, b: Page) =>
+  a.position < b.position ? -1 : a.position > b.position ? 1 : a.id < b.id ? -1 : 1;
+
+type PageChange = { id: string; set: PagePatch };
+
+/** Açık çalışma alanının bellekteki hâli. Değişen her şey kayıt kuyruğuna da girer. */
+export class Workspace {
+  readonly saver: Saver;
+  /** Her değişiklikte artar; ekran bununla yenilenir. */
+  version = 0;
+  private readonly pages = new Map<string, Page>();
+  private readonly settings: Record<string, Json>;
+  private readonly contents = new Map<string, Json>();
+  private readonly listeners = new Set<() => void>();
+
+  constructor(
+    snapshot: Snapshot,
+    private readonly io: { apply: (ops: Op[]) => Promise<void>; content: (id: string) => Promise<Json> },
+  ) {
+    for (const page of snapshot.pages) this.pages.set(page.id, page);
+    this.settings = { ...snapshot.settings };
+    this.saver = new Saver(io.apply, () => this.notify());
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+
+  page(id: string): Page | undefined {
+    return this.pages.get(id);
+  }
+
+  setting(id: string): Json | undefined {
+    return this.settings[id];
+  }
+
+  /** Çöpte olmayan alt sayfalar, sırasıyla. */
+  children(parent: string | null): Page[] {
+    return [...this.pages.values()].filter((p) => p.parent === parent && p.trashed_at === null).sort(byPosition);
+  }
+
+  /** `page`, `ancestor` sayfasının kendisi veya altındaki bir sayfa mı? */
+  isInside(page: string, ancestor: string): boolean {
+    const seen = new Set<string>();
+    for (let id: string | null = page; id && !seen.has(id); id = this.pages.get(id)?.parent ?? null) {
+      if (id === ancestor) return true;
+      seen.add(id);
+    }
+    return false;
+  }
+
+  /** Verilen yere konacak sayfanın sıra değeri. */
+  positionAt(parent: string | null, index: number, moving?: string): string {
+    const siblings = this.children(parent).filter((p) => p.id !== moving);
+    const before = siblings[index - 1]?.position ?? null;
+    // Aynı sıra değerini taşıyan komşular olabilir; arasına girilemeyenler atlanır.
+    const after = siblings.slice(Math.max(0, index)).find((p) => before === null || p.position > before);
+    return generateKeyBetween(before, after?.position ?? null);
+  }
+
+  /** Sayfa kayıtlarını değiştirir ve aynı değişikliği geri alacak kaydı döndürür. */
+  putPages(changes: PageChange[]): PageChange[] {
+    const inverse: PageChange[] = [];
+    for (const { id, set } of changes) {
+      const old = this.pages.get(id);
+      inverse.unshift({
+        id,
+        set: old
+          ? Object.fromEntries(Object.keys(set).map((key) => [key, old[key as keyof Page]]))
+          : { trashed_at: Date.now() },
+      });
+      this.pages.set(id, { ...(old ?? { ...BLANK, id }), ...set });
+    }
+    this.saver.push(changes.map(({ id, set }) => ({ op: "put", table: "pages", id, set })));
+    this.notify();
+    return inverse;
+  }
+
+  putSetting(id: string, value: Json) {
+    this.settings[id] = value;
+    this.saver.push([{ op: "put", table: "settings", id, set: { value } }]);
+    this.notify();
+  }
+
+  async content(id: string): Promise<Json> {
+    if (this.contents.has(id)) return this.contents.get(id)!;
+    const loaded = await this.io.content(id);
+    // Okuma sürerken yazılan yeni içerik eskisiyle ezilmez.
+    if (!this.contents.has(id)) this.contents.set(id, loaded);
+    return this.contents.get(id)!;
+  }
+
+  putContent(id: string, content: Json, text: string, links: string[], tasks: Task[]) {
+    const page = this.pages.get(id);
+    if (!page) throw new Error("Sayfa bulunamadı");
+    this.contents.set(id, content);
+    this.pages.set(id, { ...page, edited_at: Date.now() });
+    this.saver.push([{ op: "content", id, content, text, links, tasks }]);
+    this.notify();
+  }
+
+  private notify() {
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
+}

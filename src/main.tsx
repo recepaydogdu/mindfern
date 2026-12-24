@@ -4,8 +4,8 @@ import "./theme/theme.css";
 import "./shell/shell.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { App } from "./App";
 import { pickLanguage } from "./i18n";
-import { Shell } from "./shell/Shell";
 import { followSystemMode } from "./theme/mode";
 
 const language = pickLanguage(navigator.languages);
@@ -14,6 +14,6 @@ followSystemMode(document.documentElement, matchMedia("(prefers-color-scheme: da
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Shell language={language} />
+    <App language={language} />
   </StrictMode>,
 );

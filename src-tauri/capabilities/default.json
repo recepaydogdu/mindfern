@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Ana pencerenin izinleri",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize", "core:window:allow-destroy"]
 }

@@ -3,5 +3,21 @@
   "sidebar.pages": "Pages",
   "sidebar.empty": "No pages yet",
   "start.title": "Mindfern",
-  "start.body": "Your notes stay on this computer. The editor for your first page is coming here soon."
+  "start.body": "Your notes stay on this computer. Create a page to begin.",
+  "sidebar.new": "New page",
+  "page.untitled": "Untitled",
+  "page.title": "Page title",
+  "save.failed": "Your latest changes aren't saved yet. They're still on screen and we keep trying. If you close the app now, they may be lost.",
+  "save.full": "Couldn't save because the disk is full. Your changes are still on screen and will save once there's space.",
+  "save.rejected": "One change couldn't be saved. Your other notes are safe.",
+  "save.retry": "Try again",
+  "save.dismiss": "OK",
+  "recover.corrupt.title": "Your notes couldn't be read",
+  "recover.corrupt.body": "The data file looks damaged. It hasn't been touched. If you start empty, the old file isn't deleted; it's kept in the same folder under a new name.",
+  "recover.tooNew.title": "These notes were written by a newer Mindfern",
+  "recover.tooNew.body": "Your notes are still there. Update Mindfern to open them.",
+  "recover.other.title": "Your notes couldn't be opened",
+  "recover.other.body": "Your notes haven't been touched. The problem may be temporary, so try again.",
+  "recover.retry": "Try again",
+  "recover.fresh": "Keep the old file and start empty"
 }

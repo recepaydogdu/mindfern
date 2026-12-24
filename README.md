@@ -4,7 +4,7 @@
 
 Notların kendi bilgisayarında durduğu bir not uygulaması. Hesap ve internet gerekmez.
 
-**Durum:** yapım aşamasında. Şu an yalnız boş pencere var, henüz not alınamaz.
+**Durum:** yapım aşamasında. Sayfa açılıp adlandırılabiliyor ve bilgisayarda saklanıyor; metin editörü henüz yok.
 
 ## Hedeflenenler
 
@@ -30,9 +30,12 @@ npm run app:build  # Mindfern.app
 | Klasör | İçinde |
 |---|---|
 | `src/` | Arayüz (React, TypeScript) |
+| `src/commands/` | Bütün değişikliklerin geçtiği komutlar ve geri alma |
+| `src/store/` | Bellekteki sayfalar ve kayıt kuyruğu |
 | `src/theme/theme.css` | Bütün renk, ölçü ve süre değerleri |
 | `src/i18n/` | Türkçe ve İngilizce metinler |
 | `src-tauri/` | Uygulama çekirdeği (Rust, Tauri 2) |
+| `src-tauri/src/store/` | SQLite dosyası, ekler, arama dizini |
 | `tests/` | Testler |
 | `licenses/` | Kullanılan parçaların lisansları |
 

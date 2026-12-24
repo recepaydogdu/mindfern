@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { messages, pickLanguage } from "../src/i18n";
+import { Commands } from "../src/commands";
+import { Recovery } from "../src/shell/Recovery";
 import { Shell } from "../src/shell/Shell";
+import { Workspace } from "../src/store/workspace";
 
 const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
 
@@ -24,7 +27,17 @@ describe("uygulama", () => {
   });
 
   it("ilk ekran seçilen dilde çizilir", () => {
-    expect(renderToStaticMarkup(<Shell language="tr" />)).toContain("Henüz sayfa yok");
-    expect(renderToStaticMarkup(<Shell language="en" />)).toContain("No pages yet");
+    const space = new Workspace({ pages: [], settings: {} }, { apply: async () => {}, content: async () => null });
+    const shell = { space, commands: new Commands(space) };
+    expect(renderToStaticMarkup(<Shell language="tr" {...shell} />)).toContain("Henüz sayfa yok");
+    expect(renderToStaticMarkup(<Shell language="en" {...shell} />)).toContain("No pages yet");
+  });
+
+  it("boş başlama yalnız veri okunamadığında önerilir", () => {
+    const draw = (kind: "corrupt" | "tooNew" | "other") =>
+      renderToStaticMarkup(<Recovery language="tr" kind={kind} onRetry={() => {}} onStartFresh={() => {}} />);
+    expect(draw("corrupt")).toContain("boş başla");
+    expect(draw("tooNew")).not.toContain("boş başla");
+    expect(draw("other")).not.toContain("boş başla");
   });
 });

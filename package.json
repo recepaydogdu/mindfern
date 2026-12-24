@@ -17,6 +17,7 @@
     "@fontsource-variable/wix-madefor-display": "5.3.1",
     "@fontsource-variable/wix-madefor-text": "5.3.1",
     "@tauri-apps/api": "2.13.0",
+    "fractional-indexing": "4.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

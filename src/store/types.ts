@@ -1,0 +1,46 @@
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
+/** Sayfa, veritabanı, satır, tahta ve hesap tablosu aynı türden kayıttır. */
+export interface Page {
+  id: string;
+  kind: string;
+  title: string;
+  icon: Json;
+  cover: Json;
+  parent: string | null;
+  /** Kesirli sıra: taşımada yalnız taşınan kayıt değişir. */
+  position: string;
+  props: Json;
+  fields: Json;
+  views: Json;
+  style: Json;
+  pinned: boolean;
+  locked: boolean;
+  template: boolean;
+  created_at: number;
+  edited_at: number;
+  trashed_at: number | null;
+}
+
+export type PagePatch = Partial<Omit<Page, "id">>;
+export type Table = "pages" | "comments" | "versions" | "chats" | "settings";
+export type Task = { block: string; text: string; done: boolean };
+
+export type Op =
+  | { op: "put"; table: Table; id: string; set: Record<string, unknown> }
+  | { op: "content"; id: string; content: Json; text: string; links: string[]; tasks: Task[] }
+  | { op: "erase"; table: Table; ids: string[] };
+
+export interface Snapshot {
+  pages: Page[];
+  settings: Record<string, Json>;
+}
+
+export type ErrorKind = "full" | "corrupt" | "tooNew" | "invalid" | "other";
+
+const kinds: readonly unknown[] = ["full", "corrupt", "tooNew", "invalid", "other"];
+
+export function errorKind(error: unknown): ErrorKind {
+  const kind = (error as { kind?: unknown } | null)?.kind;
+  return kinds.includes(kind) ? (kind as ErrorKind) : "other";
+}

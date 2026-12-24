@@ -1,0 +1,553 @@
+//! Notların durduğu SQLite dosyası ve ek dosyaları.
+//! Her değişiklik [`Store::apply`] ile, ya bütünüyle ya da hiç yazılmaz.
+
+mod error;
+mod fold;
+
+use rusqlite::{params, types::Value as Sql, Connection, OptionalExtension, Transaction};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub use error::{ErrorKind, Result, StoreError};
+pub use fold::fold;
+
+const DB_NAME: &str = "mindfern.db";
+/// Yeni bir sürüm gerektiğinde sona eklenir; eski satırlar değişmez.
+const MIGRATIONS: &[&str] = &[include_str!("schema.sql")];
+pub const MAX_FILE_SIZE: usize = 25 * 1024 * 1024;
+
+pub struct Store {
+    db: Connection,
+    dir: PathBuf,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Table {
+    Pages,
+    Comments,
+    Versions,
+    Chats,
+    Settings,
+}
+
+#[derive(Clone, Copy)]
+enum Column {
+    Text,
+    OptionalText,
+    Json,
+    Flag,
+    Time,
+    OptionalTime,
+}
+
+impl Table {
+    fn name(self) -> &'static str {
+        match self {
+            Table::Pages => "pages",
+            Table::Comments => "comments",
+            Table::Versions => "versions",
+            Table::Chats => "chats",
+            Table::Settings => "settings",
+        }
+    }
+
+    /// Dışarıdan değiştirilebilen sütunlar. Listede olmayan ad reddedilir.
+    fn columns(self) -> &'static [(&'static str, Column)] {
+        use Column::*;
+        match self {
+            Table::Pages => &[
+                ("kind", Text),
+                ("title", Text),
+                ("icon", Json),
+                ("cover", Json),
+                ("parent", OptionalText),
+                ("position", Text),
+                ("props", Json),
+                ("fields", Json),
+                ("views", Json),
+                ("style", Json),
+                ("pinned", Flag),
+                ("locked", Flag),
+                ("template", Flag),
+                ("created_at", Time),
+                ("edited_at", Time),
+                ("trashed_at", OptionalTime),
+            ],
+            Table::Comments => &[
+                ("page", Text),
+                ("parent", OptionalText),
+                ("anchor", Json),
+                ("text", Text),
+                ("created_at", Time),
+                ("resolved_at", OptionalTime),
+            ],
+            Table::Versions => &[
+                ("page", Text),
+                ("title", Text),
+                ("content", Json),
+                ("created_at", Time),
+            ],
+            Table::Chats => &[
+                ("title", Text),
+                ("page", OptionalText),
+                ("messages", Json),
+                ("created_at", Time),
+                ("edited_at", Time),
+            ],
+            Table::Settings => &[("value", Json)],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Task {
+    pub block: String,
+    pub text: String,
+    pub done: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum Op {
+    /// Kaydı oluşturur veya yalnız verilen alanlarını değiştirir.
+    Put {
+        table: Table,
+        id: String,
+        set: Map<String, Value>,
+    },
+    /// Sayfanın içeriğini ve ondan çıkarılan bağlantı, iş ve arama bilgisini birlikte yazar.
+    Content {
+        id: String,
+        content: Value,
+        text: String,
+        links: Vec<String>,
+        tasks: Vec<Task>,
+    },
+    /// Kalıcı siler.
+    Erase { table: Table, ids: Vec<String> },
+}
+
+#[derive(Debug, Serialize)]
+pub struct Snapshot {
+    pub pages: Vec<Map<String, Value>>,
+    pub settings: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FileInfo {
+    pub id: String,
+    pub name: String,
+    pub mime: String,
+    pub size: usize,
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+impl Store {
+    pub fn open(dir: &Path) -> Result<Self> {
+        fs::create_dir_all(dir.join("files"))?;
+        let path = dir.join(DB_NAME);
+        let mut db = Connection::open(&path)?;
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        db.pragma_update(None, "journal_mode", "WAL")?;
+        db.pragma_update(None, "synchronous", "FULL")?;
+        db.pragma_update(None, "foreign_keys", true)?;
+
+        let health: String = db.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+        if health != "ok" {
+            return Err(StoreError {
+                kind: ErrorKind::Corrupt,
+                message: health,
+            });
+        }
+        migrate(&mut db, dir)?;
+        Ok(Self {
+            db,
+            dir: dir.to_owned(),
+        })
+    }
+
+    /// Okunamayan veri dosyasını silmeden kenara koyar ve boş bir depo açar.
+    pub fn start_fresh(dir: &Path) -> Result<Self> {
+        let stamp = now();
+        for suffix in ["", "-wal", "-shm"] {
+            let from = dir.join(format!("{DB_NAME}{suffix}"));
+            if from.exists() {
+                fs::rename(
+                    from,
+                    dir.join(format!("mindfern-okunamayan-{stamp}.db{suffix}")),
+                )?;
+            }
+        }
+        Self::open(dir)
+    }
+
+    /// Sayfa içerikleri dışında, arayüzün açılışta gerek duyduğu her şey.
+    pub fn snapshot(&self) -> Result<Snapshot> {
+        let mut settings = Map::new();
+        let mut query = self.db.prepare("SELECT id, value FROM settings")?;
+        let mut rows = query.query([])?;
+        while let Some(row) = rows.next()? {
+            settings.insert(row.get(0)?, parse(row.get(1)?)?);
+        }
+        Ok(Snapshot {
+            pages: self.records(Table::Pages, None)?,
+            settings,
+        })
+    }
+
+    pub fn page_records(&self, table: Table, page: &str) -> Result<Vec<Map<String, Value>>> {
+        if !matches!(table, Table::Comments | Table::Versions | Table::Chats) {
+            return Err(StoreError::invalid("bu tablo sayfaya göre okunmaz"));
+        }
+        self.records(table, Some(page))
+    }
+
+    fn records(&self, table: Table, page: Option<&str>) -> Result<Vec<Map<String, Value>>> {
+        let columns = table.columns();
+        let names: Vec<_> = columns.iter().map(|c| c.0).collect();
+        let filter = if page.is_some() {
+            "WHERE page = ?1"
+        } else {
+            ""
+        };
+        let order = if table == Table::Pages {
+            "position, id"
+        } else {
+            "created_at, id"
+        };
+        let sql = format!(
+            "SELECT id, {} FROM {} {filter} ORDER BY {order}",
+            names.join(", "),
+            table.name()
+        );
+        let mut query = self.db.prepare(&sql)?;
+        let mut rows = query.query(rusqlite::params_from_iter(page))?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            let mut record = Map::new();
+            record.insert("id".into(), Value::String(row.get(0)?));
+            for (i, (name, column)) in columns.iter().enumerate() {
+                let value = match (row.get::<_, Sql>(i + 1)?, column) {
+                    (Sql::Null, _) => Value::Null,
+                    (Sql::Text(text), Column::Json) => parse(text)?,
+                    (Sql::Text(text), _) => Value::String(text),
+                    (Sql::Integer(n), Column::Flag) => Value::Bool(n != 0),
+                    (Sql::Integer(n), _) => n.into(),
+                    _ => {
+                        return Err(StoreError {
+                            kind: ErrorKind::Corrupt,
+                            message: format!("{name} okunamadı"),
+                        })
+                    }
+                };
+                record.insert((*name).into(), value);
+            }
+            out.push(record);
+        }
+        Ok(out)
+    }
+
+    pub fn content(&self, page: &str) -> Result<Option<Value>> {
+        let text: Option<String> = self
+            .db
+            .query_row(
+                "SELECT content FROM contents WHERE page = ?1",
+                [page],
+                |r| r.get(0),
+            )
+            .optional()?;
+        text.map(parse).transpose()
+    }
+
+    /// Bütün işlemleri tek seferde yazar. Biri bile olmazsa hiçbiri yazılmaz.
+    pub fn apply(&mut self, ops: &[Op]) -> Result<()> {
+        let tx = self
+            .db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let device: String =
+            tx.query_row("SELECT value FROM meta WHERE key = 'device'", [], |r| {
+                r.get(0)
+            })?;
+        let mut rev: i64 = tx.query_row(
+            "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'rev'",
+            [],
+            |r| r.get(0),
+        )?;
+        for op in ops {
+            rev += 1;
+            Writer {
+                tx: &tx,
+                rev,
+                time: now(),
+                device: &device,
+            }
+            .write(op)?;
+        }
+        tx.execute(
+            "UPDATE meta SET value = ?1 WHERE key = 'rev'",
+            [rev.to_string()],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Dosyayı içeriğinin özetiyle saklar; aynı dosya ikinci kez yer kaplamaz.
+    pub fn add_file(&mut self, name: &str, mime: &str, bytes: &[u8]) -> Result<FileInfo> {
+        if bytes.len() > MAX_FILE_SIZE {
+            return Err(StoreError::invalid("dosya 25 MB sınırını aşıyor"));
+        }
+        let id: String = Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let path = self.file_path(&id)?;
+        if fs::metadata(&path).map_or(true, |m| m.len() != bytes.len() as u64) {
+            write_whole(&path, bytes)?;
+        }
+        self.db.execute(
+            "INSERT INTO files VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (id) DO NOTHING",
+            params![id, name, mime, bytes.len() as i64, now()],
+        )?;
+        Ok(FileInfo {
+            id,
+            name: name.into(),
+            mime: mime.into(),
+            size: bytes.len(),
+        })
+    }
+
+    pub fn file_path(&self, id: &str) -> Result<PathBuf> {
+        if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(StoreError::invalid("geçersiz dosya kimliği"));
+        }
+        Ok(self.dir.join("files").join(id))
+    }
+
+    #[doc(hidden)]
+    pub fn connection(&self) -> &Connection {
+        &self.db
+    }
+}
+
+struct Writer<'a> {
+    tx: &'a Transaction<'a>,
+    rev: i64,
+    time: i64,
+    device: &'a str,
+}
+
+impl Writer<'_> {
+    fn write(&self, op: &Op) -> Result<()> {
+        match op {
+            Op::Put { table, id, set } => self.put(*table, id, set),
+            Op::Content {
+                id,
+                content,
+                text,
+                links,
+                tasks,
+            } => self.content(id, content, text, links, tasks),
+            Op::Erase { table, ids } => ids.iter().try_for_each(|id| self.erase(*table, id)),
+        }
+    }
+
+    fn put(&self, table: Table, id: &str, set: &Map<String, Value>) -> Result<()> {
+        if id.is_empty() {
+            return Err(StoreError::invalid("kimlik boş olamaz"));
+        }
+        let name = table.name();
+        let mut assigned = vec![
+            "rev = ?2".to_string(),
+            "changed_at = ?3".into(),
+            "device = ?4".into(),
+        ];
+        let mut values = vec![
+            Sql::Text(id.into()),
+            Sql::Integer(self.rev),
+            Sql::Integer(self.time),
+            Sql::Text(self.device.into()),
+        ];
+        for (key, value) in set {
+            let column =
+                table.columns().iter().find(|c| c.0 == key).ok_or_else(|| {
+                    StoreError::invalid(format!("{name} tablosunda {key} alanı yok"))
+                })?;
+            values.push(
+                to_sql(column.1, value)
+                    .ok_or_else(|| StoreError::invalid(format!("{key} değeri uygun değil")))?,
+            );
+            assigned.push(format!("{key} = ?{}", values.len()));
+        }
+        self.tx.execute(
+            &format!("INSERT INTO {name} (id) VALUES (?1) ON CONFLICT (id) DO NOTHING"),
+            [id],
+        )?;
+        self.tx.execute(
+            &format!("UPDATE {name} SET {} WHERE id = ?1", assigned.join(", ")),
+            rusqlite::params_from_iter(values),
+        )?;
+        self.tx
+            .execute("DELETE FROM erased WHERE kind = ?1 AND id = ?2", [name, id])?;
+
+        if table == Table::Pages {
+            if set.get("parent").is_some_and(|p| !p.is_null()) {
+                self.reject_loop(id)?;
+            }
+            if set.contains_key("title") {
+                self.index(id)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Sayfa kendi alt sayfasının içine taşınamaz; yoksa ağaçtan kaybolur.
+    fn reject_loop(&self, id: &str) -> Result<()> {
+        let looped: bool = self.tx.query_row(
+            "WITH RECURSIVE up (id) AS (
+               SELECT parent FROM pages WHERE id = ?1
+               UNION SELECT p.parent FROM pages p JOIN up ON p.id = up.id
+             ) SELECT EXISTS (SELECT 1 FROM up WHERE id = ?1)",
+            [id],
+            |r| r.get(0),
+        )?;
+        if looped {
+            return Err(StoreError::invalid("sayfa kendi içine taşınamaz"));
+        }
+        Ok(())
+    }
+
+    fn content(
+        &self,
+        id: &str,
+        content: &Value,
+        text: &str,
+        links: &[String],
+        tasks: &[Task],
+    ) -> Result<()> {
+        self.tx.execute(
+            "INSERT INTO contents VALUES (?1, ?2, ?3)
+             ON CONFLICT (page) DO UPDATE SET content = excluded.content, text = excluded.text",
+            params![id, content.to_string(), text],
+        )?;
+        self.tx
+            .execute("DELETE FROM links WHERE source = ?1", [id])?;
+        for target in links {
+            self.tx
+                .execute("INSERT OR IGNORE INTO links VALUES (?1, ?2)", [id, target])?;
+        }
+        self.tx.execute("DELETE FROM tasks WHERE page = ?1", [id])?;
+        for task in tasks {
+            self.tx.execute(
+                "INSERT INTO tasks VALUES (?1, ?2, ?3, ?4)",
+                params![id, task.block, task.text, task.done],
+            )?;
+        }
+        self.tx.execute(
+            "UPDATE pages SET edited_at = ?2, changed_at = ?2, rev = ?3, device = ?4 WHERE id = ?1",
+            params![id, self.time, self.rev, self.device],
+        )?;
+        self.index(id)
+    }
+
+    fn index(&self, id: &str) -> Result<()> {
+        let (n, title, text): (i64, String, String) = self.tx.query_row(
+            "SELECT n, title, coalesce(text, '') FROM pages LEFT JOIN contents ON page = id WHERE id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        self.tx
+            .execute("DELETE FROM search WHERE rowid = ?1", [n])?;
+        self.tx.execute(
+            "INSERT INTO search (rowid, title, body) VALUES (?1, ?2, ?3)",
+            params![n, fold(&title), fold(&text)],
+        )?;
+        Ok(())
+    }
+
+    fn erase(&self, table: Table, id: &str) -> Result<()> {
+        let name = table.name();
+        if table == Table::Pages {
+            self.tx.execute(
+                "DELETE FROM search WHERE rowid = (SELECT n FROM pages WHERE id = ?1)",
+                [id],
+            )?;
+        }
+        self.tx
+            .execute(&format!("DELETE FROM {name} WHERE id = ?1"), [id])?;
+        self.tx.execute(
+            "INSERT OR REPLACE INTO erased VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![name, id, self.rev, self.time, self.device],
+        )?;
+        Ok(())
+    }
+}
+
+fn to_sql(column: Column, value: &Value) -> Option<Sql> {
+    Some(match (column, value) {
+        (Column::Json, Value::Null) => Sql::Null,
+        (Column::Json, value) => Sql::Text(value.to_string()),
+        (Column::OptionalText | Column::OptionalTime, Value::Null) => Sql::Null,
+        (Column::Text | Column::OptionalText, Value::String(text)) => Sql::Text(text.clone()),
+        (Column::Flag, Value::Bool(flag)) => Sql::Integer(i64::from(*flag)),
+        (Column::Time | Column::OptionalTime, Value::Number(n)) => Sql::Integer(n.as_i64()?),
+        _ => return None,
+    })
+}
+
+fn parse(text: String) -> Result<Value> {
+    serde_json::from_str(&text).map_err(|e| StoreError {
+        kind: ErrorKind::Corrupt,
+        message: e.to_string(),
+    })
+}
+
+fn migrate(db: &mut Connection, dir: &Path) -> Result<()> {
+    let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    let version = usize::try_from(version).unwrap_or(usize::MAX);
+    if version > MIGRATIONS.len() {
+        return Err(StoreError {
+            kind: ErrorKind::TooNew,
+            message: format!(
+                "veri sürümü {version}, bu uygulama en çok {} açabilir",
+                MIGRATIONS.len()
+            ),
+        });
+    }
+    if version == MIGRATIONS.len() {
+        return Ok(());
+    }
+    if version > 0 {
+        let copy = dir.join(format!("mindfern-surum{version}-{}.db", now()));
+        db.execute("VACUUM INTO ?1", [copy.to_string_lossy()])?;
+    }
+    let tx = db.transaction()?;
+    for sql in &MIGRATIONS[version..] {
+        tx.execute_batch(sql)?;
+    }
+    tx.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Önce yanına yazar, sonra yerine koyar; yarım dosya kalmaz.
+pub fn write_whole(path: &Path, bytes: &[u8]) -> Result<()> {
+    let part = path.with_extension("yaziliyor");
+    let mut file = fs::File::create(&part)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    fs::rename(&part, path)?;
+    Ok(())
+}

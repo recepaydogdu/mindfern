@@ -13,9 +13,17 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
 tauri = { version = "2", features = [] }
+unicode-normalization = "0.1.26"
 
 [profile.release]
 codegen-units = 1
 lto = true
 strip = true
+
+[dev-dependencies]
+tempfile = "3.27.0"

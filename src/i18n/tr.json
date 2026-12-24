@@ -3,5 +3,21 @@
   "sidebar.pages": "Sayfalar",
   "sidebar.empty": "Henüz sayfa yok",
   "start.title": "Mindfern",
-  "start.body": "Notların bu bilgisayarda kalır. İlk sayfan için editör yakında burada olacak."
+  "start.body": "Notların bu bilgisayarda kalır. Başlamak için yeni bir sayfa aç.",
+  "sidebar.new": "Yeni sayfa",
+  "page.untitled": "Adsız",
+  "page.title": "Sayfa başlığı",
+  "save.failed": "Son değişiklikler henüz kaydedilemedi. Yazdıkların ekranda duruyor ve yeniden deneniyor. Uygulamayı şimdi kapatırsan kaybolabilir.",
+  "save.full": "Diskte yer kalmadığı için kaydedilemedi. Yazdıkların ekranda duruyor; yer açılınca kendiliğinden kaydedilecek.",
+  "save.rejected": "Bir değişiklik kaydedilemedi. Diğer notların güvende.",
+  "save.retry": "Yeniden dene",
+  "save.dismiss": "Tamam",
+  "recover.corrupt.title": "Notların okunamadı",
+  "recover.corrupt.body": "Veri dosyası bozulmuş görünüyor. Dosyaya dokunulmadı. Boş başlarsan eski dosya silinmez, aynı klasörde yeni bir adla saklanır.",
+  "recover.tooNew.title": "Bu notlar daha yeni bir Mindfern ile yazılmış",
+  "recover.tooNew.body": "Notların yerinde duruyor. Açmak için Mindfern'i güncelle.",
+  "recover.other.title": "Notların açılamadı",
+  "recover.other.body": "Notlarına dokunulmadı. Sorun geçici olabilir, yeniden dene.",
+  "recover.retry": "Yeniden dene",
+  "recover.fresh": "Eskiyi sakla ve boş başla"
 }
