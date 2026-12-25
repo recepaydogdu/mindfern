@@ -32,6 +32,9 @@ export const backend = {
     change: (id: string, change: { name?: string; icon?: Json }) => invoke<SpaceList>("space_change", { id, ...change }),
     /** Öbür alanı açar; ardından arayüz baştan yüklenir. */
     open: (id: string) => invoke<SpaceList>("space_open", { id }),
+    /** Kapalı alanın hatırlatmalar için gereken hâli. */
+    look: (id: string) => invoke<Snapshot & { tasks: OpenTask[] }>("space_look", { id }),
+    apply: (id: string, ops: Op[]) => invoke<void>("space_apply", { id, ops }),
     delete: (id: string) => invoke<SpaceList>("space_delete", { id }),
     restore: (id: string) => invoke<SpaceList>("space_restore", { id }),
     /** Kimlik verilmezse yalnız süresi dolanları kaldırır. */
@@ -80,7 +83,7 @@ export const backend = {
   },
   /** Takvimi indirir. Adres yalnız eklenirken verilir; sonra saklandığı yerden okunur. */
   fetchCalendar: (id: string, url?: string) => invoke<{ text: string; fetched_at: number }>("calendar_fetch", { id, url: url ?? null }),
-  readCalendar: (id: string) => invoke<{ text: string; fetched_at: number } | null>("calendar_read", { id }),
+  readCalendar: (id: string, space?: string) => invoke<{ text: string; fetched_at: number } | null>("calendar_read", { id, space: space ?? null }),
   forgetCalendar: (id: string) => invoke<void>("calendar_forget", { id }),
   exportText: (name: string, text: string) => invoke<string>("export_text", { name, text }),
   exportZip: (name: string, texts: TextFile[], attachments: Attachment[], all: boolean) =>

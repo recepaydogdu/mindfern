@@ -1,0 +1,144 @@
+import { Calendars } from "../calendar/calendars";
+import { Commands } from "../commands";
+import { waitingTodos } from "../home/agenda";
+import type { Translate } from "../i18n";
+import { readAccess, writeAccess } from "../mcp/access";
+import type { Mode } from "../theme/mode";
+import { backend } from "../store/backend";
+import type { Json, OpenTask, Space, SpaceList } from "../store/types";
+import { Workspace } from "../store/workspace";
+
+/** Şu an açık olmayan alanın, hatırlatmalar ve erişim ayarı için okunmuş hâli. */
+export interface Closed {
+  id: string;
+  notes: Workspace;
+  commands: Commands;
+  calendars: Calendars;
+  tasks: OpenTask[];
+}
+
+type Io = typeof backend.spaces;
+
+export const spaceName = ({ name }: Pick<Space, "name">, t: Translate) => name || t("spaces.first");
+
+/** Çalışma alanlarının listesi. Notları birbirinden ayrı durur; yalnız biri açıktır. */
+export class Spaces {
+  version = 0;
+  /** Kapalı alanlar okunana kadar boştur. */
+  closed: Closed[] | undefined;
+  private readonly listeners = new Set<() => void>();
+
+  constructor(
+    private state: SpaceList,
+    readonly io: Io = backend.spaces,
+  ) {}
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+  private changed() {
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
+
+  get list(): readonly Space[] {
+    return this.state.list;
+  }
+  get deleted(): readonly Space[] {
+    return this.state.deleted;
+  }
+  get open(): Space {
+    return this.state.list.find(({ id }) => id === this.state.open)!;
+  }
+  find = (id: string) => this.state.list.find((space) => space.id === id);
+  /** Birden çok alan varken ekranda ve bildirimde alanın adı da yazılır. */
+  get many() {
+    return this.state.list.length > 1;
+  }
+
+  private async take(change: Promise<SpaceList>) {
+    this.state = await change;
+    await this.readClosed();
+  }
+
+  async add(name: string, icon: Json, seen: boolean): Promise<string> {
+    const id = crypto.randomUUID();
+    await this.take(this.io.add(id, name, icon));
+    if (seen) await this.setSeen(id, true);
+    return id;
+  }
+  change = (id: string, change: { name?: string; icon?: Json }) => this.take(this.io.change(id, change));
+  delete = (id: string) => this.take(this.io.delete(id));
+  restore = (id: string) => this.take(this.io.restore(id));
+  erase = (id?: string) => this.take(this.io.erase(id));
+
+  /** Kapalı alanları açmadan okur. Okunamayan alan öbürlerini durdurmaz. */
+  async readClosed() {
+    const others = this.state.list.filter(({ id }) => id !== this.state.open);
+    const read = others.map(async ({ id }): Promise<Closed | undefined> => {
+      try {
+        const { tasks, ...snapshot } = await this.io.look(id);
+        const notes = new Workspace(snapshot, {
+          apply: (ops) => this.io.apply(id, ops),
+          content: () => Promise.reject(new Error("bu alan açık değil")),
+        });
+        const calendars = new Calendars(notes, {
+          readCalendar: (calendar) => backend.readCalendar(calendar, id),
+          fetchCalendar: () => Promise.reject(new Error("bu alan açık değil")),
+          forgetCalendar: () => Promise.reject(new Error("bu alan açık değil")),
+        });
+        await calendars.load();
+        return { id, notes, commands: new Commands(notes), calendars, tasks };
+      } catch (error) {
+        console.error("Kapalı alan okunamadı", error);
+        return undefined;
+      }
+    });
+    this.closed = (await Promise.all(read)).filter((each) => each !== undefined);
+    this.changed();
+  }
+
+  /** Bağlı uygulamalar bu alanı, açık olduğunda görebilir mi? Okunamayan alan için bilinmez. */
+  isSeen(id: string, openNotes: Workspace): boolean | undefined {
+    const notes = id === this.state.open ? openNotes : this.closed?.find((each) => each.id === id)?.notes;
+    return notes && readAccess(notes).on;
+  }
+  /** Kapalı alanın iznini değiştirir. */
+  async setSeen(id: string, on: boolean) {
+    const notes = this.closed?.find((each) => each.id === id)?.notes;
+    if (!notes) throw new Error("alan okunamadı");
+    writeAccess(notes, { ...readAccess(notes), on });
+    if (!(await notes.saver.flush())) throw new Error("izin yazılamadı");
+    this.changed();
+  }
+}
+
+/** Kapalı alanda sabah özetine girecek yapılacaklar. */
+export const todosOf = ({ notes, tasks }: Closed, t: Translate) => waitingTodos(notes, tasks, t("page.untitled"));
+
+/** Alan değişince arayüz baştan yüklenir; varılınca yapılacaklar oturumda taşınır. */
+const ARRIVE = "arrive";
+export interface Arrival {
+  /** Yeni alan okunurken durmasın diye taşınan görünüm. */
+  look?: Json;
+  mode?: Mode;
+  /** Açılacak sayfa. */
+  page?: string;
+  /** Gösterilecek kısa bildirim. */
+  say?: string;
+}
+export function leaveFor(arrival: Arrival) {
+  sessionStorage.setItem(ARRIVE, JSON.stringify(arrival));
+  location.reload();
+}
+/** Sayfa yüklenirken bir kez okunur. */
+export const arrival: Arrival | undefined = (() => {
+  try {
+    const text = sessionStorage.getItem(ARRIVE);
+    sessionStorage.removeItem(ARRIVE);
+    return text ? (JSON.parse(text) as Arrival) : undefined;
+  } catch {
+    return undefined;
+  }
+})();

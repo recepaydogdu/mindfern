@@ -68,14 +68,18 @@ export class Calendars {
     this.changed();
   };
 
-  /** Saklanan kopyaları okur, ardından eskiyenleri indirir. */
-  async open() {
+  /** Saklanan kopyaları okur; internete çıkmaz. */
+  async load() {
     await Promise.all(
       this.list().map(async ({ id }) => {
         const saved = await this.io.readCalendar(id).catch(() => null);
         if (saved) this.set(id, { feed: readFeed(saved.text), fetchedAt: saved.fetched_at });
       }),
     );
+  }
+  /** Saklananları okur, ardından eskiyenleri indirir. */
+  async open() {
+    await this.load();
     await this.refresh();
   }
 

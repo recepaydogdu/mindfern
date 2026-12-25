@@ -65,11 +65,13 @@ export interface ConnectedAppsProps {
   access: Access;
   onAccess: (access: Access) => void;
   onOpenPage: (id: string) => void;
+  /** Birden çok alan varsa her birinin adı ve izni. */
+  seen?: { id: string; name: string; here: boolean; seen: boolean | undefined; onSeen: (on: boolean) => void }[];
   onUrl: (url: string) => void;
   onCopy: (text: string, done: string) => void;
 }
 
-export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPage, onUrl, onCopy }: ConnectedAppsProps) {
+export function ConnectedApps({ language, mcp, gate, access, onAccess, seen: spaces, onOpenPage, onUrl, onCopy }: ConnectedAppsProps) {
   const t = useTranslate();
   const [links, setLinks] = useState<AppLink[]>();
   const [adding, setAdding] = useState<AppLink>();
@@ -187,11 +189,25 @@ export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPag
   return (
     <>
       <p className="calendar-note">{t("mcp.help")}</p>
-      <ul className="settings-list">
-        <SettingRow label={t("mcp.on")} help={t("mcp.on.help")}>
-          {(id) => <Switch labelId={id} on={access.on} onChange={(on) => onAccess({ ...access, on })} />}
-        </SettingRow>
-      </ul>
+      {spaces ? (
+        <>
+          <h3 className="settings-group">{t("mcp.spaces")}</h3>
+          <p className="calendar-note">{t("mcp.spaces.help")}</p>
+          <ul className="settings-list">
+            {spaces.map(({ id: space, name, here, seen, onSeen }) => (
+              <SettingRow key={space} label={name} help={t(seen === undefined ? "mcp.space.unknown" : `mcp.space.${here ? "open" : "closed"}.${seen ? "on" : "off"}`)}>
+                {(id) => seen !== undefined && <Switch labelId={id} on={seen} onChange={onSeen} />}
+              </SettingRow>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <ul className="settings-list">
+          <SettingRow label={t("mcp.on")} help={t("mcp.on.help")}>
+            {(id) => <Switch labelId={id} on={access.on} onChange={(on) => onAccess({ ...access, on })} />}
+          </SettingRow>
+        </ul>
+      )}
       <h3 className="settings-group">{t("mcp.apps")}</h3>
       {problem && (
         <p role="alert" className="problem">

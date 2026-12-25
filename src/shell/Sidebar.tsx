@@ -1,15 +1,21 @@
-import { CalendarBlank, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
+import { CalendarBlank, CaretDown, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
 import { type ComponentProps, useState } from "react";
 import { useTranslate } from "../i18n";
 import { type Drag, PageTree } from "./PageTree";
 import { type Anchor, Menu } from "../ui/Menu";
 import { Mark } from "../ui/Mark";
+import { SpaceMark } from "../spaces/SpaceMark";
+import { spaceName } from "../spaces/spaces";
+import type { Space } from "../store/types";
 import type { Profile } from "../settings/profile";
 import { NoteList } from "./NoteList";
 import type { Language } from "../i18n";
 import type { SidebarPart, SidebarView } from "./sidebarParts";
 
 interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" | "drag" | "setDrag"> {
+  /** Açık alan ve alanlar menüsü. */
+  here?: Space;
+  onSpaces: (anchor: Anchor) => void;
   onSearch: () => void;
   /** Aramanın tuşu, ekranda yazıldığı gibi. */
   searchKeys?: string;
@@ -40,17 +46,36 @@ interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" |
   language: Language;
 }
 
-export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, profile, hidden, view, language, ...tree }: Props) {
+export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, profile, hidden, view, language, ...tree }: Props) {
   const t = useTranslate();
   const [drag, setDrag] = useState<Drag>();
   const [adding, setAdding] = useState<Anchor>();
   const split = !hidden.has("pinned") && tree.space.pinned().length > 0;
   return (
     <>
-      <div className="sidebar-brand" aria-hidden>
-        <Mark />
-        Mindfern
-      </div>
+      {here ? (
+        <button
+          type="button"
+          className="sidebar-brand sidebar-space"
+          data-tour="spaces"
+          aria-label={t("spaces.switch", { name: spaceName(here, t) })}
+          title={t("spaces.title")}
+          aria-haspopup="menu"
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            onSpaces({ x: box.left, y: box.bottom + 2 });
+          }}
+        >
+          <SpaceMark icon={here.icon} />
+          <span>{spaceName(here, t)}</span>
+          <CaretDown weight="bold" aria-hidden />
+        </button>
+      ) : (
+        <div className="sidebar-brand" aria-hidden>
+          <Mark />
+          Mindfern
+        </div>
+      )}
       <div className="sidebar-find">
         <button type="button" className="sidebar-search" data-tour="search" onClick={onSearch}>
           <MagnifyingGlass aria-hidden />

@@ -294,7 +294,7 @@ fn tools(session: &Session, list: &Value) -> Vec<Value> {
 fn call(session: &Session, params: &Value) -> Value {
     let known = list(&session.base);
     if known["on"] == json!(false) {
-        return failed("Access to notes is turned off in Mindfern. The user can turn it on in Settings > Connected apps.");
+        return failed("The workspace that is open in Mindfern right now does not allow connected apps, so you cannot see anything in it. Tell the user plainly: either open a workspace that allows access, or allow it for this one in Mindfern under Settings > Connected apps. You can only ever see the workspace that is open.");
     }
     let request = Call {
         id: 0,

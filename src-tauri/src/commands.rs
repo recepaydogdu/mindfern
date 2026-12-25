@@ -246,6 +246,7 @@ pub async fn space_change(
 /// Öbür alana geçer. O alan açılamazsa şimdiki açık kalır.
 #[tauri::command]
 pub async fn space_open(app: AppHandle, id: String) -> Result<Spaces> {
+    let handle = app.clone();
     change_spaces(app, move |root, spaces, store| {
         let dir = spaces.dir(root, &id)?;
         place::check_present(root, &dir)?;
@@ -253,9 +254,55 @@ pub async fn space_open(app: AppHandle, id: String) -> Result<Spaces> {
         fresh.snapshot()?;
         spaces.open(root, &id)?;
         *store = Some(fresh);
+        // Kapanan alanın asistanı, eklentileri ve yazıya çevirmesi öbür alanda sürmez.
+        handle.state::<crate::assistant::Assistant>().stop_asked();
+        handle.state::<crate::plugs::Plugs>().finish();
+        handle.state::<crate::speech::Speech>().stop();
         Ok(())
     })
     .await
+}
+
+/// Kapalı bir alanın hatırlatmalar için gereken hâli.
+#[derive(serde::Serialize)]
+pub struct Look {
+    #[serde(flatten)]
+    snapshot: Snapshot,
+    tasks: Vec<OpenTask>,
+}
+
+/// Kapalı alanı açmadan okur.
+#[tauri::command]
+pub async fn space_look(app: AppHandle, id: String) -> Result<Look> {
+    let handle = app.clone();
+    run(app, move |_, _| {
+        handle.state::<Data>().spaces(|root, spaces| {
+            let store = Store::reader(&spaces.dir(root, &id)?)?;
+            let mut snapshot = store.snapshot()?;
+            spaces::share(root, &mut snapshot.settings)?;
+            snapshot.space = id;
+            Ok(Look {
+                snapshot,
+                tasks: store.open_tasks()?,
+            })
+        })
+    })
+    .await
+}
+
+/// Bildirimden verilen yanıtı kapalı alana yazar.
+#[tauri::command]
+pub async fn space_apply(app: AppHandle, id: String, ops: Vec<Op>) -> Result<()> {
+    change_spaces(app, move |root, spaces, _| {
+        if spaces.open == id {
+            return Err(StoreError::invalid("bu alan açık"));
+        }
+        let dir = spaces.dir(root, &id)?;
+        place::check_present(root, &dir)?;
+        Store::open(&dir)?.apply(&ops)
+    })
+    .await
+    .map(|_| ())
 }
 
 #[tauri::command]

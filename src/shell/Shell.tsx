@@ -26,6 +26,7 @@ import {
   CheckSquare,
   SlidersHorizontal,
   CalendarCheck,
+  GearSix,
   ChatCircleText,
   Graph as GraphIcon,
   SidebarSimple,
@@ -137,6 +138,9 @@ import { MissingView, readRecent, rememberPage } from "./places";
 import { RowPeek } from "./RowPeek";
 import { SaveNotice } from "./SaveNotice";
 import { WholePage } from "./WholePage";
+import { SpaceBox } from "../spaces/SpaceBox";
+import { SpaceMark } from "../spaces/SpaceMark";
+import { type Arrival, arrival, leaveFor, spaceName, type Spaces } from "../spaces/spaces";
 import { Sidebar } from "./Sidebar";
 import { useLogin } from "./useLogin";
 import { countPages } from "./countPages";
@@ -171,12 +175,16 @@ interface Props {
   language: Language;
   space: Workspace;
   commands: Commands;
+  spaces?: Spaces;
   system?: typeof realSystem;
 }
 
 type Overlay =
   | { name: "settings"; first?: Tab; next?: Overlay }
   | { name: "welcome" | "tour" }
+  | { name: "spaces"; anchor: Anchor }
+  | { name: "space"; id?: string; next?: Overlay }
+  | { name: "spaceDelete"; id: string }
   | { name: "import"; next?: Overlay }
   | { name: "export"; id: string }
   | { name: "menu" | "pageMenu" | "show" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
@@ -246,6 +254,7 @@ const WELCOMED = "welcomed";
 const LINED = { color: "currentColor", size: "1em", weight: "regular", mirrored: false } as const;
 const FILLED = { ...LINED, weight: "fill" } as const;
 
+const NOTHING = () => () => {};
 const TABS = "tabs";
 /** Açılışta ana sayfa mı, son sayfa mı gelsin? */
 const OPENING = "opening";
@@ -253,7 +262,8 @@ const WORD_COUNT = "wordCount";
 /** Geri yüklemenin sonucu, uygulama yeniden açılınca gösterilir. */
 const RESTORED = "restored";
 
-function ShellBody({ language, space, commands, system = realSystem }: Props) {
+function ShellBody({ language, space, commands, spaces, system = realSystem }: Props) {
+  useSyncExternalStore(spaces?.subscribe ?? NOTHING, () => spaces?.version, () => spaces?.version);
   useSyncExternalStore(space.subscribe, () => space.version, () => space.version);
   const t = useTranslate();
   const [tabs, setTabs] = useState(() => {
@@ -324,7 +334,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const [shownMode, setShownMode] = useState<Mode>("light");
   const savedLook = space.setting("look");
   const look = useMemo(() => readLook(savedLook), [savedLook]);
-  const [intro, setIntro] = useState(() => look.intro && look.motion && canPlay());
+  const [intro, setIntro] = useState(() => !arrival && look.intro && look.motion && canPlay());
   const endIntro = useCallback(() => setIntro(false), []);
   const region = readRegion(space.setting(CLOCK), space.setting(WEEK));
   /** Seçilen saat ya da hafta değişince tarih yazan editörler de yeniden çizilsin. */
@@ -595,6 +605,57 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     return revert;
   };
   const goTo = (next: string | null) => go(next);
+  /** Öbür alana geçilirken hiçbir yere yazılamaz; bekleyen her şey önce kaydedilir. */
+  const [leaving, setLeaving] = useState(false);
+  const switchSpace = async (id: string, arrive: Arrival = {}, then?: () => Promise<unknown>) => {
+    if (leaving || !spaces) return;
+    if (voice.recorder.busy) return setToast({ text: t("spaces.recording") });
+    settleSheets();
+    setOverlay(undefined);
+    setLeaving(true);
+    try {
+      if (!(await space.saver.flush())) {
+        setLeaving(false);
+        return setToast({ text: t("spaces.unsaved") });
+      }
+      await spaces.io.open(id);
+    } catch (error) {
+      console.error("Alan açılamadı", error);
+      setLeaving(false);
+      return setToast({ text: t("spaces.openFailed") });
+    }
+    // Buradan sonra bu ekranın notları kapalı bir alanındır; her durumda baştan yüklenir.
+    await then?.().catch((error) => {
+      console.error("Alan işi yapılamadı", error);
+      arrive = { say: t("spaces.workFailed") };
+    });
+    leaveFor({ ...arrive, mode: shownMode, look: savedLook });
+  };
+  const deleteSpace = (id: string) => {
+    if (!spaces) return;
+    const name = spaceName(spaces.find(id)!, t);
+    const said = t("spaces.deletedNow", { name });
+    const next = spaces.list.find((each) => each.id !== id);
+    if (!next) return;
+    // Açık alan silinemez; önce öbürüne geçilir.
+    if (id === spaces.open.id) return void switchSpace(next.id, { say: said }, () => spaces.io.delete(id));
+    spaces.delete(id).then(
+      () => setToast({ text: said, action: { label: t("action.undo"), run: () => void spaces.restore(id) } }),
+      (error) => {
+        console.error("Alan silinemedi", error);
+        setToast({ text: t("spaces.workFailed") });
+      },
+    );
+  };
+  useEffect(() => {
+    if (!arrival) return;
+    if (arrival.page && space.isLive(arrival.page)) openPage(arrival.page);
+    if (arrival.say) setToast({ text: arrival.say });
+  }, []);
+  useEffect(() => {
+    if (!spaces) return;
+    void spaces.readClosed();
+  }, [spaces]);
   const openToday = () => {
     setOverlay(undefined);
     void capture.today().then(goTo);
@@ -909,7 +970,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   quick.current = {
     setup: () => {
       const { target, draft } = readQuick(space.setting(QUICK));
-      void system.emit("quick", "quick-setup", { language, region, look, mode, target: readTarget(target), draft });
+      void system.emit("quick", "quick-setup", { language, region, look, mode, target: readTarget(target), draft, ...(spaces?.many && { space: spaceName(spaces.open, t) }) });
     },
     save: async ({ id, text, target }) => {
       const done = await capture.save(text, target).catch((error) => console.error("Hızlı not eklenemedi", error));
@@ -953,6 +1014,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       else setToast({ text: t("notice.gone") });
     },
     todos,
+    spaces,
+    onSpace: (id, page) => {
+      void system.showWindow();
+      void switchSpace(id, { page });
+    },
   });
   const now = useNow();
   const homeHidden = readHomeHidden(space.setting(HOME_HIDDEN));
@@ -1112,6 +1178,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     // Açılışı yavaşlatmasın diye biraz sonra başlar.
     const first = setTimeout(() => {
       backend.clean().catch((error) => console.error("Temizlik yapılamadı", error));
+      if (spaces?.deleted.length) void spaces.erase().catch((error) => console.error("Süresi dolan alan kaldırılamadı", error));
       backUp.current();
     }, 4000);
     const hourly = setInterval(() => backUp.current(), 60 * 60 * 1000);
@@ -1156,7 +1223,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     await space.saver.flush();
     const { texts, attachments } = await toMarkdown(space, space.livePages(), exportNames);
     const day = new Date().toLocaleDateString("sv");
-    saved(await backend.exportZip(`Mindfern ${day}.zip`, texts, attachments, true));
+    saved(await backend.exportZip(`Mindfern ${spaces?.many ? `${fileName(spaceName(spaces.open, t), "")} ` : ""}${day}.zip`, texts, attachments, true));
   };
   const restoreBackup = async (restore: () => Promise<Restored>) => {
     if (!(await space.saver.flush())) throw new Error("Bekleyen kayıt yazılamadı");
@@ -1612,13 +1679,13 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const shownPanel = !bare && !peek && page && panel?.page === page.id ? panel.name : undefined;
   const showAssistant = !bare && !showPeek && !shownPanel && chatOpen;
   const showSide = !bare && !showPeek && !shownPanel && !showAssistant && side;
-  const overlayPage = overlay && "id" in overlay && space.isLive(overlay.id) ? space.page(overlay.id) : undefined;
+  const overlayPage = overlay && "id" in overlay && overlay.id && space.isLive(overlay.id) ? space.page(overlay.id) : undefined;
 
   return (
     <DatabaseContext value={databaseHost}>
     <VoiceContext value={voice}>
     <InkContext value={inkContext}>
-    <div className="shell" data-sidebar={sidebar && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showAssistant || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined}>
+    <div className="shell" data-sidebar={sidebar && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showAssistant || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined} inert={leaving}>
       <Water on={look.motion} />
       {sidebar && !bare && (
         <IconContext value={look.style === "canopy" ? FILLED : LINED}>
@@ -1629,6 +1696,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           <Section>
             <Sidebar
               key="sidebar"
+              here={spaces?.open}
+              onSpaces={(anchor) => setOverlay({ name: "spaces", anchor })}
               space={space}
               openId={page ? shownInTree(space, page.id) : null}
               onOpen={open}
@@ -2028,6 +2097,24 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             gate,
             access: readAccess(space),
             onAccess: (access) => writeAccess(space, access),
+            seen: spaces?.many
+              ? spaces.list.map((each) => {
+                  const here = each.id === spaces.open.id;
+                  return {
+                    id: each.id,
+                    name: spaceName(each, t),
+                    here,
+                    seen: spaces.isSeen(each.id, space),
+                    onSeen: (on) => {
+                      if (here) writeAccess(space, { ...readAccess(space), on });
+                      else spaces.setSeen(each.id, on).catch((error) => {
+                        console.error("Alan izni yazılamadı", error);
+                        setToast({ text: t("spaces.workFailed") });
+                      });
+                    },
+                  };
+                })
+              : undefined,
             onOpenPage: (id) => {
               if (!space.isLive(id)) return setToast({ text: t("notice.gone") });
               closeOverlay();
@@ -2036,8 +2123,20 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             onUrl: (url) => void system.openUrl(url).catch(() => setToast({ text: t("editor.linkFailed") })),
             onCopy: copy,
           }}
+          spaces={
+            spaces && {
+              spaces,
+              notes: space,
+              language,
+              onOpen: (id) => void switchSpace(id),
+              onEdit: ({ id }) => setOverlay({ name: "space", id, next: { name: "settings", first: "spaces" } }),
+              onNew: () => setOverlay({ name: "space", next: { name: "settings", first: "spaces" } }),
+              onFailed: () => setToast({ text: t("spaces.workFailed") }),
+            }
+          }
           backup={{
             language,
+            space: spaces?.many ? spaceName(spaces.open, t) : undefined,
             daily,
             onDaily: (on) => space.putSetting(BACKUP, on),
             onRestore: restoreBackup,
@@ -2166,6 +2265,63 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         />
       )}
       {overlay?.name === "welcome" && !intro && <Welcome language={language} look={look} mode={mode} shownMode={shownMode} onLook={setLook} onMode={setMode} onDone={finishWelcome} />}
+      {overlay?.name === "spaces" && spaces && (
+        <Menu
+          label={t("spaces.title")}
+          anchor={overlay.anchor}
+          items={[
+            ...spaces.list.map((each): MenuItem => {
+              const seen = spaces.isSeen(each.id, space);
+              return {
+                id: each.id,
+                icon: <SpaceMark icon={each.icon} />,
+                label: spaceName(each, t),
+                detail: seen === undefined ? undefined : t(seen ? "spaces.seen.yes" : "spaces.seen.no"),
+                checked: each.id === spaces.open.id,
+                run: () => each.id !== spaces.open.id && void switchSpace(each.id),
+              };
+            }),
+            "-",
+            { id: "new", icon: <Plus />, label: t("spaces.new"), run: () => setOverlay({ name: "space" }) },
+            { id: "edit", icon: <PencilSimple />, label: t("spaces.edit"), run: () => setOverlay({ name: "space", id: spaces.open.id }) },
+            { id: "manage", icon: <GearSix />, label: t("spaces.manage"), run: () => setOverlay({ name: "settings", first: "spaces" }) },
+          ]}
+          wide
+          footer={t("spaces.menu")}
+          onClose={closeOverlay}
+        />
+      )}
+      {overlay?.name === "space" && spaces && (
+        <SpaceBox
+          key={overlay.id ?? "new"}
+          space={overlay.id ? spaces.find(overlay.id) : undefined}
+          icon={{ name: "briefcase", color: "blue" }}
+          seen={overlay.id ? (spaces.isSeen(overlay.id, space) ?? false) : false}
+          onSave={async ({ name, icon, seen }) => {
+            const { id } = overlay;
+            if (!id) {
+              // Yeni alan eski kullanıcıya yeniden karşılama göstermesin.
+              if (space.setting(WELCOMED) === undefined) space.putSetting(WELCOMED, true);
+              return void switchSpace(await spaces.add(name, icon, seen));
+            }
+            await spaces.change(id, { name, ...(icon !== null && { icon }) });
+            if (id === spaces.open.id) writeAccess(space, { ...readAccess(space), on: seen });
+            else if (seen !== spaces.isSeen(id, space)) await spaces.setSeen(id, seen);
+          }}
+          onDelete={overlay.id && spaces.many ? () => setOverlay({ name: "spaceDelete", id: overlay.id! }) : undefined}
+          onClose={() => setOverlay(overlay.next)}
+        />
+      )}
+      {overlay?.name === "spaceDelete" && spaces?.find(overlay.id) && (
+        <Confirm
+          danger
+          title={t("spaces.deleteAsk", { name: spaceName(spaces.find(overlay.id)!, t) })}
+          body={t("spaces.deleteBody")}
+          action={t("spaces.delete")}
+          onConfirm={() => deleteSpace(overlay.id)}
+          onClose={closeOverlay}
+        />
+      )}
       {overlay?.name === "tour" && <Tour buddy={look.buddy} onClose={closeOverlay} />}
       {intro && <Intro onDone={endIntro} />}
       <MissedCard list={reminders.missed.filter(({ row }) => space.isLive(row.id))} language={language} onAnswer={reminders.answer} onClose={reminders.clearMissed} />

@@ -25,7 +25,7 @@ export interface Notice {
 /** Saati olmayan tarihin hatırlatması bu saatte gelir. */
 const ALL_DAY_CLOCK = "09:00";
 /** macOS'e aynı anda kurulan en çok bildirim; kalanı zamanı yaklaştıkça kurulur. */
-const MOST = 60;
+export const MOST = 60;
 /** Tekrarlayan bir işin önceden kurulan en çok günü. */
 const MOST_TURNS = 14;
 const DIGEST_DAYS = 7;
@@ -169,6 +169,23 @@ export function planNotices({ space, calendars, t, language, now, todos = [] }: 
   }
   return list.sort((a, b) => (a.at! < b.at! ? -1 : a.at! > b.at! ? 1 : 0)).slice(0, MOST);
 }
+
+/** Kimliğin başındaki alanla sayfayı ayıran im. Sayfa kimliklerinde geçmez. */
+const IN = "/";
+/** Bildirimin geldiği alan ve sayfa; alanı yazmayan bildirim açık alanındır. */
+export function readKey(key: string): { space?: string; page: string } {
+  const at = key.indexOf(IN);
+  return at < 0 ? { page: key } : { space: key.slice(0, at), page: key.slice(at + 1) };
+}
+/** Bildirimleri alanına bağlar; ad verilirse bildirimde o da yazar. */
+export const inSpace = (list: Notice[], space: string, name?: string): Notice[] =>
+  list.map((each) => ({
+    ...each,
+    id: `${space}${IN}${each.id}${name ? hash(name) : ""}`,
+    ...(name && (each.kind === "digest" ? { title: `${each.title} · ${name}` } : { body: `${name} · ${each.body}` })),
+  }));
+/** Bütün alanların bildirimlerinden, macOS'in alabileceği kadar en yakını. */
+export const nearest = (lists: Notice[][]): Notice[] => lists.flat().sort((a, b) => (a.at! < b.at! ? -1 : a.at! > b.at! ? 1 : 0)).slice(0, MOST);
 
 /** İş ya da etkinlik o gün var mı? Varsa saatini verir. */
 function onDay({ value }: Item, day: string): string | undefined {

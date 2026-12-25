@@ -4,14 +4,16 @@ import { type ReactNode, useId } from "react";
 interface RowProps {
   label: string;
   help?: string;
+  icon?: ReactNode;
   children: (labelId: string) => ReactNode;
 }
 
 /** Ayar satırı: solda adı ve açıklaması, sağda denetimi. */
-export function SettingRow({ label, help, children }: RowProps) {
+export function SettingRow({ label, help, icon, children }: RowProps) {
   const id = useId();
   return (
     <li>
+      {icon}
       <span className="settings-name">
         <span id={id}>{label}</span>
         {help && <small>{help}</small>}

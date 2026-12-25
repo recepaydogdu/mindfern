@@ -138,8 +138,21 @@ pub async fn calendar_fetch(app: AppHandle, id: String, url: Option<String>) -> 
 
 /// Son indirilen hâli; internete çıkmaz.
 #[tauri::command]
-pub async fn calendar_read(app: AppHandle, id: String) -> Result<Option<Feed>> {
-    run(app, move |dir| {
+pub async fn calendar_read(
+    app: AppHandle,
+    id: String,
+    space: Option<String>,
+) -> Result<Option<Feed>> {
+    let handle = app.clone();
+    run(app, move |open| {
+        let other = space
+            .map(|space| {
+                handle
+                    .state::<Data>()
+                    .spaces(|root, all| all.dir(root, &space))
+            })
+            .transpose()?;
+        let dir = other.as_deref().unwrap_or(open);
         let path = place(dir, &id)?;
         if !path.with_extension("ics").exists() {
             return Ok(None);

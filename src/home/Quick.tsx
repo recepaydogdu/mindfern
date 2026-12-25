@@ -29,7 +29,7 @@ export function Quick({ language: first }: { language: Language }) {
 function QuickBody({ language, onLanguage }: { language: Language; onLanguage: (language: Language) => void }) {
   const t = useTranslate();
   const field = useRef<HTMLTextAreaElement>(null);
-  const [setup, setSetup] = useState<Pick<QuickEvents["quick-setup"], "look" | "mode">>();
+  const [setup, setSetup] = useState<Pick<QuickEvents["quick-setup"], "look" | "mode" | "space">>();
   const [text, setText] = useState("");
   const [target, setTarget] = useState<CaptureTarget>("auto");
   const [waiting, setWaiting] = useState<string>();
@@ -38,11 +38,11 @@ function QuickBody({ language, onLanguage }: { language: Language; onLanguage: (
 
   useEffect(() => {
     const listening = [
-      system.listen("quick-setup", ({ language, region, look, mode, target, draft }) => {
+      system.listen("quick-setup", ({ language, region, look, mode, target, draft, space }) => {
         setRegion(region);
         onLanguage(language);
         document.documentElement.lang = language;
-        setSetup({ look, mode });
+        setSetup({ look, mode, space });
         // Taslak yalnız ilk açılışta gelir; sonra burada yazılan geçerlidir.
         if (filled.current) return;
         filled.current = true;
@@ -183,6 +183,7 @@ function QuickBody({ language, onLanguage }: { language: Language; onLanguage: (
             );
           })}
         </div>
+        {setup?.space && <small className="quick-space">{setup.space}</small>}
         <button type="button" className="button-main" disabled={!text.trim() || !!waiting} onClick={save}>
           {t("capture.save")}
           <KeyReturn aria-hidden />

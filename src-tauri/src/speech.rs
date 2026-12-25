@@ -40,6 +40,11 @@ pub struct Speech {
 }
 
 impl Speech {
+    /// Süren yazıya çevirmeyi bırakır.
+    pub fn stop(&self) {
+        self.stop_writing.store(true, SeqCst);
+    }
+
     /// Uygulama kapanmadan süren işi durdurur; model bellekteyken çıkmak çökmeye yol açar.
     pub fn finish(&self) {
         self.stop_loading.store(true, SeqCst);
@@ -169,7 +174,7 @@ pub async fn speech_write(app: AppHandle, request: tauri::ipc::Request<'_>) -> R
 
 #[tauri::command]
 pub fn speech_stop(speech: tauri::State<Speech>) {
-    speech.stop_writing.store(true, SeqCst);
+    speech.stop();
 }
 
 const FRAME: usize = RATE / 50;

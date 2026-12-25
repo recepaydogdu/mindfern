@@ -66,6 +66,8 @@ pub fn run() {
             commands::space_add,
             commands::space_change,
             commands::space_open,
+            commands::space_look,
+            commands::space_apply,
             commands::space_delete,
             commands::space_restore,
             commands::space_erase,

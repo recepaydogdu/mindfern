@@ -142,12 +142,17 @@ pub fn hold<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Assistant {
-    /// Uygulama kapanırken süren işleri ve modeli durdurur.
-    pub fn finish(&self) {
-        self.stop_loading.store(true, SeqCst);
+    /// Yanıtı süren soruları bırakır.
+    pub fn stop_asked(&self) {
         for stop in hold(&self.asked).values() {
             stop.store(true, SeqCst);
         }
+    }
+
+    /// Uygulama kapanırken süren işleri ve modeli durdurur.
+    pub fn finish(&self) {
+        self.stop_loading.store(true, SeqCst);
+        self.stop_asked();
         drop(hold(&self.running).take());
     }
 }

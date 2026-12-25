@@ -57,6 +57,10 @@ const DECLINED = "The user declined this in Mindfern. Do not try it again unless
 const WAITING = "Waiting for the user to approve this in Mindfern. It has NOT been done yet. Tell the user to look at the Mindfern window, then call this tool again with exactly the same arguments to get the result.";
 
 /** Bağlı uygulamaların isteklerini izinlere göre yapar, sorar ya da geri çevirir. */
+/** İzinsiz alanın adı söylenmez. */
+const CLOSED =
+  "The workspace that is open in Mindfern right now does not allow connected apps, so you cannot see anything in it. Tell the user plainly: either open a workspace that allows access, or allow it for this one in Mindfern under Settings > Connected apps. You can only ever see the workspace that is open.";
+
 export class Gate {
   version = 0;
   asked: readonly Asked[] = [];
@@ -106,7 +110,7 @@ export class Gate {
   async handle(call: Call): Promise<Answer> {
     const access = this.access();
     if (call.app === ASSISTANT) return say("This name is reserved.", true);
-    if (!access.on) return say("Access to notes is turned off in Mindfern. The user can turn it on in Settings > Connected apps.", true);
+    if (!access.on) return say(CLOSED, true);
     if (access.apps[call.app]?.cut) return say("The user disconnected this app from Mindfern. They can reconnect it in Settings > Connected apps.", true);
     this.meet(call, access);
     return this.serve(call, access, PATIENCE);

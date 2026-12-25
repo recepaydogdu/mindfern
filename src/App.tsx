@@ -8,11 +8,12 @@ import { backend } from "./store/backend";
 import { type ErrorKind, errorKind, type Snapshot } from "./store/types";
 import { Workspace } from "./store/workspace";
 import { system } from "./shell/system";
+import { Spaces } from "./spaces/spaces";
 import { Section } from "./ui/Section";
 
 type State =
   | { name: "opening" }
-  | { name: "open"; space: Workspace; commands: Commands }
+  | { name: "open"; space: Workspace; commands: Commands; spaces?: Spaces }
   | { name: "failed"; kind: ErrorKind };
 
 export function App({ language }: { language: Language }) {
@@ -21,7 +22,9 @@ export function App({ language }: { language: Language }) {
   const load = useCallback(async (read: () => Promise<Snapshot>) => {
     try {
       const space = new Workspace(await read(), backend);
-      setState({ name: "open", space, commands: new Commands(space) });
+      // Liste okunamasa da notlar açılır; yalnız alan değiştirme görünmez.
+      const list = await backend.spaces.list().catch((error) => console.error("Alan listesi okunamadı", error));
+      setState({ name: "open", space, commands: new Commands(space), ...(list && { spaces: new Spaces(list) }) });
     } catch (error) {
       setState({ name: "failed", kind: errorKind(error) });
     }
@@ -57,7 +60,7 @@ export function App({ language }: { language: Language }) {
   return (
     <LanguageContext value={language}>
       <Section whole onChange={setBroken}>
-        <Shell language={language} space={state.space} commands={state.commands} />
+        <Shell language={language} space={state.space} commands={state.commands} spaces={state.spaces} />
       </Section>
     </LanguageContext>
   );

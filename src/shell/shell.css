@@ -2742,3 +2742,110 @@ textarea.settings-field {
   white-space: pre-wrap;
   user-select: text;
 }
+
+/* Çalışma alanları */
+.sidebar-space {
+  max-width: calc(100% - 2 * var(--sidebar-gap) + 16px);
+  margin: 0 calc(var(--sidebar-gap) - 8px) 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  text-align: start;
+}
+
+.sidebar-space:hover {
+  background: var(--wash);
+}
+
+.sidebar-space > span:not(.space-mark) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-space > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--text-3);
+}
+
+.space-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.settings-list > li > .space-mark {
+  align-self: center;
+}
+
+.menu-row .space-mark .mark {
+  width: 17px;
+  height: 18px;
+}
+
+.space-box {
+  width: min(440px, calc(100vw - 32px));
+  padding: 24px;
+}
+
+.space-box > p {
+  margin: 6px 0 16px;
+  color: var(--text-2);
+}
+
+.space-box h2 + form {
+  margin-top: 16px;
+}
+
+.space-name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.space-name .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.space-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--wash);
+}
+
+.space-icon:hover {
+  background: var(--wash-strong);
+}
+
+.space-seen {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 0 6px;
+}
+
+.space-delete {
+  margin-inline-end: auto;
+}
+
+.quick-space {
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-box .actions {
+  justify-content: flex-end;
+}

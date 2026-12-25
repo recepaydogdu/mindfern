@@ -11,6 +11,8 @@ export const BACKUP_KEYS: MessageKey[] = ["backup.daily", "backup.day", "backup.
 
 export interface BackupProps {
   language: Language;
+  /** Birden çok alan varsa açık olanın adı. */
+  space?: string;
   daily: boolean;
   onDaily: (on: boolean) => void;
   /** Bekleyen kayıtları yazıp yedeği uygular, sonra uygulamayı yeniden açar. */
@@ -19,7 +21,7 @@ export interface BackupProps {
   onImport: () => void;
 }
 
-export function Backup({ language, daily, onDaily, onRestore, onExport, onImport }: BackupProps) {
+export function Backup({ language, space, daily, onDaily, onRestore, onExport, onImport }: BackupProps) {
   const t = useTranslate();
   const [days, setDays] = useState<string[]>();
   const [day, setDay] = useState("");
@@ -52,6 +54,7 @@ export function Backup({ language, daily, onDaily, onRestore, onExport, onImport
   };
   return (
     <>
+      {space && <p className="calendar-note">{t("backup.space", { space })}</p>}
       <ul className="settings-list" aria-busy={busy}>
         <SettingRow label={t("backup.daily")} help={t("backup.daily.help")}>
           {(id) => <Switch labelId={id} on={daily} onChange={onDaily} />}
@@ -115,7 +118,7 @@ export function Backup({ language, daily, onDaily, onRestore, onExport, onImport
       {asking && (
         <Confirm
           title={t("backup.ask", { name: asking.name })}
-          body={t("backup.askBody")}
+          body={[space && t("backup.askSpace", { space }), t("backup.askBody")].filter(Boolean).join(" ")}
           action={t("backup.restore")}
           onConfirm={() => void work(() => onRestore(asking.restore), "backup.restoreFailed")}
           onClose={() => setAsking(undefined)}

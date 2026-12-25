@@ -1,4 +1,4 @@
-import { Bell, CalendarDots, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, Plant, PlugsConnected, User, X } from "@phosphor-icons/react";
+import { Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, Plant, PlugsConnected, User, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useEffect, useRef, useState, Fragment } from "react";
 import packageInfo from "../../package.json";
@@ -18,10 +18,11 @@ import { ConnectedApps, type ConnectedAppsProps, MCP_KEYS } from "./ConnectedApp
 import { PLUG_KEYS } from "../plugs/PlugSettings";
 import { ASSISTANT_KEYS, AssistantSettings, type AssistantSettingsProps } from "../assistant/AssistantSettings";
 import { VOICE_KEYS, VoiceSettings, type VoiceSettingsProps } from "./VoiceSettings";
+import { SPACE_KEYS, SpaceSettings, type SpaceSettingsProps } from "../spaces/SpaceSettings";
 import { Licenses } from "./Licenses";
 import { Storage, STORAGE_KEYS, type StorageProps } from "./Storage";
 
-export type Tab = "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "assistant" | "mcp" | "backup" | "profile";
+export type Tab = "spaces" | "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "assistant" | "mcp" | "backup" | "profile";
 
 /** Sekmeler ve aramada bulunabilmeleri için içlerindeki ayarların adları. */
 const GROUPS = ["app", "notes", "links"] as const;
@@ -31,6 +32,7 @@ const TABS: { id: Tab; group: (typeof GROUPS)[number]; icon: typeof Palette; lab
   { id: "pages", group: "app", icon: Files, label: "settings.pages", contents: PAGES_KEYS },
   { id: "shortcuts", group: "app", icon: Keyboard, label: "settings.shortcuts", contents: ACTION_IDS.map((id) => ACTIONS[id].label) },
   { id: "notices", group: "app", icon: Bell, label: "notices.title", contents: NOTICE_KEYS },
+  { id: "spaces", group: "notes", icon: CirclesThree, label: "spaces.title", contents: SPACE_KEYS },
   { id: "storage", group: "notes", icon: HardDrives, label: "storage.title", contents: STORAGE_KEYS },
   { id: "backup", group: "notes", icon: ClockCounterClockwise, label: "backup.title", contents: BACKUP_KEYS },
   { id: "voice", group: "notes", icon: Microphone, label: "speech.title", contents: VOICE_KEYS },
@@ -43,6 +45,7 @@ const MOST_FOUND = 8;
 
 interface Props extends ComponentProps<typeof ShortcutList> {
   first?: Tab;
+  spaces?: SpaceSettingsProps;
   appearance: AppearanceProps;
   pages: PagesProps;
   backup: BackupProps;
@@ -57,7 +60,7 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   onClose: () => void;
 }
 
-export function Settings({ first = "appearance", appearance, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, profile, onClose, ...shortcutProps }: Props) {
+export function Settings({ first = "appearance", spaces, appearance, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, profile, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>(first);
   const [query, setQuery] = useState("");
@@ -69,7 +72,7 @@ export function Settings({ first = "appearance", appearance, pages, backup, noti
   // Menüde üç nokta "pencere açar" demektir; ayar listesinde yazılmaz.
   const nameOf = (key: MessageKey) => t(key).replace("…", "");
   const has = (key: MessageKey) => fold(t(key)).includes(wants);
-  const tabs = TABS.map((each) => ({ ...each, found: wants ? each.contents.filter(has) : [] })).filter(({ label, found }) => !wants || has(label) || found.length);
+  const tabs = TABS.filter(({ id }) => id !== "spaces" || spaces).map((each) => ({ ...each, found: wants ? each.contents.filter(has) : [] })).filter(({ label, found }) => !wants || has(label) || found.length);
   const shown = tabs.some(({ id }) => id === tab) ? tab : (tabs[0]?.id ?? tab);
   const active = TABS.find(({ id }) => id === shown)!;
   // Yeni sekme baştan başlar; öncekinin kaydırıldığı yerde kalmaz.
@@ -149,6 +152,7 @@ export function Settings({ first = "appearance", appearance, pages, backup, noti
         </button>
         <h2>{t(active.label)}</h2>
         <Section key={shown}>
+          {shown === "spaces" && spaces && <SpaceSettings {...spaces} />}
           {shown === "appearance" && <Appearance {...appearance} />}
           {shown === "pages" && <Pages {...pages} />}
           {shown === "notices" && <Notices {...notices} />}

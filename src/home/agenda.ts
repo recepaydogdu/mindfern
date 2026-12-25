@@ -115,6 +115,12 @@ export function unplanned(todos: readonly OpenTask[], items: Item[]): OpenTask[]
   return taken.size ? todos.filter((todo) => !taken.has(todoKey(todo))) : [...todos];
 }
 
+/** Sabah özetinde sayılan yapılacakların yazıları. */
+export const waitingTodos = (space: Workspace, tasks: readonly OpenTask[], untitled: string): string[] =>
+  unplanned(tasks, readItems(space))
+    .filter(({ host }) => space.isLive(host) && !space.inTemplate(host) && isCounted(space.page(host)))
+    .map(({ text }) => text || untitled);
+
 /** Saati olmayan işleri, sonra sayfalardaki yapılacakları bugünün boş saatlerine birer saatlik yerleştirir. */
 export function planDay(items: Item[], now: Date, taskHome?: string, events: { start: string; end?: string }[] = [], todos: readonly OpenTask[] = []): Planned[] {
   const today = dayId(now);

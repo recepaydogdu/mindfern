@@ -6,7 +6,8 @@ import { type Language, useTranslate } from "../i18n";
 import type { system as realSystem } from "../shell/system";
 import type { Json } from "../store/types";
 import type { Workspace } from "../store/workspace";
-import { type Allowed, dueBetween, planNotices, readSnoozed, reminded, SNOOZED } from "./plan";
+import { type Allowed, dueBetween, inSpace, nearest, type Notice, planNotices, readKey, readSnoozed, reminded, SNOOZED } from "./plan";
+import { spaceName, type Spaces, todosOf } from "../spaces/spaces";
 
 const TICK = 20_000;
 /** İzin sorulduktan sonra yanıtın beklendiği süre. */
@@ -28,10 +29,14 @@ interface Setup {
   onOpen: (page: string) => void;
   notify: (text: string) => void;
   todos: readonly string[];
+  /** Verilirse kapalı alanların hatırlatmaları da kurulur. */
+  spaces?: Spaces;
+  /** Bildirim başka bir alanın sayfasını açtı. */
+  onSpace?: (space: string, page: string) => void;
 }
 
 /** Hatırlatmaları sisteme kurar, bildirimdeki düğmeleri uygular ve kaçanları toplar. */
-export function useReminders({ space, commands, calendars, language, notices, onOpen, notify, todos }: Setup) {
+export function useReminders({ space, commands, calendars, language, notices, onOpen, notify, todos, spaces, onSpace }: Setup) {
   const t = useTranslate();
   const [allowed, setAllowed] = useState<Allowed>();
   const [asking, setAsking] = useState(false);
@@ -70,11 +75,24 @@ export function useReminders({ space, commands, calendars, language, notices, on
     notices.ask().then(setAllowed, (error) => console.error("Bildirim izni sorulamadı", error));
   }, [notices]);
 
+  /** Kapalı alanlar yazarken değişmez; planları her bakışta bir kez yapılır. */
+  const others = useRef<{ stamp: string; list: Notice[] }>({ stamp: "", list: [] });
+  const plan = (now: Date): Notice[] => {
+    const here = planNotices({ space, calendars, t, language, now, todos });
+    if (!spaces) return here;
+    const name = (id: string) => (spaces.many ? spaceName(spaces.find(id)!, t) : undefined);
+    const stamp = `${spaces.version} ${language} ${tick} ${minuteId(now)}`;
+    if (stamp !== others.current.stamp)
+      others.current = { stamp, list: (spaces.closed ?? []).flatMap((each) => inSpace(planNotices({ space: each.notes, calendars: each.calendars, t, language, now, todos: todosOf(each, t) }), each.id, name(each.id))) };
+    return nearest([inSpace(here, spaces.open.id, name(spaces.open.id)), others.current.list]);
+  };
   const sync = () => {
+    // Kapalı alanlar okunmadan eşitlenirse onların kurulu hatırlatmaları silinirdi.
+    if (spaces && !spaces.closed) return;
     const now = new Date();
     if (allowed === "undecided" && !asking && reminded(space).length) return ask();
     if (allowed !== "granted") return void (sent.current = "");
-    const list = planNotices({ space, calendars, t, language, now, todos });
+    const list = plan(now);
     const text = JSON.stringify(list);
     if (text === sent.current) return;
     sent.current = text;
@@ -89,7 +107,7 @@ export function useReminders({ space, commands, calendars, language, notices, on
   useEffect(() => {
     const timer = setTimeout(() => latest.current.sync(), 800);
     return () => clearTimeout(timer);
-  }, [version, feeds, language, allowed, tick, todos.length]);
+  }, [version, feeds, language, allowed, tick, todos.length, spaces?.version]);
 
   const last = useRef<Date>(undefined);
   const look = () => {
@@ -121,31 +139,50 @@ export function useReminders({ space, commands, calendars, language, notices, on
   const answer = (page: string, action: string) => {
     drop(page);
     if (action === "open") return onOpen(page);
-    const row = space.page(page);
-    if (!row || !space.isLive(page)) return;
-    if (action === "later") {
-      const now = Date.now();
-      const kept = Object.entries(readSnoozed(space.setting(SNOOZED))).filter(([, at]) => at > minuteId(new Date(now - DAY)));
-      space.putSetting(SNOOZED, { ...Object.fromEntries(kept), [page]: minuteId(new Date(now + HOUR)) } as NonNullable<Json>);
-      sync();
-    } else if (action === "done") {
-      if (row.locked || (row.parent && space.page(row.parent)?.locked)) {
-        notify(t("notice.locked", { title: row.title || t("page.untitled") }));
-        return onOpen(page);
-      }
-      commands.setDone(page, true);
-    }
+    if (settle(space, commands, page, action)) return onOpen(page);
+    sync();
     // Pencere gizli olabilir; kayıt beklemeden yazılır.
     void space.saver.flush();
   };
+  /** Erteler ya da bitirir. İş kilitliyse söyler ve `true` verir. */
+  const settle = (notes: Workspace, commands: Commands, page: string, action: string): boolean => {
+    const row = notes.page(page);
+    if (!row || !notes.isLive(page)) return false;
+    if (action === "later") {
+      const now = Date.now();
+      const kept = Object.entries(readSnoozed(notes.setting(SNOOZED))).filter(([, at]) => at > minuteId(new Date(now - DAY)));
+      notes.putSetting(SNOOZED, { ...Object.fromEntries(kept), [page]: minuteId(new Date(now + HOUR)) } as NonNullable<Json>);
+    } else if (action === "done") {
+      if (row.locked || (row.parent && notes.page(row.parent)?.locked)) {
+        notify(t("notice.locked", { title: row.title || t("page.untitled") }));
+        return true;
+      }
+      commands.setDone(page, true);
+    }
+    return false;
+  };
+  /** Bildirimden gelen yanıt; başka bir alanınsa oraya yazılır. */
+  const answerFrom = async (key: string, action: string) => {
+    const { space: from, page } = readKey(key);
+    if (!spaces || !from || from === spaces.open.id) return answer(page, action);
+    if (!spaces.find(from)) return notify(t("notice.gone"));
+    if (action === "open") return onSpace?.(from, page);
+    if (!spaces.closed) await spaces.readClosed();
+    const closed = spaces.closed?.find(({ id }) => id === from);
+    if (!closed) return onSpace?.(from, page);
+    if (settle(closed.notes, closed.commands, page, action)) return onSpace?.(from, page);
+    others.current.stamp = "";
+    if (!(await closed.notes.saver.flush())) onSpace?.(from, page);
+    sync();
+  };
   latest.current = { sync };
-  const answering = useRef(answer);
-  answering.current = answer;
+  const answering = useRef(answerFrom);
+  answering.current = answerFrom;
   useEffect(() => {
     const take = () =>
       void notices.answers().then(
         (list) => {
-          for (const { page, action } of list) answering.current(page, action);
+          for (const { page, action } of list) void answering.current(page, action);
         },
         (error) => console.error("Bildirim yanıtı okunamadı", error),
       );

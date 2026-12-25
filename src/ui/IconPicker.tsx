@@ -11,6 +11,8 @@ import { fold } from "./Menu";
 
 interface Props {
   value: unknown;
+  /** Kendi resmi seçilemez; resim dosyaları alanların içinde durur. */
+  drawn?: boolean;
   onPick: (icon: PageIconValue | null) => void;
   onClose: () => void;
 }
@@ -18,7 +20,7 @@ interface Props {
 type Tab = "drawing" | "emoji";
 type Emoji = [emoji: string, tr: string, en: string];
 
-export function IconPicker({ value, onPick, onClose }: Props) {
+export function IconPicker({ value, drawn, onPick, onClose }: Props) {
   const t = useTranslate();
   const language = useContext(LanguageContext);
   const now = readIcon(value);
@@ -107,7 +109,7 @@ export function IconPicker({ value, onPick, onClose }: Props) {
         </p>
       )}
       <div className="actions">
-        <ImageButton disabled={image.busy} onFile={(file) => void image.start(() => saveIcon(file), "image.failed")} />
+        {!drawn && <ImageButton disabled={image.busy} onFile={(file) => void image.start(() => saveIcon(file), "image.failed")} />}
         {value !== null && (
           <button type="button" className="button" onClick={() => pick(null)}>
             {t("icon.remove")}

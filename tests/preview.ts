@@ -108,6 +108,16 @@ mockIPC(
           ...JSON.parse(query.get("set") ?? "{}"),
         },
       };
+    if (command === "space_list")
+      return {
+        open: "ilk",
+        list: [
+          { id: "ilk", name: "", icon: null, first: true },
+          ...(query.has("spaces") ? [{ id: "is", name: "Atölye", icon: { name: "briefcase", color: "blue" }, first: false }, { id: "okul", name: "Okul", icon: { emoji: "🎒" }, first: false }] : []),
+        ],
+        deleted: query.has("spaces") ? [{ id: "eski", name: "Eski proje", icon: { name: "rocket", color: "red" }, first: false, deleted_at: Date.now() - 3 * 86_400_000 }] : [],
+      };
+    if (command === "space_look") return { pages: [], tasks: [], settings: id === "okul" ? { access: { on: true } } : {} };
     if (command === "keymap") return US_KEYMAP;
     if (command === "page_content") return id === "walk" ? WALK : null;
     if (command === "page_start") return STARTS[id!] ?? [];

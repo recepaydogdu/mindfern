@@ -30,7 +30,17 @@ pub async fn mirror_target(app: AppHandle, chosen: PathBuf) -> Result<Option<Pat
         if !mirror::fits(&data.root(), &chosen) {
             return Ok(None);
         }
-        mirror::target(&chosen).map(Some)
+        let target = mirror::target(&chosen)?;
+        // İki alan aynı klasöre yazarsa birbirinin dosyalarını siler.
+        let (all, here) = (data.space_dirs(), data.dir());
+        let taken = all.iter().filter(|dir| **dir != here).any(|dir| {
+            mirror::load(dir)
+                .ok()
+                .flatten()
+                .and_then(|state| state["folder"].as_str().map(PathBuf::from))
+                .is_some_and(|other| target.starts_with(&other) || other.starts_with(&target))
+        });
+        Ok((!taken).then_some(target))
     })
     .await
 }
