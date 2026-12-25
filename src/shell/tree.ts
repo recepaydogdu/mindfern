@@ -31,6 +31,19 @@ export function shownInTree(space: Workspace, id: string): string {
   return shown;
 }
 
+/** Sayfanın en yakın iki üst sayfası, uzaktan yakına. */
+export function pageTrail(space: Workspace, page: Page): Page[] {
+  const trail: Page[] = [];
+  for (let at = page; trail.length < 2; ) {
+    const id = space.parentOf(at);
+    const parent = id === null ? undefined : space.page(id);
+    if (!parent || parent === page || trail.includes(parent)) break;
+    trail.unshift(parent);
+    at = parent;
+  }
+  return trail;
+}
+
 /** Ağacın ekranda görünen satırları, yukarıdan aşağıya. */
 export function visibleNodes(space: Workspace, expanded: ReadonlySet<string>): Node[] {
   const nodes: Node[] = [];

@@ -12,7 +12,7 @@ import { toMarkdown } from "../src/export/markdown";
 import tr from "../src/i18n/tr.json";
 import { Shell } from "../src/shell/Shell";
 import type { system } from "../src/shell/system";
-import { dropTarget, shownInTree, visibleNodes } from "../src/shell/tree";
+import { dropTarget, pageTrail, shownInTree, visibleNodes } from "../src/shell/tree";
 import { Workspace } from "../src/store/workspace";
 
 const t = ((key: keyof typeof tr) => tr[key]) as Parameters<typeof starter>[0];
@@ -36,6 +36,14 @@ describe("ağaç ve dışa aktarma", () => {
     expect(nodes.map(({ page }) => page.title)).toEqual(["İşler", "Sayfa"]);
     expect(dropTarget(space, page, nodes[0]!, "inside")).toEqual({ parent: null, index: 1 });
     expect([shownInTree(space, under), shownInTree(space, page)]).toEqual([id, page]);
+  });
+
+  it("üst çubuk en yakın iki üst sayfayı uzaktan yakına gösterir", () => {
+    const { space, commands } = setUp();
+    let parent: string | null = null;
+    for (const title of ["Bir", "İki", "Üç", "Dört"]) parent = commands.createPage({ title, parent });
+    expect(pageTrail(space, space.page(parent!)!).map(({ title }) => title)).toEqual(["İki", "Üç"]);
+    expect(pageTrail(space, space.livePages().find(({ title }) => title === "Bir")!)).toEqual([]);
   });
 
   it("veritabanı Markdown tablosu olur, satır sayfası alanlarını taşır", async () => {
@@ -188,7 +196,7 @@ describe("ekranda", () => {
     expect($(".peek")).toBeNull();
     expect($<HTMLTextAreaElement>(".page-title")!.value).toBe("Bir");
     expect($$(".row-field")).toHaveLength(3);
-    await click($(".page-home"));
+    await click($(".trail button"));
     expect($(`[data-row="${rows[0]}"]`)).not.toBeNull();
   });
 

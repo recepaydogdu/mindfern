@@ -11,7 +11,7 @@ import type { Anchor } from "../ui/Menu";
 import { type Language, useTranslate } from "../i18n";
 import { readRecent } from "../shell/places";
 import { backend, fileUrl } from "../store/backend";
-import { readCover, type TagColor } from "../store/look";
+import { readCover, TAG_COLORS, type TagColor } from "../store/look";
 import type { OpenTask, Page, RecentNote } from "../store/types";
 import { firstDayOfWeek } from "../i18n/region";
 import type { Workspace } from "../store/workspace";
@@ -99,6 +99,8 @@ interface Props {
   language: Language;
   blocks: OpenTask[];
   hidden: ReadonlySet<HomePart>;
+  /** Sade görünümde çizim gösterilmez. */
+  plain: boolean;
   /** Filiz görünsün mü? */
   buddy: boolean;
   onCapture: (text: string, kind: Kind | undefined) => Promise<boolean>;
@@ -110,9 +112,16 @@ interface Props {
   calendars: Calendars;
 }
 
+/** Ana sayfanın üstündeki çizim; her gün değişir. */
+function dayCover(now: Date) {
+  const day = Math.floor(dayDate(dayId(now)).getTime() / 86_400_000);
+  const colors = TAG_COLORS.slice(1);
+  return { seed: day * 7919, first: colors[day % colors.length]!, second: colors[(day + 3) % colors.length]! };
+}
+
 const greeting = (hour: number) => (hour < 5 ? "home.night" : hour < 12 ? "home.morning" : hour < 18 ? "home.day" : hour < 23 ? "home.evening" : "home.night");
 
-export function HomeView({ space, commands, documents, language, blocks, hidden, buddy, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
+export function HomeView({ space, commands, documents, language, blocks, hidden, plain, buddy, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
   const t = useTranslate();
   const now = useNow();
   const [all, setAll] = useState(false);
@@ -155,20 +164,23 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const profile = readProfile(space.setting(PROFILE));
   const isNew = space.livePages().length === 0;
   const weekend = [0, 6].includes(now.getDay());
-  const day = new Intl.DateTimeFormat(language, { day: "numeric", month: "long" }).format(now);
-  const weekday = new Intl.DateTimeFormat(language, { weekday: "long" }).format(now);
+  const day = new Intl.DateTimeFormat(language, { weekday: "long", day: "numeric", month: "long" }).format(now);
 
   return (
     <div className="home">
+      {!plain && (
+        <div className="home-scene" aria-hidden>
+          <CoverArt {...dayCover(now)} />
+        </div>
+      )}
       <header>
         <div className="home-hello">
           {profile.photo && <img src={profile.photo} alt="" />}
-          <p>{profile.name ? t("home.hello", { greeting: t(greeting(now.getHours())), name: profile.name }) : t(greeting(now.getHours()))}</p>
+          <h1>{profile.name ? t("home.hello", { greeting: t(greeting(now.getHours())), name: profile.name }) : t(greeting(now.getHours()))}</h1>
           {buddy && <Buddy />}
         </div>
-        <h1>{day}</h1>
         <p>
-          {weekday} · {left ? t("home.waiting", { count: left.toLocaleString(language) }) : t("home.clear")}
+          {day} · {left ? t("home.waiting", { count: left.toLocaleString(language) }) : t("home.clear")}
         </p>
         {exam && (
           <button type="button" className="home-exam" onClick={() => onOpen(exam.row.id)}>
@@ -410,7 +422,7 @@ function Cards({ title, space, pages, onOpen, detail }: { title: string; space: 
           const rows = page.kind === "database" ? space.children(page.id).length : 0;
           return (
             <li key={page.id}>
-              <button type="button" data-plain={cover ? undefined : ""} onClick={() => onOpen(page.id)}>
+              <button type="button" onClick={() => onOpen(page.id)}>
                 {cover && <span className="home-cover" aria-hidden>{"seed" in cover ? <CoverArt {...cover} /> : <img src={fileUrl(cover.file)} alt="" loading="lazy" draggable={false} />}</span>}
                 <PageIcon value={page.icon} />
                 <strong>{page.title || t("page.untitled")}</strong>

@@ -88,7 +88,7 @@ const PAGES = [
       { id: "k4", kind: "pen", hue: "ink", x: 10, y: 10, w: 20, h: 10, pts: [0, 0, 0.5, 20, 10, 0.5] },
     ],
   }),
-  page("el", "El yazısı", { note: { paper: "ruled" }, board: [{ id: "c1", kind: "pen", nib: "marker", hue: "blue", wd: 20, x: 116, y: 58, w: 116, h: 0, q: pack([0, 0, 0.5, 116, 0, 1]) }] }),
+  page("el", "El yazısı", { note: { paper: "ruled" }, board: [{ id: "c1", kind: "pen", nib: "marker", hue: "blue", wd: 20, x: 82, y: 41, w: 82, h: 0, q: pack([0, 0, 0.5, 82, 0, 1]) }] }),
   page("hesap", "Hesap", { sheet: [{ id: "h", name: "Sayfa 1", rows: 60, cols: 12, freeze: 1, widths: { 0: 90 }, cells: { A1: { v: "1,5" }, A2: { v: "0.12", f: "percent" }, A3: { v: '=IF(A1>1.5,"a","b")', b: 1, bg: "violet", al: "r" }, A4: { v: "=OLMAYAN(1)" } } }] }),
 ];
 const backup = (more: Raw = {}) => ({
@@ -166,7 +166,7 @@ describe("uygulama yedeği", () => {
     expect(items[4]!.points).toEqual([0, 0, 1, 1]);
 
     const ink = titled(haul, "El yazısı").content as unknown as { paper: string; strokes: { points: number[] }[] };
-    expect(ink).toMatchObject({ paper: "lined", strokes: [{ pen: "highlighter", color: "blue", size: 13.7 }] });
+    expect(ink).toMatchObject({ paper: "lined", strokes: [{ pen: "highlighter", color: "blue", size: 19.4 }] });
     expect(ink.strokes[0]!.points).toEqual([79.4, 39.7, 0.5, 158.8, 39.7, 1]);
 
     const [tab] = (titled(haul, "Hesap").content as unknown as { sheets: { frozen: boolean; cells: unknown }[] }).sheets;

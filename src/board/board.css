@@ -374,6 +374,19 @@ textarea.board-text,
   pointer-events: auto;
 }
 
+/* Yer varsa görünüm çubuğu sağ köşede durur, araçlar ortada kalır. */
+.board-feet {
+  container-type: inline-size;
+}
+
+@container (min-width: 1260px) {
+  .board-feet > :last-child:not(:first-child) {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline-end: 14px;
+  }
+}
+
 .board-zoom {
   min-width: 48px;
   height: 34px;

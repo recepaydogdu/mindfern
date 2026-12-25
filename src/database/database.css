@@ -8,11 +8,6 @@
   max-width: none;
 }
 
-/* Kâğıdın çizgileri tablonun çizgileriyle karışmasın. */
-.page-look[data-kind="database"] .paper-scroll {
-  background: none;
-}
-
 .page-look[data-kind="database"] .page-title {
   margin-bottom: 6px;
 }

@@ -39,7 +39,7 @@ import {
   ArrowBendUpLeft,
 } from "@phosphor-icons/react";
 import { readFields, underOf } from "../database/model";
-import { type ComponentProps, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentProps, Fragment, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ACTIONS, type ActionId, readOverrides, resolveShortcuts } from "../actions/actions";
 import { formatCombo, type Keymap, US_KEYMAP, sameCombo } from "../actions/keys";
 import { menuSpec } from "../actions/menu";
@@ -159,7 +159,7 @@ import { Confirm } from "../ui/Confirm";
 import { Welcome } from "../welcome/Welcome";
 import { system as realSystem } from "./system";
 import { TrashView } from "./TrashView";
-import { shownInTree, type Target, treeChildren } from "./tree";
+import { pageTrail, shownInTree, type Target, treeChildren } from "./tree";
 
 interface Props {
   language: Language;
@@ -184,6 +184,8 @@ type Overlay =
 interface Pane {
   host: ComponentProps<typeof EditorView>["host"];
   tools: ReactNode;
+  /** Üst sayfalar üst çubukta yazar; dar olan yan bölmede yazmaz. */
+  trail?: boolean;
   editor: RefObject<Editor | null>;
   onReady: (editor: Editor | null) => void;
   facts: PageFacts;
@@ -1420,14 +1422,33 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     const home = databaseOf(page, (id) => space.page(id));
     const focusCount = focusTitle.id === page.id ? focusTitle.count : 0;
     const onMenu = (anchor: Anchor) => setOverlay({ name: "pageMenu", id: page.id, anchor });
+    const above = pane.trail ? pageTrail(space, page) : [];
+    const tools = (
+      <>
+        {pane.tools}
+        {above.length > 0 && (
+          <nav className="trail" aria-label={t("page.trail")}>
+            {above.map(({ id, title }) => (
+              <Fragment key={id}>
+                <button type="button" data-page-link={id} onClick={() => goTo(id)}>
+                  {title || t("page.untitled")}
+                </button>
+                <span aria-hidden>/</span>
+              </Fragment>
+            ))}
+          </nav>
+        )}
+      </>
+    );
     const notesOpen = shownPanel === "notes" && panel?.page === page.id;
     const notesButton = {
       count: notes.unresolved(page.id).length,
       open: notesOpen,
       onToggle: () => (notesOpen ? setPanel(undefined) : showPanel(page.id, "notes")),
+      assistant: pane.trail ? { open: chatOpen, hint: hint("assistant"), onToggle: run.assistant } : undefined,
     };
     if (isWhole(page.kind)) {
-      const frame = { page, commands, onMenu, notes: notesButton, tools: pane.tools, focusTitle: focusCount };
+      const frame = { page, commands, onMenu, notes: notesButton, tools, focusTitle: focusCount };
       if (page.kind === INK) {
         return (
           <WholePage key={page.id} {...frame} opened={inks} untitled="ink.untitled">
@@ -1457,8 +1478,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         onIcon={() => setOverlay({ name: "icon", id: page.id })}
         onCover={(anchor) => setOverlay({ name: "cover", id: page.id, anchor })}
         onMenu={onMenu}
-        tools={pane.tools}
-        home={space.templates().includes(page) ? { title: t("templates.editing"), onOpen: () => goTo(TEMPLATES) } : home && { title: home.title || t("page.untitled"), onOpen: () => goTo(home.id) }}
+        tools={tools}
+        home={space.templates().includes(page) ? { title: t("templates.editing"), onOpen: () => goTo(TEMPLATES) } : home && !pane.trail ? { title: home.title || t("page.untitled"), onOpen: () => goTo(home.id) } : undefined}
         onEnter={() => pane.editor.current && writeAtTop(pane.editor.current)}
       >
         {home && <RowFields row={page} editable={!page.locked && !home.locked} />}
@@ -1559,6 +1580,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onSearch={run.search}
               searchKeys={shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined}
               onNew={() => create()}
+              newHint={hint("newPage")}
               onNewBoard={() => goTo(createBoard(null))}
               onNewSheet={() => goTo(createSheet(null))}
               onNewDatabase={() => open(createDatabase(null), true)}
@@ -1576,6 +1598,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onTrash={() => goTo(TRASH)}
               trashOpen={place === TRASH}
               onSettings={run.settings}
+              profile={readProfile(space.setting(PROFILE))}
               hidden={readHidden(space.setting(SIDEBAR_HIDDEN))}
             />
           </Section>
@@ -1595,7 +1618,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       <main ref={mainPane} className="paper" data-kind={page?.kind}>
         <Section key={paneKey}>
           {page ? (
-            pageView(page, { host, tools, onReady: setEditor, editor, facts: mainFacts })
+            pageView(page, { host, tools, trail: true, onReady: setEditor, editor, facts: mainFacts })
           ) : place === MAP ? (
             <MapView space={space} tools={tools} chosen={mapped} onOpen={goTo} />
           ) : place === TEMPLATES ? (
@@ -1643,6 +1666,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                 blocks={openTasks}
                 calendars={calendars}
                 hidden={homeHidden}
+                plain={look.plain}
                 buddy={look.buddy}
                 onCapture={(text, kind) => captureNote(text, { kind })}
                 onOpen={openPage}

@@ -1,6 +1,6 @@
 import { Bell, CalendarDots, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, Plant, PlugsConnected, User, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
-import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState, Fragment } from "react";
 import packageInfo from "../../package.json";
 import { ACTION_IDS, ACTIONS } from "../actions/actions";
 import { type MessageKey, useTranslate } from "../i18n";
@@ -23,19 +23,20 @@ import { Storage, STORAGE_KEYS, type StorageProps } from "./Storage";
 export type Tab = "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "assistant" | "mcp" | "backup" | "profile";
 
 /** Sekmeler ve aramada bulunabilmeleri için içlerindeki ayarların adları. */
-const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: MessageKey[] }[] = [
-  { id: "appearance", icon: Palette, label: "settings.appearance", contents: APPEARANCE_KEYS },
-  { id: "pages", icon: Files, label: "settings.pages", contents: PAGES_KEYS },
-  { id: "shortcuts", icon: Keyboard, label: "settings.shortcuts", contents: ACTION_IDS.map((id) => ACTIONS[id].label) },
-  { id: "notices", icon: Bell, label: "notices.title", contents: NOTICE_KEYS },
-  { id: "calendars", icon: CalendarDots, label: "calendars.title", contents: CALENDAR_KEYS },
-  { id: "mail", icon: Envelope, label: "mail.title", contents: MAIL_KEYS },
-  { id: "voice", icon: Microphone, label: "speech.title", contents: VOICE_KEYS },
-  { id: "assistant", icon: Plant, label: "assistant.title", contents: [...ASSISTANT_KEYS, "brain.title", "routine.title", ...PLUG_KEYS] },
-  { id: "mcp", icon: PlugsConnected, label: "mcp.title", contents: MCP_KEYS },
-  { id: "storage", icon: HardDrives, label: "storage.title", contents: STORAGE_KEYS },
-  { id: "backup", icon: ClockCounterClockwise, label: "backup.title", contents: BACKUP_KEYS },
-  { id: "profile", icon: User, label: "profile.title", contents: PROFILE_KEYS },
+const GROUPS = ["app", "notes", "links"] as const;
+const TABS: { id: Tab; group: (typeof GROUPS)[number]; icon: typeof Palette; label: MessageKey; contents: MessageKey[] }[] = [
+  { id: "profile", group: "app", icon: User, label: "profile.title", contents: PROFILE_KEYS },
+  { id: "appearance", group: "app", icon: Palette, label: "settings.appearance", contents: APPEARANCE_KEYS },
+  { id: "pages", group: "app", icon: Files, label: "settings.pages", contents: PAGES_KEYS },
+  { id: "shortcuts", group: "app", icon: Keyboard, label: "settings.shortcuts", contents: ACTION_IDS.map((id) => ACTIONS[id].label) },
+  { id: "notices", group: "app", icon: Bell, label: "notices.title", contents: NOTICE_KEYS },
+  { id: "storage", group: "notes", icon: HardDrives, label: "storage.title", contents: STORAGE_KEYS },
+  { id: "backup", group: "notes", icon: ClockCounterClockwise, label: "backup.title", contents: BACKUP_KEYS },
+  { id: "voice", group: "notes", icon: Microphone, label: "speech.title", contents: VOICE_KEYS },
+  { id: "assistant", group: "links", icon: Plant, label: "assistant.title", contents: [...ASSISTANT_KEYS, "brain.title", "routine.title", ...PLUG_KEYS] },
+  { id: "mcp", group: "links", icon: PlugsConnected, label: "mcp.title", contents: MCP_KEYS },
+  { id: "calendars", group: "links", icon: CalendarDots, label: "calendars.title", contents: CALENDAR_KEYS },
+  { id: "mail", group: "links", icon: Envelope, label: "mail.title", contents: MAIL_KEYS },
 ];
 const MOST_FOUND = 8;
 
@@ -100,28 +101,35 @@ export function Settings({ first = "appearance", appearance, pages, backup, noti
           />
         </label>
         <nav aria-label={t("settings.title")}>
-          <h3>{t("settings.app")}</h3>
-          {tabs.map(({ id, icon: Icon, label, found }) => (
-            <div key={id}>
-              <button type="button" className="row icon-row" aria-current={id === shown ? "page" : undefined} onClick={() => setTab(id)}>
-                <Icon aria-hidden />
-                {t(label)}
-              </button>
-              {found.slice(0, MOST_FOUND).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className="row settings-found"
-                  onClick={() => {
-                    setTab(id);
-                    setWanted({ label: nameOf(key) });
-                  }}
-                >
-                  <span className="row-title">{nameOf(key)}</span>
-                </button>
+          {GROUPS.map((group) => {
+            const inside = tabs.filter((each) => each.group === group);
+            return inside.length > 0 && (
+              <Fragment key={group}>
+                <h3>{t(`settings.${group}`)}</h3>
+              {inside.map(({ id, icon: Icon, label, found }) => (
+                <div key={id}>
+                  <button type="button" className="row icon-row" aria-current={id === shown ? "page" : undefined} onClick={() => setTab(id)}>
+                    <Icon aria-hidden />
+                    {t(label)}
+                  </button>
+                  {found.slice(0, MOST_FOUND).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className="row settings-found"
+                      onClick={() => {
+                        setTab(id);
+                        setWanted({ label: nameOf(key) });
+                      }}
+                    >
+                      <span className="row-title">{nameOf(key)}</span>
+                    </button>
+                  ))}
+                </div>
               ))}
-            </div>
-          ))}
+              </Fragment>
+            );
+          })}
           {tabs.length === 0 && <p role="status">{t("menu.noResults")}</p>}
         </nav>
         <footer>{t("settings.version", { version: packageInfo.version })}</footer>

@@ -34,12 +34,13 @@
   --ui-size-small: 12.5px;
 
   --sidebar-width: 250px;
-  --sidebar-top: 54px;
+  --sidebar-top: 50px;
   --sidebar-gap: 10px;
-  --row-height: 31px;
-  --row-radius: 8px;
+  --row-height: 33px;
+  --row-radius: 9px;
+  --button-height: 31px;
   --paper-gap: 10px;
-  --paper-radius: 16px;
+  --paper-radius: 14px;
   --topbar-height: 52px;
   --page-width: 688px;
   --page-side: 76px;
@@ -52,8 +53,8 @@
   --peek-width: clamp(380px, 46vw, 660px);
   --cell: 38px;
   --card-radius: 11px;
-  --home-width: 980px;
-  --home-side: 72px;
+  --home-width: 868px;
+  --home-side: 56px;
   --card-cover: 118px;
   --board-column: 214px;
   --board-gap: 18px;

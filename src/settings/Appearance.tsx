@@ -68,6 +68,36 @@ export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onI
         </SettingRow>
       </ul>
 
+      <h3 className="settings-group">{t("look.comfort")}</h3>
+      <ul className="settings-list">
+        <SettingRow label={t("look.size")}>
+          {(id) => (
+            <Segments
+              labelId={id}
+              value={look.size}
+              options={SIZES.map((value) => ({ value, label: t(`look.size.${value}`) }))}
+              onChange={(size) => onLook({ size })}
+            />
+          )}
+        </SettingRow>
+        <SettingRow label={t("look.plain")} help={t("look.plain.help")}>
+          {(id) => <Switch labelId={id} on={look.plain} onChange={(plain) => onLook({ plain })} />}
+        </SettingRow>
+        <SettingRow label={t("look.gentle")} help={t("look.gentle.help")}>
+          {(id) => <Switch labelId={id} on={look.gentle} onChange={(gentle) => onLook({ gentle })} />}
+        </SettingRow>
+        <SettingRow label={t("look.warm")} help={t("look.warm.help")}>
+          {(id) => (
+            <Segments
+              labelId={id}
+              value={look.warm}
+              options={options("warm")}
+              onChange={(warm) => onLook({ warm })}
+            />
+          )}
+        </SettingRow>
+      </ul>
+
       <h3 className="settings-group" id="paper-label">
         {t("look.paper")}
       </h3>
@@ -137,16 +167,6 @@ export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onI
             <Select labelId={id} value={look.font} options={options("font")} onChange={(font) => onLook({ font })} />
           )}
         </SettingRow>
-        <SettingRow label={t("look.size")}>
-          {(id) => (
-            <Segments
-              labelId={id}
-              value={look.size}
-              options={SIZES.map((value) => ({ value, label: t(`look.size.${value}`) }))}
-              onChange={(size) => onLook({ size })}
-            />
-          )}
-        </SettingRow>
         <SettingRow label={t("look.spacing")}>
           {(id) => (
             <Segments
@@ -172,24 +192,8 @@ export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onI
         </SettingRow>
       </ul>
 
-      <h3 className="settings-group">{t("look.comfort")}</h3>
+      <h3 className="settings-group">{t("look.moving")}</h3>
       <ul className="settings-list">
-        <SettingRow label={t("look.plain")} help={t("look.plain.help")}>
-          {(id) => <Switch labelId={id} on={look.plain} onChange={(plain) => onLook({ plain })} />}
-        </SettingRow>
-        <SettingRow label={t("look.gentle")} help={t("look.gentle.help")}>
-          {(id) => <Switch labelId={id} on={look.gentle} onChange={(gentle) => onLook({ gentle })} />}
-        </SettingRow>
-        <SettingRow label={t("look.warm")} help={t("look.warm.help")}>
-          {(id) => (
-            <Segments
-              labelId={id}
-              value={look.warm}
-              options={options("warm")}
-              onChange={(warm) => onLook({ warm })}
-            />
-          )}
-        </SettingRow>
         <SettingRow label={t("look.motion")} help={t("look.motion.help")}>
           {(id) => <Switch labelId={id} on={look.motion} onChange={(motion) => onLook({ motion })} />}
         </SettingRow>

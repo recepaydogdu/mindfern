@@ -62,13 +62,42 @@ body,
   padding-inline-end: var(--sidebar-gap);
 }
 
-.sidebar-search {
+.sidebar-find {
   display: flex;
   flex: none;
+  gap: 7px;
+  margin: 0 var(--sidebar-gap) 12px;
+}
+
+.sidebar-new {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: var(--shadow-small);
+  transition: transform var(--time-press) var(--ease-out);
+}
+
+.sidebar-new:active {
+  transform: scale(0.97);
+}
+
+.sidebar-new svg {
+  width: 18px;
+  height: 18px;
+}
+
+.sidebar-search {
+  display: flex;
+  flex: 1;
   gap: 10px;
   align-items: center;
   height: 34px;
-  margin: 0 var(--sidebar-gap) 14px;
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -102,10 +131,62 @@ body,
   padding: var(--sidebar-gap);
 }
 
+.sidebar-me {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 8px;
+  border-radius: 10px;
+  background: none;
+  text-align: start;
+}
+
+.sidebar-me:hover {
+  background: var(--wash);
+}
+
+.sidebar-me > :is(img, span) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  object-fit: cover;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 640;
+}
+
+.sidebar-me b {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-me svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--text-3);
+}
+
 .sidebar-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 22px;
+  padding: 18px 0 5px;
+}
+
+.sidebar-heading .icon-button {
+  width: 22px;
+  height: 22px;
+  margin-block: -3px;
 }
 
 .sidebar h2,
@@ -117,9 +198,9 @@ body,
 }
 
 .sidebar h2 {
-  font-size: var(--ui-size-small);
+  font-size: 12px;
   font-weight: 560;
-  color: var(--text-2);
+  line-height: 1.4;
 }
 
 .paper {
@@ -527,6 +608,34 @@ body,
   padding-inline-start: var(--lights-width);
 }
 
+/* Sayfanın üstündeki sayfalar. */
+.trail {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.trail button {
+  max-width: 190px;
+  padding: 4px 6px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trail button:hover {
+  background: var(--wash);
+  color: var(--text);
+}
+
+.trail span {
+  padding: 4px 1px;
+  color: var(--text-3);
+}
+
 .topbar-title {
   flex: 1;
   margin-inline-start: 8px;
@@ -589,6 +698,7 @@ button {
   overflow: hidden;
   border-radius: var(--row-radius);
   background: none;
+  font-weight: 520;
   text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -603,10 +713,17 @@ button {
   background: var(--wash-strong);
 }
 
+/* Kenar çubuğunda açık olan yer, masanın üstüne konmuş bir kâğıt gibi durur. */
+.sidebar .row:is([aria-current], [aria-selected="true"]) {
+  background: var(--paper);
+  box-shadow: var(--shadow-small);
+  font-weight: 620;
+}
+
 .button,
 .button-main {
   flex: none;
-  height: var(--row-height);
+  height: var(--button-height);
   padding: 0 14px;
   border-radius: var(--row-radius);
   background: var(--wash-strong);
@@ -647,8 +764,8 @@ button {
 
 .icon-row > svg {
   flex: none;
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   color: var(--ink);
 }
 
@@ -750,6 +867,12 @@ img.page-icon {
   margin: 0 0 6px -8px;
   opacity: 0;
   transition: opacity var(--time-fast) var(--ease-out);
+}
+
+/* Simge varken düğme onun üstünde durur; simgeyle ad arasında boşluk açmaz. */
+.page-head:has(> .page-icon-button) .page-adds {
+  position: absolute;
+  inset-block-start: -33px;
 }
 
 .page-head:is(:hover, :focus-within) .page-adds {
@@ -941,9 +1064,12 @@ img.page-icon {
   transform: rotate(90deg);
 }
 
-.tree-row:is(:hover, :focus-visible) .tree-caret,
-.tree-row:is(:hover, :focus-visible) .tree-tools {
+.tree-row:is(:hover, :focus-visible) .tree-caret {
   opacity: 1;
+}
+
+.tree-row:is(:hover, :focus-visible) .tree-tools {
+  display: flex;
 }
 
 .tree-title {
@@ -952,9 +1078,9 @@ img.page-icon {
   text-overflow: ellipsis;
 }
 
+/* Düğmeler yalnız görünürken yer kaplar; uzun adlar boşuna kesilmez. */
 .tree-tools {
-  display: flex;
-  opacity: 0;
+  display: none;
 }
 
 .tree-tools button {
@@ -1275,10 +1401,10 @@ dialog {
 /* Pencere düğmelerinin altına girmemesi için üstte ve altta boşluk kalır. */
 .settings[open] {
   display: grid;
-  grid-template-columns: 212px minmax(0, 1fr);
-  width: min(900px, 94%);
+  grid-template-columns: 224px minmax(0, 1fr);
+  width: min(960px, 100% - 40px);
   max-width: none;
-  height: min(640px, 100vh - 96px);
+  height: min(690px, 100vh - 96px);
   padding: 0;
   overflow: hidden;
 }
@@ -1295,6 +1421,10 @@ dialog {
   flex: 1;
   margin-top: 12px;
   overflow-y: auto;
+}
+
+.settings nav div + h3 {
+  margin-top: 12px;
 }
 
 .settings h3,
@@ -1698,10 +1828,6 @@ kbd {
 .row-title {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.pinned {
-  margin-bottom: 12px;
 }
 
 .trash-head {

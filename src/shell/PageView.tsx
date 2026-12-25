@@ -1,4 +1,4 @@
-import { ChatCircleText, CaretLeft, DotsThree, ImageSquare, Lock, Smiley } from "@phosphor-icons/react";
+import { ChatCircleText, CaretLeft, DotsThree, ImageSquare, Lock, Plant, Smiley } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Commands } from "../commands";
 import { useTranslate } from "../i18n";
@@ -117,6 +117,8 @@ export interface NotesButton {
   count: number;
   open: boolean;
   onToggle: () => void;
+  /** Asistan düğmesi yalnız asıl bölmede durur. */
+  assistant?: { open: boolean; hint: string; onToggle: () => void };
 }
 
 export function PageTools({ page, commands, onMenu, notes }: { page: Page; commands: Commands; onMenu: (anchor: Anchor) => void; notes: NotesButton }) {
@@ -153,6 +155,11 @@ export function PageTools({ page, commands, onMenu, notes }: { page: Page; comma
         <ChatCircleText />
         {notes.count > 0 && <span aria-hidden>{notes.count}</span>}
       </button>
+      {notes.assistant && (
+        <button type="button" className="icon-button" aria-label={t("assistant.title")} title={notes.assistant.hint} aria-pressed={notes.assistant.open} onClick={notes.assistant.onToggle}>
+          <Plant />
+        </button>
+      )}
       <button
         type="button"
         className="icon-button"

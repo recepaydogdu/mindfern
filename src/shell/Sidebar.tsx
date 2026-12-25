@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
 import { PageIcon } from "../ui/PageIcon";
 import { PageTree } from "./PageTree";
+import type { Profile } from "../settings/profile";
 import type { SidebarPart } from "./sidebarParts";
 
 interface Props extends ComponentProps<typeof PageTree> {
@@ -10,6 +11,8 @@ interface Props extends ComponentProps<typeof PageTree> {
   /** Aramanın tuşu, ekranda yazıldığı gibi. */
   searchKeys?: string;
   onNew: () => void;
+  /** Yeni sayfa düğmesinin ipucu, tuşuyla birlikte. */
+  newHint: string;
   onNewDatabase: () => void;
   onNewBoard: () => void;
   onNewSheet: () => void;
@@ -28,19 +31,25 @@ interface Props extends ComponentProps<typeof PageTree> {
   onTrash: () => void;
   trashOpen: boolean;
   onSettings: () => void;
+  profile: Profile;
   hidden: ReadonlySet<SidebarPart>;
 }
 
-export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
+export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, profile, hidden, ...tree }: Props) {
   const t = useTranslate();
   const pinned = tree.space.pinned();
   return (
     <>
-      <button type="button" className="sidebar-search" data-tour="search" onClick={onSearch}>
-        <MagnifyingGlass aria-hidden />
-        <span>{t("action.search")}</span>
-        {searchKeys && <span aria-hidden>{searchKeys}</span>}
-      </button>
+      <div className="sidebar-find">
+        <button type="button" className="sidebar-search" data-tour="search" onClick={onSearch}>
+          <MagnifyingGlass aria-hidden />
+          <span>{t("action.search")}</span>
+          {searchKeys && <span aria-hidden>{searchKeys}</span>}
+        </button>
+        <button type="button" className="sidebar-new" aria-label={t("action.newPage")} title={newHint} onClick={onNew}>
+          <NotePencil aria-hidden />
+        </button>
+      </div>
       <div className="sidebar-scroll" data-scroll>
         <button type="button" className="row icon-row" data-tour="home" aria-current={homeOpen ? "page" : undefined} onClick={onHome}>
           <House aria-hidden />
@@ -138,10 +147,18 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
         )}
       </div>
       <footer className="sidebar-foot">
-        <button type="button" className="row icon-row" data-tour="settings" onClick={onSettings}>
-          <GearSix aria-hidden />
-          {t("settings.title")}
-        </button>
+        {profile.name ? (
+          <button type="button" className="sidebar-me" data-tour="settings" aria-label={`${profile.name}, ${t("settings.title")}`} title={t("settings.title")} onClick={onSettings}>
+            {profile.photo ? <img src={profile.photo} alt="" /> : <span aria-hidden>{[...profile.name][0]!.toLocaleUpperCase()}</span>}
+            <b>{profile.name}</b>
+            <GearSix aria-hidden />
+          </button>
+        ) : (
+          <button type="button" className="row icon-row" data-tour="settings" onClick={onSettings}>
+            <GearSix aria-hidden />
+            {t("settings.title")}
+          </button>
+        )}
       </footer>
     </>
   );

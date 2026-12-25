@@ -74,7 +74,7 @@ const SUMS: Record<string, string> = { avg: "average", percentChecked: "checkedP
 const PENS: Record<string, Pen> = { ball: "ballpoint", fountain: "fountain", pencil: "pencil", marker: "highlighter" };
 const PAPERS: Record<string, Paper> = { plain: "plain", ruled: "lined", grid: "grid", dot: "dots" };
 /** El yazısı kâğıtlarının genişliği. */
-const PAPER_WIDTH = 1160;
+const PAPER_WIDTH = 820;
 const REPEATS: Record<string, Repeat> = { day: { every: 1, unit: "day" }, week: { every: 1, unit: "week" }, month: { every: 1, unit: "month" }, year: { every: 1, unit: "year" } };
 const BLOCKS: Record<string, string> = { columns: "columnList", toc: "contents", voice: "audio" };
 const KNOWN = new Set([
