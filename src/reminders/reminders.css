@@ -1,0 +1,77 @@
+.missed {
+  position: fixed;
+  z-index: 4;
+  inset-block-end: 20px;
+  inset-inline-end: 20px;
+  width: min(400px, calc(100vw - 40px));
+  max-height: min(420px, calc(100vh - 120px));
+  padding: 10px 14px 12px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+}
+
+/* Odak sayacı da aynı köşede durur. */
+.focus-timer ~ .missed {
+  inset-block-end: 76px;
+}
+
+.missed header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.missed header svg {
+  flex: none;
+}
+
+.missed header strong {
+  flex: 1;
+}
+
+.missed ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.missed li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.missed li .button {
+  flex: none;
+}
+
+.missed-open {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.missed-open span {
+  overflow: hidden;
+  font-weight: 540;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.missed-open:hover span {
+  text-decoration: underline;
+}
+
+.missed-open small {
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+}

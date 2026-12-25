@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowsClockwise, File as FileGlyph, PencilSimple, Plus, Star, Trash, X } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowsClockwise, Bell, File as FileGlyph, PencilSimple, Plus, Star, Trash, X } from "@phosphor-icons/react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { type Translate, useTranslate } from "../i18n";
 import { fileUrl } from "../store/backend";
@@ -131,6 +131,7 @@ export function ValueView({ row, field, fields, onChange }: ViewProps) {
       return (
         <time className={late ? "late" : undefined} title={late ? t("value.late") : undefined}>
           {dateLabel(value as DateValue, language)}
+          {(value as DateValue).remind !== undefined && <Bell role="img" aria-label={t("value.reminds")} />}
           {(value as DateValue).repeat && <ArrowsClockwise role="img" aria-label={t("value.repeats")} />}
           {late && <span className="unseen"> ({t("value.late")})</span>}
         </time>

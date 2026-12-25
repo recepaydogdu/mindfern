@@ -1,9 +1,9 @@
 import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 import { addDays, dayDate, dayId, dayLabel } from "../editor/dates";
-import { useTranslate } from "../i18n";
+import { type Translate, useTranslate } from "../i18n";
 import { Switch } from "../ui/Controls";
-import { type DateValue, type Repeat, REPEAT_UNITS } from "./model";
+import { type DateValue, REMINDERS, type Repeat, REPEAT_UNITS } from "./model";
 import { monthName, moveMonth } from "./month";
 import { weekStart } from "./query";
 
@@ -26,14 +26,24 @@ interface Props {
   value: DateValue | undefined;
   language: string;
   onChange: (value: DateValue | undefined) => void;
-  /** Yalnız satırın tarihinde: iş bitince bir sonraki oluşur. */
+  /** Yalnız satırın tarihinde: hatırlatma ve tekrar. */
   repeats?: boolean;
 }
 
 /** Başlangıç, bitiş ve saat seçilen takvim. */
 export function DatePicker({ value, language, onChange: save, repeats }: Props) {
   const repeat = value?.repeat;
-  const onChange = (next: DateValue | undefined) => save(next && repeat ? { ...next, repeat } : next);
+  const remind = value?.remind;
+  const onChange = (next: DateValue | undefined) => {
+    if (!next) return save(next);
+    // Saati kalkan tarihte "10 dakika önce" anlamını yitirir; o günün sabahına döner.
+    const before = remind !== undefined && next.start.length === 10 && remind % 1440 ? 0 : remind;
+    save({ ...next, ...(repeat && { repeat }), ...(before !== undefined && { remind: before }) });
+  };
+  const setRemind = (next: number | undefined) => {
+    const { remind: _, ...quiet } = value!;
+    save(next === undefined ? quiet : { ...quiet, remind: next });
+  };
   const setRepeat = (next: Repeat | undefined) => {
     const { repeat: _, ...once } = value!;
     save(next ? { ...once, repeat: next } : once);
@@ -172,6 +182,27 @@ export function DatePicker({ value, language, onChange: save, repeats }: Props) 
           </li>
           {repeats && (
             <li>
+              <span id={`${ids}-remind`}>{t("date.remind")}</span>
+              <select
+                className="select small"
+                aria-labelledby={`${ids}-remind`}
+                value={remind ?? ""}
+                onChange={({ target }) => setRemind(target.value === "" ? undefined : Number(target.value))}
+              >
+                <option value="">{t("date.remindNone")}</option>
+                {[...new Set([...REMINDERS, ...(remind === undefined ? [] : [remind])])]
+                  .filter((minutes) => startClock || minutes % 1440 === 0)
+                  .sort((a, b) => a - b)
+                  .map((minutes) => (
+                    <option key={minutes} value={minutes}>
+                      {remindLabel(minutes, !!startClock, t)}
+                    </option>
+                  ))}
+              </select>
+            </li>
+          )}
+          {repeats && (
+            <li>
               <span id={`${ids}-repeat`}>{t("date.repeat")}</span>
               {repeat && (
                 <input
@@ -213,6 +244,13 @@ export function DatePicker({ value, language, onChange: save, repeats }: Props) 
       )}
     </div>
   );
+}
+
+function remindLabel(minutes: number, timed: boolean, t: Translate): string {
+  if (!timed) return minutes ? t("date.remindDayMorning", { count: String(minutes / 1440) }) : t("date.remindMorning");
+  if (!minutes) return t("date.remindNow");
+  const [unit, size] = minutes % 1440 === 0 ? (["Days", 1440] as const) : minutes % 60 === 0 ? (["Hours", 60] as const) : (["Minutes", 1] as const);
+  return t(`date.remind${unit}`, { count: String(minutes / size) });
 }
 
 const nextHour = (clock: string) => (clock >= "23:00" ? "23:59" : `${String(Number(clock.slice(0, 2)) + 1).padStart(2, "0")}${clock.slice(2)}`);

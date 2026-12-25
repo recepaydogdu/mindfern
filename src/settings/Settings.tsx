@@ -1,4 +1,4 @@
-import { ClockCounterClockwise, Files, Keyboard, MagnifyingGlass, Palette, X } from "@phosphor-icons/react";
+import { Bell, CalendarDots, ClockCounterClockwise, Files, Keyboard, MagnifyingGlass, Palette, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useState } from "react";
 import packageInfo from "../../package.json";
@@ -11,11 +11,13 @@ import { fold } from "../ui/Menu";
 import { Section } from "../ui/Section";
 import { Appearance, APPEARANCE_KEYS, type AppearanceProps } from "./Appearance";
 import { Backup, BACKUP_KEYS, type BackupProps } from "./Backup";
+import { CALENDAR_KEYS, CalendarList } from "./CalendarList";
+import { NOTICE_KEYS, type NoticeProps, Notices } from "./Notices";
 import { ShortcutList } from "./ShortcutList";
 import { SIDEBAR_PARTS, type SidebarPart } from "../shell/sidebarParts";
 import { TRASH_CHOICES, type TrashDays } from "./trash";
 
-type Tab = "appearance" | "pages" | "shortcuts" | "backup";
+type Tab = "appearance" | "pages" | "shortcuts" | "notices" | "backup" | "calendars";
 
 /** Sekmeler ve aramada bulunabilmeleri için içlerindeki ayarların adları. */
 const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: MessageKey[] }[] = [
@@ -37,17 +39,21 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
     label: "settings.shortcuts",
     contents: ACTION_IDS.map((id) => ACTIONS[id].label),
   },
+  { id: "notices", icon: Bell, label: "notices.title", contents: NOTICE_KEYS },
   {
     id: "backup",
     icon: ClockCounterClockwise,
     label: "backup.title",
     contents: BACKUP_KEYS,
   },
+  { id: "calendars", icon: CalendarDots, label: "calendars.title", contents: CALENDAR_KEYS },
 ];
 
 interface Props extends ComponentProps<typeof ShortcutList> {
   appearance: AppearanceProps;
   backup: BackupProps;
+  notices: NoticeProps;
+  calendars: ComponentProps<typeof CalendarList>;
   opening: "home" | "last";
   onOpening: (opening: "home" | "last") => void;
   /** Günlük sayfaların yeri; boş yazı en üst düzey, yokluğu kendi sayfasıdır. */
@@ -70,7 +76,7 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   onClose: () => void;
 }
 
-export function Settings({ opening, onOpening, daily, onDaily, dailyChoices, templates, pageTemplate, dailyTemplate, onTemplate, sidebarHidden, onSidebarHidden, appearance, backup, spellcheck, onSpellcheck, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
+export function Settings({ opening, onOpening, daily, onDaily, dailyChoices, templates, pageTemplate, dailyTemplate, onTemplate, sidebarHidden, onSidebarHidden, appearance, backup, notices, calendars, spellcheck, onSpellcheck, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>("appearance");
   const [query, setQuery] = useState("");
@@ -187,6 +193,8 @@ export function Settings({ opening, onOpening, daily, onDaily, dailyChoices, tem
               ))}
             </ul>
           )}
+          {shown === "notices" && <Notices {...notices} />}
+          {shown === "calendars" && <CalendarList {...calendars} />}
           {shown === "backup" && <Backup {...backup} />}
           {shown === "shortcuts" && <ShortcutList {...shortcutProps} />}
         </Section>

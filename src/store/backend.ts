@@ -52,6 +52,10 @@ export const backend = {
     }
     return invoke<Restored>("backup_restore", { day: null });
   },
+  /** Takvimi indirir. Adres yalnız eklenirken verilir; sonra saklandığı yerden okunur. */
+  fetchCalendar: (id: string, url?: string) => invoke<{ text: string; fetched_at: number }>("calendar_fetch", { id, url: url ?? null }),
+  readCalendar: (id: string) => invoke<{ text: string; fetched_at: number } | null>("calendar_read", { id }),
+  forgetCalendar: (id: string) => invoke<void>("calendar_forget", { id }),
   exportText: (name: string, text: string) => invoke<string>("export_text", { name, text }),
   exportZip: (name: string, texts: TextFile[], attachments: Attachment[], all: boolean) =>
     invoke<string>("export_zip", { name, texts, attachments, all }),

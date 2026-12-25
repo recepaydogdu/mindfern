@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeNotices } from "./notices";
 import { Commands } from "../src/commands";
 import { moveTo } from "../src/database/Calendar";
 import { everyMonth, measureOf, ticks } from "../src/database/ChartView";
@@ -111,6 +112,7 @@ describe("ekranda", () => {
     onCloseRequested: async () => () => {},
     setMenu: async () => {},
     setZoom: async () => {},
+    notices: fakeNotices(),
     quickKey: async () => {},
     emit: async () => {},
     listen: async () => () => {},

@@ -13,9 +13,10 @@ export function nextDate(value: DateValue, { every, unit }: Repeat, now: Date): 
     start = shift(value.start, every * turn, unit);
     if (start.slice(0, 10) >= today) break;
   }
-  if (!value.end) return { start, repeat: { every, unit } };
+  const kept = { repeat: { every, unit }, ...(value.remind !== undefined && { remind: value.remind }) };
+  if (!value.end) return { start, ...kept };
   const days = Math.round((dayDate(start.slice(0, 10)).getTime() - dayDate(value.start.slice(0, 10)).getTime()) / 86_400_000);
-  return { start, end: shift(value.end, days, "day"), repeat: { every, unit } };
+  return { start, end: shift(value.end, days, "day"), ...kept };
 }
 
 /** Biten işin kendisi (tekrarı kalkmış) ve bir sonraki satırın değerleri. Tekrarlanan tarihi yoksa `undefined`. */

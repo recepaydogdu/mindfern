@@ -1,5 +1,8 @@
 import { CaretLeft, CaretRight, Plus } from "@phosphor-icons/react";
-import { useMemo, useRef, useState } from "react";
+import { type CSSProperties, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type CalendarEvent } from "../calendar/calendars";
+import { EventCard } from "../calendar/EventCard";
+import { lastDay } from "../calendar/ics";
 import { addDays, dayDate, dayId, dayLabel } from "../editor/dates";
 import { Popover } from "../editor/Popover";
 import { useTranslate } from "../i18n";
@@ -15,6 +18,7 @@ import type { ViewProps } from "./Table";
 import { momentId, timeLabel } from "./values";
 
 const MOST = 4;
+const NO_EVENTS: CalendarEvent[] = [];
 
 /** Tarihi verilen güne taşır; saati ve süresi aynı kalır. */
 export function moveTo(value: DateValue, day: string): DateValue {
@@ -25,7 +29,9 @@ export function moveTo(value: DateValue, day: string): DateValue {
 
 export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps) {
   const t = useTranslate();
-  const { space, commands, language, peek, rowMenu } = useDatabase();
+  const { space, commands, calendars, language, peek, rowMenu } = useDatabase();
+  useSyncExternalStore(calendars.subscribe, () => calendars.version, () => calendars.version);
+  const [event, setEvent] = useState<{ event: CalendarEvent; anchor: Anchor }>();
   const today = dayId(new Date());
   const [month, setMonth] = useState(today.slice(0, 7));
   const [all, setAll] = useState<{ day: string; anchor: Anchor }>();
@@ -48,6 +54,18 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
     if (!view.sorts.length) for (const list of found.values()) list.sort((a, b) => clock(a).localeCompare(clock(b)));
     return found;
   }, [rows, days, by, first, last, view.sorts]);
+
+  const shown = view.events !== false ? calendars.between(first, last) : NO_EVENTS;
+  const eventsOn = useMemo(() => {
+    const found = new Map<string, CalendarEvent[]>();
+    for (const event of shown) {
+      const end = lastDay(event);
+      for (let day = event.start.slice(0, 10) < first ? first : event.start.slice(0, 10); day <= end && day <= last; day = dayId(addDays(dayDate(day), 1))) {
+        found.set(day, [...(found.get(day) ?? []), event]);
+      }
+    }
+    return found;
+  }, [shown, first, last]);
 
   /** Birkaç gün süren iş ortasından tutulunca, tutulan gün bırakılan güne gelir. */
   const grabbed = useRef("");
@@ -95,6 +113,26 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
     );
   };
 
+  const eventItem = (event: CalendarEvent, day: string) => {
+    const clock = event.start.startsWith(day) ? event.start.slice(11) : "";
+    const title = event.title || t("event.untitled");
+    return (
+      <button
+        key={`${event.calendar.id} ${event.uid} ${event.start}`}
+        type="button"
+        className="day-item day-event"
+        style={{ "--event": `var(--tag-${event.calendar.color}-fill)` } as CSSProperties}
+        title={`${title} · ${event.calendar.name || t("calendars.untitled")}`}
+        onClick={({ currentTarget }) => setEvent({ event, anchor: anchorOf(currentTarget) })}
+      >
+        {clock && <small>{timeLabel(clock, language)}</small>}
+        {title}
+      </button>
+    );
+  };
+  /** Günün kendi kayıtları önce, bağlı takvimlerin etkinlikleri sonra. */
+  const itemsOn = (day: string, onOpen?: () => void) => [...onDay.get(day)!.map((row) => item(row, day, onOpen)), ...(eventsOn.get(day) ?? []).map((each) => eventItem(each, day))];
+
   return (
     <div className="calendar">
       <div className="month-bar">
@@ -116,7 +154,7 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
       </div>
       <div ref={grid} className="calendar-days">
         {days.map((day) => {
-          const list = onDay.get(day)!;
+          const list = itemsOn(day);
           return (
             <section
               key={day}
@@ -139,7 +177,7 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
                   </button>
                 )}
               </header>
-              {list.slice(0, MOST).map((row) => item(row, day))}
+              {list.slice(0, MOST)}
               {list.length > MOST && (
                 <button type="button" className="day-more" onClick={(event) => setAll({ day, anchor: anchorOf(event.currentTarget) })}>
                   {t("calendar.more", { count: String(list.length - MOST) })}
@@ -153,10 +191,11 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
         <Popover label={dayLabel(all.day, language)} anchor={all.anchor} onClose={() => setAll(undefined)}>
           <div className="menu-body">
             <p>{dayLabel(all.day, language)}</p>
-            <div className="menu-list">{onDay.get(all.day)?.map((row) => item(row, all.day, () => setAll(undefined)))}</div>
+            <div className="menu-list">{itemsOn(all.day, () => setAll(undefined))}</div>
           </div>
         </Popover>
       )}
+      {event && <EventCard {...event} language={language} onClose={() => setEvent(undefined)} />}
       {drag && <Ghost x={drag.x} y={drag.y}>{space.page(drag.id)?.title || t("page.untitled")}</Ghost>}
     </div>
   );

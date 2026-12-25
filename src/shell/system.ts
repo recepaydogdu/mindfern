@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Keymap } from "../actions/keys";
 import type { menuSpec } from "../actions/menu";
 import type { QuickEvents } from "../home/quickLink";
+import type { Allowed, Notice } from "../reminders/plan";
 
 /** Pencere, menü ve klavye için sistemden istenenler. */
 export const system = {
@@ -23,5 +24,17 @@ export const system = {
   quickHide: () => invoke<void>("quick_hide"),
   emit: <Name extends keyof QuickEvents>(to: "main" | "quick", name: Name, value: QuickEvents[Name]) => emitTo(to, name, value),
   listen: <Name extends keyof QuickEvents>(name: Name, run: (value: QuickEvents[Name]) => void) => listen<QuickEvents[Name]>(name, (event) => run(event.payload)),
+  notices: {
+    allowed: () => invoke<Allowed>("notice_allowed"),
+    /** macOS'in izin sorusunu gösterir. */
+    ask: () => invoke<Allowed>("notice_ask"),
+    /** Kurulu bildirimleri listeyle eşitler; bunlar uygulama kapalıyken de gelir. Zamanı bu iki dakika arasında olan, gösteriliyor olabileceği için kaldırılmaz. */
+    plan: (notices: Notice[], labels: { done: string; later: string }, since: string, until: string) => invoke<void>("notice_plan", { notices, labels, since, until }),
+    show: (notice: Notice) => invoke<void>("notice_show", { notice }),
+    /** Bildirimdeki düğmelere verilen, henüz alınmamış yanıtlar. */
+    answers: () => invoke<{ page: string; action: string }[]>("notice_answers"),
+    onAnswer: (run: () => void) => listen("notice-answer", run),
+    settings: () => invoke<void>("notice_settings"),
+  },
   setZoom: (factor: number) => getCurrentWebview().setZoom(factor),
 };

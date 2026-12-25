@@ -1,4 +1,5 @@
 import { createContext, use } from "react";
+import type { Calendars } from "../calendar/calendars";
 import type { Commands } from "../commands";
 import type { Language } from "../i18n";
 import type { TextFile } from "../store/backend";
@@ -8,6 +9,8 @@ import type { Anchor } from "../ui/Menu";
 /** Veritabanı ekranlarının kabuktan istedikleri. */
 export interface DatabaseHost {
   space: Workspace;
+  /** Abone olunan takvimler; yalnız okunur. */
+  calendars: Calendars;
   commands: Commands;
   language: Language;
   /** Satırı yanda açar; yeni satırda başlığa odaklanır. */

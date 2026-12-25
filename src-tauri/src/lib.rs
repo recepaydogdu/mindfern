@@ -1,8 +1,10 @@
+mod calendars;
 mod commands;
 pub mod files;
 pub mod images;
 mod keyboard;
 mod menu;
+mod notices;
 pub mod player;
 mod quick;
 pub mod store;
@@ -16,8 +18,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(quick::Before::default())
+        .manage(notices::Answers::default())
         .register_asynchronous_uri_scheme_protocol(files::SCHEME, files::serve)
         .setup(|app| {
+            notices::listen(app.handle());
             // Denemelerde asıl notlardan ayrı bir klasör kullanılabilir.
             let dir = match std::env::var_os("MINDFERN_DATA").filter(|_| cfg!(debug_assertions)) {
                 Some(dir) => dir.into(),
@@ -65,6 +69,15 @@ pub fn run() {
             commands::backup_upload,
             commands::export_text,
             commands::export_zip,
+            calendars::calendar_fetch,
+            calendars::calendar_read,
+            calendars::calendar_forget,
+            notices::notice_allowed,
+            notices::notice_ask,
+            notices::notice_plan,
+            notices::notice_show,
+            notices::notice_answers,
+            notices::notice_settings,
             keyboard::keymap,
             menu::set_menu,
             open_url,
@@ -129,7 +142,9 @@ fn window_hide(window: tauri::Window) {
 #[tauri::command]
 fn window_fullscreen(window: tauri::Window, on: Option<bool>) -> Result<bool, String> {
     if let Some(on) = on {
-        window.set_fullscreen(on).map_err(|error| error.to_string())?;
+        window
+            .set_fullscreen(on)
+            .map_err(|error| error.to_string())?;
         return Ok(on);
     }
     window.is_fullscreen().map_err(|error| error.to_string())

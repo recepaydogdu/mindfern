@@ -1,0 +1,215 @@
+import { type DateValue, DATABASE, type Field, isDone, readFields, valueOf } from "../database/model";
+import { shift } from "../database/formula";
+import { dateLabel, timeLabel } from "../database/values";
+import { type CalendarEvent, type Calendars } from "../calendar/calendars";
+import { lastDay } from "../calendar/ics";
+import { addDays, dayDate, dayId } from "../editor/dates";
+import { type Item, minuteId, readItems } from "../home/agenda";
+import type { Language, Translate } from "../i18n";
+import type { Json, Page } from "../store/types";
+import type { Workspace } from "../store/workspace";
+
+export type Allowed = "granted" | "denied" | "undecided" | "unsupported";
+
+/** Sisteme kurulan bildirim. Kimliğin ilk parçası açılacak sayfadır. */
+export interface Notice {
+  id: string;
+  /** Yerel saatle `2026-12-25T14:30`; yoksa hemen gösterilir. */
+  at: string | null;
+  title: string;
+  body: string;
+  kind: "task" | "event" | "digest";
+}
+
+/** Saati olmayan tarihin hatırlatması bu saatte gelir. */
+const ALL_DAY_CLOCK = "09:00";
+/** macOS'e aynı anda kurulan en çok bildirim; kalanı zamanı yaklaştıkça kurulur. */
+const MOST = 60;
+/** Tekrarlayan bir işin önceden kurulan en çok günü. */
+const MOST_TURNS = 14;
+const DIGEST_DAYS = 7;
+const NAMED = 3;
+
+export const DIGESTS = ["morning", "evening", "habits"] as const;
+export type Digest = (typeof DIGESTS)[number];
+export const DIGEST_CLOCKS: Record<Digest, string> = { morning: "09:00", evening: "20:00", habits: "21:00" };
+export const DIGEST_SETTING = "digests";
+/** Bildirimden "bir saat sonra" denen satırlar ve yeni zamanları. */
+export const SNOOZED = "snoozed";
+
+const record = (value: Json | undefined) => (typeof value === "object" && value && !Array.isArray(value) ? value : {});
+export const readDigests = (value: Json | undefined): ReadonlySet<Digest> => new Set(DIGESTS.filter((name) => record(value)[name] === true));
+export const readSnoozed = (value: Json | undefined): Record<string, string> =>
+  Object.fromEntries(Object.entries(record(value)).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+
+/** Hatırlatmanın geleceği dakika. */
+export function remindAt(start: string, minutes: number): string {
+  const date = new Date(start.length > 10 ? start : `${start}T${ALL_DAY_CLOCK}`);
+  // Günler takvimden sayılır; saat değişen gecede bir gün önce yine aynı saattir.
+  return minuteId(new Date(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes() - minutes));
+}
+
+/** Tekrarın `from` anından sonraya düşen hatırlatmaları: tarihin o günkü hâli ve zamanı. */
+function* turns(value: DateValue & { remind: number }, from: string): Generator<{ value: DateValue; at: string }> {
+  const { start, repeat, remind } = value;
+  for (let turn = 0; turn < 10_000; turn++) {
+    const next = turn && repeat ? shift(start, repeat.every * turn, repeat.unit) : start;
+    const at = remindAt(next, remind);
+    if (at > from) yield { value: { start: next }, at };
+    if (!repeat) return;
+  }
+}
+
+interface Reminded {
+  row: Page;
+  value: DateValue & { remind: number };
+  done?: boolean;
+}
+
+/** Hatırlatması olan, bitmemiş satırlar. */
+export function reminded(space: Workspace): Reminded[] {
+  return space
+    .livePages()
+    .filter((page) => page.kind === DATABASE && !page.template)
+    .flatMap((database) => {
+      const fields = readFields(database.fields);
+      const dates = fields.filter(({ type }) => type === "date");
+      if (!dates.length) return [];
+      return space.children(database.id).flatMap((row) => {
+        if (row.template) return [];
+        const values = dates.map((field) => valueOf(row, field) as DateValue | undefined).filter((value) => value?.remind !== undefined);
+        if (!values.length) return [];
+        const done = isDone(row, fields);
+        return done ? [] : values.map((value) => ({ row, value: value as Reminded["value"], done }));
+      });
+    });
+}
+
+/** Kısa, kararlı özet: içerik değişince bildirimin kimliği de değişir. */
+const hash = (text: string) => {
+  let value = 5381;
+  for (let i = 0; i < text.length; i++) value = (Math.imul(value, 33) ^ text.charCodeAt(i)) >>> 0;
+  return value.toString(36);
+};
+const notice = (page: string, at: string, title: string, body: string, kind: Notice["kind"]): Notice => ({ id: `${page}|${at}|${hash(`${title}\n${body}\n${kind}`)}`, at, title, body, kind });
+
+interface Setup {
+  space: Workspace;
+  calendars?: Pick<Calendars, "between">;
+  t: Translate;
+  language: Language;
+  now: Date;
+}
+
+/** Bundan sonra gelecek bildirimler, en yakını başta. */
+export function planNotices({ space, calendars, t, language, now }: Setup): Notice[] {
+  const from = minuteId(now);
+  const list: Notice[] = [];
+  const rows = reminded(space);
+  const name = (row: Page) => row.title || t("page.untitled");
+  const place = (row: Page) => space.page(row.parent!)?.title;
+  for (const { row, value, done } of rows) {
+    let made = 0;
+    for (const { value: turn, at } of turns(value, from)) {
+      const when = dateLabel(turn, language, new Date(at));
+      list.push(notice(row.id, at, name(row), [when, place(row)].filter(Boolean).join(" · "), done === undefined ? "event" : "task"));
+      if (++made === MOST_TURNS) break;
+    }
+  }
+  const byRow = new Map(rows.map((each) => [each.row.id, each]));
+  for (const [id, at] of Object.entries(readSnoozed(space.setting(SNOOZED)))) {
+    const found = byRow.get(id);
+    if (found && at > from) list.push(notice(id, at, name(found.row), t("notice.again"), found.done === undefined ? "event" : "task"));
+  }
+  const digests = readDigests(space.setting(DIGEST_SETTING));
+  if (digests.size) {
+    const items = readItems(space);
+    for (let i = 0; i < DIGEST_DAYS; i++) {
+      const day = dayId(addDays(now, i));
+      for (const which of digests) {
+        const at = `${day}T${DIGEST_CLOCKS[which]}`;
+        if (at <= from) continue;
+        const digest = which === "habits" ? habitDigest(items, day, t) : dayDigest(items, calendars, which === "morning" ? day : dayId(addDays(dayDate(day), 1)), which, t, language);
+        if (digest) list.push(notice("", at, digest.title, digest.body, "digest"));
+      }
+    }
+  }
+  return list.sort((a, b) => (a.at! < b.at! ? -1 : a.at! > b.at! ? 1 : 0)).slice(0, MOST);
+}
+
+/** İş ya da etkinlik o gün var mı? Varsa saatini verir. */
+function onDay({ value }: Item, day: string): string | undefined {
+  if (!value) return undefined;
+  const { start, repeat } = value;
+  const first = start.slice(0, 10);
+  const last = (value.end ?? start).slice(0, 10);
+  if (day < first) return undefined;
+  if (day <= last) return day === first ? start.slice(11) : "";
+  if (!repeat) return undefined;
+  const span = Math.round((dayDate(last).getTime() - dayDate(first).getTime()) / 86_400_000);
+  for (let turn = 1; turn < 10_000; turn++) {
+    const next = shift(first, repeat.every * turn, repeat.unit);
+    if (next > day) return undefined;
+    if (day <= dayId(addDays(dayDate(next), span))) return day === next ? start.slice(11) : "";
+  }
+  return undefined;
+}
+
+const some = (names: string[], t: Translate) =>
+  names.length > NAMED ? t("notice.more", { names: names.slice(0, NAMED).join(", "), count: String(names.length - NAMED) }) : names.join(", ");
+
+function dayDigest(items: Item[], calendars: Setup["calendars"], day: string, which: "morning" | "evening", t: Translate, language: Language) {
+  const clockOf = (event: CalendarEvent) => (event.start.startsWith(day) ? event.start.slice(11) : "");
+  const found = [
+    ...items.filter(({ done }) => done !== true).flatMap((item) => {
+      const clock = onDay(item, day);
+      return clock === undefined ? [] : [{ clock, title: item.row.title || t("page.untitled") }];
+    }),
+    ...(calendars?.between(day, day) ?? []).filter((event) => lastDay(event) >= day).map((event) => ({ clock: clockOf(event), title: event.title || t("event.untitled") })),
+  ].sort((a, b) => a.clock.localeCompare(b.clock));
+  if (!found.length) return undefined;
+  const names = found.map(({ clock, title }) => (clock ? `${timeLabel(clock, language)} ${title}` : title));
+  return { title: t(which === "morning" ? "notice.today" : "notice.tomorrow", { count: String(found.length) }), body: some(names, t) };
+}
+
+/**
+ * Alışkanlık iki türlü tutulur: her gün ya da her hafta tekrarlanan iş, bir de her günü bir satır,
+ * her alışkanlığı bir kutu olan tablo (hazır "Alışkanlık takibi" şablonu gibi).
+ */
+export function habitsLeft(items: Item[], day: string, t: Translate): string[] {
+  return items.flatMap((item) => {
+    const { row, fields, value } = item;
+    if (!value) return [];
+    const boxes = fields.filter(({ type }: Field) => type === "check");
+    if (boxes.length > 1 && !fields.some(({ type }) => type === "status")) {
+      return value.start.slice(0, 10) === day && !value.end ? boxes.filter((box) => valueOf(row, box) !== true).map((box) => box.name || t("page.untitled")) : [];
+    }
+    const often = value.repeat?.unit === "day" || value.repeat?.unit === "week";
+    return often && item.done === false && onDay(item, day) !== undefined ? [row.title || t("page.untitled")] : [];
+  });
+}
+
+function habitDigest(items: Item[], day: string, t: Translate) {
+  const left = habitsLeft(items, day, t);
+  return left.length ? { title: t("notice.habits", { count: String(left.length) }), body: some(left, t) } : undefined;
+}
+
+/** Zamanı `(from, to]` arasında kalmış hatırlatmalar; bildirimi görülmemiş olabilir. */
+export function dueBetween(space: Workspace, from: Date, to: Date): { row: Page; value: DateValue; at: string; task: boolean }[] {
+  const [low, high] = [minuteId(from), minuteId(to)];
+  if (low >= high) return [];
+  const rows = reminded(space);
+  const snoozed = readSnoozed(space.setting(SNOOZED));
+  const found = rows.flatMap(({ row, value, done }) => {
+    const late = snoozed[row.id];
+    const again = late && late > low && late <= high ? [{ row, value: { start: value.start }, at: late, task: done !== undefined }] : [];
+    let last: { value: DateValue; at: string } | undefined;
+    for (const turn of turns(value, low)) {
+      if (turn.at > high) break;
+      last = turn;
+    }
+    // Geçmişe kurulan hatırlatma kaçmış sayılmaz.
+    return last && minuteId(new Date(row.edited_at)) <= last.at ? [{ row, value: last.value, at: last.at, task: done !== undefined }, ...again] : again;
+  });
+  return [...new Map(found.sort((a, b) => a.at.localeCompare(b.at)).map((each) => [each.row.id, each])).values()];
+}

@@ -24,5 +24,6 @@ Uygulamayla birlikte dağıtılan parçalar ve lisans dosyaları.
 | Shiki ve dil tanımları | MIT | `shiki.txt` |
 | prosemirror-highlight | MIT | `prosemirror-highlight.txt` |
 | zip (Rust) | MIT | `zip.txt` |
+| objc2, block2, objc2-user-notifications (Rust) | MIT | `objc2.txt` |
 
 Rust bağımlılıklarının tam dökümü yayımdan önce çıkarılacak.

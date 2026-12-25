@@ -42,6 +42,7 @@ import { type ComponentProps, type ReactNode, type RefObject, useCallback, useEf
 import { ACTIONS, type ActionId, readOverrides, resolveShortcuts } from "../actions/actions";
 import { formatCombo, type Keymap, US_KEYMAP, sameCombo } from "../actions/keys";
 import { menuSpec } from "../actions/menu";
+import { Calendars } from "../calendar/calendars";
 import type { Commands } from "../commands";
 import { DatabaseView, starter } from "../database/DatabaseView";
 import { DatabaseContext, type DatabaseHost } from "../database/host";
@@ -60,6 +61,9 @@ import type { ButtonProps } from "../editor/host";
 import { databaseOf, RowFields } from "../database/Row";
 import { addFiles, followTimeLink } from "../editor/media";
 import { fileName, toMarkdown } from "../export/markdown";
+import { MissedCard } from "../reminders/MissedCard";
+import { DIGEST_SETTING, readDigests } from "../reminders/plan";
+import { useReminders } from "../reminders/useReminders";
 import { HistoryPanel } from "../history/HistoryPanel";
 import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
@@ -205,6 +209,18 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const documents = useMemo(() => new Documents(space, language), [space, language]);
   const capture = useMemo(() => new Capture(space, commands, documents, t, language), [space, commands, documents, t, language]);
   const boards = useMemo(() => new Boards(space), [space]);
+  const calendars = useMemo(() => new Calendars(space), [space]);
+  useSyncExternalStore(calendars.subscribe, () => calendars.version, () => calendars.version);
+  useEffect(() => {
+    void calendars.open();
+    const renew = () => void calendars.refresh();
+    const timer = setInterval(renew, 10 * 60 * 1000);
+    addEventListener("focus", renew);
+    return () => {
+      clearInterval(timer);
+      removeEventListener("focus", renew);
+    };
+  }, [calendars]);
   const books = useMemo(() => new Books(space), [space]);
   const inks = useMemo(() => new Inks(space), [space]);
   const inkContext = useMemo(() => ({ space, inks }), [space, inks]);
@@ -690,6 +706,21 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     };
   }, [space, system]);
 
+  const notify = useCallback((text: string) => setToast({ text }), []);
+  const reminders = useReminders({
+    space,
+    commands,
+    calendars,
+    language,
+    notices: system.notices,
+    notify,
+    onOpen: (id) => {
+      setOverlay(undefined);
+      if (!id) goTo(null);
+      else if (space.isLive(id)) openPage(id);
+      else setToast({ text: t("notice.gone") });
+    },
+  });
   const now = useNow();
   const homeHidden = readHomeHidden(space.setting(HOME_HIDDEN));
   const openTasks = useOpenTasks(space, true);
@@ -807,8 +838,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     },
   });
   const databaseHost = useMemo<DatabaseHost>(
-    () => ({ ...rowActions, space, commands, language, openLink: actionsForEditor.openLink, openFile: actionsForEditor.openFile }),
-    [rowActions, actionsForEditor, space, commands, language],
+    () => ({ ...rowActions, space, commands, calendars, language, openLink: actionsForEditor.openLink, openFile: actionsForEditor.openFile }),
+    [rowActions, actionsForEditor, space, commands, calendars, language],
   );
   // Yazının dışına bırakılan dosya pencerede açılıp uygulamanın yerini almasın.
   useEffect(() => {
@@ -1390,6 +1421,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                 documents={documents}
                 language={language}
                 blocks={openTasks}
+                calendars={calendars}
                 hidden={homeHidden}
                 onCapture={(text, kind) => captureNote(text, { kind })}
                 onOpen={openPage}
@@ -1537,6 +1569,18 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               });
             },
           }}
+          notices={{
+            allowed: reminders.allowed,
+            digests: readDigests(space.setting(DIGEST_SETTING)),
+            onDigests: (list) => {
+              space.putSetting(DIGEST_SETTING, Object.fromEntries(list.map((name) => [name, true])));
+              if (list.length && reminders.allowed === "undecided") reminders.ask();
+            },
+            onAsk: reminders.ask,
+            onSystem: () => void system.notices.settings().catch(() => setToast({ text: t("notice.settingsFailed") })),
+            onTest: reminders.test,
+          }}
+          calendars={{ calendars, language }}
           backup={{
             language,
             daily,
@@ -1624,6 +1668,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           onClose={closeOverlay}
         />
       )}
+      <MissedCard list={reminders.missed.filter(({ row }) => space.isLive(row.id))} language={language} onAnswer={reminders.answer} onClose={reminders.clearMissed} />
       <WarmLight when={look.warm} />
       <Toast message={toast} onClose={closeToast} />
       <SaveNotice language={language} saver={space.saver} />

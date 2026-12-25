@@ -1,14 +1,17 @@
 import "./home.css";
 import { ArrowRight, CalendarCheck, Cards as CardsIcon, Check, ChatCircleText, Sparkle } from "@phosphor-icons/react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dateLabel, timeLabel } from "../database/values";
-import { dayDate, dayId, dayLabel } from "../editor/dates";
+import { addDays, dayDate, dayId, dayLabel } from "../editor/dates";
 import type { Documents } from "../editor/documents";
+import type { CalendarEvent, Calendars } from "../calendar/calendars";
+import { EventCard } from "../calendar/EventCard";
 import type { Commands } from "../commands";
+import type { Anchor } from "../ui/Menu";
 import { type Language, useTranslate } from "../i18n";
 import { readRecent } from "../shell/places";
 import { backend, fileUrl } from "../store/backend";
-import { readCover } from "../store/look";
+import { readCover, type TagColor } from "../store/look";
 import type { OpenTask, Page, RecentNote } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { CoverArt } from "../ui/CoverArt";
@@ -17,13 +20,15 @@ import { duePages } from "../study/cards";
 import { PageIcon } from "../ui/PageIcon";
 import { timeAgo } from "../ui/time";
 import { ACTIVITY, readActivity, readWeek } from "./activity";
-import { type Coming, isCounted, type Item, nextExam, planDay, type Plan, readItems, upcoming, waiting } from "./agenda";
+import { isCounted, type Item, minuteId, nextExam, planDay, type Plan, readItems, upcoming, waiting } from "./agenda";
 import { CaptureBox } from "./CaptureBox";
 import { homesOf } from "./capture";
 import type { HomePart } from "./parts";
 import type { Kind } from "./understand";
 
 const SHOWN = 5;
+/** Bağlı takvimlerde kaç gün ilerisine bakılır. */
+const EVENT_DAYS = 60;
 const MOST = 100;
 const RECENT = 6;
 const REVIEWED = 3;
@@ -97,11 +102,12 @@ interface Props {
   onPlan: (plan: Plan) => void;
   onWeek: () => void;
   onStudy: (page: string) => void;
+  calendars: Calendars;
 }
 
 const greeting = (hour: number) => (hour < 5 ? "home.night" : hour < 12 ? "home.morning" : hour < 18 ? "home.day" : hour < 23 ? "home.evening" : "home.night");
 
-export function HomeView({ space, commands, documents, language, blocks, hidden, onCapture, onOpen, onNote, onPlan, onWeek, onStudy }: Props) {
+export function HomeView({ space, commands, documents, language, blocks, hidden, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
   const t = useTranslate();
   const now = useNow();
   const [all, setAll] = useState(false);
@@ -110,7 +116,34 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const tasks = listTasks(space, blocks, items, now);
   const coming = upcoming(items, now);
   const exam = nextExam(coming, now);
-  const plan = planDay(items, now, homesOf(space).task);
+  useSyncExternalStore(calendars.subscribe, () => calendars.version, () => calendars.version);
+  const today = dayId(now);
+  const plan = planDay(items, now, homesOf(space).task, calendars.between(today, today));
+  const [event, setEvent] = useState<{ event: CalendarEvent; anchor: Anchor }>();
+  const minute = minuteId(now);
+  const next: Next[] = [
+    ...coming.slice(0, SHOWN).map(({ row, database, value }) => {
+      const icon = readIcon(database.icon);
+      return { key: row.id, title: row.title || t("page.untitled"), start: value.start, color: "name" in icon ? icon.color : ("gray" as const), onOpen: () => onOpen(row.id) };
+    }),
+    ...calendars
+      .between(today, dayId(addDays(now, EVENT_DAYS)))
+      .filter(({ start, end = start }) => end >= minute.slice(0, end.length))
+      .slice(0, SHOWN)
+      .map((event) => ({
+        key: `${event.calendar.id} ${event.uid} ${event.start}`,
+        title: event.title || t("event.untitled"),
+        start: event.start,
+        color: event.calendar.color,
+        from: event.calendar.name || t("calendars.untitled"),
+        onOpen: (element: Element) => {
+          const box = element.getBoundingClientRect();
+          setEvent({ event, anchor: { x: box.left, y: box.bottom + 4 } });
+        },
+      })),
+  ]
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .slice(0, SHOWN);
   const { ticked, tick } = useTicks((task) => (task.block ? void documents.setTodo(task.block.page, task.block.block, true) : void commands.setDone(task.item!.row.id, true)));
   const left = tasks.length - tasks.filter(({ id }) => ticked.has(id)).length;
   const shows = (part: HomePart) => !hidden.has(part);
@@ -195,15 +228,16 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
             )}
             {shows("upcoming") && (
               <Part title={t("home.part.upcoming")}>
-                {coming.length === 0 && <p className="home-none">{t("home.noUpcoming")}</p>}
+                {next.length === 0 && <p className="home-none">{t("home.noUpcoming")}</p>}
                 <ul className="home-coming">
-                  {coming.slice(0, SHOWN).map((item) => (
-                    <ComingRow key={item.row.id} item={item} language={language} now={now} onOpen={() => onOpen(item.row.id)} />
+                  {next.map(({ key, ...item }) => (
+                    <ComingRow key={key} item={item} language={language} now={now} />
                   ))}
                 </ul>
               </Part>
             )}
           </div>
+          {event && <EventCard {...event} language={language} onClose={() => setEvent(undefined)} />}
           {shows("study") && <Review space={space} now={now} language={language} onStudy={onStudy} />}
           {shows("week") && weekend && (
             <button type="button" className="home-week" onClick={onWeek}>
@@ -298,24 +332,34 @@ function Part({ title, action, children }: { title: string; action?: ReactNode; 
   );
 }
 
-function ComingRow({ item: { row, database, value }, language, now, onOpen }: { item: Coming; language: Language; now: Date; onOpen: () => void }) {
+/** Yaklaşan kayıt: bir satır ya da bağlı takvimden bir etkinlik. */
+interface Next {
+  key: string;
+  title: string;
+  start: string;
+  color: TagColor;
+  from?: string;
+  onOpen: (element: Element) => void;
+}
+
+function ComingRow({ item: { title, start, color, from, onOpen }, language, now }: { item: Omit<Next, "key">; language: Language; now: Date }) {
   const t = useTranslate();
-  const [day, clock] = value.start.split("T") as [string, string | undefined];
+  const [day, clock] = start.split("T") as [string, string | undefined];
   const date = dayDate(day);
-  const icon = readIcon(database.icon);
   const away = (date.getTime() - now.getTime()) / 86_400_000;
   const name = away < 1.5 || away > 7 ? dayLabel(day, language, now) : new Intl.DateTimeFormat(language, { weekday: "long" }).format(date);
   return (
     <li>
-      <button type="button" onClick={onOpen}>
-        <span className="home-leaf" style={{ borderColor: `var(--tag-${"name" in icon ? icon.color : "gray"}-fill)` }} aria-hidden>
+      <button type="button" onClick={({ currentTarget }) => onOpen(currentTarget)}>
+        <span className="home-leaf" style={{ borderColor: `var(--tag-${color}-fill)` }} aria-hidden>
           <b>{date.getDate()}</b>
           {new Intl.DateTimeFormat(language, { month: "short" }).format(date)}
         </span>
         <span>
-          <strong>{row.title || t("page.untitled")}</strong>
+          <strong>{title}</strong>
           <small>
             {name}, {clock ? timeLabel(clock, language) : t("home.allDay")}
+            {from && ` · ${from}`}
           </small>
         </span>
       </button>

@@ -116,6 +116,8 @@ export interface View {
   of?: string;
   /** Formun üstündeki açıklama. */
   note?: string;
+  /** `false` ise bağlı takvimlerin etkinlikleri bu takvimde görünmez. */
+  events?: false;
 }
 export const SCALES = ["week", "month", "quarter"] as const;
 export type Scale = (typeof SCALES)[number];
@@ -125,7 +127,10 @@ export const MEASURES = ["count", "sum", "average"] as const;
 export type ChartMeasure = (typeof MEASURES)[number];
 
 /** `2026-12-25` veya saatiyle `2026-12-25T14:30`; hep yerel saattir. */
-export type DateValue = { start: string; end?: string; repeat?: Repeat };
+export type DateValue = { start: string; end?: string; repeat?: Repeat; remind?: number };
+/** Kaç dakika önce hatırlatılacağı: tam vaktinde, 10 dakika, 1 saat, 1 gün önce. */
+export const REMINDERS = [0, 10, 60, 1440] as const;
+const MOST_REMIND = 366 * 24 * 60;
 export const REPEAT_UNITS = ["day", "week", "month", "year"] as const;
 export type Repeat = { every: number; unit: (typeof REPEAT_UNITS)[number] };
 export type FileValue = { file: string; name: string };
@@ -221,6 +226,7 @@ export const readViews = cached((value): View[] =>
       measure: MEASURES.find((known) => known === view.measure),
       of: text(view.of) || undefined,
       note: text(view.note) || undefined,
+      events: view.events === false ? false : undefined,
     })),
 );
 
@@ -278,10 +284,11 @@ function readValue(value: unknown, field: Field): Value | undefined {
       return known.length ? known : undefined;
     }
     case "date": {
-      const { start, end, repeat } = record(value);
+      const { start, end, repeat, remind } = record(value);
       if (!isDay(start)) return undefined;
       const again = readRepeat(repeat);
-      return { start, ...(isDay(end) && end >= start && { end }), ...(again && { repeat: again }) };
+      const before = Number.isInteger(remind) && (remind as number) >= 0 && (remind as number) <= MOST_REMIND;
+      return { start, ...(isDay(end) && end >= start && { end }), ...(again && { repeat: again }), ...(before && { remind: remind as number }) };
     }
     case "files": {
       const files = list(value).filter(({ file }) => isFileId(file));

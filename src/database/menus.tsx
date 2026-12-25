@@ -488,7 +488,7 @@ export function SortPanel({ database, view, fields, anchor, onClose }: PanelProp
 /** Görünümün göreceği alanlar, panonun ve takvimin dayandığı alan. */
 export function ViewPanel({ database, view, fields, anchor, onClose, onSheet }: PanelProps & { onSheet: (what: "import" | "csv" | "xlsx") => void }) {
   const t = useTranslate();
-  const { commands } = useDatabase();
+  const { commands, calendars } = useDatabase();
   const ids = useId();
   const [menu, setMenu] = useState<{ anchor: Anchor; field?: string }>();
   const field = menu?.field && fields.find(({ id }) => id === menu.field);
@@ -516,6 +516,14 @@ export function ViewPanel({ database, view, fields, anchor, onClose, onSheet }: 
               options={grounds.map(({ id, name }) => ({ value: id, label: name }))}
               onChange={(by) => commands.setView(database.id, view.id, { by })}
             />
+          </div>
+        )}
+        {view.type === "calendar" && calendars.list().length > 0 && (
+          <div className="rule">
+            <span className="rule-name" id={`${ids}-events`}>
+              {t("view.events")}
+            </span>
+            <Switch labelId={`${ids}-events`} on={view.events !== false} onChange={(on) => commands.setView(database.id, view.id, { events: on ? undefined : false })} />
           </div>
         )}
         {["table", "list", "gallery"].includes(view.type) && groupChoice("group", t("view.group"))}

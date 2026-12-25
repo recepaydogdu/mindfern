@@ -92,9 +92,9 @@ const toTime = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart
 export type Plan = { id: string; values: Record<string, Value> }[];
 
 /** Saati olmayan işleri bugünün boş saatlerine birer saatlik yerleştirir. */
-export function planDay(items: Item[], now: Date, taskHome?: string): Plan {
+export function planDay(items: Item[], now: Date, taskHome?: string, events: { start: string; end?: string }[] = []): Plan {
   const today = dayId(now);
-  const busy = items.flatMap(({ value, done }) => {
+  const busy = [...items, ...events.map((value): Pick<Item, "value" | "done"> => ({ value }))].flatMap(({ value, done }) => {
     if (!value || done === true || !hasTime(value) || value.start.slice(0, 10) !== today) return [];
     const from = toMinutes(value.start);
     const end = value.end && value.end.length > 10 && value.end.slice(0, 10) === today ? toMinutes(value.end) : from + SLOT;
@@ -110,7 +110,7 @@ export function planDay(items: Item[], now: Date, taskHome?: string): Plan {
     if (at + SLOT > DAY_ENDS) break;
     plan.push({
       id: row.id,
-      values: { [date.id]: { start: `${today}T${toTime(at)}`, end: `${today}T${toTime(at + SLOT)}`, ...(value?.repeat && { repeat: value.repeat }) } },
+      values: { [date.id]: { start: `${today}T${toTime(at)}`, end: `${today}T${toTime(at + SLOT)}`, ...(value?.repeat && { repeat: value.repeat }), ...(value?.remind !== undefined && { remind: value.remind }) } },
     });
     at += SLOT;
   }

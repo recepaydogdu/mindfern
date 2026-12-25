@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTION_IDS, ACTIONS, resolveShortcuts } from "../src/actions/actions";
 import { formatCombo, type Keymap, US_KEYMAP } from "../src/actions/keys";
 import { menuSpec } from "../src/actions/menu";
+import { fakeNotices } from "./notices";
 import { Commands } from "../src/commands";
 import { current, START, step, visit } from "../src/shell/history";
 import { Shell } from "../src/shell/Shell";
@@ -193,6 +194,7 @@ describe("kabuk", () => {
     hideWindow: vi.fn(async () => {}),
     quit: vi.fn(async () => {}),
     setZoom: vi.fn(async () => {}),
+    notices: fakeNotices(),
     quickKey: vi.fn(async () => {}),
     quickToggle: vi.fn(async () => {}),
     emit: vi.fn(async () => {}),
