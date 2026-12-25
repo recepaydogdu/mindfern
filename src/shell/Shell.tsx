@@ -1196,6 +1196,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   useEffect(() => {
     if (JSON.stringify(space.setting(TABS) ?? {}) !== stored) space.putSetting(TABS, JSON.parse(stored) as NonNullable<Json>);
   }, [space, stored]);
+  // Kip kapanınca "açık" diyen bildirim ekranda kalmasın.
+  useEffect(() => {
+    if (!focused) setToast((now) => (now?.text === t("focus.on") ? undefined : now));
+  }, [focused, t]);
   useEffect(() => {
     if (!page) setFocused(false);
   }, [page]);

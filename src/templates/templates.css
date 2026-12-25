@@ -190,7 +190,7 @@
   padding-top: 18px;
 }
 
-.template-box h3 {
+.template-box aside h3 {
   margin: 0 8px 6px;
   color: var(--text-3);
   font-size: var(--ui-size-small);

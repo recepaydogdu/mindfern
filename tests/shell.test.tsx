@@ -295,6 +295,16 @@ describe("kabuk", () => {
     expect(dialog.isConnected).toBe(false);
   });
 
+  it("odak kipi kapanınca bildirimi de gider", async () => {
+    const { commands } = await open();
+    await act(async () => void commands.createPage({ title: "Bir" }));
+    await click("Bir");
+    await choose("focusMode");
+    expect(document.body.textContent).toContain(translate("tr", "focus.on"));
+    await choose("focusMode");
+    expect(document.body.textContent).not.toContain(translate("tr", "focus.on"));
+  });
+
   it("yaklaşanların beşten sonrası düğmeyle açılır", async () => {
     const { space, commands } = await open();
     const capture = new Capture(space, commands, new Documents(space, "tr"), (key, values) => translate("tr", key, values), "tr");
