@@ -1,6 +1,6 @@
 [package]
 name = "mindfern"
-version = "0.1.0"
+version = "0.2.0"
 description = "Yerel öncelikli not uygulaması"
 edition = "2021"
 license = "MIT"

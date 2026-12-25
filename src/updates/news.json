@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.2.0",
+    "date": "2026-12-25",
+    "tr": ["Yeni görünüm Ferah: yumuşak zeminde açık bir kâğıt, düz yazı, bol boşluk. Ayarlar > Görünüm'den seçilir.", "Gölgelik'te sekmelerin arkası artık ayrı bir renkte."],
+    "en": ["A new design, Airy: a light sheet on a soft ground, plain type, plenty of room. Choose it in Settings > Appearance.", "In Canopy, the area behind the tabs now has its own color."]
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-25",
     "tr": ["Herkese açık ilk sürüm.", "Ayarlar'da Güncellemeler bölümü: yeni sürüm buradan görülür, indirilir ve kurulur."],
