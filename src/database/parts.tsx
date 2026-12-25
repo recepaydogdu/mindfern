@@ -81,21 +81,26 @@ export function Chip({ option, dot, person }: { option: Option; dot?: boolean; p
   );
 }
 
-/** Kutunun, içinde bulunduğu kaydırılan alana göre görünen satırları. Geri kalanı çizilmez. */
-export function useVisible(box: RefObject<HTMLElement | null>, count: number, height: number): { from: number; to: number } {
+/**
+ * Kutunun, içinde bulunduğu kaydırılan alana göre görünen satırları. Geri kalanı çizilmez.
+ * Satır yüksekliği verilmezse kutunun boyundan bulunur.
+ */
+export function useVisible(box: RefObject<HTMLElement | null>, count: number, height?: number, area = ".paper-scroll"): { from: number; to: number } {
   const [range, setRange] = useState({ from: 0, to: Math.min(count, 40) });
   useLayoutEffect(() => {
-    const scroller = box.current?.closest<HTMLElement>(".paper-scroll");
+    const scroller = box.current?.closest<HTMLElement>(area);
     if (!scroller) return;
     let frame = 0;
     const measure = () => {
       frame = 0;
       if (!box.current) return;
-      const top = box.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const bounds = box.current.getBoundingClientRect();
+      const top = bounds.top - scroller.getBoundingClientRect().top;
+      const row = height ?? (bounds.height / count || 1);
       const step = 10;
       // Adım adım büyür; her pikselde yeniden çizilmez.
-      const from = Math.max(0, Math.floor(-top / height / step) * step - step);
-      const to = Math.min(count, Math.ceil((scroller.clientHeight - top) / height / step) * step + step);
+      const from = Math.max(0, Math.floor(-top / row / step) * step - step);
+      const to = Math.min(count, Math.ceil((scroller.clientHeight - top) / row / step) * step + step);
       setRange((old) => (old.from === from && old.to === to ? old : { from, to: Math.max(from, to) }));
     };
     const later = () => {
@@ -105,13 +110,14 @@ export function useVisible(box: RefObject<HTMLElement | null>, count: number, he
     const watch = new ResizeObserver(later);
     watch.observe(scroller);
     watch.observe(box.current!.parentElement!);
+    if (height === undefined) watch.observe(box.current!);
     scroller.addEventListener("scroll", later, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
       watch.disconnect();
       scroller.removeEventListener("scroll", later);
     };
-  }, [box, count, height]);
+  }, [box, count, height, area]);
   return { from: Math.min(range.from, count), to: Math.min(range.to, count) };
 }
 

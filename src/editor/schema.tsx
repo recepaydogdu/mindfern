@@ -110,13 +110,33 @@ const dateInline = createReactInlineContentSpec(
   { render: ({ inlineContent }) => <DateChip date={inlineContent.props.date} /> },
 );
 
+let boxes = 0;
+/** Kitaplık yapılacak kutusuna ad vermez; ekran okuyucu yanındaki yazıyı okusun. */
+function namedCheckBox() {
+  const spec = defaultBlockSpecs.checkListItem;
+  const render = spec.implementation.render!;
+  const named: typeof render = function (block, editor) {
+    const made = render.call(this, block, editor);
+    const box = (made.dom as HTMLElement).querySelector?.("input");
+    if (box && made.contentDOM) {
+      const id = `yapilacak-${++boxes}`;
+      box.id = `${id}-kutu`;
+      made.contentDOM.id = id;
+      box.setAttribute("aria-label", editor.dictionary.placeholders.checkListItem ?? "");
+      box.setAttribute("aria-labelledby", `${box.id} ${id}`);
+    }
+    return made;
+  };
+  return { ...spec, implementation: { ...spec.implementation, render: named } };
+}
+
 export const schema = BlockNoteSchema.create({
   blockSpecs: {
     paragraph: defaultBlockSpecs.paragraph,
     heading: createHeadingBlockSpec({ levels: [1, 2, 3], allowToggleHeadings: false }),
     bulletListItem: defaultBlockSpecs.bulletListItem,
     numberedListItem: defaultBlockSpecs.numberedListItem,
-    checkListItem: defaultBlockSpecs.checkListItem,
+    checkListItem: namedCheckBox(),
     toggleListItem: defaultBlockSpecs.toggleListItem,
     quote: defaultBlockSpecs.quote,
     divider: defaultBlockSpecs.divider,

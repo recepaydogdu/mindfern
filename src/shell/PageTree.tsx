@@ -1,6 +1,9 @@
 import { CaretRight, DotsThree, Plus } from "@phosphor-icons/react";
-import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, memo, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { useVisible } from "../database/parts";
 import { useTranslate } from "../i18n";
+import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import type { Anchor } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
@@ -21,6 +24,8 @@ const DRAG_START = 5;
 const SCROLL_EDGE = 32;
 /** Daha derindeki sayfalar da aynı girintide durur; yoksa adlarına yer kalmaz. */
 const DEEPEST_INDENT = 7;
+/** Bundan uzun ağacın yalnız ekranda görünen satırları çizilir. */
+const MOST_DRAWN = 120;
 
 export function readExpanded(space: Workspace): Set<string> {
   const value = space.setting("expanded");
@@ -49,10 +54,14 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu }: Props
   useEffect(() => () => cancelDrag.current?.(), []);
 
   const tabStop = [focusId, openId].find((id) => nodes.some((n) => n.page.id === id)) ?? nodes[0]?.page.id;
+  const seen = useVisible(list, nodes.length, undefined, "[data-scroll]");
+  const { from, to } = nodes.length > MOST_DRAWN ? seen : { from: 0, to: nodes.length };
+  // Klavyenin durduğu satır görünmese de çizilir; yoksa odak kaybolur, ağaca Tab ile girilemez.
+  const drawn = nodes.flatMap((node, at) => ((at >= from && at < to) || node.page.id === tabStop ? [{ node, at }] : []));
   const rowOf = (id: string) => list.current?.querySelector<HTMLElement>(`[data-id="${id}"]`);
   const focus = (id: string | undefined) => {
     if (!id) return;
-    setFocusId(id);
+    flushSync(() => setFocusId(id));
     rowOf(id)?.focus();
   };
 
@@ -166,75 +175,52 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu }: Props
     return node && zone && dropTarget(space, id, node, zone);
   };
   const allowed = drag && targetOf(drag);
+  const now: RowActions = {
+    open: onOpen,
+    menu: onMenu,
+    add: onAdd,
+    focus: setFocusId,
+    press: onPointerDown,
+    fold: (id, open) => setExpanded(space, id, open),
+    key: (event, id) => {
+      const at = nodes.findIndex((node) => node.page.id === id);
+      if (at >= 0) onKeyDown(event, at);
+    },
+  };
+  const latest = useRef(now);
+  latest.current = now;
+  /** Kendisi hiç değişmez, hep son işlevleri çağırır; satırlar boşuna yeniden çizilmez. */
+  const actions = useMemo<RowActions>(
+    () => ({
+      open: (id) => latest.current.open(id),
+      menu: (id, anchor) => latest.current.menu(id, anchor),
+      add: (id) => latest.current.add(id),
+      focus: (id) => latest.current.focus(id),
+      press: (event, id) => latest.current.press(event, id),
+      fold: (id, open) => latest.current.fold(id, open),
+      key: (event, id) => latest.current.key(event, id),
+    }),
+    [],
+  );
   const moving = drag && space.page(drag.id);
 
   return (
-    <div ref={list} role="tree" aria-label={t("sidebar.pages")} className={drag ? "tree dragging" : "tree"}>
-      {nodes.map(({ page, depth, open, hasChildren }, at) => (
-        <div
+    <div ref={list} role="tree" aria-label={t("sidebar.pages")} className={drag ? "tree dragging" : "tree"} style={{ height: `calc(${nodes.length} * var(--row-height))`, paddingTop: `calc(${from} * var(--row-height))` }}>
+      {drawn.map(({ node: { page, depth, open, hasChildren, place, siblings }, at }) => (
+        <TreeRow
           key={page.id}
-          role="treeitem"
-          data-id={page.id}
-          className="row tree-row"
-          style={{ paddingInlineStart: `calc(var(--sidebar-gap) + ${Math.min(depth, DEEPEST_INDENT)} * var(--tree-indent))` }}
-          tabIndex={page.id === tabStop ? 0 : -1}
-          aria-level={depth + 1}
-          aria-expanded={hasChildren ? open : undefined}
-          aria-selected={page.id === openId}
-          data-drop={allowed && drag?.over === page.id ? drag.zone : undefined}
-          onClick={() => onOpen(page.id)}
-          onFocus={() => setFocusId(page.id)}
-          onKeyDown={(event) => onKeyDown(event, at)}
-          onPointerDown={(event) => onPointerDown(event, page.id)}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            onMenu(page.id, { x: event.clientX, y: event.clientY });
-          }}
-        >
-          <span className="tree-icon">
-            <PageIcon value={page.icon} />
-            {hasChildren && (
-              <button
-                type="button"
-                tabIndex={-1}
-                className="tree-caret"
-                aria-label={t(open ? "tree.collapse" : "tree.expand")}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setExpanded(space, page.id, !open);
-                }}
-              >
-                <CaretRight weight="bold" />
-              </button>
-            )}
-          </span>
-          <span className="tree-title">{page.title || t("page.untitled")}</span>
-          <span className="tree-tools">
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={t("page.menu")}
-              onClick={(event) => {
-                event.stopPropagation();
-                const box = event.currentTarget.getBoundingClientRect();
-                onMenu(page.id, { x: box.left, y: box.bottom + 4 });
-              }}
-            >
-              <DotsThree weight="bold" />
-            </button>
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={t("page.addInside")}
-              onClick={(event) => {
-                event.stopPropagation();
-                onAdd(page.id);
-              }}
-            >
-              <Plus />
-            </button>
-          </span>
-        </div>
+          page={page}
+          depth={depth}
+          open={open}
+          hasChildren={hasChildren}
+          place={place}
+          siblings={siblings}
+          away={at < from || at >= to ? at : undefined}
+          stop={page.id === tabStop}
+          selected={page.id === openId}
+          drop={allowed && drag?.over === page.id ? drag.zone : undefined}
+          actions={actions}
+        />
       ))}
       {drag && moving && (
         <div className="drag-ghost" style={{ left: drag.x + 10, top: drag.y + 6 }} aria-hidden>
@@ -245,3 +231,102 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu }: Props
     </div>
   );
 }
+
+interface RowActions {
+  open: (id: string) => void;
+  menu: (id: string, anchor: Anchor) => void;
+  add: (id: string) => void;
+  focus: (id: string) => void;
+  press: (event: PointerEvent, id: string) => void;
+  fold: (id: string, open: boolean) => void;
+  key: (event: KeyboardEvent, id: string) => void;
+}
+
+interface RowProps {
+  page: Page;
+  depth: number;
+  open: boolean;
+  hasChildren: boolean;
+  place: number;
+  siblings: number;
+  /** Görünen satırların dışında kalıyorsa ağaçtaki yeri. */
+  away?: number;
+  /** Sekme tuşuyla gelinen satır. */
+  stop: boolean;
+  selected: boolean;
+  drop?: Zone;
+  actions: RowActions;
+}
+
+/** Binlerce sayfada her tuşta bütün ağaç çizilmesin diye yalnız kendisi değişen satır çizilir. */
+const TreeRow = memo(function TreeRow({ page, depth, open, hasChildren, place, siblings, away, stop, selected, drop, actions }: RowProps) {
+  const t = useTranslate();
+  const { id } = page;
+  return (
+    <div
+      role="treeitem"
+      data-id={id}
+      className="row tree-row"
+      style={{ paddingInlineStart: `calc(var(--sidebar-gap) + ${Math.min(depth, DEEPEST_INDENT)} * var(--tree-indent))`, ...(away !== undefined && { position: "absolute", top: `calc(${away} * var(--row-height))` }) }}
+      tabIndex={stop ? 0 : -1}
+      aria-level={depth + 1}
+      aria-posinset={place}
+      aria-setsize={siblings}
+      aria-expanded={hasChildren ? open : undefined}
+      aria-selected={selected}
+      data-drop={drop}
+      onClick={() => actions.open(id)}
+      onFocus={() => actions.focus(id)}
+      onKeyDown={(event) => actions.key(event, id)}
+      onPointerDown={(event) => actions.press(event, id)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        actions.menu(id, { x: event.clientX, y: event.clientY });
+      }}
+    >
+      <span className="tree-icon">
+        <PageIcon value={page.icon} />
+        {hasChildren && (
+          <button
+            type="button"
+            tabIndex={-1}
+            className="tree-caret"
+            aria-label={t(open ? "tree.collapse" : "tree.expand")}
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.fold(id, !open);
+            }}
+          >
+            <CaretRight weight="bold" />
+          </button>
+        )}
+      </span>
+      <span className="tree-title">{page.title || t("page.untitled")}</span>
+      <span className="tree-tools">
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={t("page.menu")}
+          onClick={(event) => {
+            event.stopPropagation();
+            const box = event.currentTarget.getBoundingClientRect();
+            actions.menu(id, { x: box.left, y: box.bottom + 4 });
+          }}
+        >
+          <DotsThree weight="bold" />
+        </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={t("page.addInside")}
+          onClick={(event) => {
+            event.stopPropagation();
+            actions.add(id);
+          }}
+        >
+          <Plus />
+        </button>
+      </span>
+    </div>
+  );
+});

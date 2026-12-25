@@ -176,13 +176,7 @@ impl Store {
         db.pragma_update(None, "synchronous", "FULL")?;
         db.pragma_update(None, "foreign_keys", true)?;
 
-        let health: String = db.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
-        if health != "ok" {
-            return Err(StoreError {
-                kind: ErrorKind::Corrupt,
-                message: health,
-            });
-        }
+        check(&db)?;
         migrate(&mut db, dir)?;
         Ok(Self {
             db,
@@ -662,6 +656,29 @@ fn parse(text: String) -> Result<Value> {
         kind: ErrorKind::Corrupt,
         message: e.to_string(),
     })
+}
+
+/// Notların durduğu tablolar okunabiliyor mu? Arama dizininin iç tutarlılığına burada
+/// bakılmaz: büyük arşivde açılışı bir saniye uzatır, dizin de notlardan yeniden kurulabilir.
+/// Ona açılıştan sonra [`Store::search_is_sound`] bakar.
+fn check(db: &Connection) -> Result<()> {
+    let tables: Vec<String> = db
+        .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for table in tables {
+        let health: String =
+            db.query_row(&format!("PRAGMA quick_check(\"{table}\")"), [], |r| {
+                r.get(0)
+            })?;
+        if health != "ok" {
+            return Err(StoreError {
+                kind: ErrorKind::Corrupt,
+                message: health,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn migrate(db: &mut Connection, dir: &Path) -> Result<()> {

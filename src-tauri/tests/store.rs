@@ -232,6 +232,70 @@ fn unreadable_data_is_reported_and_kept() {
 }
 
 #[test]
+fn broken_search_does_not_lock_the_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    store
+        .apply(&[
+            put(Table::Pages, "a", json!({ "title": "Işıklar" })),
+            content("a", "İstanbul gezisi"),
+            put(Table::Pages, "b", json!({ "title": "Yalnız başlık" })),
+        ])
+        .unwrap();
+    assert!(store.search_is_sound().unwrap());
+    store
+        .connection()
+        .execute_batch("DELETE FROM search_data WHERE id > 10")
+        .unwrap();
+    drop(store);
+
+    let mut store = Store::open(dir.path()).unwrap();
+    assert_eq!(store.snapshot().unwrap().pages.len(), 2);
+    assert!(!store.search_is_sound().unwrap());
+    store.rebuild_search().unwrap();
+    assert!(store.search_is_sound().unwrap());
+    let found = |query| store.search(query).unwrap().len();
+    assert_eq!(
+        (found("istanbul"), found("başlık"), found("ışıklar")),
+        (1, 1, 1)
+    );
+    store.apply(&[content("b", "sonradan yazıldı")]).unwrap();
+    assert_eq!(store.search("sonradan").unwrap().len(), 1);
+}
+
+#[test]
+fn damaged_notes_are_noticed_when_opening() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mindfern.db");
+    let mut store = Store::open(dir.path()).unwrap();
+    store
+        .apply(&[
+            put(Table::Pages, "a", json!({ "title": "a" })),
+            content("a", &"uzun yazı ".repeat(5000)),
+        ])
+        .unwrap();
+    let page = |name: &str| {
+        count(
+            &store,
+            &format!("SELECT rootpage FROM sqlite_schema WHERE name = '{name}'"),
+        ) as usize
+    };
+    let (contents, size) = (page("contents"), count(&store, "PRAGMA page_size") as usize);
+    store
+        .connection()
+        .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
+        .unwrap();
+    drop(store);
+    let mut bytes = fs::read(&path).unwrap();
+    bytes[(contents - 1) * size..contents * size].fill(0x5a);
+    fs::write(&path, bytes).unwrap();
+    assert_eq!(
+        Store::open(dir.path()).err().unwrap().kind,
+        ErrorKind::Corrupt
+    );
+}
+
+#[test]
 fn newer_data_is_not_touched() {
     let dir = tempfile::tempdir().unwrap();
     Store::open(dir.path())
@@ -1049,7 +1113,9 @@ fn on_dort_yedek_kalir_ve_bosta_kalanlar_temizlenir() {
         .connection()
         .execute_batch("UPDATE files SET created_at = 1; UPDATE pages SET changed_at = 1")
         .unwrap();
+    assert!(store.needs_clean().unwrap());
     store.clean().unwrap();
+    assert!(!store.needs_clean().unwrap());
     assert!(!store.file_path(&loose).unwrap().exists() && store.file_path(&file).unwrap().exists());
     assert_eq!(
         count(

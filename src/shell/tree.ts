@@ -7,6 +7,9 @@ export interface Node {
   depth: number;
   open: boolean;
   hasChildren: boolean;
+  /** Kardeşleri arasındaki sırası, birden başlar. */
+  place: number;
+  siblings: number;
 }
 
 export type Zone = "before" | "inside" | "after";
@@ -32,10 +35,11 @@ export function shownInTree(space: Workspace, id: string): string {
 export function visibleNodes(space: Workspace, expanded: ReadonlySet<string>): Node[] {
   const nodes: Node[] = [];
   const add = (parent: string | null, depth: number) => {
-    for (const page of space.children(parent)) {
+    const all = space.children(parent);
+    for (const [at, page] of all.entries()) {
       const hasChildren = treeChildren(space, page).length > 0;
       const open = hasChildren && expanded.has(page.id);
-      nodes.push({ page, depth, open, hasChildren });
+      nodes.push({ page, depth, open, hasChildren, place: at + 1, siblings: all.length });
       if (open) add(page.id, depth + 1);
     }
   };

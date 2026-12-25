@@ -900,12 +900,14 @@ img.page-icon {
   outline-offset: -2px;
 }
 
+.tree {
+  position: relative;
+}
+
 .tree-row {
   display: flex;
   gap: 9px;
   align-items: center;
-  contain-intrinsic-block-size: var(--row-height);
-  content-visibility: auto;
 }
 
 .tree-row:focus-visible {

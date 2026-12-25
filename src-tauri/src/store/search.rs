@@ -140,17 +140,20 @@ impl Store {
         let found = self
             .db
             .prepare(
-                "SELECT host.id, t.page, t.block, t.text FROM tasks t
-                 JOIN pages p ON p.id = t.page
-                 JOIN contents c ON c.page = t.page
-                 LEFT JOIN links h ON p.kind = 'synced' AND h.target = p.id
-                 JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN h.source ELSE p.id END
-                 WHERE t.done = 0 AND trim(t.text) <> '' AND host.trashed_at IS NULL
-                   AND host.kind <> 'synced' AND host.template = 0
-                 GROUP BY t.page, t.block
-                 ORDER BY host.edited_at DESC, host.id,
-                   CASE WHEN length(c.content) < ?1 THEN instr(c.content, t.block) ELSE 0 END, t.block
-                 LIMIT ?2",
+                // Önce gösterilecek işler seçilir; yalnız onların sayfaları okunup sıraya bakılır.
+                "WITH shown AS (
+                   SELECT host.id AS host, host.edited_at AS edited, t.page, t.block, t.text FROM tasks t
+                   JOIN pages p ON p.id = t.page
+                   LEFT JOIN links h ON p.kind = 'synced' AND h.target = p.id
+                   JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN h.source ELSE p.id END
+                   WHERE t.done = 0 AND trim(t.text) <> '' AND host.trashed_at IS NULL
+                     AND host.kind <> 'synced' AND host.template = 0
+                   GROUP BY t.page, t.block
+                   ORDER BY host.edited_at DESC, host.id, t.block LIMIT ?2)
+                 SELECT s.host, s.page, s.block, s.text FROM shown s
+                 JOIN contents c ON c.page = s.page
+                 ORDER BY s.edited DESC, s.host,
+                   CASE WHEN length(c.content) < ?1 THEN instr(c.content, s.block) ELSE 0 END, s.block",
             )?
             .query_map([LONG_PAGE, MOST_TASKS], |r| {
                 Ok(OpenTask {
@@ -270,6 +273,41 @@ impl Store {
             .into_iter()
             .map(|(id, source)| self.look_inside(id, &source, &words))
             .collect()
+    }
+
+    /// Arama dizininin içi tutarlı mı? Büyük arşivde bir saniye kadar sürer.
+    pub fn search_is_sound(&self) -> Result<bool> {
+        let health: rusqlite::Result<String> =
+            self.db
+                .query_row("PRAGMA quick_check(search)", [], |r| r.get(0));
+        Ok(health.is_ok_and(|health| health == "ok"))
+    }
+
+    /// Bozulan arama dizinini notlardan baştan kurar.
+    pub fn rebuild_search(&mut self) -> Result<()> {
+        let tx = self.db.transaction()?;
+        let sql: String = tx.query_row(
+            "SELECT sql FROM sqlite_schema WHERE name = 'search'",
+            [],
+            |r| r.get(0),
+        )?;
+        tx.execute_batch("DROP TABLE search")?;
+        tx.execute_batch(&sql)?;
+        {
+            let mut pages = tx.prepare(
+                "SELECT n, title, coalesce(text, '') FROM pages LEFT JOIN contents ON page = id",
+            )?;
+            let mut add =
+                tx.prepare("INSERT INTO search (rowid, title, body) VALUES (?1, ?2, ?3)")?;
+            let mut rows = pages.query([])?;
+            while let Some(row) = rows.next()? {
+                let (n, title, text): (i64, String, String) =
+                    (row.get(0)?, row.get(1)?, row.get(2)?);
+                add.execute(rusqlite::params![n, fold(&title), fold(&text)])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// Notların kaçıncı değişiklikte olduğu.

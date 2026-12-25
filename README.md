@@ -53,6 +53,7 @@ npm run app:build  # Mindfern.app
 | `src/i18n/` | Türkçe ve İngilizce metinler |
 | `src-tauri/` | Uygulama çekirdeği (Rust, Tauri 2) |
 | `src-tauri/src/store/` | SQLite dosyası, ekler, arama dizini |
+| `src-tauri/examples/archive.rs` | Hız ölçümü için uydurma büyük arşiv |
 | `tests/` | Testler |
 | `licenses/` | Kullanılan parçaların lisansları |
 

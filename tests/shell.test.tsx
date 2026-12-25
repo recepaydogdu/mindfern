@@ -402,6 +402,26 @@ describe("kabuk", () => {
     find("Yeni Sayfa kısayolunu değiştir, şu an ⌘N");
   });
 
+  it("uzun ağacın yalnız görünen satırları çizilir, klavye yine her satıra gider", async () => {
+    const { commands } = await open();
+    const ids: string[] = [];
+    await act(async () => {
+      for (let i = 0; i < 300; i++) ids.push(commands.createPage({ title: `Sayfa ${i}` }));
+    });
+    const drawn = () => document.body.querySelectorAll("[role=treeitem]").length;
+    expect(drawn()).toBeLessThan(60);
+    await act(async () => row(ids[0]!).focus());
+    await press(row(ids[0]!), { key: "End" });
+    const last = row(ids[299]!);
+    expect(document.activeElement).toBe(last);
+    expect([last.getAttribute("aria-posinset"), last.getAttribute("aria-setsize"), last.tabIndex]).toEqual(["300", "300", 0]);
+    await press(last, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(row(ids[298]!));
+    await press(row(ids[298]!), { key: "Enter" });
+    expect(title()).toBe("Sayfa 298");
+    expect(drawn()).toBeLessThan(60);
+  });
+
   it("çöken bölüm diğerlerini kapatmaz", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     let broken = true;

@@ -408,6 +408,21 @@ describe("dosyalar ve web", () => {
     add.mockRestore();
   });
 
+  it("yapılacak kutusunun adı yanındaki yazıdır ve işaretlenince kaybolmaz", () => {
+    const editor = open(page({ id: "a", type: "todo", content: [{ text: "süt al" }] }, { id: "b", type: "todo", content: [{ text: "ekmek al" }] }));
+    mount(editor);
+    const names = () =>
+      [...editor.domElement!.querySelectorAll("input")].map((box) =>
+        box.getAttribute("aria-labelledby")!.split(" ").map((id) => {
+          const part = document.getElementById(id)!;
+          return part.getAttribute("aria-label") ?? part.textContent;
+        }),
+      );
+    expect(names()).toEqual([["Yapılacak iş", "süt al"], ["Yapılacak iş", "ekmek al"]]);
+    editor.updateBlock("a", { props: { checked: true } });
+    expect(names()).toEqual([["Yapılacak iş", "süt al"], ["Yapılacak iş", "ekmek al"]]);
+  });
+
   it("bırakılan dosyalar üstüne geldikleri bloğun altına eklenir", () => {
     const onFiles = vi.fn();
     const editor = createEditor(fromStored(page(text("a", "bir"), text("b", "iki")) as unknown as Json), "tr", () => {}, onFiles);

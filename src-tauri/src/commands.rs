@@ -350,7 +350,19 @@ pub fn player_address() -> Result<String> {
 /// Hiçbir yerde kalmamış dosyaları temizler; açılışta bir kez çağrılır.
 #[tauri::command]
 pub async fn store_clean(app: AppHandle) -> Result<()> {
-    run(app, |_, store| opened(store)?.clean()).await
+    // Önce ayrı bir bağlantıyla bakılır; iş yoksa depo hiç kilitlenmez.
+    let (loose, sound) = read(app.clone(), |store| {
+        Ok((store.needs_clean()?, store.search_is_sound()?))
+    })
+    .await?;
+    if !sound {
+        eprintln!("Arama dizini bozulmuş, yeniden kuruluyor");
+        run(app.clone(), |_, store| opened(store)?.rebuild_search()).await?;
+    }
+    if loose {
+        run(app, |_, store| opened(store)?.clean()).await?;
+    }
+    Ok(())
 }
 
 /// Depoyu yalnız okuyan işler; bu sırada yazmak beklemez.

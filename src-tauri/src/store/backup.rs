@@ -487,19 +487,32 @@ impl Store {
         (digest(&bytes) == file.id).then_some(bytes)
     }
 
+    /// Bir günden eski olup hiçbir sayfada, geçmişte ve çöpte geçmeyen eşzamanlı içerikler.
+    fn loose_synced(&self) -> Result<Vec<String>> {
+        // Bağlantı tablosu çoğunu hemen eler; yalnız kalanlar için bütün yazılara bakılır.
+        let mut query = self.db.prepare(
+            "SELECT id FROM pages p WHERE kind = 'synced' AND changed_at < ?1
+             AND NOT EXISTS (SELECT 1 FROM links l WHERE l.target = p.id AND l.source <> p.id)
+             AND NOT EXISTS (SELECT 1 FROM contents c WHERE c.page <> p.id AND instr(c.content, p.id))
+             AND NOT EXISTS (SELECT 1 FROM versions v WHERE v.page <> p.id AND instr(v.content, p.id))",
+        )?;
+        let ids = query.query_map([now() - LOOSE_AGE], |r| r.get(0))?;
+        Ok(ids.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Temizlenecek bir şey var mı? Bütün yazıları okur ama yazmayı bekletmez.
+    pub fn needs_clean(&self) -> Result<bool> {
+        if !self.loose_synced()?.is_empty() {
+            return Ok(true);
+        }
+        let tx = self.db.unchecked_transaction()?;
+        Ok(!loose_files(&tx)?.is_empty())
+    }
+
     /// Hiçbir sayfada, geçmişte ve çöpte kalmamış eşzamanlı içerikleri ve dosyaları siler.
     /// Yalnız açılışta çağrılır: açık oturumda geri alma onları yeniden isteyebilir.
     pub fn clean(&mut self) -> Result<()> {
-        let old = now() - LOOSE_AGE;
-        let synced: Vec<String> = {
-            let mut query = self.db.prepare(
-                "SELECT id FROM pages p WHERE kind = 'synced' AND changed_at < ?1
-                 AND NOT EXISTS (SELECT 1 FROM contents c WHERE c.page <> p.id AND instr(c.content, p.id))
-                 AND NOT EXISTS (SELECT 1 FROM versions v WHERE v.page <> p.id AND instr(v.content, p.id))",
-            )?;
-            let ids = query.query_map([old], |r| r.get(0))?;
-            ids.collect::<rusqlite::Result<_>>()?
-        };
+        let synced = self.loose_synced()?;
         if !synced.is_empty() {
             self.apply(&[Op::Erase {
                 table: Table::Pages,
@@ -509,17 +522,7 @@ impl Store {
         let tx = self
             .db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let mut loose: Vec<String> = {
-            let mut query = tx.prepare("SELECT id FROM files WHERE created_at < ?1")?;
-            let ids = query.query_map([old], |r| r.get(0))?;
-            ids.collect::<rusqlite::Result<_>>()?
-        };
-        if loose.is_empty() {
-            return Ok(());
-        }
-        let mut used = BTreeSet::new();
-        used_files(&tx, None, &mut used)?;
-        loose.retain(|id| !used.contains(id));
+        let loose = loose_files(&tx)?;
         for id in &loose {
             tx.execute("DELETE FROM files WHERE id = ?1", [id])?;
         }
@@ -529,6 +532,21 @@ impl Store {
         }
         Ok(())
     }
+}
+
+/// Bir günden eski olup hiçbir yerde geçmeyen dosyalar.
+fn loose_files(tx: &rusqlite::Transaction) -> Result<Vec<String>> {
+    let mut loose: Vec<String> = {
+        let mut query = tx.prepare("SELECT id FROM files WHERE created_at < ?1")?;
+        let ids = query.query_map([now() - LOOSE_AGE], |r| r.get(0))?;
+        ids.collect::<rusqlite::Result<_>>()?
+    };
+    if !loose.is_empty() {
+        let mut used = BTreeSet::new();
+        used_files(tx, None, &mut used)?;
+        loose.retain(|id| !used.contains(id));
+    }
+    Ok(loose)
 }
 
 /// Alınmış günlük yedekler, en yenisi başta.
