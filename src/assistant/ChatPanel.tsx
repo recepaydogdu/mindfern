@@ -307,6 +307,13 @@ function Composer({ assistant, busy, attached, attachable, onAttach, onSend, onN
     style.height = `${field.current!.scrollHeight}px`;
   }, [text]);
   useEffect(() => field.current?.focus(), [quote, assistant.openId]);
+  const { opening } = assistant;
+  useEffect(() => {
+    if (!opening) return;
+    setText(opening);
+    assistant.setOpening("");
+    field.current?.focus();
+  }, [assistant, opening]);
   const dictation = useDictation(
     voice?.speech,
     (said) => {

@@ -10,11 +10,13 @@ mod keys;
 mod links;
 mod login;
 pub mod mcp;
+pub mod meaning;
 mod menu;
 mod mirror;
 mod notices;
 mod place;
 pub mod player;
+pub mod plugs;
 mod print;
 mod quick;
 pub mod speech;
@@ -32,6 +34,8 @@ pub fn run() {
         .manage(print::Papers::default())
         .manage(speech::Speech::default())
         .manage(assistant::Assistant::default())
+        .manage(meaning::Meaning::default())
+        .manage(plugs::Plugs::default())
         .manage(mcp::Calls::default())
         .register_asynchronous_uri_scheme_protocol(files::SCHEME, files::serve)
         .register_uri_scheme_protocol(print::SCHEME, print::serve)
@@ -136,6 +140,21 @@ pub fn run() {
             assistant::assistant_models,
             assistant::assistant_has_key,
             assistant::assistant_set_key,
+            plugs::plug_connect,
+            plugs::plug_call,
+            plugs::plug_stop,
+            plugs::plug_close,
+            plugs::plug_allow,
+            plugs::plug_key,
+            plugs::plug_has,
+            plugs::plug_sign_in,
+            plugs::plug_sign_out,
+            plugs::plug_forget,
+            meaning::meaning_state,
+            meaning::meaning_load,
+            meaning::meaning_load_stop,
+            meaning::meaning_remove,
+            meaning::meaning_search,
             links::connect_list,
             links::connect_add,
             links::connect_remove,
@@ -178,6 +197,8 @@ pub fn run() {
             if let RunEvent::Exit = event {
                 app.state::<speech::Speech>().finish();
                 app.state::<assistant::Assistant>().finish();
+                app.state::<meaning::Meaning>().finish();
+                app.state::<plugs::Plugs>().finish();
             }
         });
 }

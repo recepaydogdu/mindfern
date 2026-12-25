@@ -5,12 +5,15 @@ import type { Language } from "../i18n";
 import type { TextFile } from "../store/backend";
 import type { Workspace } from "../store/workspace";
 import type { Anchor } from "../ui/Menu";
+import type { Filler } from "./fill";
 
 /** Veritabanı ekranlarının kabuktan istedikleri. */
 export interface DatabaseHost {
   space: Workspace;
   /** Abone olunan takvimler; yalnız okunur. */
   calendars: Calendars;
+  /** Asistanın yazdığı sütunlar; asistan yoksa verilmez. */
+  filler?: Filler;
   commands: Commands;
   language: Language;
   /** Satırı yanda açar; yeni satırda başlığa odaklanır. */

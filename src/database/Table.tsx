@@ -1,4 +1,4 @@
-import { ArrowSquareOut, CaretDown, CaretRight, DotsSixVertical, Plus } from "@phosphor-icons/react";
+import { ArrowSquareOut, CaretDown, CaretRight, DotsSixVertical, Plant, Plus } from "@phosphor-icons/react";
 import {
   type KeyboardEvent,
   memo,
@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslate } from "../i18n";
 import type { Page } from "../store/types";
@@ -24,6 +25,7 @@ import { summariesOf, summarize, type Summary } from "./query";
 import { dateLabel, formatNumber } from "./values";
 import { isFixed, isTyped, TextBox, TypedCell, ValuePopover, ValueView } from "./cells";
 
+const NEVER = () => () => {};
 /** Satır yüksekliği temadakiyle aynıdır; hangi satırların çizileceği bununla hesaplanır. */
 export const ROW = 38;
 const TITLE_WIDTH = 280;
@@ -72,7 +74,8 @@ export function placeBefore(siblings: readonly Page[], moving: string, before: s
 
 export function TableView({ database, view, fields, shown, rows, editable, naming, onAdd, onFilter }: ViewProps) {
   const t = useTranslate();
-  const { space, commands, notify, peek, rowMenu, language } = useDatabase();
+  const { space, commands, notify, peek, rowMenu, language, filler } = useDatabase();
+  useSyncExternalStore(filler?.subscribe ?? NEVER, () => filler?.version ?? 0, () => 0);
   const body = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState<{ line: string; col: string }>();
@@ -290,6 +293,7 @@ export function TableView({ database, view, fields, shown, rows, editable, namin
           {columns.map((id) => {
             const column = fields.find((each) => each.id === id);
             const sort = view.sorts.find((each) => each.field === id);
+            const filling = filler?.progress(id);
             const name = column ? column.name || t("page.untitled") : t("field.title");
             return (
               <div key={id} role="columnheader" aria-sort={sort ? (sort.desc ? "descending" : "ascending") : undefined}>
@@ -303,8 +307,9 @@ export function TableView({ database, view, fields, shown, rows, editable, namin
                     if (editable) setMenu({ anchor: { x: event.clientX, y: event.clientY }, field: id });
                   }}
                 >
-                  <FieldIcon type={column ? originOf(column) : "text"} />
+                  {column?.ai ? <Plant role="img" aria-label={t("ai.field")} /> : <FieldIcon type={column ? originOf(column) : "text"} />}
                   <span>{name}</span>
+                  {filling && <small className="column-filling" role="status">{`${filling.filled}/${filling.total}`}</small>}
                 </button>
                 {editable && (
                   <i
@@ -390,6 +395,7 @@ export function TableView({ database, view, fields, shown, rows, editable, namin
                 editing={editing?.line === line.key && !editing.anchor ? editing : undefined}
                 active={editing?.line === line.key && editing.anchor ? editing.col : undefined}
                 moving={drag?.id === line.key}
+                waiting={filler && shown.filter(({ ai, id }) => ai && filler.isWaiting(row.id, id)).map(({ id }) => id).join(" ")}
                 actions={actions}
               />
             );
@@ -483,10 +489,12 @@ interface RowProps extends Partial<NonNullable<RowLine["under"]>> {
   editing?: Editing;
   active?: string;
   moving: boolean;
+  /** Asistanın birazdan yazacağı sütunlar. */
+  waiting?: string;
   actions: Actions;
 }
 
-const TableRow = memo(function TableRow({ line, row, depth, all, done, open, index, columns, fields, editable, stop, editing, active, moving, actions }: RowProps) {
+const TableRow = memo(function TableRow({ line, row, depth, all, done, open, index, columns, fields, editable, stop, editing, active, moving, waiting, actions }: RowProps) {
   const t = useTranslate();
   const { commands } = useDatabase();
   const name = row.title || t("page.untitled");
@@ -551,6 +559,7 @@ const TableRow = memo(function TableRow({ line, row, depth, all, done, open, ind
           data-col={field.id}
           data-active={active === field.id ? "" : undefined}
           data-type={field.type}
+          data-waiting={waiting?.split(" ").includes(field.id) || undefined}
           tabIndex={stop === field.id ? 0 : -1}
         >
           {editing?.col === field.id ? (

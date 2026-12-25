@@ -115,6 +115,18 @@ export const backend = {
     onLoad: (run: (percent: number) => void) => listen<number>("speech-load", ({ payload }) => run(payload)),
     onPart: (run: (percent: number) => void) => listen<{ percent: number }>("speech-part", ({ payload }) => run(payload.percent)),
   },
+  /** Anlamına göre arama; modeli de hazırlığı da bu bilgisayardadır. */
+  meaning: {
+    state: () => invoke<MeaningState>("meaning_state"),
+    load: () => invoke<boolean>("meaning_load"),
+    stopLoad: () => invoke<void>("meaning_load_stop"),
+    remove: () => invoke<void>("meaning_remove"),
+    /** `skip` içindeki sayfalar atlanır. */
+    search: (query: string, skip: string[]) => invoke<Hit[]>("meaning_search", { query, skip }),
+    onLoad: (run: (percent: number) => void) => listen<number>("meaning-load", ({ payload }) => run(payload)),
+    /** Hazırlık bitince boş gelir. */
+    onPrepare: (run: (percent: number | null) => void) => listen<number | null>("meaning-prepare", ({ payload }) => run(payload)),
+  },
   /** Asistanın yerel modeli ve yanıtların akışı. Anahtarlar Rust tarafında kalır. */
   assistant: {
     sizes: () => invoke<LocalModel[]>("assistant_sizes"),
@@ -133,6 +145,21 @@ export const backend = {
     setKey: (target: Target, key: string) => invoke<void>("assistant_set_key", { target, key }),
     chats: () => invoke<ChatRecord[]>("chat_list"),
   },
+  /** Asistanın kullandığı, kullanıcının eklediği MCP sunucuları. Sırlar Rust tarafında kalır. */
+  plugs: {
+    connect: (server: PlugTarget) => invoke<PlugTool[]>("plug_connect", { server }),
+    call: (server: PlugTarget, job: string, name: string, args: unknown) => invoke<Json>("plug_call", { server, job, name, args }),
+    /** `job`: çağrının kendi adı, `open:<kimlik>` ya da `sign:<kimlik>`. */
+    stop: (job: string) => invoke<void>("plug_stop", { job }),
+    close: (id: string) => invoke<void>("plug_close", { id }),
+    allow: (server: PlugTarget, env: Record<string, string>) => invoke<void>("plug_allow", { server, env }),
+    setKey: (server: PlugTarget, key: string) => invoke<void>("plug_key", { server, key }),
+    has: (server: PlugTarget) => invoke<PlugHas>("plug_has", { server }),
+    /** Tarayıcıyı açar ve girişin bitmesini bekler. */
+    signIn: (server: PlugTarget, words: { done: string; failed: string }) => invoke<void>("plug_sign_in", { server, words }),
+    signOut: (server: PlugTarget) => invoke<void>("plug_sign_out", { server }),
+    forget: (server: PlugTarget) => invoke<void>("plug_forget", { server }),
+  },
   readSite: async (url: string) => {
     const answer = new Uint8Array(await invoke<ArrayBuffer>("site_read", { url }));
     const line = answer.indexOf(10);
@@ -147,6 +174,12 @@ export interface Target {
   url: string;
   size: string;
 }
+export interface MeaningState {
+  ready: boolean;
+  size: number;
+  preparing: number | null;
+  problem: string | null;
+}
 export interface LocalModel {
   id: "small" | "medium" | "large";
   size: number;
@@ -155,6 +188,30 @@ export interface LocalModel {
   /** Yarım kalmış indirmenin yüzdesi. */
   part: number;
   fits: boolean;
+}
+
+/** Eklenti sunucusunun gizli olmayan tanımı. */
+export interface PlugTarget {
+  id: string;
+  kind: "command" | "address";
+  command: string;
+  args: string[];
+  url: string;
+}
+/** Sunucunun kendi anlattığı araç. */
+export interface PlugTool {
+  name: string;
+  title: string;
+  description: string;
+  input: Json;
+  /** Sunucunun "yalnız okur" sözü. */
+  reading: boolean;
+}
+export interface PlugHas {
+  key: boolean;
+  signed: boolean;
+  /** Komut bu bilgisayarda onaylandı mı? */
+  allowed: boolean;
 }
 
 export const MAX_FILE_SIZE = 25 * 1024 * 1024;

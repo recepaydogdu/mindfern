@@ -1,0 +1,40 @@
+.settings-list > .plug-details {
+  display: block;
+  padding: 10px 0 14px 14px;
+}
+
+.plug-details > code {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+  overflow-wrap: anywhere;
+}
+
+.plug-details > .problem {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.plug-details .settings-list {
+  margin: 6px 0;
+}
+
+.plug-tools {
+  max-height: 160px;
+  margin: 8px 0;
+  overflow-y: auto;
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+  overflow-wrap: anywhere;
+}
+
+.plug-buttons,
+.plug-key {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.plug-env {
+  font-family: var(--font-mono);
+}

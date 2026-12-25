@@ -1,8 +1,13 @@
+import "../assistant/assistant.css";
 import "./study.css";
-import { ArrowLeft, Check, Exam, Repeat, X } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, Exam, Plant, Repeat, Stop, X } from "@phosphor-icons/react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { dayId } from "../editor/dates";
-import type { StoredContent } from "../editor/format";
+import { asProblem, type Problem, Stopper } from "../assistant/chat";
+import { Formatted } from "../assistant/Formatted";
+import type { AssistantHost } from "../assistant/host";
+import { CARDS_SYSTEM, tidyCards } from "../assistant/rewrite";
+import type { StoredBlock, StoredContent } from "../editor/format";
 import { useTranslate } from "../i18n";
 import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
@@ -13,6 +18,10 @@ import { type Answer, answered, canTest, type Card, cardsOf, isDue, learned, mak
 interface Props {
   space: Workspace;
   page: Page;
+  /** Asistana soru hazırlatmak için; sayfa kilitliyse verilmez. */
+  assistant?: AssistantHost;
+  /** Onaylanan soruları sayfanın sonuna ekler. */
+  onAdd: (blocks: StoredBlock[]) => Promise<void>;
   onClose: () => void;
 }
 
@@ -25,11 +34,14 @@ type Stage =
 const ANSWERS: Answer[] = ["forgot", "hard", "knew"];
 
 /** Sayfadaki kartlarla çalışma ve sınav. */
-export function StudyView({ space, page, onClose }: Props) {
+export function StudyView({ space, page, assistant, onAdd, onClose }: Props) {
   const t = useTranslate();
   const box = useRef<HTMLDivElement>(null);
   const [cards, setCards] = useState<Card[]>();
   const [failed, setFailed] = useState(false);
+  const [added, setAdded] = useState(0);
+  /** Asistanın hazırladığı sorular gösteriliyor. */
+  const [making, setMaking] = useState(false);
   const [progress, setProgress] = useState<PageProgress>(() => progressOf(space, page.id));
   const [stage, setStage] = useState<Stage>({ name: "start" });
   const { id } = page;
@@ -41,7 +53,7 @@ export function StudyView({ space, page, onClose }: Props) {
       () => current && setFailed(true),
     );
     return () => void (current = false);
-  }, [space, id, t]);
+  }, [space, id, t, added]);
 
   const today = dayId(new Date());
   const due = cards?.filter((card) => isDue(progress[card.id], today)) ?? [];
@@ -119,8 +131,8 @@ export function StudyView({ space, page, onClose }: Props) {
         )}
         <main>
           {failed && <p role="alert">{t("study.failed")}</p>}
-          {cards?.length === 0 && <NoCards />}
-          {!!cards?.length && stage.name === "start" && (
+          {cards?.length === 0 && !making && <NoCards />}
+          {!!cards?.length && !making && stage.name === "start" && (
             <div className="study-start">
               <h2>{t("study.count", { count: String(cards.length) })}</h2>
               <p>{due.length ? t("study.due", { count: String(due.length) }) : t("study.noneDue")}</p>
@@ -137,6 +149,9 @@ export function StudyView({ space, page, onClose }: Props) {
               </div>
               {!canTest(cards) && <small>{t("study.testNeeds")}</small>}
             </div>
+          )}
+          {cards && stage.name === "start" && assistant && (
+            <Maker space={space} page={page} making={making} onMaking={setMaking} assistant={assistant} onAdd={(blocks) => onAdd(blocks).then(() => setAdded(added + 1))} onClose={onClose} />
           )}
           {stage.name === "cards" && (
             <CardFace
@@ -246,6 +261,94 @@ function Ask({ question: { card, choices }, picked, last, onPick, onNext }: { qu
         )}
       </div>
     </>
+  );
+}
+
+/** Sayfadan soru hazırlatır; sorular önce gösterilir, onaylanınca sayfaya eklenir. */
+function Maker({ space, page, making, onMaking, assistant, onAdd, onClose }: { space: Workspace; page: Page; making: boolean; onMaking: (on: boolean) => void; assistant: AssistantHost; onAdd: (blocks: StoredBlock[]) => Promise<void>; onClose: () => void }) {
+  const t = useTranslate();
+  const [state, setState] = useState<"writing" | "done" | "blank" | Problem>("writing");
+  const [text, setText] = useState("");
+  const stopper = useRef<Stopper>(undefined);
+  useEffect(() => () => stopper.current?.stop(), []);
+  const blocks = useMemo(() => assistant.blocks(tidyCards(text)), [assistant, text]);
+  const make = async () => {
+    const mine = new Stopper();
+    stopper.current = mine;
+    setText("");
+    onMaking(true);
+    setState("writing");
+    try {
+      const content = (await space.content(page.id)) as unknown as StoredContent | null;
+      const written = await assistant.text(content?.blocks ?? []);
+      if (!written.trim()) return setState("blank");
+      const result = await assistant.write(CARDS_SYSTEM, `Page "${page.title}":\n"""\n${written}\n"""`, mine, (now) => mine.stopped || setText(now));
+      if (mine.stopped) return;
+      setText(result);
+      setState("done");
+    } catch (error) {
+      if (mine.stopped) return;
+      const { problem } = asProblem(error);
+      if (problem === "other") console.error("Soru hazırlanamadı", error);
+      setState(problem);
+    }
+  };
+  const reset = () => {
+    stopper.current?.stop();
+    setText("");
+    onMaking(false);
+  };
+  if (!making) {
+    return (
+      <button type="button" className="button study-make" onClick={() => void make()}>
+        <Plant aria-hidden />
+        {t("study.make")}
+      </button>
+    );
+  }
+  return (
+    <section className="study-made" aria-label={t("study.make")}>
+      {(state === "writing" || state === "done") && (
+        <div className="formatted" tabIndex={0} role="group" aria-label={t("draft.text")}>
+          <Formatted blocks={blocks} titleOf={() => t("editor.insideLink")} onPage={() => {}} onUrl={() => {}} />
+          {state === "writing" && <span className="chat-wave" role="img" aria-label={t("assistant.working")} />}
+        </div>
+      )}
+      {state !== "writing" && state !== "done" && (
+        <p role="alert" className="problem">
+          {t(state === "blank" ? "study.makeEmpty" : `assistant.problem.${state}`)}
+        </p>
+      )}
+      <div className="study-choices">
+        {state === "writing" ? (
+          <button type="button" className="button" onClick={reset}>
+            <Stop aria-hidden />
+            {t("assistant.stop")}
+          </button>
+        ) : (
+          <>
+            {state === "done" && (
+              <button type="button" className="button-main" disabled={!cardsOf(blocks, () => "").length} onClick={() => void onAdd(blocks).then(reset, () => setState("other"))}>
+                <Check aria-hidden />
+                {t("assistant.add")}
+              </button>
+            )}
+            {state === "setup" ? (
+              <button type="button" className="button" onClick={() => (onClose(), assistant.settings())}>
+                {t("assistant.settings")}
+              </button>
+            ) : (
+              <button type="button" className="button" onClick={() => void make()}>
+                {t("assistant.retry")}
+              </button>
+            )}
+            <button type="button" className="button" onClick={reset}>
+              {t("dialog.cancel")}
+            </button>
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 

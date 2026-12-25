@@ -9,6 +9,7 @@ import { errorText } from "./cells";
 import { isComputed, resolveFields, rowsOf, sourcesOf, tryFormula } from "./compute";
 import { FUNCTION_NAMES, toShown, toStored } from "./formula";
 import { useDatabase } from "./host";
+import { NoteField } from "../notes/NoteThread";
 import { type Field, readFields, type RollupHow, ROLLUPS, TITLE } from "./model";
 import { originOf } from "./parts";
 import { textOf } from "./values";
@@ -27,6 +28,27 @@ export function FieldSetup(props: Props) {
   if (type === "formula") return <FormulaSetup {...props} />;
   if (type === "rollup") return <RollupSetup {...props} />;
   return <SerialSetup {...props} />;
+}
+
+/** Asistanın sütuna ne yazacağı. */
+export function AiSetup({ value, anchor, onSave, onClose }: { value?: string; anchor: Anchor; onSave: (ai: string) => void; onClose: () => void }) {
+  const t = useTranslate();
+  return (
+    <Popover label={t("ai.what")} anchor={anchor} onClose={onClose}>
+      <div className="note-new">
+        <h2>{t("ai.what")}</h2>
+        <NoteField
+          autoFocus
+          label={t("ai.example")}
+          value={value}
+          onSend={(text) => {
+            onClose();
+            onSave(text);
+          }}
+        />
+      </div>
+    </Popover>
+  );
 }
 
 function useChange({ database, field }: Props) {

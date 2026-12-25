@@ -15,6 +15,7 @@ import { Pages, PAGES_KEYS, type PagesProps } from "./Pages";
 import { MAIL_KEYS, MailSettings, PROFILE_KEYS, ProfileSettings } from "./ProfileAndMail";
 import { ShortcutList } from "./ShortcutList";
 import { ConnectedApps, type ConnectedAppsProps, MCP_KEYS } from "./ConnectedApps";
+import { PLUG_KEYS } from "../plugs/PlugSettings";
 import { ASSISTANT_KEYS, AssistantSettings, type AssistantSettingsProps } from "../assistant/AssistantSettings";
 import { VOICE_KEYS, VoiceSettings, type VoiceSettingsProps } from "./VoiceSettings";
 import { Storage, STORAGE_KEYS, type StorageProps } from "./Storage";
@@ -30,7 +31,7 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
   { id: "calendars", icon: CalendarDots, label: "calendars.title", contents: CALENDAR_KEYS },
   { id: "mail", icon: Envelope, label: "mail.title", contents: MAIL_KEYS },
   { id: "voice", icon: Microphone, label: "speech.title", contents: VOICE_KEYS },
-  { id: "assistant", icon: Plant, label: "assistant.title", contents: ASSISTANT_KEYS },
+  { id: "assistant", icon: Plant, label: "assistant.title", contents: [...ASSISTANT_KEYS, "brain.title", "routine.title", ...PLUG_KEYS] },
   { id: "mcp", icon: PlugsConnected, label: "mcp.title", contents: MCP_KEYS },
   { id: "storage", icon: HardDrives, label: "storage.title", contents: STORAGE_KEYS },
   { id: "backup", icon: ClockCounterClockwise, label: "backup.title", contents: BACKUP_KEYS },

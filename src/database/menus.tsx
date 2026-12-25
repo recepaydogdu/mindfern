@@ -6,6 +6,7 @@ import {
   EyeSlash,
   Funnel,
   NumberSquareOne,
+  Plant,
   Plus,
   DownloadSimple,
   MicrosoftExcelLogo,
@@ -41,7 +42,7 @@ import {
   type View,
 } from "./model";
 import { Chip, FieldIcon, originOf } from "./parts";
-import { FieldSetup, hasSetup } from "./setup";
+import { AiSetup, FieldSetup, hasSetup } from "./setup";
 import { isComputed } from "./compute";
 import { PageIcon } from "../ui/PageIcon";
 import { canGroup, needsValue, OPERATORS } from "./query";
@@ -75,10 +76,13 @@ function unique(name: string, fields: Field[]) {
   return next;
 }
 
+/** Asistanın sütununa istekten verilen adın uzunluğu. */
+const MOST_NAME = 40;
+
 export function AddFieldMenu({ database, anchor, onAdded, onClose }: { database: string; anchor: Anchor; onAdded?: (id: string) => void; onClose: () => void }) {
   const t = useTranslate();
-  const { space, commands, notify } = useDatabase();
-  const [part, setPart] = useState<"relation" | { setup: string }>();
+  const { space, commands, notify, filler } = useDatabase();
+  const [part, setPart] = useState<"relation" | "ai" | { setup: string }>();
   const page = space.page(database)!;
   const fields = readFields(page.fields);
   const add = (type: FieldType, more?: Partial<Field>) => {
@@ -118,9 +122,32 @@ export function AddFieldMenu({ database, anchor, onAdded, onClose }: { database:
       );
     return <Menu key="relation" label={t("relation.pick")} items={items} anchor={anchor} footer={t("relation.pick")} searchable onClose={onClose} />;
   }
-  const made = part && fields.find(({ id }) => id === part.setup);
+  if (part === "ai" && filler) {
+    return (
+      <AiSetup
+        anchor={anchor}
+        onSave={(ai) => {
+          const made = add("text", { ai, name: ai.length > MOST_NAME ? `${ai.slice(0, MOST_NAME).trimEnd()}…` : ai });
+          void filler.fill(database, made, filler.blanks(database, made));
+        }}
+        onClose={onClose}
+      />
+    );
+  }
+  const made = typeof part === "object" && fields.find(({ id }) => id === part.setup);
   if (made) return <FieldSetup database={page} field={made} anchor={anchor} onClose={onClose} />;
-  const items = FIELD_TYPES.map((type): MenuItem => ({ id: type, icon: <FieldIcon type={type} />, label: t(`field.${type}`), run: () => pick(type) }));
+  const items: MenuItem[] = FIELD_TYPES.map((type) => ({ id: type, icon: <FieldIcon type={type} />, label: t(`field.${type}`), run: () => pick(type) }));
+  if (filler) {
+    items.push("-", {
+      id: "ai",
+      icon: <Plant />,
+      label: t("ai.field"),
+      run: () => {
+        next.current = true;
+        setPart("ai");
+      },
+    });
+  }
   return <Menu label={t("field.add")} items={items} anchor={anchor} searchable onClose={closeLater} />;
 }
 
@@ -137,8 +164,8 @@ interface FieldMenuProps {
 /** Sütun başlığının menüsü. */
 export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: FieldMenuProps) {
   const t = useTranslate();
-  const { space, commands, language, notify } = useDatabase();
-  const [part, setPart] = useState<"type" | "format" | "setup">();
+  const { space, commands, language, notify, filler } = useDatabase();
+  const [part, setPart] = useState<"type" | "format" | "setup" | "ai">();
   const { id } = database;
   const fields = readFields(database.fields);
   const key = field?.id ?? TITLE;
@@ -147,6 +174,19 @@ export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: 
     commands.setFields(id, (all) => all.map((other) => (other.id === key ? { ...other, ...next } : other)), merge);
 
   const raw = fields.find((other) => other.id === key);
+  if (part === "ai" && raw && filler) {
+    return (
+      <AiSetup
+        anchor={anchor}
+        value={raw.ai}
+        onSave={(ai) => {
+          change({ ai });
+          void filler.fill(id, key, filler.blanks(id, key));
+        }}
+        onClose={onClose}
+      />
+    );
+  }
   if (part === "setup" && raw) return <FieldSetup database={database} field={raw} anchor={anchor} onClose={onClose} />;
   if (part === "type" && field) {
     // Başka satırlara bakan türler değer çevirerek kurulamaz; "Alan ekle" ile açılır.
@@ -210,6 +250,26 @@ export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: 
         )}
         {field && row("type", <Swap />, `${t("field.type")}: ${t(typeLabel(originOf(field)))}`, () => setPart("type"), { stay: true })}
         {raw && hasSetup(raw) && row("setup", <Wrench />, t(setupLabel(raw.type)), () => setPart("setup"), { stay: true })}
+        {raw?.type === "text" && filler && !raw.ai && row("ai", <Plant />, t("ai.start"), () => setPart("ai"), { stay: true })}
+        {raw?.type === "text" && filler && raw.ai && (
+          <>
+            {filler.progress(key)
+              ? row("aiStop", <Plant />, t("ai.stop"), () => filler.stop(key))
+              : row("aiFill", <Plant />, t("ai.fill"), () => void filler.fill(id, key, filler.blanks(id, key)))}
+            {row("aiChange", <Wrench />, t("ai.change"), () => setPart("ai"), { stay: true })}
+            <label className="menu-row">
+              <Plus aria-hidden />
+              <span className="menu-label" id={`${key}-new`}>
+                {t("ai.new")}
+              </span>
+              <Switch labelId={`${key}-new`} on={!!raw.aiSince} onChange={(on) => change({ aiSince: on ? Date.now() : undefined })} />
+            </label>
+            {row("aiEnd", <X />, t("ai.end"), () => {
+              filler.stop(key);
+              change({ ai: undefined, aiSince: undefined });
+            })}
+          </>
+        )}
         {raw?.type === "relation" && <p>{t("relation.to", { name: space.page(raw.to ?? "")?.title || t("page.untitled") })}</p>}
         {field?.type === "number" && field.origin !== "serial" &&
           row("format", <NumberSquareOne />, `${t("field.format")}: ${t(`number.${field.format ?? "plain"}`)}`, () => setPart("format"), { stay: true })}

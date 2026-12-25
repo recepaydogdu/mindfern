@@ -11,7 +11,7 @@ import type { Books } from "../sheet/book";
 import type { backend } from "../store/backend";
 import type { Json, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
-import type { Group } from "./access";
+import type { Group, Level } from "./access";
 import { type Schema, ToolError } from "./schema";
 
 /** Araçların kullandığı her şey. */
@@ -66,6 +66,8 @@ export interface Tool {
   groupFor?: (args: never) => Group;
   /** Sürekli izin verilmiş olsa da her seferinde sorulur. */
   asks?: true;
+  /** Eklenti aracının kendi izni. Varsa grup iznine bakılmaz ve araç öbür işleri bekletmez. */
+  own?: Level;
   /** Yapay zekânın okuduğu açıklama, İngilizce. */
   description: string;
   input: Schema & { type: "object" };

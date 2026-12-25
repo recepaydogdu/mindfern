@@ -1,11 +1,13 @@
 import "./voice.css";
-import { DownloadSimple, Microphone, Pause, Play, Stop, TextAlignLeft, Timer } from "@phosphor-icons/react";
+import { DownloadSimple, Microphone, Pause, Plant, Play, Stop, TextAlignLeft, Timer } from "@phosphor-icons/react";
 import { type CSSProperties, use, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HostContext } from "../editor/host";
 import { addTimeNote, clock, Missing, Tool, usePlayer } from "../editor/media";
 import type { Editor } from "../editor/schema";
 import { useTranslate } from "../i18n";
 import { fileUrl } from "../store/backend";
+import { Draft, type DraftJob } from "../assistant/Draft";
+import { toStored } from "../editor/format";
 import { VoiceContext } from "./context";
 import { type Recorder, SHOWN } from "./recorder";
 import { readPeaks } from "./sound";
@@ -96,6 +98,7 @@ function Player({ block, editor }: Props) {
   const [now, setNow] = useState(0);
   const [length, setLength] = useState(seconds);
   const [speed, setSpeed] = useState(lastSpeed);
+  const [summary, setSummary] = useState<DraftJob>();
   const speech = voice?.speech;
   const version = () => speech?.version ?? 0;
   useSyncExternalStore(speech?.subscribe ?? NEVER, version, version);
@@ -199,6 +202,19 @@ function Player({ block, editor }: Props) {
               {t("speech.write")}
             </button>
           )}
+          {editor.isEditable && host?.assistant && !job && written(editor, block.id) && (
+            <button
+              type="button"
+              onClick={({ currentTarget }) => {
+                const { left, bottom } = currentTarget.getBoundingClientRect();
+                setSummary({ name: "recording", after: block.id, blocks: transcript(editor, block.id), anchor: { x: left, y: bottom + 6 } });
+              }}
+            >
+              <Plant aria-hidden />
+              {t("speech.summary")}
+            </button>
+          )}
+          {summary && <Draft editor={editor} job={summary} onClose={() => setSummary(undefined)} />}
           {job && (
             <span className="voice-job" role="status">
               {job.phase === "reading" ? t("speech.reading") : t(job.phase === "loading" ? "speech.loading" : "speech.writing", { percent: String(job.percent) })}
@@ -211,6 +227,19 @@ function Player({ block, editor }: Props) {
       </div>
     </div>
   );
+}
+
+/** Bloğun, sesin zaman bağıyla başlayan bir satır olup olmadığı. */
+const isPart = (block: { content?: unknown } | undefined, voice: string) => {
+  const [first] = (Array.isArray(block?.content) ? block.content : []) as { type: string; href?: string }[];
+  return first?.type === "link" && !!first.href?.startsWith(`mindfern://time/${voice}/`);
+};
+const written = (editor: Editor, voice: string) => transcript(editor, voice).length > 0;
+/** Sesin altındaki yazıya çevrilmiş satırlar; araya özet gibi başka yazı girmiş olabilir. */
+function transcript(editor: Editor, voice: string) {
+  const parent = editor.getParentBlock(voice);
+  const list = parent ? parent.children : editor.document;
+  return toStored(list.filter((block) => isPart(block, voice)) as never).blocks;
 }
 
 /** Dosyası yoksa kaydedici, varsa oynatıcı. */

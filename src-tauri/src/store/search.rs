@@ -272,6 +272,71 @@ impl Store {
             .collect()
     }
 
+    /// Notların kaçıncı değişiklikte olduğu.
+    pub fn rev(&self) -> Result<i64> {
+        Ok(self.db.query_row(
+            "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'rev'",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Aramada bulunabilen içerikler ve son değişiklikleri; çöptekiler yoktur.
+    pub fn sources(&self) -> Result<Vec<(String, [i64; 2])>> {
+        let found = self
+            .db
+            .prepare(
+                "SELECT p.id, p.rev, p.changed_at FROM pages p
+                 LEFT JOIN links l ON p.kind = 'synced' AND l.target = p.id
+                 JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN l.source ELSE p.id END
+                 WHERE host.trashed_at IS NULL AND host.kind <> 'synced'
+                 GROUP BY p.id ORDER BY max(host.edited_at) DESC, p.id",
+            )?
+            .query_map([], |r| Ok((r.get(0)?, [r.get(1)?, r.get(2)?])))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(found)
+    }
+
+    /// İçeriğin göründüğü, çöpte olmayan sayfalar.
+    pub fn hosts_of(&self, id: &str) -> Result<Vec<String>> {
+        let found = self
+            .db
+            .prepare(
+                "SELECT DISTINCT host.id FROM pages p
+                 LEFT JOIN links l ON p.kind = 'synced' AND l.target = p.id
+                 JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN l.source ELSE p.id END
+                 WHERE p.id = ?1 AND host.trashed_at IS NULL AND host.kind <> 'synced'
+                 ORDER BY host.edited_at DESC, host.id",
+            )?
+            .query_map([id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(found)
+    }
+
+    pub fn title_and_text(&self, id: &str) -> Result<(String, String)> {
+        let found = self
+            .db
+            .query_row(
+                "SELECT title, coalesce(text, '') FROM pages LEFT JOIN contents ON page = id WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        Ok(found.unwrap_or_default())
+    }
+
+    /// Verilen satırdan başlayan birkaç satır.
+    pub fn lines_from(&self, id: String, source: &str, line: usize) -> Result<Hit> {
+        let (_, text) = self.title_and_text(source)?;
+        let lines = text.lines().skip(line).take(LINES);
+        Ok(Hit {
+            id,
+            lines: lines.map(|line| shorten(line, 0)).collect(),
+            cut: line > 0,
+            inside: true,
+        })
+    }
+
     /// Sayfanın ilk satırları.
     pub fn page_start(&self, id: &str) -> Result<Vec<String>> {
         Ok(self.look_inside(id.into(), id, &[])?.lines)

@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { pressNotice } from "./Toast";
 
 interface Props {
   label: string;
@@ -46,7 +47,8 @@ export function Layer({ label, className, role = "dialog", style, onClose, child
         if (event.target !== event.currentTarget) return;
         const box = event.currentTarget.getBoundingClientRect();
         const { clientX: x, clientY: y } = event;
-        if (x < box.left || x > box.right || y < box.top || y > box.bottom) onClose();
+        const outside = x < box.left || x > box.right || y < box.top || y > box.bottom;
+        if (outside && !pressNotice(x, y)) onClose();
       }}
     >
       {children}

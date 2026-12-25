@@ -5,9 +5,10 @@ import { databaseTools } from "./databases";
 import { fileTools } from "./files";
 import { moreTools } from "./more";
 import { pageTools } from "./pages";
+import { routineTools } from "./routines";
 import { sheetTools } from "./sheets";
 
-export const TOOLS: readonly Tool[] = [...pageTools, ...blockTools, ...fileTools, ...moreTools, ...databaseTools, ...sheetTools, ...boardTools];
+export const TOOLS: readonly Tool[] = [...pageTools, ...blockTools, ...fileTools, ...moreTools, ...databaseTools, ...sheetTools, ...boardTools, ...routineTools];
 
 /** Bağlanan yapay zekâya bir kez verilen kullanım bilgisi. */
 export const INSTRUCTIONS = [

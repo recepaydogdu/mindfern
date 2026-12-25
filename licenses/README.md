@@ -32,6 +32,7 @@ Uygulamayla birlikte dağıtılan parçalar ve lisans dosyaları.
 | llama.cpp ve içindeki parçalar (ayrı program olarak gelir) | MIT ve benzeri | `llama-cpp.txt` |
 | security-framework (Rust) | MIT veya Apache 2.0 | `security-framework.txt` |
 | Qwen3.5 modelleri (uygulamayla gelmez, istenirse iner) | Apache 2.0 | `qwen-model.txt` |
+| multilingual-e5-small modeli, janusz-bit'in GGUF çevirisi (uygulamayla gelmez, istenirse iner) | MIT | `e5-model.txt` |
 | Whisper large-v3-turbo modeli (uygulamayla gelmez, istenirse iner) | MIT | `whisper-model.txt` |
 
 Rust bağımlılıklarının tam dökümü yayımdan önce çıkarılacak.

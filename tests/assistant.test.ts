@@ -2,11 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Assistant, fit, type Reaction } from "../src/assistant/chat";
 import { bodyOf, type Message, readerFor } from "../src/assistant/llm";
-import { clean, isPlain, replaced, sliceInline } from "../src/assistant/rewrite";
+import { clean, isPlain, replaced, sliceInline, tidyCards } from "../src/assistant/rewrite";
 import { readSettings, writeSettings } from "../src/assistant/settings";
+import { Routines } from "../src/assistant/routines";
+import { addRoutine, isDue, readBrain, readRoutines, writeBrain } from "../src/assistant/schedule";
 import { Boards } from "../src/board/board";
 import { Calendars } from "../src/calendar/calendars";
 import { Commands } from "../src/commands";
+import { Filler, tidy } from "../src/database/fill";
 import { Documents } from "../src/editor/documents";
 import type { StoredBlock, StoredContent } from "../src/editor/format";
 import { translate } from "../src/i18n";
@@ -19,6 +22,8 @@ import { Notes } from "../src/notes/notes";
 import { Books } from "../src/sheet/book";
 import type { Json, Op } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
+import { cardsOf } from "../src/study/cards";
+import { pressNotice } from "../src/ui/Toast";
 
 type Turn = { text?: string; calls?: [string, object | string][]; fail?: unknown; hang?: true };
 
@@ -324,4 +329,168 @@ describe("ayarlar", () => {
     expect(readSettings(space)).toMatchObject({ kind: undefined, notes: true, commands: [{ id: "a", name: "A", prompt: "p" }], models: {} });
     expect(Object.keys(readSettings(space))).not.toContain("key");
   });
+});
+
+describe("zamanlı görevler", () => {
+  const at = (day: number, clock: string) => new Date(`2026-12-${day}T${clock}:00`);
+  // 25 Aralık 2026 cumadır.
+  const daily = { days: [0, 1, 2, 3, 4, 5, 6], times: ["08:00"], since: at(24, "12:00").getTime() };
+
+  it("saati gelince bir kez, o gün kaçırıldıysa gün bitmeden çalışır", () => {
+    expect(isDue(daily, at(25, "07:59"))).toBe(false);
+    expect(isDue(daily, at(25, "08:00"))).toBe(true);
+    expect(isDue(daily, at(25, "23:30"))).toBe(true);
+    expect(isDue({ ...daily, last: at(25, "08:00").getTime() + 1 }, at(25, "09:00"))).toBe(false);
+    expect(isDue({ ...daily, last: at(25, "08:01").getTime() }, at(26, "08:00"))).toBe(true);
+    // Saatinden sonra kurulan iş aynı gün hemen çalışmaz.
+    expect(isDue({ ...daily, since: at(25, "10:00").getTime() }, at(25, "11:00"))).toBe(false);
+    expect(isDue({ ...daily, days: [3] }, at(25, "09:00"))).toBe(false);
+    expect(isDue({ ...daily, times: ["08:00", "21:00"], last: at(25, "08:01").getTime() }, at(25, "21:00"))).toBe(true);
+  });
+
+  function routinesOf(kit: ReturnType<typeof build>) {
+    const done = vi.fn();
+    const failed = vi.fn();
+    return { done, failed, routines: new Routines(() => ({ ...kit.tools, assistant: kit.assistant, done, failed })) };
+  }
+
+  it("yalnız okur; sonucu kendi sayfasının altına yazar", async () => {
+    const kit = build({ calls: [["append_to_page", { page_id: "x", markdown: "a" }]] }, { text: "- Fidan al" }, { text: "- İkinci" });
+    const { routines, done } = routinesOf(kit);
+    const { id } = addRoutine(kit.space, { name: "Sabah", prompt: "planla", days: [1], time: "08:00" });
+    await routines.run(id);
+    const names = kit.bodies[0]!.tools!.map((tool) => tool.function.name);
+    expect(names).toContain("read_page");
+    expect(names).not.toContain("append_to_page");
+    expect(names).not.toContain("set_routine");
+    expect(kit.gate.asked).toHaveLength(0);
+    const home = kit.space.page(readRoutines(kit.space)[0]!.page!)!;
+    expect(home.title).toBe("Sabah");
+    const [result] = kit.space.children(home.id);
+    expect(await kit.text(result!.id)).toBe("Fidan al");
+    expect(done).toHaveBeenCalledWith("Sabah", result!.id);
+    await routines.run(id);
+    expect(kit.space.children(home.id)).toHaveLength(2);
+  });
+
+  it("yapılamayan iş haber verir ve her dakika yeniden denenmez", async () => {
+    const kit = build({ fail: { kind: "memory" } });
+    const { routines, failed } = routinesOf(kit);
+    const { id } = addRoutine(kit.space, { name: "Sabah", prompt: "planla", days: [0, 1, 2, 3, 4, 5, 6], time: "00:00" });
+    await routines.run(id);
+    expect(failed).toHaveBeenCalledWith("Sabah", "memory");
+    routines.tick();
+    expect(routines.running).toBeUndefined();
+    expect(kit.bodies).toHaveLength(1);
+  });
+
+  it("ikinci beyin yalnız değişen notlarla yenilenir, kilitliyse dokunulmaz", async () => {
+    const kit = build({ text: "## Projeler\n- Bahçe" }, { text: "- Yeni" });
+    const { routines } = routinesOf(kit);
+    kit.page("Bahçe", "fidan dikilecek");
+    await routines.setUpBrain();
+    const { page, on } = readBrain(kit.space);
+    expect(on).toBe(true);
+    expect(await kit.text(page!)).toBe("Projeler|Bahçe");
+    expect(JSON.stringify(kit.bodies[0])).toContain("fidan dikilecek");
+    await routines.updateBrain();
+    expect(kit.bodies).toHaveLength(1);
+    kit.commands.setLocked(page!, true);
+    writeBrain(kit.space, { last: 1 });
+    await routines.updateBrain();
+    expect(await kit.text(page!)).toBe("Projeler|Bahçe");
+  });
+
+  it("araçla kurulan görev izinler açık olsa da sorulur", async () => {
+    const kit = build();
+    writeAccess(kit.space, { ...readAccess(kit.space), on: true, apps: { [ASSISTANT]: { name: "", levels: PRESETS.free } } });
+    kit.turns.push({ calls: [["set_routine", { name: "Sulama", prompt: "hatırlat", days: ["mon"], time: "09:00" }]] }, { text: "Kurdum." });
+    const sending = kit.assistant.send("kur");
+    await vi.waitFor(() => expect(kit.gate.asked).toHaveLength(1));
+    expect(kit.gate.asked[0]).toMatchObject({ once: true, about: { title: "Zamanlı görev: Sulama" } });
+    kit.gate.decide(kit.gate.asked[0]!.id, true);
+    await sending;
+    expect(readRoutines(kit.space)).toMatchObject([{ name: "Sulama", days: [1], time: "09:00", on: true }]);
+  });
+});
+
+describe("asistanın yazdığı sütun", () => {
+  function table(kit: ReturnType<typeof build>) {
+    const { commands, space } = kit;
+    const database = commands.createDatabase({ title: "Meyve", fields: [{ id: "en", name: "İngilizce", type: "text", ai: "çevir" }], views: [] });
+    const rows = ["Elma", "Armut"].map((title) => {
+      const id = commands.addRow(database);
+      commands.renamePage(id, title);
+      return id;
+    });
+    const done = vi.fn();
+    const failed = vi.fn();
+    const filler = new Filler(() => ({ space, commands, language: "tr", assistant: { write: (...args) => kit.assistant.write(...args), text: (blocks) => blocksText(kit.tools, blocks) }, ready: () => true, done, failed }));
+    const value = (row: string) => (space.page(row)!.props as Record<string, Json> | null)?.en;
+    return { database, rows, done, failed, filler, value };
+  }
+
+  it("boşları doldurur, geri alma sonradan değişene dokunmaz", async () => {
+    const kit = build({ text: '"Apple"' }, { text: "Pear\n" });
+    const { database, rows, done, filler, value } = table(kit);
+    await filler.fill(database, "en", filler.blanks(database, "en"));
+    expect(rows.map(value)).toEqual(["Apple", "Pear"]);
+    expect(kit.bodies[0]!.messages[1]!.content).toContain("Item: Elma");
+    expect(done).toHaveBeenCalledWith(2, expect.any(Function));
+    kit.commands.setValue(rows[1]!, "en", "Benimki");
+    done.mock.calls[0]![1]();
+    expect(rows.map(value)).toEqual([undefined, "Benimki"]);
+  });
+
+  it("beklerken kullanıcının yazdığı ezilmez; durdurulur", async () => {
+    const kit = build({ text: "App", hang: true });
+    const { database, rows, done, filler, value } = table(kit);
+    const filling = filler.fill(database, "en", rows);
+    await vi.waitFor(() => expect(kit.bodies).toHaveLength(1));
+    expect(filler.progress("en")).toEqual({ filled: 0, total: 2 });
+    filler.stop("en");
+    await filling;
+    expect(filler.progress("en")).toBeUndefined();
+    expect(rows.map(value)).toEqual([undefined, undefined]);
+    expect(done).not.toHaveBeenCalled();
+  });
+
+  it("bilinmeyen boş kalır", () => {
+    expect(tidy(" - ")).toBe("");
+    expect(tidy("“Kırmızı\n elma”")).toBe("Kırmızı elma");
+  });
+});
+
+it("pencere açıkken bildirimin düğmesine basılabilir", () => {
+  document.body.innerHTML = '<div class="toast-place"><div class="notice"><button>Aç</button></div></div>';
+  const [notice, button] = [document.querySelector(".notice")!, document.querySelector("button")!];
+  notice.getBoundingClientRect = () => new DOMRect(0, 0, 100, 40);
+  button.getBoundingClientRect = () => new DOMRect(60, 5, 30, 30);
+  const press = vi.fn();
+  button.addEventListener("click", press);
+  expect(pressNotice(200, 10)).toBe(false);
+  expect(pressNotice(10, 10)).toBe(true);
+  expect(press).not.toHaveBeenCalled();
+  expect(pressNotice(70, 10)).toBe(true);
+  expect(press).toHaveBeenCalledOnce();
+});
+
+it("sorular nasıl yazılırsa yazılsın kart olur", () => {
+  const { tools } = build();
+  const cards = (text: string) => cardsOf(blocksFrom(tools, tidyCards(text)), () => "").length;
+  expect(cards("Spor nedir?\nTohum gibidir.\n\nNerede yaşar?\nGölgede.")).toBe(2);
+  expect(cards("1. **Spor nedir?**\n- Tohum gibidir.\n2. Nerede yaşar?\n   - Gölgede.")).toBe(2);
+  expect(tidyCards("# Sorular\nİşte sorular:\n\nSpor nedir?\n- Tohum")).toBe("Spor nedir?\n\n- Tohum");
+});
+
+it("eklentiler sorudan önce hazırlanır, durdurunca onların işi de kesilir", async () => {
+  const { assistant, bodies } = build({ text: "Bekle", hang: true });
+  const order: string[] = [];
+  assistant.prepare = async () => void order.push(`hazır ${bodies.length}`);
+  assistant.onStop = () => void order.push("dur");
+  const sending = assistant.send("merhaba");
+  await vi.waitFor(() => expect(bodies).toHaveLength(1));
+  assistant.stop();
+  await sending;
+  expect(order).toEqual(["hazır 0", "dur"]);
 });

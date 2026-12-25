@@ -120,7 +120,7 @@ export class Gate {
     const found = this.tools.get(call.name) ?? more.find(({ name }) => name === call.name);
     if (!found) return say(`Unknown tool: ${call.name}`, true);
     const group = (typeof call.args === "object" && call.args && found.groupFor?.(call.args as never)) || found.group;
-    const level = levelsOf(access, call.app)[group];
+    const level = found.own ?? levelsOf(access, call.app)[group];
     if (level === "off") return say(`The user has not allowed this kind of change ("${group}") in Mindfern. They can change it in Settings > Connected apps.`, true);
     const args = call.args ?? {};
     let about: About | undefined;
@@ -213,7 +213,7 @@ export class Gate {
         return this.failed(call.name, error);
       }
     };
-    if (found.group === "read") return run();
+    if (found.group === "read" || found.own) return run();
     const turn = this.line.then(run);
     this.line = turn;
     return turn;

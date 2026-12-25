@@ -1,20 +1,25 @@
-import { MagnifyingGlass, Plus } from "@phosphor-icons/react";
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { MagnifyingGlass, Plus, Sparkle } from "@phosphor-icons/react";
+import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { findInText } from "../editor/find";
+import { formatSize } from "../editor/media";
 import { type Language, useTranslate } from "../i18n";
 import { readRecent } from "../shell/places";
 import { backend } from "../store/backend";
 import type { Hit, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
+import { Confirm } from "../ui/Confirm";
 import { Layer } from "../ui/Layer";
 import { fold } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 import { PLAIN_TYPING } from "../ui/plain";
 import { timeAgo } from "../ui/time";
+import { type Meaning, NEAR_SHOWN, sharedMeaning, SHORTEST } from "./meaning";
 
 const RECENT_SHOWN = 12;
 /** Listedeki satırda eşleşmeden önce gösterilen en çok harf. */
 const LEAD = 24;
+/** Yazmaya bu kadar ara verilince anlamına da bakılır. */
+const PAUSE = 250;
 
 /** Eşleşen yerler; birbirine değenler birleştirilir. */
 export function matchesOf(text: string, words: string[]) {
@@ -52,17 +57,25 @@ interface Props {
   onOpen: (id: string) => void;
   onCreate: (title: string) => void;
   onClose: () => void;
+  meaning?: Meaning;
 }
 
+type Entry = { page: Page; hit?: Hit; near?: boolean } | "create" | "offer";
+
 /** Bütün sayfalarda arama. Boşken son sayfaları gösterir. */
-export function SearchBox({ space, language, onOpen, onCreate, onClose }: Props) {
+export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning = sharedMeaning() }: Props) {
   const t = useTranslate();
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState<{ query: string; hits: Hit[]; failed?: boolean }>({ query: "", hits: [] });
   const [starts, setStarts] = useState<Record<string, string[]>>({});
   const [at, setAt] = useState(0);
+  const [close, setClose] = useState<{ query: string; hits: Hit[] }>({ query: "", hits: [] });
+  const [asking, setAsking] = useState<"load" | "remove">();
   const list = useRef<HTMLUListElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const wanted = query.trim();
+  useSyncExternalStore(meaning.subscribe, () => meaning.version, () => meaning.version);
+  useEffect(() => void meaning.look().catch(() => {}), [meaning]);
 
   const recent = useMemo(() => {
     const opened = readRecent(space);
@@ -94,15 +107,43 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose }: Props)
   const searching = !!wanted && !!answer.query;
   const words = searching ? fold(answer.query).split(/\s+/) : [];
   const hits = searching ? answer.hits.filter(({ id }) => space.isLive(id) && !space.inTemplate(id)) : [];
-  const rows: { page: Page; hit?: Hit }[] = searching
+  const found: { page: Page; hit?: Hit; near?: boolean }[] = searching
     ? hits.map((hit) => ({ page: space.page(hit.id)!, hit }))
     : wanted
       ? []
       : recent.map((page) => ({ page }));
   const settled = answer.query === wanted;
-  const canCreate = searching && settled && !answer.failed && rows.length === 0;
-  const count = canCreate ? 1 : rows.length;
-  const chosen = rows[at];
+  const done = searching && settled && !answer.failed;
+  const canCreate = done && found.length === 0;
+
+  // Önce sözcükleri geçen sayfalar gösterilir; yakın olanlar sonra altlarına eklenir.
+  const canNear = done && wanted.length >= SHORTEST;
+  const preparing = meaning.preparing !== undefined;
+  useEffect(() => {
+    if (!canNear || !meaning.ready) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      void meaning
+        .near(
+          wanted,
+          answer.hits.map(({ id }) => id),
+        )
+        .then((hits) => current && setClose({ query: wanted, hits }));
+    }, PAUSE);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [meaning, meaning.ready, preparing, canNear, wanted, answer]);
+  const near = (canNear && meaning.ready && close.query === wanted ? close.hits : [])
+    .filter(({ id }) => space.isLive(id) && !space.inTemplate(id) && !found.some(({ page }) => page.id === id))
+    .slice(0, NEAR_SHOWN)
+    .map((hit) => ({ page: space.page(hit.id)!, hit, near: true }));
+  const canOffer = canNear && meaning.ready === false && meaning.loading === undefined;
+  const rows: Entry[] = [...found, ...(canCreate ? ["create" as const] : []), ...near, ...(canOffer ? ["offer" as const] : [])];
+  const count = rows.length;
+  const picked = rows[at];
+  const chosen = typeof picked === "object" ? picked : undefined;
   const chosenId = chosen?.page.id;
   const lines = chosen?.hit?.lines ?? (chosenId ? starts[chosenId] : undefined);
 
@@ -127,10 +168,11 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose }: Props)
     // Yanıt gelmeden basılan Enter eski sonucu açmasın.
     if (wanted && !settled) return;
     const row = rows[index];
-    if (!row && !canCreate) return;
+    if (!row) return;
+    if (row === "offer") return setAsking("load");
     onClose();
-    if (row) onOpen(row.page.id);
-    else onCreate(wanted);
+    if (row === "create") onCreate(wanted);
+    else onOpen(row.page.id);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return;
@@ -146,6 +188,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose }: Props)
       <label className="finder-field">
         <MagnifyingGlass aria-hidden />
         <input
+          ref={input}
           data-autofocus
           role="combobox"
           aria-label={t("search.title")}
@@ -165,50 +208,58 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose }: Props)
       </label>
       <div className="finder-body">
         <div className="finder-results">
-          {!wanted && rows.length > 0 && <h2>{t("search.recent")}</h2>}
+          {!wanted && count > 0 && <h2>{t("search.recent")}</h2>}
           <ul ref={list} id="finder-list" role="listbox" aria-label={t(wanted ? "search.results" : "search.recent")}>
-            {rows.map(({ page, hit }, i) => (
-              <li
-                key={page.id}
-                id={`finder-${i}`}
-                role="option"
-                aria-selected={i === at}
-                className="finder-row"
-                onPointerMove={() => i !== at && setAt(i)}
-                onClick={() => pick(i)}
-              >
-                <PageIcon value={page.icon} />
-                <span className="finder-text">
-                  <b>
-                    <Marked text={name(page)} words={words} />
-                  </b>
-                  <small>
-                    {hit?.inside ? <Marked text={hit.lines[0] ?? ""} words={words} lead={LEAD} /> : place(page)}
-                  </small>
-                </span>
-                <time>{timeAgo(page.edited_at, language)}</time>
-              </li>
-            ))}
-            {canCreate && (
-              <li id="finder-0" role="option" aria-selected className="finder-row" onClick={() => pick(0)}>
-                <Plus aria-hidden />
-                <span className="finder-text">
-                  <b>{t("search.create", { title: wanted })}</b>
-                </span>
-              </li>
-            )}
+            {rows.map((row, i) => {
+              const option = { id: `finder-${i}`, role: "option", "aria-selected": i === at, className: "finder-row", onPointerMove: () => i !== at && setAt(i), onClick: () => pick(i) };
+              if (typeof row === "string")
+                return (
+                  <li key={row} {...option}>
+                    {row === "create" ? <Plus aria-hidden /> : <Sparkle aria-hidden />}
+                    <span className="finder-text">
+                      <b>{row === "create" ? t("search.create", { title: wanted }) : t("meaning.offer")}</b>
+                      {row === "offer" && <small>{t("meaning.offerHelp")}</small>}
+                    </span>
+                  </li>
+                );
+              const { page, hit } = row;
+              const marked = row.near ? [] : words;
+              return (
+                <Fragment key={page.id}>
+                  {row.near && row.page === near[0]!.page && (
+                    <li role="presentation" aria-hidden className="finder-near">
+                      {t("meaning.near")}
+                    </li>
+                  )}
+                  <li {...option}>
+                    <PageIcon value={page.icon} />
+                    <span className="finder-text">
+                      <b>
+                        <Marked text={name(page)} words={marked} />
+                      </b>
+                      <small>{hit?.inside ? <Marked text={hit.lines[0] ?? ""} words={marked} lead={LEAD} /> : place(page)}</small>
+                      {row.near && <span className="unseen">{t("meaning.near")}</span>}
+                    </span>
+                    <time>{timeAgo(page.edited_at, language)}</time>
+                  </li>
+                </Fragment>
+              );
+            })}
           </ul>
-          <p role="status" className={answer.failed ? "problem" : canCreate || (!wanted && !rows.length) ? undefined : "unseen"}>
+          <p role="status" className={answer.failed ? "problem" : (canCreate && !near.length) || (!wanted && !count) ? undefined : "unseen"}>
             {answer.failed
               ? t("search.failed")
-              : canCreate
-                ? t("search.none")
-                : searching && settled
-                  ? t("search.count", { count: String(rows.length) })
-                  : !wanted && !rows.length
-                    ? t("sidebar.empty")
-                    : ""}
+              : done && near.length
+                ? t("meaning.count", { count: String(found.length), near: String(near.length) })
+                : canCreate
+                  ? t("search.none")
+                  : searching && settled
+                    ? t("search.count", { count: String(found.length) })
+                    : !wanted && !count
+                      ? t("sidebar.empty")
+                      : ""}
           </p>
+          <MeaningNote meaning={meaning} shown={canNear} onRemove={() => setAsking("remove")} onStop={() => input.current?.focus()} />
         </div>
         {chosen && (
           <div className="finder-preview" aria-hidden>
@@ -219,13 +270,70 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose }: Props)
             {chosen.hit?.cut && <p>…</p>}
             {lines?.map((line, i) => (
               <p key={i}>
-                <Marked text={line} words={words} />
+                <Marked text={line} words={chosen.near ? [] : words} />
               </p>
             ))}
             {lines?.length === 0 && <p className="quiet">{t("search.blank")}</p>}
           </div>
         )}
       </div>
+      {asking && (
+        <Confirm
+          danger={asking === "remove"}
+          title={t(asking === "load" ? "meaning.ask" : "meaning.removeAsk")}
+          body={t(asking === "load" ? "meaning.askBody" : "meaning.removeBody", { size: formatSize(meaning.size, language) })}
+          action={t(asking === "load" ? "meaning.download" : "meaning.remove")}
+          onConfirm={() => {
+            input.current?.focus();
+            void (asking === "load" ? meaning.load() : meaning.remove());
+          }}
+          onClose={() => setAsking(undefined)}
+        />
+      )}
     </Layer>
+  );
+}
+
+/** Listenin altındaki durum satırı: iniyor, hazırlanıyor, açık ya da sorun var. */
+function MeaningNote({ meaning, shown, onRemove, onStop }: { meaning: Meaning; shown: boolean; onRemove: () => void; onStop: () => void }) {
+  const t = useTranslate();
+  const { loading, preparing, ready, problem } = meaning;
+  const percent = loading ?? (ready ? preparing : undefined);
+  const said = percent !== undefined && t(loading !== undefined ? "meaning.loading" : "meaning.preparing", { percent: String(percent) });
+  return (
+    <>
+      {problem && loading === undefined && (shown || problem === "removeFailed") && (
+        <p role="alert" className="problem">
+          {t(`meaning.${problem}`)}
+        </p>
+      )}
+      {(said || (ready && shown)) && (
+        <div className="finder-note">
+          {said ? (
+            <span id="finder-note" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={said}>
+              {said}
+            </span>
+          ) : (
+            <span id="finder-note">{t("meaning.on")}</span>
+          )}
+          {loading !== undefined ? (
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                meaning.stop();
+                onStop();
+              }}
+            >
+              {t("meaning.stop")}
+            </button>
+          ) : (
+            <button type="button" className="button" aria-describedby="finder-note" onClick={onRemove}>
+              {t("meaning.remove")}
+            </button>
+          )}
+        </div>
+      )}
+    </>
   );
 }

@@ -5,9 +5,9 @@ import { timeAgo } from "../ui/time";
 import type { Notes, Thread } from "./notes";
 
 /** Yazdıkça uzayan not alanı. Enter gönderir, ⇧Enter alt satıra geçer. */
-export function NoteField({ label, onSend, autoFocus }: { label: string; onSend: (text: string) => void; autoFocus?: boolean }) {
+export function NoteField({ label, value = "", onSend, autoFocus }: { label: string; value?: string; onSend: (text: string) => void; autoFocus?: boolean }) {
   const t = useTranslate();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(value);
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const { style } = field.current!;

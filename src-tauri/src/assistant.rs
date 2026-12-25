@@ -77,13 +77,13 @@ fn size_of(id: &str) -> Result<&'static Size> {
 /// Arayüzün ne yapılacağını söyleyebilmesi için ayrılmış hatalar.
 #[derive(Debug, Clone, Serialize)]
 pub struct Trouble {
-    kind: &'static str,
+    pub kind: &'static str,
     message: String,
 }
 type Result<T> = std::result::Result<T, Trouble>;
 
 impl Trouble {
-    fn new(kind: &'static str, message: impl ToString) -> Self {
+    pub fn new(kind: &'static str, message: impl ToString) -> Self {
         Self {
             kind,
             message: message.to_string(),
@@ -115,12 +115,20 @@ pub struct Assistant {
     asked: Mutex<HashMap<String, Arc<AtomicBool>>>,
 }
 
-struct Running {
+pub struct Running {
     /// Boruyu tutan ara süreç. Mindfern çökse bile boru kapanır ve model de kapanır.
     child: Child,
     size: &'static str,
     port: u16,
-    key: String,
+    pub key: String,
+}
+impl Running {
+    pub fn is_alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+    pub fn base(&self) -> String {
+        format!("http://127.0.0.1:{}/v1", self.port)
+    }
 }
 impl Drop for Running {
     fn drop(&mut self) {
@@ -129,7 +137,7 @@ impl Drop for Running {
     }
 }
 
-fn hold<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub fn hold<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -281,7 +289,7 @@ fn runner() -> Result<PathBuf> {
     }
 }
 
-fn secret() -> Result<String> {
+pub(crate) fn secret() -> Result<String> {
     let mut bytes = [0_u8; 24];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
@@ -313,14 +321,34 @@ pub fn tend() {
 static END: AtomicBool = AtomicBool::new(false);
 pub const TEND: &str = "--tend";
 
+fn start(size: &'static Size, dir: &Path, stop: &AtomicBool) -> Result<Running> {
+    let options = [
+        "--ctx-size",
+        "16384",
+        "--parallel",
+        "1",
+        // Bir süre soru gelmezse bellekten çıkar, sıradaki soruda geri gelir.
+        "--sleep-idle-seconds",
+        "600",
+    ];
+    launch(size.id, &size.file, dir, size.needs, &options, stop)
+}
+
 /// Modeli başlatır ve hazır olmasını bekler. Kapı ve anahtar her açılışta değişir;
 /// yalnız bu bilgisayardan ve anahtarı bilenden istek alır.
-fn start(size: &'static Size, dir: &Path, stop: &AtomicBool) -> Result<Running> {
-    if !size.file.is_ready(dir) {
-        return Err(Trouble::new("noModel", size.id));
+pub fn launch(
+    name: &'static str,
+    file: &Remote,
+    dir: &Path,
+    needs: u64,
+    options: &[&str],
+    stop: &AtomicBool,
+) -> Result<Running> {
+    if !file.is_ready(dir) {
+        return Err(Trouble::new("noModel", name));
     }
     let free = memory().1;
-    if free < size.needs + SPARE {
+    if free < needs + SPARE {
         return Err(Trouble::new("memory", free));
     }
     let runner = runner()?;
@@ -330,19 +358,11 @@ fn start(size: &'static Size, dir: &Path, stop: &AtomicBool) -> Result<Running> 
         .arg(TEND)
         .arg(runner)
         .arg("--model")
-        .arg(dir.join(size.file.name))
+        .arg(dir.join(file.name))
         .args(["--host", "127.0.0.1", "--port", &port.to_string()])
-        .args([
-            "--ctx-size",
-            "16384",
-            "--parallel",
-            "1",
-            "--n-gpu-layers",
-            "all",
-        ])
+        .args(options)
+        .args(["--n-gpu-layers", "all"])
         .args(["--no-ui", "--no-slots", "--offline", "--log-disable"])
-        // Bir süre soru gelmezse bellekten çıkar, sıradaki soruda geri gelir.
-        .args(["--sleep-idle-seconds", "600"])
         .env("LLAMA_API_KEY", &key)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -350,7 +370,7 @@ fn start(size: &'static Size, dir: &Path, stop: &AtomicBool) -> Result<Running> 
         .spawn()?;
     let mut running = Running {
         child,
-        size: size.id,
+        size: name,
         port,
         key,
     };
@@ -416,7 +436,7 @@ fn key_name(target: &Target) -> Result<Option<String>> {
 }
 
 /// Kendi yazılan adres. Şifresiz adres yalnız bu bilgisayarda ya da ev ağında kabul edilir.
-fn custom(url: &str) -> Result<ureq::http::Uri> {
+pub(crate) fn custom(url: &str) -> Result<ureq::http::Uri> {
     let bad = || Trouble::new("address", url);
     let uri: ureq::http::Uri = url
         .trim()
@@ -460,7 +480,7 @@ fn reach(app: &AppHandle, data: &Data, target: &Target, stop: &AtomicBool) -> Re
             let mut running = hold(&state.running);
             let alive = running
                 .as_mut()
-                .is_some_and(|one| one.size == size.id && matches!(one.child.try_wait(), Ok(None)));
+                .is_some_and(|one| one.size == size.id && one.is_alive());
             if !alive {
                 // İki model birden bellekte durmasın.
                 *running = None;
@@ -468,7 +488,7 @@ fn reach(app: &AppHandle, data: &Data, target: &Target, stop: &AtomicBool) -> Re
             }
             let one = running.as_ref().expect("az önce kondu");
             Ok(Reach {
-                base: format!("http://127.0.0.1:{}/v1", one.port),
+                base: one.base(),
                 key: Some(one.key.clone()),
             })
         }

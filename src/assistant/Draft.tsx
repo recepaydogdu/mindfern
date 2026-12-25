@@ -13,15 +13,15 @@ import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { asProblem, AssistantError, type Problem, Stopper } from "./chat";
 import { Formatted } from "./Formatted";
 import type { AssistantHost } from "./host";
-import { clean, composePrompt, continuePrompt, isPlain, LANGUAGE_CODES, LANGUAGES, replaced, type Rewrite, REWRITE_SYSTEM, rewriteAsk, rewriteLabel, rewritePrompt, REWRITES, sliceInline, SUMMARY_TASK, translateAsk, WRITE_SYSTEM } from "./rewrite";
+import { clean, composePrompt, continuePrompt, isPlain, LANGUAGE_CODES, LANGUAGES, RECORDING_TASK, replaced, type Rewrite, REWRITE_SYSTEM, rewriteAsk, rewriteLabel, rewritePrompt, REWRITES, sliceInline, SUMMARY_TASK, translateAsk, WRITE_SYSTEM } from "./rewrite";
 
 /** Asistanın değiştireceği yer: seçili bloklar ya da bir satırın seçili bölümü. */
 export interface Selected {
   blocks: StoredBlock[];
   part?: { from: number; to: number };
 }
-type WriteKind = "continue" | "compose" | "summary";
-export type DraftJob = { anchor: Anchor } & ({ name: "rewrite"; selected: Selected } | { name: WriteKind; after: string });
+type WriteKind = "continue" | "compose" | "summary" | "recording";
+export type DraftJob = { anchor: Anchor } & ({ name: "rewrite"; selected: Selected } | { name: Exclude<WriteKind, "recording">; after: string } | { name: "recording"; after: string; blocks: StoredBlock[] });
 
 type Stage = { name: "menu" } | { name: "languages" } | { name: "ask" } | { name: "save"; title?: string } | { name: "write"; label: string; system: string; prompt: string };
 
@@ -62,6 +62,7 @@ export function Draft({ editor, job, onClose }: { editor: Editor; job: DraftJob;
   // Devam etme ve özet, sorulacak bir şey olmadığı için hemen başlar.
   useEffect(() => {
     if (job.name === "continue") setStage({ name: "write", label: t("write.continue"), system: WRITE_SYSTEM, prompt: "" });
+    if (job.name === "recording") setStage({ name: "write", label: t("speech.summary"), system: REWRITE_SYSTEM, prompt: RECORDING_TASK });
     if (job.name === "summary") setStage({ name: "write", label: t("write.summary"), system: REWRITE_SYSTEM, prompt: SUMMARY_TASK });
   }, [job.name, t]);
 
@@ -74,6 +75,7 @@ export function Draft({ editor, job, onClose }: { editor: Editor; job: DraftJob;
       const page = async () => assistant.text(toStored(editor.document as never).blocks);
       let prompt: string;
       if (job.name === "rewrite") prompt = rewritePrompt(stage.prompt, await assistant.text(partOf(job.selected)));
+      else if (job.name === "recording") prompt = rewritePrompt(stage.prompt, await assistant.text(job.blocks));
       else if (job.name === "summary") prompt = rewritePrompt(stage.prompt, await page());
       else if (job.name === "compose") prompt = composePrompt(stage.prompt, (await page()).slice(-BEFORE));
       else {

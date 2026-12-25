@@ -13,6 +13,7 @@ import {
   LockOpen,
   PencilSimple,
   Plus,
+  Plant,
   PushPin,
   PushPinSlash,
   Browsers,
@@ -37,7 +38,7 @@ import {
   TreeStructure,
   ArrowBendUpLeft,
 } from "@phosphor-icons/react";
-import { underOf } from "../database/model";
+import { readFields, underOf } from "../database/model";
 import { type ComponentProps, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ACTIONS, type ActionId, readOverrides, resolveShortcuts } from "../actions/actions";
 import { formatCombo, type Keymap, US_KEYMAP, sameCombo } from "../actions/keys";
@@ -46,6 +47,7 @@ import { Calendars } from "../calendar/calendars";
 import type { Commands } from "../commands";
 import { DatabaseView, starter } from "../database/DatabaseView";
 import { DatabaseContext, type DatabaseHost } from "../database/host";
+import { CALM, Filler } from "../database/fill";
 import { Boards } from "../board/board";
 import { BoardView } from "../board/BoardView";
 import { BOARD } from "../board/model";
@@ -138,7 +140,9 @@ import { readRegion, setRegion } from "../i18n/region";
 import { MAIL, mailAddress, readMail } from "../settings/mail";
 import { readAccess, writeAccess } from "../mcp/access";
 import { ChatPanel } from "../assistant/ChatPanel";
-import { readSettings, writeSettings } from "../assistant/settings";
+import { PlugSettings } from "../plugs/PlugSettings";
+import { RoutineSettings } from "../assistant/RoutineSettings";
+import { isReady, readSettings, writeSettings } from "../assistant/settings";
 import { useAssistant } from "../assistant/useAssistant";
 import type { Tools } from "../mcp/tool";
 import { ApprovalCard } from "../mcp/ApprovalCard";
@@ -471,8 +475,39 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     setFocused(false);
     setChatOpen(true);
   };
-  const helper = useAssistant({ ...toolset, machine: backend.assistant, gate, say: setToast, show: showChat, settings: () => setOverlay({ name: "settings", first: "assistant" }) });
+  const helper = useAssistant({ ...toolset, machine: backend.assistant, plugMachine: backend.plugs, gate, say: setToast, show: showChat, settings: () => setOverlay({ name: "settings", first: "assistant" }), openUrl: system.openUrl, openPage: (id) => {
+    if (!space.isLive(id)) return;
+    setOverlay(undefined);
+    openPage(id);
+  } });
   helper.setPage(() => page?.id);
+  useEffect(() => {
+    // Panel açılınca eklentiler, ilk soru beklemesin diye bağlanır.
+    if (chatOpen && helper.assistant.settings.notes) void helper.plugs.wake();
+  }, [chatOpen, helper]);
+  const fillerNeeds = useRef<ConstructorParameters<typeof Filler>[0]>(null!);
+  fillerNeeds.current = () => ({
+    space,
+    commands,
+    language,
+    assistant: helper.host,
+    ready: () => isReady(readSettings(space)),
+    done: (count, undo) => setToast({ text: t("ai.filled", { count: String(count) }), action: { label: t("action.undo"), run: undo } }),
+    failed: (problem) => setToast({ text: t(`assistant.problem.${problem}`), action: { label: t("assistant.settings"), run: () => setOverlay({ name: "settings", first: "assistant" }) } }),
+  });
+  const filler = useMemo(() => new Filler(() => fillerNeeds.current()), []);
+  useEffect(() => {
+    // Yazarken değil, durulunca bakılır.
+    let timer = 0;
+    const stop = space.subscribe(() => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => filler.watch(), CALM + 500);
+    });
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [space, filler]);
   /** Sesli notu olan yeni bir sayfa açar ve kaydı başlatır. */
   const createVoice = () => {
     const id = commands.createPage({ title: voiceName(t, language), ...newPageLook() });
@@ -1003,7 +1038,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     },
   });
   const databaseHost = useMemo<DatabaseHost>(
-    () => ({ ...rowActions, space, commands, calendars, language, openLink: actionsForEditor.openLink, openFile: actionsForEditor.openFile }),
+    () => ({ ...rowActions, space, commands, calendars, filler, language, openLink: actionsForEditor.openLink, openFile: actionsForEditor.openFile }),
     [rowActions, actionsForEditor, space, commands, calendars, language, regionKey],
   );
   // Yazının dışına bırakılan dosya pencerede açılıp uygulamanın yerini almasın.
@@ -1273,6 +1308,9 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                     },
                   },
                 ]),
+            ...readFields(space.page(row.parent ?? "")?.fields ?? null)
+              .filter(({ ai, type }) => ai && type === "text")
+              .map(({ id: field, name }) => ({ id: `ai ${field}`, icon: <Plant />, label: t("ai.again", { name }), run: () => void filler.fill(row.parent!, field, [id]) })),
             ...(underOf(row) ? [{ id: "detach", icon: <ArrowBendUpLeft />, label: t("row.detach"), run: () => commands.detachRow(id) }] : []),
             { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) },
             "-",
@@ -1727,7 +1765,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         <Present space={space} page={overlayPage} host={host} language={language} onFullscreen={system.fullscreen} onClose={closeOverlay} />
       )}
       {overlay?.name === "prompter" && overlayPage && <Prompter space={space} page={overlayPage} onClose={closeOverlay} />}
-      {overlay?.name === "study" && overlayPage && <StudyView space={space} page={overlayPage} onClose={closeOverlay} />}
+      {overlay?.name === "study" && overlayPage && <StudyView space={space} page={overlayPage} assistant={overlayPage.locked ? undefined : helper.host} onAdd={(blocks) => helper.add(overlayPage.id, blocks)} onClose={closeOverlay} />}
       {timer && (
         <FocusTimer
           timer={timer}
@@ -1839,6 +1877,21 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             models: helper.models,
             access: readAccess(space),
             onAccess: (access) => writeAccess(space, access),
+            children: (
+              <>
+              <RoutineSettings
+                space={space}
+                language={language}
+                routines={helper.routines}
+                ready={isReady(readSettings(space)) && readSettings(space).notes}
+                onOpenPage={(id) => {
+                  closeOverlay();
+                  openPage(id);
+                }}
+              />
+              <PlugSettings plugs={helper.plugs} />
+              </>
+            ),
           }}
           mcp={{
             language,

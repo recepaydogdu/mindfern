@@ -60,6 +60,10 @@ export interface Field {
   /** Kendiliğinden artan kimliğin sıradaki sayısı ve ön eki. */
   next?: number;
   prefix?: string;
+  /** Metin sütununu asistan yazıyorsa ne yazacağı. */
+  ai?: string;
+  /** Yeni satırları da kendiliğinden doldurmaya başladığı an. */
+  aiSince?: number;
 
   // Aşağıdakiler saklanmaz; `resolveFields` ekler.
   /** Hesaplanan alanın kayıttaki türü; `type` sonucun türü olur. */
@@ -177,7 +181,7 @@ export const readFields = cached((value): Field[] =>
   list(value)
     .filter(({ id, type }) => text(id) && text(type))
     .map((field) => {
-      const { id, name, type, format, options, to, mirror, relation, target, how, formula, next, prefix } = field;
+      const { id, name, type, format, options, to, mirror, relation, target, how, formula, next, prefix, ai, aiSince } = field;
       return {
         ...field,
         id: text(id),
@@ -193,6 +197,8 @@ export const readFields = cached((value): Field[] =>
         formula: text(formula) || undefined,
         next: Number.isSafeInteger(next) ? (next as number) : undefined,
         prefix: text(prefix) || undefined,
+        ai: text(ai) || undefined,
+        aiSince: typeof aiSince === "number" ? aiSince : undefined,
       };
     }),
 );

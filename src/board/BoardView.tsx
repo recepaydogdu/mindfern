@@ -28,6 +28,7 @@ import {
   Palette,
   PencilSimple,
   Pencil,
+  Plant,
   Plus,
   Rectangle,
   SelectionAll,
@@ -146,7 +147,7 @@ const ALIGN_ICONS: Record<Align, ReactElement> = {
 };
 const DIRECTION_ICONS: Record<Direction, ReactElement> = { right: <ArrowRight />, down: <ArrowDown />, left: <ArrowLeft />, up: <ArrowUp /> };
 
-export type BoardHost = Pick<EditorHost, "openPage" | "linkable" | "notify" | "saveFile">;
+export type BoardHost = Pick<EditorHost, "openPage" | "linkable" | "notify" | "saveFile" | "assistant">;
 
 interface Props {
   page: Page;
@@ -978,6 +979,7 @@ export function BoardView({ page, board, space, host }: Props) {
             <BarButton label={t("board.page")} icon={<FileText />} onClick={openPanel("page")} />
             <BarButton label={t("board.image")} icon={<ImageIcon />} onClick={() => void chooseFiles(IMAGES).then((files) => addImages(files, middle()))} />
             <hr />
+            {host.assistant && <BarButton label={t("board.askDraw")} icon={<Plant />} onClick={() => host.assistant!.ask(undefined, `${t("board.drawOpening")} `)} />}
             <BarButton label={t("board.arrangeAll")} icon={<MagicWand />} disabled={items.length < 2} onClick={openPanel("all")} />
           </div>
         )}

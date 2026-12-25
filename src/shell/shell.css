@@ -250,6 +250,25 @@ body,
   font-size: var(--ui-size-small);
 }
 
+.finder-near {
+  margin-top: 6px;
+  padding: 0 10px;
+  color: var(--text-3);
+  font: 560 var(--ui-size-small) / 28px var(--font-text);
+}
+
+.finder-note {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+}
+
 .finder mark {
   border-radius: 3px;
   background: var(--marker);

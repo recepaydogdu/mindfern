@@ -388,7 +388,8 @@
 
 .table-body {
   position: relative;
-  min-width: var(--table-width);
+  /* Başlıktaki artı düğmesi kadar; yoksa taşan tabloda ona kaydırılamaz. */
+  min-width: calc(var(--table-width) + 40px);
 }
 
 .table-row {
@@ -1763,4 +1764,21 @@ time svg {
 
 .form-sent .button-main {
   justify-self: center;
+}
+
+/* Asistanın yazdığı sütun */
+.column-filling {
+  margin-inline-start: auto;
+  color: var(--ink);
+  font-size: var(--ui-size-small);
+}
+
+.table-row [data-waiting]::after {
+  content: "";
+  flex: 1;
+  align-self: center;
+  max-width: 90px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--wash-strong);
 }
