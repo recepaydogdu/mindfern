@@ -13,12 +13,15 @@ import { readRecent } from "../shell/places";
 import { backend, fileUrl } from "../store/backend";
 import { readCover, type TagColor } from "../store/look";
 import type { OpenTask, Page, RecentNote } from "../store/types";
+import { firstDayOfWeek } from "../i18n/region";
 import type { Workspace } from "../store/workspace";
 import { CoverArt } from "../ui/CoverArt";
 import { readIcon } from "../ui/icons";
 import { duePages } from "../study/cards";
 import { PageIcon } from "../ui/PageIcon";
 import { timeAgo } from "../ui/time";
+import { Buddy } from "../welcome/Buddy";
+import { PROFILE, readProfile } from "../settings/profile";
 import { ACTIVITY, readActivity, readWeek } from "./activity";
 import { isCounted, type Item, minuteId, nextExam, planDay, type Plan, readItems, upcoming, waiting } from "./agenda";
 import { CaptureBox } from "./CaptureBox";
@@ -96,6 +99,8 @@ interface Props {
   language: Language;
   blocks: OpenTask[];
   hidden: ReadonlySet<HomePart>;
+  /** Filiz görünsün mü? */
+  buddy: boolean;
   onCapture: (text: string, kind: Kind | undefined) => Promise<boolean>;
   onOpen: (id: string, block?: string) => void;
   onNote: (page: string, note: string) => void;
@@ -107,7 +112,7 @@ interface Props {
 
 const greeting = (hour: number) => (hour < 5 ? "home.night" : hour < 12 ? "home.morning" : hour < 18 ? "home.day" : hour < 23 ? "home.evening" : "home.night");
 
-export function HomeView({ space, commands, documents, language, blocks, hidden, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
+export function HomeView({ space, commands, documents, language, blocks, hidden, buddy, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
   const t = useTranslate();
   const now = useNow();
   const [all, setAll] = useState(false);
@@ -147,6 +152,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const { ticked, tick } = useTicks((task) => (task.block ? void documents.setTodo(task.block.page, task.block.block, true) : void commands.setDone(task.item!.row.id, true)));
   const left = tasks.length - tasks.filter(({ id }) => ticked.has(id)).length;
   const shows = (part: HomePart) => !hidden.has(part);
+  const profile = readProfile(space.setting(PROFILE));
   const isNew = space.livePages().length === 0;
   const weekend = [0, 6].includes(now.getDay());
   const day = new Intl.DateTimeFormat(language, { day: "numeric", month: "long" }).format(now);
@@ -155,7 +161,11 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   return (
     <div className="home">
       <header>
-        <p>{t(greeting(now.getHours()))}</p>
+        <div className="home-hello">
+          {profile.photo && <img src={profile.photo} alt="" />}
+          <p>{profile.name ? t("home.hello", { greeting: t(greeting(now.getHours())), name: profile.name }) : t(greeting(now.getHours()))}</p>
+          {buddy && <Buddy />}
+        </div>
         <h1>{day}</h1>
         <p>
           {weekday} · {left ? t("home.waiting", { count: left.toLocaleString(language) }) : t("home.clear")}
@@ -244,7 +254,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
               <CalendarCheck aria-hidden />
               <span>
                 <strong>{t("home.week")}</strong>
-                {t("home.weekBody", { count: readWeek(readActivity(space.setting(ACTIVITY)), now, 0, () => false).done.toLocaleString(language) })}
+                {t("home.weekBody", { count: readWeek(readActivity(space.setting(ACTIVITY)), now, 0, () => false, firstDayOfWeek(language)).done.toLocaleString(language) })}
               </span>
               <ArrowRight aria-hidden />
             </button>

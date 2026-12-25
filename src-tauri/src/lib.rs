@@ -3,14 +3,15 @@ mod commands;
 pub mod files;
 pub mod images;
 mod keyboard;
+mod login;
 mod menu;
 mod notices;
+mod place;
 pub mod player;
 mod quick;
 pub mod store;
 
 use commands::Data;
-use std::sync::Mutex;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -31,10 +32,7 @@ pub fn run() {
             if let Ok(cache) = app.path().app_cache_dir() {
                 let _ = std::fs::remove_dir_all(cache.join("opened"));
             }
-            app.manage(Data {
-                dir,
-                store: Mutex::new(None),
-            });
+            app.manage(Data::new(dir));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -78,6 +76,14 @@ pub fn run() {
             notices::notice_show,
             notices::notice_answers,
             notices::notice_settings,
+            login::login_state,
+            login::login_set,
+            login::login_settings,
+            place::place_info,
+            place::place_choose,
+            place::place_check,
+            place::place_move,
+            place::place_reveal,
             keyboard::keymap,
             menu::set_menu,
             open_url,

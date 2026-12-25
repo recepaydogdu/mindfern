@@ -46,6 +46,10 @@ export interface Look extends Choices {
   plain: boolean;
   gentle: boolean;
   motion: boolean;
+  /** Uygulama açılırken logonun çizilmesi. */
+  intro: boolean;
+  /** Ana sayfadaki filiz. */
+  buddy: boolean;
 }
 
 const isColor = (value: unknown): value is `#${string}` => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
@@ -70,6 +74,8 @@ export function readLook(value: unknown): Look {
     plain: saved.plain === true,
     gentle: saved.gentle === true,
     motion: saved.motion !== false,
+    intro: saved.intro !== false,
+    buddy: saved.buddy !== false,
   };
 }
 

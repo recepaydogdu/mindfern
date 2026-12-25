@@ -1,4 +1,6 @@
 import { vi } from "vitest";
+import type { LoginState } from "../src/shell/system";
+import type { PlaceFit, PlaceInfo } from "../src/store/backend";
 import type { Allowed, Notice } from "../src/reminders/plan";
 
 /** macOS'in yerine geçen bildirimler. */
@@ -24,3 +26,16 @@ export function fakeNotices(allowed: Allowed = "unsupported") {
     waiting,
   };
 }
+
+/** Girişte başlatma ve notların klasörü. */
+export const fakeMachine = () => ({
+  login: { state: vi.fn(async () => "off" as LoginState), set: vi.fn(async (on: boolean): Promise<LoginState> => (on ? "on" : "off")), settings: vi.fn(async () => {}) },
+  place: {
+    info: vi.fn(async (): Promise<PlaceInfo> => ({ path: "/notlar", moved: false, database: 2_000_000, files: 500_000, file_count: 3, backups: 1_000_000 })),
+    reveal: vi.fn(async () => {}),
+    choose: vi.fn(async (_: string): Promise<string | null> => "/disk"),
+    check: vi.fn(async (_: string | null): Promise<{ path: string; fit: PlaceFit }> => ({ path: "/disk/Mindfern", fit: "good" })),
+    move: vi.fn(async (_: string | null) => true),
+    onProgress: vi.fn(async (_: (percent: number) => void) => () => {}),
+  },
+});

@@ -1110,3 +1110,134 @@ fn open_tasks_and_recent_notes() {
         .collect();
     assert_eq!(notes, ["ikinci", "ilk"]);
 }
+
+#[test]
+fn notes_move_to_another_folder_and_back() {
+    use mindfern_lib::store::place::{self, Fit};
+    let root = tempfile::tempdir().unwrap();
+    let (base, chosen) = (root.path().join("asıl"), root.path().join("seçilen"));
+    fs::create_dir_all(&chosen).unwrap();
+    let mut store = Store::open(&base).unwrap();
+    store
+        .apply(&[
+            put(
+                Table::Pages,
+                "a",
+                json!({ "title": "Işık", "position": "a0", "created_at": 1, "edited_at": 1 }),
+            ),
+            content("a", "gövde"),
+        ])
+        .unwrap();
+    let file = store
+        .add_file("ek.txt", "text/plain", b"merhaba")
+        .unwrap()
+        .id;
+    fs::create_dir_all(base.join("backups")).unwrap();
+    fs::write(base.join("backups/2026-12-25.zip"), b"yedek").unwrap();
+    fs::write(base.join("başkasının.txt"), b"dokunma").unwrap();
+
+    let to = place::target(&base, Some(&chosen));
+    assert!(to.ends_with("seçilen/Mindfern"));
+    assert_eq!(place::fit(&base, &base, &to), Fit::Good);
+    let mut steps = vec![];
+    let delete = |path: &std::path::Path| {
+        if path.is_dir() {
+            fs::remove_dir_all(path).is_ok()
+        } else {
+            fs::remove_file(path).is_ok()
+        }
+    };
+    let (store, gone) = place::relocate(
+        &base,
+        store,
+        &to,
+        &mut |done, all| steps.push((done, all)),
+        &delete,
+    );
+    let store = store.unwrap();
+    assert!(gone.unwrap());
+    assert_eq!(steps.first().unwrap().0, 0);
+    assert_eq!(steps.last().unwrap().0, steps.last().unwrap().1);
+    assert_eq!(place::find(&base), to);
+    assert_eq!(
+        store.content("a").unwrap(),
+        Some(json!([{ "text": "gövde" }]))
+    );
+    assert_eq!(
+        fs::read(store.file_path(&file).unwrap()).unwrap(),
+        b"merhaba"
+    );
+    assert!(to.join("backups/2026-12-25.zip").exists());
+    assert!(
+        base.join("başkasının.txt").exists()
+            && !base.join("mindfern.db").exists()
+            && !base.join("files").exists()
+    );
+    assert_eq!(place::fit(&base, &to, &to), Fit::Same);
+
+    // Geri dönüş.
+    let (store, _) = place::relocate(&base, store, &base, &mut |_, _| {}, &delete);
+    let store = store.unwrap();
+    assert_eq!(place::find(&base), base);
+    assert_eq!(count(&store, "SELECT count(*) FROM pages"), 1);
+    assert!(!to.exists());
+}
+
+#[test]
+fn a_failed_move_leaves_the_notes_in_place() {
+    use mindfern_lib::store::place;
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path().join("asıl");
+    let store = Store::open(&base).unwrap();
+    // Klasörün yerinde bir dosya var; kopyalama başlayamaz.
+    let to = root.path().join("dosya");
+    fs::write(&to, b"x").unwrap();
+    let (back, done) = place::relocate(&base, store, &to, &mut |_, _| {}, &|_| true);
+    assert!(done.is_err());
+    assert_eq!(count(&back.unwrap(), "SELECT count(*) FROM pages"), 0);
+    assert_eq!(place::find(&base), base);
+    assert_eq!(fs::read(&to).unwrap(), b"x");
+}
+
+#[test]
+fn unsuitable_folders_are_refused() {
+    use mindfern_lib::store::place::{self, Fit};
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path().join("asıl");
+    drop(Store::open(&base).unwrap());
+    let fit = |path: &str| place::fit(&base, &base, &root.path().join(path));
+    fs::create_dir_all(root.path().join("dolu/Mindfern")).unwrap();
+    fs::write(root.path().join("dolu/Mindfern/a.txt"), b"x").unwrap();
+    assert_eq!(fit("dolu/Mindfern"), Fit::Used);
+    assert_eq!(fit("asıl/Mindfern"), Fit::Used);
+    assert_eq!(
+        fit("Library/Mobile Documents/com~apple~CloudDocs/Mindfern"),
+        Fit::Cloud
+    );
+    assert_eq!(fit("Dropbox (İş)/Mindfern"), Fit::Cloud);
+    assert_eq!(
+        place::fit(&base, &base, std::path::Path::new("/System/Mindfern")),
+        Fit::Closed
+    );
+    assert_eq!(fit("yeni/Mindfern"), Fit::Good);
+    assert!(!root.path().join("yeni").exists());
+}
+
+#[test]
+fn a_missing_folder_is_not_replaced_by_an_empty_one() {
+    use mindfern_lib::store::place;
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path().join("asıl");
+    fs::create_dir_all(&base).unwrap();
+    let away = root.path().join("disk/Mindfern");
+    fs::write(base.join("konum.txt"), away.to_str().unwrap()).unwrap();
+    assert_eq!(place::find(&base), away);
+    assert_eq!(
+        place::check_present(&base, &away).unwrap_err().kind,
+        ErrorKind::Missing
+    );
+    assert!(place::check_present(&base, &base).is_ok());
+    place::forget(&base).unwrap();
+    place::forget(&base).unwrap();
+    assert_eq!(place::find(&base), base);
+}

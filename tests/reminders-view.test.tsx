@@ -9,7 +9,7 @@ import type { Allowed } from "../src/reminders/plan";
 import { Shell } from "../src/shell/Shell";
 import type { system } from "../src/shell/system";
 import { Workspace } from "../src/store/workspace";
-import { fakeNotices } from "./notices";
+import { fakeMachine, fakeNotices } from "./notices";
 
 const stop = async () => () => {};
 const nothing = async () => {};
@@ -59,6 +59,7 @@ describe("hatırlatmalar ekranda", () => {
       quickHide: nothing,
       emit: nothing,
       listen: stop,
+      ...fakeMachine(),
       setZoom: nothing,
       notices,
     } as unknown as typeof system;

@@ -2,6 +2,7 @@ import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
 import { useState } from "react";
 import { dayDate, dayId } from "../editor/dates";
 import { type Language, useTranslate } from "../i18n";
+import { firstDayOfWeek } from "../i18n/region";
 import type { Workspace } from "../store/workspace";
 import { Layer } from "../ui/Layer";
 import { PageIcon } from "../ui/PageIcon";
@@ -20,7 +21,7 @@ export function WeekReview({ space, language, onOpen, onClose }: Props) {
   const t = useTranslate();
   const [ago, setAgo] = useState(0);
   const now = new Date();
-  const week = readWeek(readActivity(space.setting(ACTIVITY)), now, ago, (id) => space.isLive(id) && space.page(id)!.kind !== "synced");
+  const week = readWeek(readActivity(space.setting(ACTIVITY)), now, ago, (id) => space.isLive(id) && space.page(id)!.kind !== "synced", firstDayOfWeek(language));
   const [first, last] = [week.days[0]!.day, week.days[6]!.day];
   const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(language, options);
   const range = format({ day: "numeric", month: "long" }).formatRange(dayDate(first), dayDate(last));

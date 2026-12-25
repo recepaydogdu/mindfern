@@ -27,7 +27,7 @@ describe("uygulama", () => {
   });
 
   it("ilk ekran seçilen dilde çizilir", () => {
-    const space = new Workspace({ pages: [], settings: {} }, { apply: async () => {}, content: async () => null });
+    const space = new Workspace({ pages: [], settings: { welcomed: true, look: { intro: false } } }, { apply: async () => {}, content: async () => null });
     const shell = { space, commands: new Commands(space) };
     expect(renderToStaticMarkup(<Shell language="tr" {...shell} />)).toContain("Henüz sayfa yok");
     expect(renderToStaticMarkup(<Shell language="en" {...shell} />)).toContain("No pages yet");

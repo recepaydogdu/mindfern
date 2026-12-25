@@ -1,6 +1,7 @@
 //! Arayüzün çağırabildiği işler.
 
 use crate::store::backup::{self, Attachment, Day, Restored, TextFile};
+use crate::store::place;
 use crate::store::{
     ErrorKind, FileInfo, Hit, Mention, Op, OpenTask, RecentNote, Result, Snapshot, Store,
     StoreError, Table,
@@ -9,13 +10,37 @@ use crate::{files, images};
 use serde_json::{Map, Value};
 use std::{
     path::PathBuf,
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, PoisonError, RwLock},
 };
 use tauri::{async_runtime::spawn_blocking, AppHandle, Manager, State};
 
 pub struct Data {
-    pub dir: PathBuf,
+    /// Uygulamanın asıl klasörü.
+    pub base: PathBuf,
+    /// Notların klasörü; kullanıcı başka yere taşıdıysa asıl klasörden ayrıdır.
+    pub place: RwLock<PathBuf>,
     pub store: Mutex<Option<Store>>,
+}
+
+impl Data {
+    pub fn new(base: PathBuf) -> Self {
+        Self {
+            place: RwLock::new(place::find(&base)),
+            store: Mutex::new(None),
+            base,
+        }
+    }
+
+    pub fn dir(&self) -> PathBuf {
+        self.place
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn set_dir(&self, dir: PathBuf) {
+        *self.place.write().unwrap_or_else(PoisonError::into_inner) = dir;
+    }
 }
 
 /// Disk işini arayüzü bekletmeden, ayrı bir iş parçacığında yapar.
@@ -26,7 +51,7 @@ async fn run<T: Send + 'static>(
     spawn_blocking(move || {
         let data: State<Data> = app.state();
         let mut store = data.store.lock().unwrap_or_else(PoisonError::into_inner);
-        work(&data.dir, &mut store)
+        work(&data.dir(), &mut store)
     })
     .await
     .map_err(|e| StoreError {
@@ -44,10 +69,12 @@ fn opened(store: &mut Option<Store>) -> Result<&mut Store> {
 
 #[tauri::command]
 pub async fn store_open(app: AppHandle) -> Result<Snapshot> {
-    run(app, |dir, store| {
+    let base = app.state::<Data>().base.clone();
+    run(app, move |dir, store| {
         if let Some(store) = store {
             return store.snapshot();
         }
+        place::check_present(&base, dir)?;
         // Yalnız içi de okunabilen depo açık sayılır; yoksa kurtarma ekranı çalışmazdı.
         let fresh = Store::open(dir)?;
         let snapshot = fresh.snapshot()?;
@@ -59,11 +86,20 @@ pub async fn store_open(app: AppHandle) -> Result<Snapshot> {
 
 #[tauri::command]
 pub async fn store_start_fresh(app: AppHandle) -> Result<Snapshot> {
-    run(app, |dir, store| {
+    let handle = app.clone();
+    run(app, move |dir, store| {
         if store.is_some() {
             return Err(StoreError::invalid("depo zaten açık"));
         }
-        *store = Some(Store::start_fresh(dir)?);
+        let data = handle.state::<Data>();
+        if place::check_present(&data.base, dir).is_err() {
+            // Klasör yerinde değilse bozuk bir dosya da yoktur; asıl klasörde başlanır.
+            place::forget(&data.base)?;
+            data.set_dir(data.base.clone());
+            *store = Some(Store::open(&data.base)?);
+        } else {
+            *store = Some(Store::start_fresh(dir)?);
+        }
         opened(store)?.snapshot()
     })
     .await
@@ -296,7 +332,7 @@ async fn read<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(&Store) -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    let dir = app.state::<Data>().dir.clone();
+    let dir = app.state::<Data>().dir();
     spawn_blocking(move || work(&Store::reader(&dir)?))
         .await
         .map_err(|e| StoreError {
@@ -313,7 +349,7 @@ pub async fn backup_today(app: AppHandle) -> Result<bool> {
 
 #[tauri::command]
 pub async fn backup_days(app: AppHandle) -> Result<Vec<Day>> {
-    let dir = app.state::<Data>().dir.clone();
+    let dir = app.state::<Data>().dir();
     run(app, move |_, _| backup::days(&dir)).await
 }
 

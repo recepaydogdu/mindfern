@@ -71,7 +71,7 @@ export function usePageFacts(space: Workspace, page: Page | undefined): PageFact
 const LINKS = "page-links";
 
 /** Başlığın altındaki bilgi satırı. */
-export function PageInfo({ page, facts, language }: { page: Page; facts: PageFacts; language: Language }) {
+export function PageInfo({ page, facts, language, counts }: { page: Page; facts: PageFacts; language: Language; counts: boolean }) {
   const t = useTranslate();
   const { from, words } = facts;
   const number = (value: number) => value.toLocaleString(language);
@@ -83,7 +83,7 @@ export function PageInfo({ page, facts, language }: { page: Page; facts: PageFac
           {t("info.links", { count: number(from.length) })}
         </button>
       )}
-      {words >= LONG && (
+      {counts && words >= LONG && (
         <>
           <span>{t("info.words", { count: number(words) })}</span>
           <span>{t("info.reading", { count: number(Math.ceil(words / WORDS_A_MINUTE)) })}</span>

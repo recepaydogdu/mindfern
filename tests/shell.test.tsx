@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTION_IDS, ACTIONS, resolveShortcuts } from "../src/actions/actions";
 import { formatCombo, type Keymap, US_KEYMAP } from "../src/actions/keys";
 import { menuSpec } from "../src/actions/menu";
-import { fakeNotices } from "./notices";
+import { fakeMachine, fakeNotices } from "./notices";
 import { Commands } from "../src/commands";
 import { current, START, step, visit } from "../src/shell/history";
 import { Shell } from "../src/shell/Shell";
@@ -14,7 +14,7 @@ import { dropTarget, keyboardTarget, visibleNodes } from "../src/shell/tree";
 import { Workspace } from "../src/store/workspace";
 import { Section } from "../src/ui/Section";
 
-const newSpace = () => new Workspace({ pages: [], settings: {} }, { apply: async () => {}, content: async () => null });
+const newSpace = () => new Workspace({ pages: [], settings: { welcomed: true, look: { intro: false } } }, { apply: async () => {}, content: async () => null });
 
 /** Mac'in Türkçe Q düzeni. */
 const TURKISH: Keymap = {
@@ -193,6 +193,7 @@ describe("kabuk", () => {
     showWindow: vi.fn(async () => {}),
     hideWindow: vi.fn(async () => {}),
     quit: vi.fn(async () => {}),
+    ...fakeMachine(),
     setZoom: vi.fn(async () => {}),
     notices: fakeNotices(),
     quickKey: vi.fn(async () => {}),
@@ -225,7 +226,7 @@ describe("kabuk", () => {
   });
 
   async function open(apply: () => Promise<void> = async () => {}) {
-    const space = new Workspace({ pages: [], settings: {} }, { apply, content: async () => null });
+    const space = new Workspace({ pages: [], settings: { welcomed: true, look: { intro: false } } }, { apply, content: async () => null });
     const commands = new Commands(space);
     await act(async () =>
       root.render(<Shell language="tr" space={space} commands={commands} system={fake as unknown as typeof system} />),

@@ -1,0 +1,305 @@
+.buddy {
+  flex: none;
+  width: 52px;
+  height: 58px;
+  overflow: visible;
+}
+
+.buddy-stem {
+  fill: none;
+  stroke: var(--leaf);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.buddy-leaf {
+  fill: var(--leaf-light);
+}
+
+.buddy-pot {
+  fill: var(--pot);
+}
+
+.buddy-eyes {
+  fill: var(--pot-face);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.buddy-smile {
+  fill: none;
+  stroke: var(--pot-face);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.buddy-sway {
+  transform-origin: 31px 58px;
+}
+
+.buddy[data-lively] .buddy-eyes {
+  animation: buddy-blink 0.28s;
+}
+
+.buddy[data-lively] .buddy-sway {
+  animation: buddy-sway 1.4s ease-in-out;
+}
+
+@keyframes buddy-blink {
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes buddy-sway {
+  30% {
+    transform: rotate(-2.5deg);
+  }
+
+  70% {
+    transform: rotate(2.5deg);
+  }
+}
+
+.intro {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--desk);
+  animation: intro-leave 0.35s 1.15s var(--ease-out) both;
+}
+
+.intro svg {
+  width: 148px;
+  fill: none;
+  stroke: var(--leaf);
+  stroke-width: 22;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.intro path {
+  stroke-dasharray: 1;
+  animation: intro-draw 0.85s var(--ease-out) both;
+}
+
+.intro path + path {
+  stroke: var(--leaf-light);
+  stroke-width: 20;
+  animation-duration: 0.3s;
+  animation-delay: 0.75s;
+}
+
+@keyframes intro-draw {
+  from {
+    stroke-dashoffset: 1;
+    stroke-opacity: 0;
+  }
+
+  8% {
+    stroke-opacity: 1;
+  }
+}
+
+@keyframes intro-leave {
+  to {
+    opacity: 0;
+  }
+}
+
+.welcome[open] {
+  width: min(620px, 94%);
+  max-width: none;
+  max-height: calc(100vh - 80px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.welcome :is(form, h2) {
+  outline: 0;
+}
+
+.welcome form {
+  display: flex;
+  flex-direction: column;
+  height: min(520px, 100vh - 80px);
+}
+
+.welcome-step {
+  flex: 1;
+  min-height: 0;
+  padding: 36px 40px 16px;
+  overflow-y: auto;
+}
+
+.welcome-step .field {
+  width: 100%;
+  margin-top: 20px;
+}
+
+.welcome-buddy {
+  width: 84px;
+  height: 94px;
+  margin-bottom: 18px;
+}
+
+.welcome footer,
+.tour footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.welcome footer {
+  padding: 14px 20px 18px 40px;
+}
+
+.welcome-count {
+  flex: 1;
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+}
+
+.welcome-topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 20px 0 10px;
+}
+
+.welcome-topics input {
+  position: absolute;
+  opacity: 0;
+}
+
+.welcome-topics span {
+  display: block;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--row-radius);
+}
+
+.welcome-topics input:checked + span {
+  border-color: var(--ink);
+  background: var(--wash-strong);
+  font-weight: 560;
+}
+
+.welcome-topics input:focus-visible + span {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.welcome-pair {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0;
+}
+
+.welcome-place {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-top: 24px;
+  padding: 16px;
+  border-radius: var(--row-radius);
+  background: var(--wash-strong);
+}
+
+.welcome-place svg {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+
+.welcome-place strong {
+  display: block;
+}
+
+.tour[open] {
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+}
+
+.tour::backdrop {
+  background: none;
+}
+
+.tour-light {
+  position: absolute;
+  border-radius: var(--row-radius);
+  box-shadow: 0 0 0 200vmax var(--backdrop);
+  outline: 2px solid var(--ink);
+}
+
+.tour-light[hidden] {
+  display: block;
+  inset: 50%;
+  outline: 0;
+}
+
+.tour-card {
+  position: absolute;
+  width: min(340px, 90vw);
+  padding: 20px;
+  border-radius: var(--box-radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+}
+
+.tour-card h2 {
+  margin: 14px 0 4px;
+  font: 640 18px / 1.3 var(--font-display);
+}
+
+.tour-card p {
+  margin: 0 0 18px;
+  color: var(--text-2);
+}
+
+.tour-card .buddy {
+  width: 32px;
+  height: 36px;
+}
+
+.tour-drawing {
+  display: block;
+  width: 100%;
+  border-radius: var(--row-radius);
+  background: var(--wash);
+  fill: var(--raised);
+  stroke: var(--text-3);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.tour-drawing .quiet {
+  stroke: var(--line);
+  stroke-width: 4;
+}
+
+.tour-drawing .lead {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+.tour-drawing .fill {
+  fill: var(--ink);
+  stroke: none;
+}
+
+.tour-drawing .on {
+  stroke: var(--on-ink);
+  stroke-width: 3;
+}

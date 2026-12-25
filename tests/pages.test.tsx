@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { US_KEYMAP } from "../src/actions/keys";
-import { fakeNotices } from "./notices";
+import { fakeMachine, fakeNotices } from "./notices";
 import { Commands } from "../src/commands";
 import { Shell } from "../src/shell/Shell";
 import type { system } from "../src/shell/system";
@@ -194,6 +194,7 @@ describe("ekranda", () => {
     setMenu: nothing,
     onMenu: listen,
     onCloseRequested: listen,
+    ...fakeMachine(),
     setZoom: nothing,
     notices: fakeNotices(),
     quickKey: nothing,

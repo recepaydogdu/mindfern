@@ -34,13 +34,13 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
   const pinned = tree.space.pinned();
   return (
     <>
-      <button type="button" className="sidebar-search" onClick={onSearch}>
+      <button type="button" className="sidebar-search" data-tour="search" onClick={onSearch}>
         <MagnifyingGlass aria-hidden />
         <span>{t("action.search")}</span>
         {searchKeys && <span aria-hidden>{searchKeys}</span>}
       </button>
       <div className="sidebar-scroll" data-scroll>
-        <button type="button" className="row icon-row" aria-current={homeOpen ? "page" : undefined} onClick={onHome}>
+        <button type="button" className="row icon-row" data-tour="home" aria-current={homeOpen ? "page" : undefined} onClick={onHome}>
           <House aria-hidden />
           {t("home.title")}
           {waiting && (
@@ -90,7 +90,7 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
             ))}
           </section>
         )}
-        <div className="sidebar-heading">
+        <div className="sidebar-heading" data-tour="pages">
           <h2>{t("sidebar.pages")}</h2>
           <button type="button" className="icon-button" aria-label={t("sidebar.new")} onClick={onNew}>
             <Plus />
@@ -130,7 +130,7 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
         )}
       </div>
       <footer className="sidebar-foot">
-        <button type="button" className="row icon-row" onClick={onSettings}>
+        <button type="button" className="row icon-row" data-tour="settings" onClick={onSettings}>
           <GearSix aria-hidden />
           {t("settings.title")}
         </button>

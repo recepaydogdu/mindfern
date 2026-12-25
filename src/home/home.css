@@ -29,7 +29,23 @@
   list-style: none;
 }
 
-.home > header > p {
+.home-hello {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.home-hello img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+
+.home-hello .buddy {
+  margin-inline-start: auto;
+}
+
+.home > header p {
   color: var(--text-2);
   font-size: 15px;
 }

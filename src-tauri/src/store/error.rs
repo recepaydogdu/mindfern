@@ -11,6 +11,8 @@ pub enum ErrorKind {
     Corrupt,
     /// Veri daha yeni bir Mindfern sürümüyle yazılmış.
     TooNew,
+    /// Notların klasörü yerinde değil; disk takılı olmayabilir.
+    Missing,
     /// İstek kurallara uymuyor; yeniden denemek işe yaramaz.
     Invalid,
     /// Geçici olabilir; yeniden denenir.

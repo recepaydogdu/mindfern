@@ -1,4 +1,5 @@
 import { addDays, dayId } from "../editor/dates";
+import { firstDayOfWeek } from "../i18n/region";
 import type { Json, Page } from "../store/types";
 import { fold } from "../ui/Menu";
 import { canPlace,
@@ -53,15 +54,6 @@ export interface Context {
   fields: Field[];
   language: string;
   now: Date;
-}
-
-/** Haftanın ilk günü: 1 pazartesi, 7 pazar. */
-export function firstDayOfWeek(language: string): number {
-  const locale = new Intl.Locale(language) as Intl.Locale & {
-    getWeekInfo?: () => { firstDay: number };
-    weekInfo?: { firstDay: number };
-  };
-  return (locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1;
 }
 
 export function weekStart(date: Date, language: string): Date {

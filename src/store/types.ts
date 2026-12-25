@@ -52,9 +52,9 @@ export interface FileInfo {
   size: number;
 }
 
-export type ErrorKind = "full" | "corrupt" | "tooNew" | "invalid" | "other";
+export type ErrorKind = "full" | "corrupt" | "tooNew" | "missing" | "invalid" | "other";
 
-const kinds: readonly unknown[] = ["full", "corrupt", "tooNew", "invalid", "other"];
+const kinds: readonly unknown[] = ["full", "corrupt", "tooNew", "missing", "invalid", "other"];
 
 export function errorKind(error: unknown): ErrorKind {
   const kind = (error as { kind?: unknown } | null)?.kind;

@@ -76,7 +76,7 @@ import { EditorView } from "../editor/EditorView";
 import { countText, linkMention, pageLink, readPageLink, summarize, type StoredContent, toStored, type EditorBlock } from "../editor/format";
 import type { Editor } from "../editor/schema";
 import { type Language, LanguageContext, useTranslate } from "../i18n";
-import { Settings } from "../settings/Settings";
+import { Settings, type Tab } from "../settings/Settings";
 import { readTrashDays, TRASH_DAYS } from "../settings/trash";
 import { newCover, PAGE_FONTS, readCover, readStyle } from "../store/look";
 import type { Json, Page } from "../store/types";
@@ -123,6 +123,16 @@ import { RowPeek } from "./RowPeek";
 import { SaveNotice } from "./SaveNotice";
 import { WholePage } from "./WholePage";
 import { Sidebar } from "./Sidebar";
+import { useLogin } from "./useLogin";
+import { countPages } from "./countPages";
+import { readRegion, setRegion } from "../i18n/region";
+import { MAIL, mailAddress, readMail } from "../settings/mail";
+import { lookOfNew, NEW_PAGE, readNewPage, ROWS_OPEN, type RowsOpen } from "../settings/newPage";
+import { PROFILE, readProfile } from "../settings/profile";
+import { canPlay, Intro } from "../welcome/Intro";
+import { buildStart, buildSuggested } from "../welcome/startPage";
+import { Tour } from "../welcome/Tour";
+import { Welcome } from "../welcome/Welcome";
 import { system as realSystem } from "./system";
 import { TrashView } from "./TrashView";
 import { shownInTree, type Target, treeChildren } from "./tree";
@@ -135,7 +145,8 @@ interface Props {
 }
 
 type Overlay =
-  | { name: "settings" }
+  | { name: "settings"; first?: Tab }
+  | { name: "welcome" | "tour" }
   | { name: "menu" | "pageMenu" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
   | { name: "search" | "week" }
   | { name: "present" | "prompter" | "study"; id: string }
@@ -172,16 +183,31 @@ function useStable<T extends Record<string, (...args: never[]) => unknown>>(func
 }
 
 export function Shell(props: Props) {
+  const { space } = props;
+  useSyncExternalStore(space.subscribe, () => space.version, () => space.version);
+  const chosen = space.setting(LANGUAGE);
+  const language = chosen === "tr" || chosen === "en" ? chosen : props.language;
+  // Çocuklar çizilmeden önce kurulur; saat ve hafta yazan her yer aynı seçimi görür.
+  setRegion(readRegion(space.setting(CLOCK), space.setting(WEEK)));
+  useLayoutEffect(() => void (document.documentElement.lang = language), [language]);
   return (
-    <LanguageContext value={props.language}>
-      <ShellBody {...props} />
+    <LanguageContext value={language}>
+      <ShellBody {...props} language={language} />
     </LanguageContext>
   );
 }
 
+/** Kullanıcının seçtiği dil; yoksa bilgisayarın dili kullanılır. */
+const LANGUAGE = "language";
+const CLOCK = "clock";
+const WEEK = "week";
+/** İlk açılış bitti ya da atlandı. */
+const WELCOMED = "welcomed";
+
 const TABS = "tabs";
 /** Açılışta ana sayfa mı, son sayfa mı gelsin? */
 const OPENING = "opening";
+const WORD_COUNT = "wordCount";
 /** Geri yüklemenin sonucu, uygulama yeniden açılınca gösterilir. */
 const RESTORED = "restored";
 
@@ -199,7 +225,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   /** Yanda açık duran sayfa ve gezdikleri. */
   const [beside, setBeside] = useState<History>();
   const [focused, setFocused] = useState(false);
-  const [overlay, setOverlay] = useState<Overlay>();
+  const [overlay, setOverlay] = useState<Overlay | undefined>(() => (space.setting(WELCOMED) === undefined && !space.livePages().length && !space.trash().length ? { name: "welcome" } : undefined));
   const [toast, setToast] = useState<ToastMessage>();
   const [focusTitle, setFocusTitle] = useState({ id: "", count: 0 });
   const [find, setFind] = useState({ page: "", count: 0 });
@@ -256,6 +282,14 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const [shownMode, setShownMode] = useState<Mode>("light");
   const savedLook = space.setting("look");
   const look = useMemo(() => readLook(savedLook), [savedLook]);
+  const [intro, setIntro] = useState(() => look.intro && look.motion && canPlay());
+  const endIntro = useCallback(() => setIntro(false), []);
+  const region = readRegion(space.setting(CLOCK), space.setting(WEEK));
+  /** Seçilen saat ya da hafta değişince tarih yazan editörler de yeniden çizilsin. */
+  const regionKey = `${region.clock} ${region.week}`;
+  const rowsOpen: RowsOpen = space.setting(ROWS_OPEN) === "page" ? "page" : "side";
+  const newPageLook = () => lookOfNew(readNewPage(space.setting(NEW_PAGE)));
+  const login = useLogin(system, overlay?.name === "settings");
   const setMode = (choice: ModeChoice) => space.putSetting("mode", choice);
   const setLook = (change: Partial<Look>) => space.putSetting("look", { ...look, ...change });
   const savedZoom = space.setting("zoom");
@@ -271,6 +305,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     setPanel(undefined);
     setPeeked((old) => ({ id, title: title ? old.title + 1 : old.id === id ? old.title : 0 }));
   };
+  /** Satır, ayarda seçildiği gibi yanda ya da bütün sayfada açılır. */
+  const openRow = (id: string, title = false) => (rowsOpen === "page" ? go(id, { title }) : openPeek(id, title));
   /** Son tıklamanın nereden geldiği ve nereye açılacağı: ⌘ yeni sekme, ⌥ yanda, düz tıklama olduğu bölmede. */
   const intent = useIntent();
   const openInTab = (id: string | null) => {
@@ -306,7 +342,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     const inside = readPageLink(href);
     if (inside) openPage(inside.page, inside.block);
     else if (followTimeLink(href)) return;
-    else system.openUrl(href).catch(() => setToast({ text: t("editor.linkFailed") }));
+    else system.openUrl(mailAddress(href, readMail(space.setting(MAIL)))).catch(() => setToast({ text: t("editor.linkFailed") }));
   };
   const addTo: Documents["onFiles"] = (editor, files, at) =>
     void addFiles(
@@ -320,21 +356,31 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     if (parent && space.page(parent)?.kind === DATABASE) {
       if (space.page(parent)!.locked) return setToast({ text: t("database.locked") });
       goTo(parent);
-      return openPeek(commands.addRow(parent), true);
+      return openRow(commands.addRow(parent), true);
     }
     const show = (id: string) => {
       if (parent) setExpanded(space, parent, true);
       open(id, true);
     };
     const template = ownTemplate(space, PAGE_TEMPLATE);
-    if (!template) return show(commands.createPage({ parent }));
+    if (!template) return show(commands.createPage({ parent, ...newPageLook() }));
     seedOf(space, template).then(
       (seed) => show(commands.plant(seed, { parent, title: "" })),
       (error) => {
         console.error("Şablon okunamadı", error);
-        show(commands.createPage({ parent }));
+        show(commands.createPage({ parent, ...newPageLook() }));
       },
     );
+  };
+  const finishWelcome = ({ name, topics, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
+    space.putSetting(WELCOMED, true);
+    if (name) space.putSetting(PROFILE, { ...readProfile(space.setting(PROFILE)), name });
+    closeOverlay();
+    if (skipped) return;
+    const start = commands.plant(buildStart(language === "tr", shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined));
+    for (const seed of buildSuggested(topics, language === "tr")) commands.plant(seed);
+    openPage(start);
+    setOverlay({ name: "tour" });
   };
   const useTemplate = (seed: Seed, parent: string | null = null) => openPage(commands.plant(seed, { parent }));
   const templateSeed = useCallback((id: string) => seedOf(space, id), [space]);
@@ -681,7 +727,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   quick.current = {
     setup: () => {
       const { target, draft } = readQuick(space.setting(QUICK));
-      void system.emit("quick", "quick-setup", { look, mode, target: readTarget(target), draft });
+      void system.emit("quick", "quick-setup", { language, region, look, mode, target: readTarget(target), draft });
     },
     save: async ({ id, text, target }) => {
       const done = await capture.save(text, target).catch((error) => console.error("Hızlı not eklenemedi", error));
@@ -730,6 +776,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const dailyParent = savedDaily === "" || (typeof savedDaily === "string" && space.isLive(savedDaily)) ? savedDaily : null;
 
   const spellcheck = space.setting("spellcheck") !== false;
+  const ownLanguage = space.setting(LANGUAGE);
+  const savedLanguage = ownLanguage === "tr" || ownLanguage === "en" ? ownLanguage : "system";
   const actionsForEditor = useStable({
     subscribe: space.subscribe,
     page: (id: string) => space.page(id),
@@ -766,7 +814,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         return true;
       }
       const base = space.page(template);
-      openPeek(commands.addRow(id, { template: base?.trashed_at === null ? template : undefined }), true);
+      openRow(commands.addRow(id, { template: base?.trashed_at === null ? template : undefined }), true);
       return true;
     },
     openFile: (id: string, name: string) =>
@@ -792,7 +840,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       return [...recent, ...space.livePages().filter(({ id }) => !seen.has(id))].filter(({ id, template }) => id !== from && !template);
     },
     createIn: (parent: string | null, title: string) => {
-      const id = commands.createPage({ parent, title });
+      const id = commands.createPage({ parent, title, ...newPageLook() });
       if (parent) setExpanded(space, parent, true);
       return id;
     },
@@ -814,11 +862,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     createPage: (title: string) => actionsForEditor.createIn(id ?? null, title),
     createDatabase: (view: "table" | "board" | "calendar") => actionsForEditor.createDatabaseIn(id ?? null, view),
   });
-  const host = useMemo(() => hostFor(page?.id), [actionsForEditor, documents, language, spellcheck, page?.id]);
-  const sideHost = useMemo(() => hostFor(side?.id), [actionsForEditor, documents, language, spellcheck, side?.id]);
-  const peekHost = useMemo(() => hostFor(peek?.id), [actionsForEditor, documents, language, spellcheck, peek?.id]);
+  const host = useMemo(() => hostFor(page?.id), [actionsForEditor, documents, language, regionKey, spellcheck, page?.id]);
+  const sideHost = useMemo(() => hostFor(side?.id), [actionsForEditor, documents, language, regionKey, spellcheck, side?.id]);
+  const peekHost = useMemo(() => hostFor(peek?.id), [actionsForEditor, documents, language, regionKey, spellcheck, peek?.id]);
   const rowActions = useStable({
-    peek: openPeek,
+    peek: openRow,
     notify: (text: string, undo?: () => void) => setToast({ text, action: undo && { label: t("action.undo"), run: undo } }),
     rowMenu: (id: string, anchor: Anchor) => setOverlay({ name: "rowMenu", id, anchor }),
     save: (name: string, content: string | TextFile[]) =>
@@ -839,7 +887,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   });
   const databaseHost = useMemo<DatabaseHost>(
     () => ({ ...rowActions, space, commands, calendars, language, openLink: actionsForEditor.openLink, openFile: actionsForEditor.openFile }),
-    [rowActions, actionsForEditor, space, commands, calendars, language],
+    [rowActions, actionsForEditor, space, commands, calendars, language, regionKey],
   );
   // Yazının dışına bırakılan dosya pencerede açılıp uygulamanın yerini almasın.
   useEffect(() => {
@@ -1091,7 +1139,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                     run: () => {
                       // Üstü kapalıysa yeni alt görev görünmez kalmasın diye yanda açılır.
                       const siblings = space.children(row.parent);
-                      openPeek(commands.addRow(row.parent!, { under: id, index: siblings.length }), true);
+                      openRow(commands.addRow(row.parent!, { under: id, index: siblings.length }), true);
                     },
                   },
                 ]),
@@ -1234,7 +1282,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       <PageView
         page={page}
         notes={notesButton}
-        info={<PageInfo page={page} facts={pane.facts} language={language} />}
+        info={<PageInfo page={page} facts={pane.facts} language={language} counts={space.setting(WORD_COUNT) !== false} />}
         plain={look.plain}
         commands={commands}
         focusTitle={focusCount}
@@ -1423,6 +1471,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                 blocks={openTasks}
                 calendars={calendars}
                 hidden={homeHidden}
+                buddy={look.buddy}
                 onCapture={(text, kind) => captureNote(text, { kind })}
                 onOpen={openPage}
                 onNote={(id, note) => showPanel(id, "notes", note)}
@@ -1512,7 +1561,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           space={space}
           language={language}
           onOpen={open}
-          onCreate={(title) => open(commands.createPage({ title }), true)}
+          onCreate={(title) => open(commands.createPage({ title, ...newPageLook() }), true)}
           onClose={() => setOverlay(undefined)}
         />
       )}
@@ -1548,12 +1597,19 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       )}
       {overlay?.name === "settings" && (
         <Settings
+          first={overlay.first}
           appearance={{
             mode,
             shownMode,
             look,
             onMode: setMode,
             onLook: setLook,
+            onIntro: () => {
+              if (canPlay()) {
+                closeOverlay();
+                setIntro(true);
+              } else setToast({ text: t("look.intro.still") });
+            },
             onReset: () => {
               space.putSetting("look", {});
               setMode("system");
@@ -1593,28 +1649,65 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           keymap={keymap}
           onChange={(next) => space.putSetting("shortcuts", next as NonNullable<Json>)}
           onRecording={setRecording}
-          opening={space.setting(OPENING) === "last" ? "last" : "home"}
-          onOpening={(opening) => space.putSetting(OPENING, opening)}
-          daily={dailyParent}
-          onDaily={(parent) => space.putSetting(DAILY_PARENT, parent ?? false)}
-          templates={space.templates().map(({ id, title }) => ({ id, title: title || t("page.untitled") }))}
-          pageTemplate={ownTemplate(space, PAGE_TEMPLATE)}
-          dailyTemplate={ownTemplate(space, DAILY_TEMPLATE)}
-          onTemplate={(which, id) => space.putSetting(which === "page" ? PAGE_TEMPLATE : DAILY_TEMPLATE, id ?? false)}
-          dailyChoices={space
-            .livePages()
-            .filter(({ kind, template, parent }) => kind === "page" && !template && (parent === null || space.page(parent)?.kind !== DATABASE))
-            .map(({ id, title }) => ({ id, title: title || t("page.untitled") }))
-            .sort((a, b) => a.title.localeCompare(b.title, language))}
-          spellcheck={spellcheck}
-          onSpellcheck={(on) => space.putSetting("spellcheck", on)}
-          sidebarHidden={readHidden(space.setting(SIDEBAR_HIDDEN))}
-          onSidebarHidden={(parts) => space.putSetting(SIDEBAR_HIDDEN, parts)}
-          trashDays={trashDays}
-          expired={(days) => commands.expired(days).reduce((sum, { inside }) => sum + 1 + inside.length, 0)}
-          onTrashDays={(days) => {
-            space.putSetting(TRASH_DAYS, days);
-            commands.eraseExpired(days);
+          pages={{
+            language: savedLanguage,
+            // Bekleyen yazılar eski dilde açık editörlerden önce kaydedilir; editörler yeni dilde yeniden kurulur.
+            onLanguage: (choice) => void space.saver.flush().then(() => space.putSetting(LANGUAGE, choice)),
+            region,
+            onRegion: ({ clock, week }) => {
+              if (clock) space.putSetting(CLOCK, clock);
+              if (week) space.putSetting(WEEK, week);
+            },
+            login: login.state,
+            onLogin: (on) => void login.set(on).catch((error) => {
+              console.error("Girişte başlatma değişmedi", error);
+              setToast({ text: t("settings.login.failed") });
+            }),
+            onLoginSettings: () => void system.login.settings(),
+            opening: space.setting(OPENING) === "last" ? "last" : "home",
+            onOpening: (opening) => space.putSetting(OPENING, opening),
+            onTour: () => setOverlay({ name: "tour" }),
+            newPage: readNewPage(space.setting(NEW_PAGE)),
+            onNewPage: (change) => space.putSetting(NEW_PAGE, { ...readNewPage(space.setting(NEW_PAGE)), ...change }),
+            rows: rowsOpen,
+            onRows: (rows) => space.putSetting(ROWS_OPEN, rows),
+            daily: dailyParent,
+            onDaily: (parent) => space.putSetting(DAILY_PARENT, parent ?? false),
+            templates: space.templates().map(({ id, title }) => ({ id, title: title || t("page.untitled") })),
+            pageTemplate: ownTemplate(space, PAGE_TEMPLATE),
+            dailyTemplate: ownTemplate(space, DAILY_TEMPLATE),
+            onTemplate: (which, id) => space.putSetting(which === "page" ? PAGE_TEMPLATE : DAILY_TEMPLATE, id ?? false),
+            dailyChoices: space
+              .livePages()
+              .filter(({ kind, template, parent }) => kind === "page" && !template && (parent === null || space.page(parent)?.kind !== DATABASE))
+              .map(({ id, title }) => ({ id, title: title || t("page.untitled") }))
+              .sort((a, b) => a.title.localeCompare(b.title, language)),
+            spellcheck,
+            onSpellcheck: (on) => space.putSetting("spellcheck", on),
+            wordCount: space.setting(WORD_COUNT) !== false,
+            onWordCount: (on) => space.putSetting(WORD_COUNT, on),
+            sidebarHidden: readHidden(space.setting(SIDEBAR_HIDDEN)),
+            onSidebarHidden: (parts) => space.putSetting(SIDEBAR_HIDDEN, parts),
+            trashDays,
+            expired: (days) => commands.expired(days).reduce((sum, { inside }) => sum + 1 + inside.length, 0),
+            onTrashDays: (days) => {
+              space.putSetting(TRASH_DAYS, days);
+              commands.eraseExpired(days);
+            },
+          }}
+          mail={{ mail: readMail(space.setting(MAIL)), onMail: (change) => space.putSetting(MAIL, { ...readMail(space.setting(MAIL)), ...change }) }}
+          profile={{
+            profile: readProfile(space.setting(PROFILE)),
+            onProfile: (change) => space.putSetting(PROFILE, JSON.parse(JSON.stringify({ ...readProfile(space.setting(PROFILE)), ...change })) as NonNullable<Json>),
+          }}
+          storage={{
+            language,
+            place: system.place,
+            counts: countPages(space),
+            onMove: async (chosen) => {
+              if (!(await space.saver.flush())) throw new Error("bekleyen kayıt yazılamadı");
+              return system.place.move(chosen);
+            },
           }}
           onClose={closeOverlay}
         />
@@ -1668,6 +1761,9 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           onClose={closeOverlay}
         />
       )}
+      {overlay?.name === "welcome" && !intro && <Welcome language={language} look={look} mode={mode} shownMode={shownMode} onLook={setLook} onMode={setMode} onDone={finishWelcome} />}
+      {overlay?.name === "tour" && <Tour buddy={look.buddy} onClose={closeOverlay} />}
+      {intro && <Intro onDone={endIntro} />}
       <MissedCard list={reminders.missed.filter(({ row }) => space.isLive(row.id))} language={language} onAnswer={reminders.answer} onClose={reminders.clearMissed} />
       <WarmLight when={look.warm} />
       <Toast message={toast} onClose={closeToast} />

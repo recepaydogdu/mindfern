@@ -4,6 +4,7 @@
 pub mod backup;
 mod error;
 mod fold;
+pub mod place;
 mod search;
 
 use rusqlite::{params, types::Value as Sql, Connection, OptionalExtension, Transaction};
@@ -684,6 +685,19 @@ fn migrate(db: &mut Connection, dir: &Path) -> Result<()> {
 fn digest(bytes: &[u8]) -> String {
     let sum = Sha256::digest(bytes);
     sum.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn digest_file(path: &Path) -> Result<String> {
+    let mut sum = Sha256::new();
+    let mut file = File::open(path)?;
+    let mut part = vec![0; 1 << 20];
+    loop {
+        match std::io::Read::read(&mut file, &mut part)? {
+            0 => break,
+            size => sum.update(&part[..size]),
+        }
+    }
+    Ok(sum.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Önce yanına yazar, sonra yerine koyar; yarım dosya kalmaz.

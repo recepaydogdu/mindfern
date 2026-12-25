@@ -1,8 +1,8 @@
-import { Check } from "@phosphor-icons/react";
 import { type MessageKey, useTranslate } from "../i18n";
 import { CHOICES, type Choices, choosePaper, currentPaper, INKS, type Look, PAPERS, type PaperId } from "../theme/look";
 import type { Mode, ModeChoice } from "../theme/mode";
 import { Segments, Select, SettingRow, Switch } from "../ui/Controls";
+import { Papers } from "./Papers";
 
 export const APPEARANCE_KEYS: MessageKey[] = [
   "settings.mode",
@@ -20,6 +20,8 @@ export const APPEARANCE_KEYS: MessageKey[] = [
   "look.width",
   "look.compact",
   "look.motion",
+  "look.intro",
+  "look.buddy",
   "look.reset",
   ...PAPERS.map(({ id }) => `paper.${id}` as const),
 ];
@@ -35,9 +37,10 @@ export interface AppearanceProps {
   onMode: (mode: ModeChoice) => void;
   onLook: (change: Partial<Look>) => void;
   onReset: () => void;
+  onIntro: () => void;
 }
 
-export function Appearance({ mode, shownMode, look, onMode, onLook, onReset }: AppearanceProps) {
+export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onIntro }: AppearanceProps) {
   const t = useTranslate();
   const options = <K extends keyof Choices>(key: K) =>
     (CHOICES[key] as readonly unknown[] as readonly Choices[K][]).map((value) => ({ value, label: t(`look.${key}.${value}` as MessageKey) }));
@@ -68,27 +71,7 @@ export function Appearance({ mode, shownMode, look, onMode, onLook, onReset }: A
       <h3 className="settings-group" id="paper-label">
         {t("look.paper")}
       </h3>
-      <div className="papers" role="radiogroup" aria-labelledby="paper-label">
-        {PAPERS.map((item) => (
-          <label key={item.id}>
-            <input type="radio" name="paper" checked={paper === item.id} onChange={() => pickPaper(item.id)} />
-            <span
-              className="paper-preview"
-              data-paper={item.id}
-              data-mode={"dark" in item ? "dark" : shownMode}
-              aria-hidden
-            >
-              <span className="paper-sheet" data-lines={"lines" in item ? item.lines : "plain"}>
-                <i />
-                <i />
-                <i />
-                <Check weight="bold" />
-              </span>
-            </span>
-            {t(`paper.${item.id}`)}
-          </label>
-        ))}
-      </div>
+      <Papers value={paper} shownMode={shownMode} labelId="paper-label" onPick={pickPaper} />
       <ul className="settings-list">
         <SettingRow label={t("look.darkPaper")} help={t("look.darkPaper.help")}>
           {(id) => (
@@ -209,6 +192,19 @@ export function Appearance({ mode, shownMode, look, onMode, onLook, onReset }: A
         </SettingRow>
         <SettingRow label={t("look.motion")} help={t("look.motion.help")}>
           {(id) => <Switch labelId={id} on={look.motion} onChange={(motion) => onLook({ motion })} />}
+        </SettingRow>
+        <SettingRow label={t("look.intro")} help={t("look.intro.help")}>
+          {(id) => (
+            <>
+              <button type="button" className="button" aria-describedby={id} disabled={!look.motion} onClick={onIntro}>
+                {t("settings.show")}
+              </button>
+              <Switch labelId={id} on={look.intro} onChange={(intro) => onLook({ intro })} />
+            </>
+          )}
+        </SettingRow>
+        <SettingRow label={t("look.buddy")} help={t("look.buddy.help")}>
+          {(id) => <Switch labelId={id} on={look.buddy} onChange={(buddy) => onLook({ buddy })} />}
         </SettingRow>
         <SettingRow label={t("look.reset")}>
           {(id) => (

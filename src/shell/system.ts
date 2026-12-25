@@ -5,6 +5,9 @@ import type { Keymap } from "../actions/keys";
 import type { menuSpec } from "../actions/menu";
 import type { QuickEvents } from "../home/quickLink";
 import type { Allowed, Notice } from "../reminders/plan";
+import type { PlaceFit, PlaceInfo } from "../store/backend";
+
+export type LoginState = "on" | "off" | "waiting" | "unsupported";
 
 /** Pencere, menü ve klavye için sistemden istenenler. */
 export const system = {
@@ -35,6 +38,23 @@ export const system = {
     answers: () => invoke<{ page: string; action: string }[]>("notice_answers"),
     onAnswer: (run: () => void) => listen("notice-answer", run),
     settings: () => invoke<void>("notice_settings"),
+  },
+  /** Bilgisayar açılınca başlatma. */
+  login: {
+    state: () => invoke<LoginState>("login_state"),
+    set: (on: boolean) => invoke<LoginState>("login_set", { on }),
+    settings: () => invoke<void>("login_settings"),
+  },
+  /** Notların durduğu klasör. */
+  place: {
+    info: () => invoke<PlaceInfo>("place_info"),
+    reveal: () => invoke<void>("place_reveal"),
+    /** Sistemin klasör penceresi; vazgeçilirse boş döner. */
+    choose: (action: string) => invoke<string | null>("place_choose", { action }),
+    /** `null` asıl klasördür. */
+    check: (chosen: string | null) => invoke<{ path: string; fit: PlaceFit }>("place_check", { chosen }),
+    move: (chosen: string | null) => invoke<boolean>("place_move", { chosen }),
+    onProgress: (run: (percent: number) => void) => listen<number>("place-progress", (event) => run(event.payload)),
   },
   setZoom: (factor: number) => getCurrentWebview().setZoom(factor),
 };

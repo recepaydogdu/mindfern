@@ -36,11 +36,11 @@ export function logActivity(all: Activity, change: { done?: number; page?: strin
   };
 }
 
-/** Pazartesiden pazara, `ago` hafta önceki günler. */
-export function weekDays(now: Date, ago = 0): string[] {
+/** `ago` hafta önceki yedi gün. `first` haftanın ilk günüdür: 1 pazartesi, 7 pazar. */
+export function weekDays(now: Date, ago = 0, first = 1): string[] {
   const today = dayDate(dayId(now));
-  const monday = addDays(today, -((today.getDay() + 6) % 7) - 7 * ago);
-  return Array.from({ length: 7 }, (_, i) => dayId(addDays(monday, i)));
+  const start = addDays(today, -((today.getDay() - (first % 7) + 7) % 7) - 7 * ago);
+  return Array.from({ length: 7 }, (_, i) => dayId(addDays(start, i)));
 }
 
 export interface Week {
@@ -51,16 +51,16 @@ export interface Week {
   busiest?: string;
 }
 
-export function readWeek(all: Activity, now: Date, ago: number, exists: (page: string) => boolean): Week {
+export function readWeek(all: Activity, now: Date, ago: number, exists: (page: string) => boolean, first = 1): Week {
   const doneOn = (day: string) => all[day]?.done ?? 0;
-  const days = weekDays(now, ago);
+  const days = weekDays(now, ago, first);
   const pages = new Map<string, number>();
   for (const day of days) for (const [id, times] of Object.entries(all[day]?.pages ?? {})) if (exists(id)) pages.set(id, (pages.get(id) ?? 0) + times);
   const sum = (list: string[]) => list.reduce((total, day) => total + doneOn(day), 0);
   return {
     days: days.map((day) => ({ day, done: doneOn(day) })),
     done: sum(days),
-    before: sum(weekDays(now, ago + 1)),
+    before: sum(weekDays(now, ago + 1, first)),
     busiest: [...pages].sort((a, b) => b[1] - a[1])[0]?.[0],
   };
 }

@@ -10,7 +10,7 @@ interface Props {
 
 /** Notlar açılamadığında görünür. Hiçbir düğme veri silmez. */
 export function Recovery({ language, kind, onRetry, onStartFresh }: Props) {
-  const reason = kind === "corrupt" || kind === "tooNew" ? kind : "other";
+  const reason = kind === "invalid" ? "other" : kind;
   return (
     <main className="recovery" data-tauri-drag-region>
       <div className="recovery-card" role="alert">
@@ -23,6 +23,11 @@ export function Recovery({ language, kind, onRetry, onStartFresh }: Props) {
           {reason === "corrupt" && (
             <button type="button" className="button" onClick={onStartFresh}>
               {translate(language, "recover.fresh")}
+            </button>
+          )}
+          {reason === "missing" && (
+            <button type="button" className="button" onClick={onStartFresh}>
+              {translate(language, "recover.here")}
             </button>
           )}
         </div>

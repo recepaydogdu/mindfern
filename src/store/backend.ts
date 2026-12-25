@@ -6,6 +6,10 @@ export type Attachment = { path: string; id: string };
 /** Geri gelen sayfalar, eski hâli geçmişine eklenenler ve bulunamayan ekler. */
 export type Restored = { pages: number; kept: number; missing_files: number };
 
+/** Notların klasörü ve kapladığı yer, bayt olarak. */
+export type PlaceInfo = { path: string; moved: boolean; database: number; files: number; file_count: number; backups: number };
+export type PlaceFit = "good" | "same" | "used" | "cloud" | "closed";
+
 const UPLOAD_STEP = 8 * 1024 * 1024;
 
 /** Rust çekirdeğinin arayüze açtığı depolama işleri. */

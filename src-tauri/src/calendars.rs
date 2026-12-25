@@ -112,7 +112,7 @@ async fn run<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(&Path) -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    let dir = app.state::<Data>().dir.clone();
+    let dir = app.state::<Data>().dir();
     spawn_blocking(move || work(&dir)).await.map_err(other)?
 }
 

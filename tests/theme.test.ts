@@ -21,6 +21,43 @@ describe("tema", () => {
     expect(contrast(colors["on-ink"]!, colors.ink!), "on-ink / ink").toBeGreaterThanOrEqual(4.5);
   });
 
+  const tagsOf = (mode: string) => {
+    const block = css.match(new RegExp(`\\n\\[data-mode="${mode}"\\] \\{([^}]*)\\}`))![1]!;
+    return Object.fromEntries([...block.matchAll(/--(tag-\w+(?:-fill)?): (#\w{6});/g)].map((m) => [m[1]!, m[2]!]));
+  };
+  /** `top` renginin `by` kadarı `under` üstüne sürülür. */
+  const over = (top: string, under: string, by: number) => {
+    const parts = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+    return `#${parts(top).map((value, i) => Math.round(value * by + parts(under)[i]! * (1 - by)).toString(16).padStart(2, "0")).join("")}`;
+  };
+
+  it("etiket, uyarı ve vurgu üstündeki yazı her zeminde en az 4,5:1 okunur", () => {
+    const low: string[] = [];
+    const check = (name: string, front: string, back: string) => {
+      const ratio = contrast(front, back);
+      if (ratio < 4.5) low.push(`${name} ${ratio.toFixed(2)}`);
+    };
+    for (const { name, colors } of papers) {
+      const tags: Record<string, string> = { ...tagsOf(name.split(" ")[1]!), ...(Object.fromEntries(Object.entries(colors).filter(([key]) => key.startsWith("tag-"))) as Record<string, string>) };
+      const names = Object.keys(tags).filter((tag) => !tag.endsWith("-fill"));
+      expect(names).toHaveLength(9);
+      for (const ground of ["paper", "raised"]) {
+        const back = colors[ground]!;
+        for (const text of ["text", "text-2", "text-3", "ink"]) check(`${name} ${text} / ${ground}`, colors[text]!, back);
+        for (const text of ["text", "text-2", "text-3"]) check(`${name} ${text} / ${ground} yıkama`, colors[text]!, over(colors.text!, back, 0.09));
+        for (const tag of names) {
+          check(`${name} ${tag} / ${ground}`, tags[tag]!, back);
+          // Etiketin yazısı ve zemini database.css'teki karışımlardır; renkli satırın zemini editor.css'teki.
+          check(`${name} ${tag} etiketi / ${ground}`, over(tags[tag]!, colors.text!, 0.45), over(tags[tag]!, back, 0.17));
+          check(`${name} ${tag} zemini / ${ground}`, colors.text!, over(tags[`${tag}-fill`]!, back, 0.24));
+        }
+        check(`${name} vurgu / ${ground}`, colors.text!, over(tags["tag-amber-fill"]!, back, 0.38));
+      }
+      for (const text of ["text", "text-2", "text-3"]) check(`${name} ${text} / masa yıkama`, colors[text]!, over(colors.text!, colors.desk!, 0.09));
+    }
+    expect(low).toEqual([]);
+  });
+
   it("renk değerleri yalnız tema dosyasında durur", () => {
     const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter(
       (f) => /\.(css|tsx?)$/.test(f) && f !== "theme/theme.css",

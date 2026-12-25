@@ -2,6 +2,7 @@ import "./home.css";
 import { CalendarBlank, Check, CheckSquare, FileText, KeyReturn, Sparkle } from "@phosphor-icons/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Language, LanguageContext, useTranslate } from "../i18n";
+import { setRegion } from "../i18n/region";
 import { system } from "../shell/system";
 import { applyLook } from "../theme/look";
 import { watchMode } from "../theme/mode";
@@ -16,15 +17,16 @@ const ICONS = { auto: Sparkle, tasks: CheckSquare, today: CalendarBlank, page: F
 const REPLY_MS = 6000;
 const KEEP_MS = 500;
 
-export function Quick({ language }: { language: Language }) {
+export function Quick({ language: first }: { language: Language }) {
+  const [language, setLanguage] = useState(first);
   return (
     <LanguageContext value={language}>
-      <QuickBody language={language} />
+      <QuickBody language={language} onLanguage={setLanguage} />
     </LanguageContext>
   );
 }
 
-function QuickBody({ language }: { language: Language }) {
+function QuickBody({ language, onLanguage }: { language: Language; onLanguage: (language: Language) => void }) {
   const t = useTranslate();
   const field = useRef<HTMLTextAreaElement>(null);
   const [setup, setSetup] = useState<Pick<QuickEvents["quick-setup"], "look" | "mode">>();
@@ -36,7 +38,10 @@ function QuickBody({ language }: { language: Language }) {
 
   useEffect(() => {
     const listening = [
-      system.listen("quick-setup", ({ look, mode, target, draft }) => {
+      system.listen("quick-setup", ({ language, region, look, mode, target, draft }) => {
+        setRegion(region);
+        onLanguage(language);
+        document.documentElement.lang = language;
         setSetup({ look, mode });
         // Taslak yalnız ilk açılışta gelir; sonra burada yazılan geçerlidir.
         if (filled.current) return;
