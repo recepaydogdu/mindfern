@@ -4,6 +4,7 @@ import { DATABASE, type Field, hasOptions, isDone, newId, type Option, readField
 import { nextTurn, uncheck } from "../database/repeat";
 import { parseValue, textOf } from "../database/values";
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
+import { isSample, samplesOf, withoutSample } from "../samples/mark";
 import type { Json, Page, PagePatch } from "../store/types";
 import { type PageStyle, readStyle } from "../store/look";
 import { SYNCED, type Workspace } from "../store/workspace";
@@ -388,6 +389,7 @@ export class Commands {
         set: {
           ...page,
           ...copiedData(pages[0]!, old, page, ids),
+          style: withoutSample(page.style),
           pinned: false,
           locked: false,
           created_at: now,
@@ -455,6 +457,28 @@ export class Commands {
     const newest = this.space.trash()[0]?.page.trashed_at ?? 0;
     const trashed_at = Math.max(Date.now(), newest + 1);
     return this.run(pages.map((page) => ({ id: page.id, set: { trashed_at } })));
+  }
+
+  /** Örnekten kalan satırları çöpe atar, değişmemiş örnek adı siler. Sayfanın yazısı ayrıca temizlenir. */
+  clearSamples(id: string): Revert {
+    const page = this.requireOpen(id);
+    const untouched = isSample(page);
+    const trashed_at = Math.max(Date.now(), (this.space.trash()[0]?.page.trashed_at ?? 0) + 1);
+    const rows = page.kind === DATABASE ? this.space.children(id).filter(isSample) : [];
+    const named = page.title !== "" && page.title === samplesOf(page)?.title;
+    const changes: Changes = [...rows.map((row) => ({ id: row.id, set: { trashed_at } })), ...(named ? [{ id, set: { title: "" } }] : [])];
+    const revert = changes.length ? this.run(changes) : () => true;
+    return () => {
+      if (!revert()) return false;
+      if (untouched) this.space.markSample(id);
+      return true;
+    };
+  }
+
+  /** Örnek artık kullanıcının kendi sayfasıdır; her yerde sayılır. */
+  keepSamples(id: string): Revert {
+    const pages = [this.requireLive(id), ...this.space.children(id).filter(isSample)];
+    return this.run(pages.map((page) => ({ id: page.id, set: { style: withoutSample(page.style) } })));
   }
 
   /** Birlikte atılanları geri getirir. Üst sayfası artık yoksa en üst düzeyin sonuna koyar. */

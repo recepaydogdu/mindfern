@@ -16,11 +16,13 @@ interface Props<T> {
   focusTitle: number;
   onMenu: (anchor: Anchor) => void;
   notes: NotesButton;
+  /** Örnek sayfadaysa üst çubuğun altındaki satır. */
+  sample?: ReactNode;
   children: (opened: T) => ReactNode;
 }
 
 /** Bütün kâğıdı kaplayan sayfa (tahta, hesap tablosu): adı üst çubuktadır. */
-export function WholePage<T extends object>({ page, opened, commands, tools, untitled, focusTitle, onMenu, notes, children }: Props<T>) {
+export function WholePage<T extends object>({ page, opened, commands, tools, untitled, focusTitle, onMenu, notes, sample, children }: Props<T>) {
   const t = useTranslate();
   const [state, setState] = useState<T | "unreadable" | "failed">();
   const [tries, setTries] = useState(0);
@@ -66,6 +68,7 @@ export function WholePage<T extends object>({ page, opened, commands, tools, unt
         <span className="whole-drag" data-tauri-drag-region />
         <PageTools page={page} commands={commands} onMenu={onMenu} notes={notes} />
       </div>
+      {sample}
       {typeof state === "object" && children(state)}
       {typeof state === "string" && (
         <div className="editor-problem" role="alert">

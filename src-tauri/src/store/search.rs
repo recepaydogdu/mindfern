@@ -20,6 +20,10 @@ pub struct Hit {
     pub inside: bool,
 }
 
+/// "+" ile gelip dokunulmamış örnek sayfa ya da satır. Aramada ve haritada yoktur; kullanıcı
+/// değiştirince arayüz işareti kaldırır. Yazısının örnek kısmı dizine zaten girmez.
+const NOT_SAMPLE: &str = "coalesce(json_extract(host.style, '$.sample'), 0) = 0";
+
 /// Başlığı geçen ama bağlanmamış sayfa.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Mention {
@@ -97,16 +101,16 @@ impl Store {
             return Ok(vec![]);
         }
         let linked = self.links_to(id)?;
-        let mut query = self.db.prepare(
+        let mut query = self.db.prepare(&format!(
             "SELECT host.id, p.kind <> 'synced', s.body, c.text FROM search s
              JOIN pages p ON p.n = s.rowid
              JOIN contents c ON c.page = p.id
              LEFT JOIN links h ON p.kind = 'synced' AND h.target = p.id
              JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN h.source ELSE p.id END
              WHERE search MATCH ?1 AND host.id <> ?2 AND host.trashed_at IS NULL
-               AND host.kind <> 'synced' AND host.template = 0
+               AND host.kind <> 'synced' AND host.template = 0 AND {NOT_SAMPLE}
              ORDER BY host.edited_at DESC, host.id",
-        )?;
+        ))?;
         let phrase = format!("body : \"{}\"", word.replace('"', "\"\""));
         let mut rows = query.query([phrase.as_str(), id])?;
         let mut found: Vec<Mention> = Vec::new();
@@ -256,7 +260,7 @@ impl Store {
              JOIN pages p ON p.n = s.rowid
              LEFT JOIN links l ON p.kind = 'synced' AND l.target = p.id
              JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN l.source ELSE p.id END
-             WHERE {tests} AND host.trashed_at IS NULL AND host.kind <> 'synced'
+             WHERE {tests} AND host.trashed_at IS NULL AND host.kind <> 'synced' AND {NOT_SAMPLE}
              GROUP BY host.id
              ORDER BY tier, host.edited_at DESC, host.id LIMIT {MOST}",
             all_in_title = in_title.join(" AND "),
@@ -323,13 +327,13 @@ impl Store {
     pub fn sources(&self) -> Result<Vec<(String, [i64; 2])>> {
         let found = self
             .db
-            .prepare(
+            .prepare(&format!(
                 "SELECT p.id, p.rev, p.changed_at FROM pages p
                  LEFT JOIN links l ON p.kind = 'synced' AND l.target = p.id
                  JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN l.source ELSE p.id END
-                 WHERE host.trashed_at IS NULL AND host.kind <> 'synced'
+                 WHERE host.trashed_at IS NULL AND host.kind <> 'synced' AND {NOT_SAMPLE}
                  GROUP BY p.id ORDER BY max(host.edited_at) DESC, p.id",
-            )?
+            ))?
             .query_map([], |r| Ok((r.get(0)?, [r.get(1)?, r.get(2)?])))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(found)

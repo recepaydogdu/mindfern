@@ -6,6 +6,7 @@ import { lastDay } from "../calendar/ics";
 import { addDays, dayDate, dayId } from "../editor/dates";
 import { type Item, minuteId, readItems } from "../home/agenda";
 import type { Language, Translate } from "../i18n";
+import { isSample } from "../samples/mark";
 import type { Json, Page } from "../store/types";
 import { isClock } from "../assistant/schedule";
 import type { Workspace } from "../store/workspace";
@@ -98,7 +99,7 @@ export function reminded(space: Workspace): Reminded[] {
       const dates = fields.filter(({ type }) => type === "date");
       if (!dates.length) return [];
       return space.children(database.id).flatMap((row) => {
-        if (row.template) return [];
+        if (row.template || isSample(row)) return [];
         const values = dates.map((field) => valueOf(row, field) as DateValue | undefined).filter((value) => value?.remind !== undefined);
         if (!values.length) return [];
         const done = isDone(row, fields);

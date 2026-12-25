@@ -1,6 +1,7 @@
 import { type StoredContent, readPageLink, pageLink } from "../editor/format";
 import { DATABASE, readFields } from "../database/model";
 import { isFileId } from "../store/look";
+import { withoutSample } from "../samples/mark";
 import type { Json, Page } from "../store/types";
 import { SYNCED, type Workspace } from "../store/workspace";
 
@@ -58,7 +59,7 @@ export async function seedOf(space: Workspace, id: string, below = space.below(i
     }
     const top = i === 0;
     made.push({
-      id: pages[i]!.id, kind, title, icon, cover, position, views, style,
+      id: pages[i]!.id, kind, title, icon, cover, position, views, style: withoutSample(style),
       parent: top || kind === SYNCED ? null : parent,
       // Günlük sayfanın günü ya da satırın değerleri şablona ait değildir.
       props: top ? null : props,

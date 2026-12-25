@@ -582,6 +582,41 @@ fn links_mentions_and_graph() {
 }
 
 #[test]
+fn untouched_samples_are_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let page = |id: &str, title: &str, style: Value| {
+        put(Table::Pages, id, json!({ "title": title, "style": style }))
+    };
+    store
+        .apply(&[
+            page("sample", "Eskişehir örneği", json!({ "sample": true })),
+            content("sample", "Eskişehir treni"),
+            page("mine", "Eskişehir", json!({ "samples": { "title": "" } })),
+            page("plain", "Eskişehir notları", Value::Null),
+        ])
+        .unwrap();
+    let ids = |store: &Store| {
+        let mut ids: Vec<_> = store
+            .search("eskişehir")
+            .unwrap()
+            .into_iter()
+            .map(|hit| hit.id)
+            .collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(ids(&store), ["mine", "plain"]);
+    assert_eq!(store.sources().unwrap().len(), 2);
+    assert!(store.mentions_of("mine").unwrap().is_empty());
+    store
+        .apply(&[page("sample", "Eskişehir örneği", json!({ "wide": true }))])
+        .unwrap();
+    assert_eq!(ids(&store), ["mine", "plain", "sample"]);
+    assert_eq!(store.mentions_of("mine").unwrap().len(), 1);
+}
+
+#[test]
 fn only_real_images_are_recognised() {
     use mindfern_lib::images::mime;
     assert_eq!(mime(b"\x89PNG\r\n\x1a\n...."), Some("image/png"));

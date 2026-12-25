@@ -1,6 +1,7 @@
 import { type DateValue, DATABASE, type Field, isDone, readFields, type Value, valueOf } from "../database/model";
 import { nextDate } from "../database/repeat";
 import { addDays, dayDate, dayId } from "../editor/dates";
+import { isSample } from "../samples/mark";
 import type { OpenTask, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { homesOf } from "./capture";
@@ -35,7 +36,7 @@ export function readItems(space: Workspace): Item[] {
       const date = fields.find(({ type }) => type === "date");
       return space
         .children(database.id)
-        .filter((row) => !row.template)
+        .filter((row) => !row.template && !isSample(row))
         .map((row) => ({ row, database, fields, date, value: date && (valueOf(row, date) as DateValue | undefined), done: isDone(row, fields) }));
     });
 }

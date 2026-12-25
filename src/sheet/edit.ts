@@ -2,7 +2,7 @@ import { parseCsv } from "../database/sheet";
 import { fold } from "../ui/Menu";
 import { type Calc, usedSize } from "./calc";
 import { compare, FUNCTIONS, type SheetFunction } from "./functions";
-import { type Cell, cellAt, type CellStyle, putCells, readSheets, reorderRows, type Sheet, spots, withContent } from "./model";
+import { type Cell, cellAt, type CellStyle, ownCell, putCells, readSheets, reorderRows, type Sheet, spots, withContent } from "./model";
 import { parse, type Ref, refText, shiftRefs, SyntaxProblem, tokenize } from "./parse";
 import { type Area, type Spot } from "./ref";
 import { type Format, Problem, readTyped, show, tidy, type Value } from "./value";
@@ -239,7 +239,7 @@ export function pasteCells(sheet: Sheet, { rows, cols, from, cut, cells }: Clip,
     sheet,
     [...spots(to)].map((spot): [Spot, Cell | undefined] => {
       const [r, c] = [(spot.row - to.top) % rows, (spot.col - to.left) % cols];
-      const cell = cells[r]![c];
+      const cell = cut ? cells[r]![c] : ownCell(cells[r]![c]);
       // Kesilip taşınan formül aynı hücreleri göstermeyi sürdürür.
       return [spot, cell?.f === undefined || cut ? cell : { ...cell, f: shiftRefs(cell.f, spot.row - from.row - r, spot.col - from.col - c) }];
     }),

@@ -15,7 +15,7 @@ const LANGUAGES: LanguageChoice[] = ["system", "tr", "en"];
 
 export const PAGES_KEYS: MessageKey[] = [
   "settings.language", "settings.clock", "settings.week",
-  "settings.newPage.font", "settings.newPage.wide", "settings.newPage.cover", "settings.template.page", "settings.template.daily", "settings.daily", "settings.rows",
+  "settings.newPage.font", "settings.newPage.wide", "settings.newPage.cover", "settings.samples", "settings.template.page", "settings.template.daily", "settings.daily", "settings.rows",
   "settings.spellcheck", "settings.wordCount",
   "settings.login", "settings.opening", "settings.trash", "settings.tour",
   "settings.sidebarView",
@@ -36,6 +36,9 @@ export interface PagesProps {
   onTour: () => void;
   newPage: NewPage;
   onNewPage: (change: Partial<NewPage>) => void;
+  /** "+" örnek isteyip istemediğini sorsun mu? */
+  samples: boolean;
+  onSamples: (ask: boolean) => void;
   rows: RowsOpen;
   onRows: (rows: RowsOpen) => void;
   /** Günlük sayfaların yeri; boş yazı en üst düzey, yokluğu kendi sayfasıdır. */
@@ -87,6 +90,16 @@ export function Pages(props: PagesProps) {
         </SettingRow>
         <SettingRow label={t("settings.newPage.wide")}>{(id) => <Switch labelId={id} on={newPage.wide} onChange={(wide) => onNewPage({ wide })} />}</SettingRow>
         <SettingRow label={t("settings.newPage.cover")}>{(id) => <Switch labelId={id} on={newPage.cover} onChange={(cover) => onNewPage({ cover })} />}</SettingRow>
+        <SettingRow label={t("settings.samples")} help={t("settings.samples.help")}>
+          {(id) => (
+            <Segments
+              labelId={id}
+              value={props.samples ? "ask" : "blank"}
+              options={(["ask", "blank"] as const).map((value) => ({ value, label: t(`settings.samples.${value}`) }))}
+              onChange={(value) => props.onSamples(value === "ask")}
+            />
+          )}
+        </SettingRow>
         {(["page", "daily"] as const).map((which) => (
           <SettingRow key={which} label={t(`settings.template.${which}`)} help={templates.length ? (which === "page" ? t("settings.template.page.help") : undefined) : t("templates.none")}>
             {(id) =>

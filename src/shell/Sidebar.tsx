@@ -6,6 +6,7 @@ import { type Anchor, Menu } from "../ui/Menu";
 import { Mark } from "../ui/Mark";
 import { SpaceMark } from "../spaces/SpaceMark";
 import { spaceName } from "../spaces/spaces";
+import type { SampleKind } from "../samples/build";
 import type { Space } from "../store/types";
 import type { Profile } from "../settings/profile";
 import { NoteList } from "./NoteList";
@@ -22,9 +23,8 @@ interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" |
   onNew: () => void;
   /** Yeni sayfa düğmesinin ipucu, tuşuyla birlikte. */
   newHint: string;
-  onNewDatabase: () => void;
-  onNewBoard: () => void;
-  onNewSheet: () => void;
+  /** "+" menüsü ve listenin altındaki düğmeler; örnek isteyip istemediğini sorar. */
+  onAddNew: (kind: SampleKind) => void;
   onHome: () => void;
   homeOpen: boolean;
   /** Bekleyen iş sayısı. */
@@ -46,7 +46,7 @@ interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" |
   language: Language;
 }
 
-export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, profile, hidden, view, language, ...tree }: Props) {
+export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, onAddNew, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, profile, hidden, view, language, ...tree }: Props) {
   const t = useTranslate();
   const [drag, setDrag] = useState<Drag>();
   const [adding, setAdding] = useState<Anchor>();
@@ -147,19 +147,19 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
         {tree.space.children(null).length === 0 ? <p>{t("sidebar.empty")}</p> : view === "list" ? <NoteList space={tree.space} openId={tree.openId} onOpen={tree.onOpen} onMenu={tree.onMenu} split={split} language={language} label={t("sidebar.pages")} /> : <PageTree {...tree} part={split ? "pages" : "whole"} label={t("sidebar.pages")} drag={drag} setDrag={setDrag} />}
         {!hidden.has("create") && (
           <>
-        <button type="button" className="row icon-row quiet" onClick={onNew}>
+        <button type="button" className="row icon-row quiet" onClick={() => onAddNew("page")}>
           <NotePencil aria-hidden />
           {t("sidebar.new")}
         </button>
-        <button type="button" className="row icon-row quiet" onClick={onNewDatabase}>
+        <button type="button" className="row icon-row quiet" onClick={() => onAddNew("database")}>
           <Table aria-hidden />
           {t("action.newDatabase")}
         </button>
-        <button type="button" className="row icon-row quiet" onClick={onNewBoard}>
+        <button type="button" className="row icon-row quiet" onClick={() => onAddNew("board")}>
           <Presentation aria-hidden />
           {t("action.newBoard")}
         </button>
-        <button type="button" className="row icon-row quiet" onClick={onNewSheet}>
+        <button type="button" className="row icon-row quiet" onClick={() => onAddNew("sheet")}>
           <GridNine aria-hidden />
           {t("action.newSheet")}
         </button>
@@ -197,10 +197,10 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
           anchor={adding}
           onClose={() => setAdding(undefined)}
           items={[
-            { id: "page", icon: <NotePencil />, label: t("sidebar.new"), run: onNew },
-            { id: "database", icon: <Table />, label: t("action.newDatabase"), run: onNewDatabase },
-            { id: "board", icon: <Presentation />, label: t("action.newBoard"), run: onNewBoard },
-            { id: "sheet", icon: <GridNine />, label: t("action.newSheet"), run: onNewSheet },
+            { id: "page", icon: <NotePencil />, label: t("sidebar.new"), run: () => onAddNew("page") },
+            { id: "database", icon: <Table />, label: t("action.newDatabase"), run: () => onAddNew("database") },
+            { id: "board", icon: <Presentation />, label: t("action.newBoard"), run: () => onAddNew("board") },
+            { id: "sheet", icon: <GridNine />, label: t("action.newSheet"), run: () => onAddNew("sheet") },
           ]}
         />
       )}

@@ -92,6 +92,11 @@ import type { Editor } from "../editor/schema";
 import { type Language, LanguageContext, useTranslate } from "../i18n";
 import { Settings, type Tab } from "../settings/Settings";
 import { readTrashDays, TRASH_DAYS } from "../settings/trash";
+import { AskSample } from "../samples/AskSample";
+import { buildSample, type SampleKind } from "../samples/build";
+import { isSample } from "../samples/mark";
+import { SampleBar } from "../samples/SampleBar";
+import { clearSamples, keepSamples } from "../samples/work";
 import { newCover, PAGE_FONTS, readCover, readStyle } from "../store/look";
 import type { Json, Page } from "../store/types";
 import type { TrashItem, Workspace } from "../store/workspace";
@@ -156,7 +161,7 @@ import { ToolError } from "../mcp/schema";
 import type { Tools } from "../mcp/tool";
 import { ApprovalCard } from "../mcp/ApprovalCard";
 import { ASK_NOTICE, useMcp } from "../mcp/useMcp";
-import { lookOfNew, NEW_PAGE, readNewPage, ROWS_OPEN, readRowsOpen } from "../settings/newPage";
+import { lookOfNew, NEW_PAGE, readNewPage, ROWS_OPEN, readRowsOpen, SAMPLES } from "../settings/newPage";
 import { PROFILE, readProfile } from "../settings/profile";
 import { canPlay, Intro } from "../welcome/Intro";
 import { buildStart, buildSuggested } from "../welcome/startPage";
@@ -185,6 +190,7 @@ type Overlay =
   | { name: "spaces"; anchor: Anchor }
   | { name: "space"; id?: string; next?: Overlay }
   | { name: "spaceDelete"; id: string }
+  | { name: "sample"; kind: SampleKind }
   | { name: "import"; next?: Overlay }
   | { name: "export"; id: string }
   | { name: "menu" | "pageMenu" | "show" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
@@ -599,6 +605,36 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     if (parent) setExpanded(space, parent, true);
     return id;
   };
+  const createBlank = (kind: SampleKind) => {
+    if (kind === "page") create();
+    else if (kind === "database") open(createDatabase(null), true);
+    else goTo(kind === "board" ? createBoard(null) : createSheet(null));
+  };
+  const createSample = (kind: SampleKind) => open(commands.plant(buildSample(kind, { turkish: language === "tr", t, sheetName: books.firstName, look: newPageLook() })));
+  /** Yeni sayfalar için kendi şablonu seçiliyse örnek sorulmaz. */
+  const addNew = (kind: SampleKind) => {
+    if (space.setting(SAMPLES) === false || (kind === "page" && ownTemplate(space, PAGE_TEMPLATE))) createBlank(kind);
+    else setOverlay({ name: "sample", kind });
+  };
+  const sampleTools = { space, commands, documents, boards, books };
+  const sampleFailed = (error: unknown) => {
+    console.error("Örnek değiştirilemedi", error);
+    setToast({ text: t("sample.failed") });
+  };
+  const sampleBar = (page: Page) => (
+    <SampleBar
+      key={`sample ${page.id}`}
+      page={page}
+      space={space}
+      onClear={() =>
+        void clearSamples(sampleTools, page.id).then(
+          (undo) => setToast({ text: t("sample.cleared"), action: { label: t("action.undo"), run: () => void undo().catch(sampleFailed) } }),
+          sampleFailed,
+        )
+      }
+      onKeep={() => void keepSamples(sampleTools, page.id).then(() => setToast({ text: t("sample.kept") }), sampleFailed)}
+    />
+  );
   const move = (id: string, { parent, index }: Target) => {
     const revert = commands.movePage(id, parent, index);
     if (parent) setExpanded(space, parent, true);
@@ -1089,7 +1125,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     linkableFrom: (from: string | undefined) => {
       const recent = readRecent(space);
       const seen = new Set(recent.map(({ id }) => id));
-      return [...recent, ...space.livePages().filter(({ id }) => !seen.has(id))].filter(({ id, template }) => id !== from && !template);
+      return [...recent, ...space.livePages().filter((page) => !seen.has(page.id) && !isSample(page))].filter(({ id, template }) => id !== from && !template);
     },
     createIn: (parent: string | null, title: string) => {
       const id = commands.createPage({ parent, title, ...newPageLook() });
@@ -1572,7 +1608,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       assistant: pane.trail ? { open: chatOpen, hint: hint("assistant"), onToggle: run.assistant } : undefined,
     };
     if (isWhole(page.kind)) {
-      const frame = { page, commands, onMenu, notes: notesButton, tools, focusTitle: focusCount };
+      const frame = { page, commands, sample: sampleBar(page), onMenu, notes: notesButton, tools, focusTitle: focusCount };
       if (page.kind === INK) {
         return (
           <WholePage key={page.id} {...frame} opened={inks} untitled="ink.untitled">
@@ -1606,6 +1642,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         home={space.templates().includes(page) ? { title: t("templates.editing"), onOpen: () => goTo(TEMPLATES) } : home && !pane.trail ? { title: home.title || t("page.untitled"), onOpen: () => goTo(home.id) } : undefined}
         onEnter={() => pane.editor.current && writeAtTop(pane.editor.current)}
       >
+        {sampleBar(page)}
         {home && <RowFields row={page} editable={!page.locked && !home.locked} />}
         {page.kind === DATABASE ? (
           <DatabaseView database={page} find={finding} />
@@ -1708,9 +1745,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               searchKeys={shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined}
               onNew={() => create()}
               newHint={hint("newPage")}
-              onNewBoard={() => goTo(createBoard(null))}
-              onNewSheet={() => goTo(createSheet(null))}
-              onNewDatabase={() => open(createDatabase(null), true)}
+              onAddNew={addNew}
               onHome={() => goTo(null)}
               homeOpen={place === null}
               waiting={waitingCount ? waitingCount.toLocaleString(language) : undefined}
@@ -1945,6 +1980,20 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           onClose={() => setAskingModel(undefined)}
         />
       )}
+      {overlay?.name === "sample" && (
+        <AskSample
+          kind={overlay.kind}
+          onAnswer={(answer) => {
+            if (answer === "yes") return createSample(overlay.kind);
+            if (answer === "never") {
+              space.putSetting(SAMPLES, false);
+              setToast({ text: t("sample.neverSaid"), action: { label: t("sample.settings"), run: () => setOverlay({ name: "settings", first: "pages" }) } });
+            }
+            createBlank(overlay.kind);
+          }}
+          onClose={closeOverlay}
+        />
+      )}
       {overlay?.name === "import" && (
         <ImportBox
           language={language}
@@ -2168,6 +2217,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             onTour: () => setOverlay({ name: "tour" }),
             newPage: readNewPage(space.setting(NEW_PAGE)),
             onNewPage: (change) => space.putSetting(NEW_PAGE, { ...readNewPage(space.setting(NEW_PAGE)), ...change }),
+            samples: space.setting(SAMPLES) !== false,
+            onSamples: (on) => space.putSetting(SAMPLES, on),
             rows: rowsOpen,
             onRows: (rows) => space.putSetting(ROWS_OPEN, rows),
             daily: dailyParent,

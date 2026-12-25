@@ -1,4 +1,5 @@
 import { addDays, dayDate, dayId } from "../editor/dates";
+import { isSample } from "../samples/mark";
 import type { Json, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 
@@ -89,8 +90,9 @@ export function readWeek(all: Activity, now: Date, ago: number, exists: (page: s
 export const pagesMade = (space: Workspace, first: string, last: string): Page[] =>
   space
     .livePages()
-    .filter(({ created_at, parent, template }) => {
-      if (template || !created_at || (parent !== null && space.page(parent)?.kind === "database")) return false;
+    .filter((page) => {
+      const { created_at, parent, template } = page;
+      if (template || isSample(page) || !created_at || (parent !== null && space.page(parent)?.kind === "database")) return false;
       const day = dayId(new Date(created_at));
       return day >= first && day <= last;
     })

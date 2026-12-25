@@ -5,6 +5,7 @@ import { formatSize } from "../editor/media";
 import { type Language, useTranslate } from "../i18n";
 import { readRecent } from "../shell/places";
 import { backend } from "../store/backend";
+import { isSample } from "../samples/mark";
 import type { Hit, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { Confirm } from "../ui/Confirm";
@@ -80,7 +81,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
   const recent = useMemo(() => {
     const opened = readRecent(space);
     const seen = new Set(opened);
-    const others = space.livePages().filter((page) => !seen.has(page));
+    const others = space.livePages().filter((page) => !seen.has(page) && !isSample(page));
     others.sort((a, b) => b.edited_at - a.edited_at);
     return [...opened, ...others].slice(0, RECENT_SHOWN);
   }, [space]);

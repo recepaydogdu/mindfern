@@ -3,6 +3,7 @@ import { ArrowRight, CalendarCheck, Cards as CardsIcon, Check, ChatCircleText, S
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dateLabel, timeLabel } from "../database/values";
 import { addDays, dayDate, dayId, dayLabel } from "../editor/dates";
+import { isSample } from "../samples/mark";
 import type { Documents } from "../editor/documents";
 import type { CalendarEvent, Calendars } from "../calendar/calendars";
 import { EventCard } from "../calendar/EventCard";
@@ -390,6 +391,7 @@ function ComingRow({ item: { title, start, color, from, onOpen }, language, now 
 function toReview(space: Workspace, now: Date): Page[] {
   const old = space
     .livePages()
+    .filter((page) => !isSample(page))
     .filter(({ kind, title, edited_at, template, parent }) => kind === "page" && title && !template && edited_at > 0 && now.getTime() - edited_at > REVIEW_AFTER && (parent === null || space.page(parent)?.kind !== "database"));
   const seed = dayId(now);
   const mix = (id: string) => [...(id + seed)].reduce((sum, char) => (Math.imul(sum, 31) + char.charCodeAt(0)) | 0, 7);

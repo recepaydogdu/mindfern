@@ -1,0 +1,39 @@
+.sample-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0 14px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--box-radius);
+  background: var(--ink-wash);
+  color: var(--text-2);
+  font-size: var(--ui-size);
+}
+
+.sample-bar p {
+  flex: 1 1 220px;
+  margin: 0;
+}
+
+.sample-bar b {
+  color: var(--text);
+}
+
+/* Tahtanın ve hesap tablosunun kenardan kenara giden kâğıdında */
+.whole-page > .sample-bar {
+  /* Tahtanın kâğıdı üst çubuğun altına kadar uzanır; satır onun üstünde durur. */
+  position: relative;
+  z-index: 1;
+  flex: none;
+  background: color-mix(in srgb, var(--ink) 9%, var(--paper));
+  margin: 0 12px 8px;
+}
+
+.ask-sample {
+  max-width: 460px;
+}
+
+.ask-sample .never {
+  margin-right: auto;
+}

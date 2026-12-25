@@ -4,6 +4,7 @@ import { type ComponentProps, type PointerEvent as ReactPointerEvent, type React
 import { type Camera, fit, toWorld, zoomAt } from "../board/camera";
 import { useTranslate } from "../i18n";
 import { backend } from "../store/backend";
+import { isSample } from "../samples/mark";
 import type { Page } from "../store/types";
 import { SYNCED, type Workspace } from "../store/workspace";
 import { readIcon } from "../ui/icons";
@@ -91,7 +92,7 @@ export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
     if (!links) return [];
     // Eşzamanlı içerik ağaçta görünmez ama sayfaları birbirine bağlar.
     const shared = new Set(links.flat().filter((id) => space.page(id)?.kind === SYNCED));
-    return [...space.livePages().filter(({ template }) => !template), ...[...shared].map((id) => space.page(id)!)];
+    return [...space.livePages().filter((page) => !page.template && !isSample(page)), ...[...shared].map((id) => space.page(id)!)];
   }, [links, space, space.version]);
   // Sayfa adı değişince yerleşim baştan kurulmasın diye yalnız kimlik ve üst sayfa izlenir.
   const shape = useMemo(() => pages.map(({ id, parent }) => `${id}>${parent}`).join(), [pages]);

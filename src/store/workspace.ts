@@ -1,6 +1,7 @@
 import { generateKeyBetween } from "fractional-indexing";
 import { type StoredContent, summarize } from "../editor/format";
 import { ACTIVITY, logActivity, readActivity } from "../home/activity";
+import { hasOwn, isSample, ownContent, samplesOf } from "../samples/mark";
 import { Saver } from "./saver";
 import type { Json, Op, Page, PagePatch, Snapshot, Task } from "./types";
 
@@ -31,6 +32,13 @@ const byPosition = (a: Page, b: Page) =>
 
 /** Satır şablonları veritabanının içindedir; bunlar en üstte durur. */
 const isTemplate = ({ template, parent, kind }: Page) => template && parent === null && kind !== SYNCED;
+
+/** Örnekte bunlardan biri değişirse örnek kullanıcının olur. */
+const TOUCHED = ["title", "icon", "cover", "props", "fields", "parent"] as const;
+const dropSample = (style: Json): Json => {
+  const { sample: _, ...rest } = style as Record<string, Json>;
+  return rest;
+};
 
 type PageChange = { id: string; set: PagePatch };
 
@@ -176,6 +184,7 @@ export class Workspace {
   /** Sayfa kayıtlarını değiştirir ve aynı değişikliği geri alacak kaydı döndürür. */
   putPages(changes: PageChange[]): PageChange[] {
     const inverse: PageChange[] = [];
+    const ops: Op[] = [];
     for (const { id, set } of changes) {
       const old = this.pages.get(id);
       inverse.unshift({
@@ -184,12 +193,37 @@ export class Workspace {
           ? Object.fromEntries(Object.keys(set).map((key) => [key, old[key as keyof Page]]))
           : { trashed_at: Date.now() },
       });
-      this.pages.set(id, { ...(old ?? { ...BLANK, id }), ...set });
+      // Kullanıcının olan sayfa, geri alınca yeniden örnek sayılıp aramadan kaybolmaz.
+      const next = old && !isSample(old) && (set.style as { sample?: unknown } | null | undefined)?.sample ? { ...set, style: dropSample(set.style!) } : set;
+      this.pages.set(id, { ...(old ?? { ...BLANK, id }), ...next });
+      ops.push({ op: "put", table: "pages", id, set: next });
+      if (old && isSample(old) && TOUCHED.some((key) => key in set && JSON.stringify(set[key]) !== JSON.stringify(old[key]))) ops.push(...this.claim(id));
       this.tree = this.hidden = undefined;
     }
-    this.saver.push(changes.map(({ id, set }) => ({ op: "put", table: "pages", id, set })));
+    // Örneğe eklenen satır ya da alt sayfa, onu kullanıcının sayfası yapar.
+    for (const { id, set } of changes) if (typeof set.parent === "string" && !isSample(this.pages.get(id))) ops.push(...this.claim(set.parent));
+    this.saver.push(ops);
     this.notify();
     return inverse;
+  }
+
+  /** Dokunulan örnek artık kullanıcınındır: içinde durduğu örnek veritabanı da öyle. */
+  private claim(id: string): Op[] {
+    const page = this.pages.get(id);
+    if (!page || !isSample(page)) return [];
+    const style = dropSample(page.style);
+    this.pages.set(id, { ...page, style });
+    return [{ op: "put", table: "pages", id, set: { style } }, ...(page.parent === null ? [] : this.claim(page.parent))];
+  }
+
+  /** Temizlenen örnek geri gelince yine hiç dokunulmamış sayılır; arada bir şey yazıldıysa sayılmaz. */
+  markSample(id: string) {
+    const page = this.pages.get(id);
+    if (!page || this.children(id).some((row) => !isSample(row))) return;
+    const style = { ...(page.style as object), sample: true };
+    this.pages.set(id, { ...page, style });
+    this.saver.push([{ op: "put", table: "pages", id, set: { style } }]);
+    this.notify();
   }
 
   /** Kalıcı siler; geri alınamaz. */
@@ -255,14 +289,19 @@ export class Workspace {
     const old = this.contents.get(id);
     this.contents.set(id, content);
     this.pages.set(id, { ...this.pages.get(id)!, edited_at: Date.now() });
-    const summary = summarize(content as unknown as StoredContent);
+    const page = this.pages.get(id)!;
+    const samples = samplesOf(page);
+    // Dokunulmamış örnek parçalar aramaya, işlere ve bağlantılara girmez.
+    const read = (content: Json) => summarize((samples && content ? ownContent(content, samples) : content) as unknown as StoredContent);
+    const summary = read(content);
+    const claimed = isSample(page) && hasOwn(content, samples ?? { title: "", parts: {} }) ? this.claim(id) : [];
     const tickedIn = (tasks: Task[]) => new Set(tasks.flatMap(({ block, done }) => (done ? [block] : [])));
     const now = tickedIn(summary.tasks);
     // İçeriğin önceki hâli bilinmiyorsa (kopya, geri yükleme) işaretler yeni sayılmaz.
-    const before = this.ticked.get(id) ?? (old === undefined ? now : old === null ? new Set() : tickedIn(summarize(old as unknown as StoredContent).tasks));
+    const before = this.ticked.get(id) ?? (old === undefined ? now : old === null ? new Set() : tickedIn(read(old).tasks));
     this.ticked.set(id, now);
     const done = [...now].filter((block) => !before.has(block)).length - [...before].filter((block) => summary.tasks.some((task) => task.block === block && !task.done)).length;
-    return [{ op: "content", id, content, ...summary }, this.log({ done, page: id })];
+    return [{ op: "content", id, content, ...summary }, ...claimed, ...(isSample(this.pages.get(id)) ? [] : [this.log({ done, page: id })])];
   }
 
   private collect(): Op[] {

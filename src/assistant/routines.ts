@@ -3,6 +3,7 @@ import { ASSISTANT, levelsOf, readAccess } from "../mcp/access";
 import { blocksFrom } from "../mcp/text";
 import { contentOf, nameOf, putText, type Tools } from "../mcp/tool";
 import { TOOLS } from "../mcp/tools";
+import { isSample } from "../samples/mark";
 import type { Json } from "../store/types";
 import { type Assistant, asProblem, type Problem, Stopper } from "./chat";
 import { BRAIN_TIMES, changeRoutine, EVERY_DAY, isDue, readBrain, readRoutines, TODAY, writeBrain } from "./schedule";
@@ -145,6 +146,7 @@ export class Routines {
       const started = known ? (brain.last ?? 0) : 0;
       const changed = space
         .livePages()
+        .filter((page) => !isSample(page))
         .filter(({ id, kind, template, edited_at }) => kind === "page" && !template && id !== known && edited_at > started)
         .sort((a, b) => b.edited_at - a.edited_at)
         .slice(0, BRAIN_PAGES);

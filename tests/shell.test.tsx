@@ -279,9 +279,54 @@ describe("kabuk", () => {
       expect(rows).toHaveLength(4);
       await act(async () => rows[row]!.click());
     };
-    for (const row of [0, 1, 2, 3]) await kinds(row);
+    for (const row of [0, 1, 2, 3]) {
+      await kinds(row);
+      await click("Hayır");
+    }
     expect(space.children(null).map(({ kind }) => kind).sort()).toEqual(["board", "database", "page", "sheet"]);
     expect(find("Çöp").closest(".sidebar-scroll")).toBeNull();
+  });
+
+  it("artı örnek ister misin diye sorar; “Her zaman boş getir” bir daha sordurmaz", async () => {
+    const { space } = await open();
+    const add = async (row: number) => {
+      await click("Yeni ekle");
+      await act(async () => [...document.body.querySelectorAll<HTMLElement>("[role=menuitem]")][row]!.click());
+    };
+    const asked = () => !!document.body.querySelector(".ask-sample");
+    const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+    await add(1);
+    expect(asked()).toBe(true);
+    expect(space.children(null)).toHaveLength(0);
+    await click("Evet");
+    await settle();
+    const [base] = space.children(null);
+    expect(space.children(base!.id)).toHaveLength(6);
+    expect(document.body.querySelector(".sample-bar")?.textContent).toContain("Bu bir örnek");
+    await click("Temizle");
+    await settle();
+    expect(space.children(base!.id)).toHaveLength(0);
+    expect(document.body.querySelector(".sample-bar")).toBeNull();
+    await click("Geri al");
+    await settle();
+    expect(space.children(base!.id)).toHaveLength(6);
+    await click("Örneği tut");
+    await settle();
+    expect(document.body.querySelector(".sample-bar")).toBeNull();
+
+    await add(0);
+    await click("Her zaman boş getir");
+    expect(space.setting("samples")).toBe(false);
+    await add(3);
+    expect(asked()).toBe(false);
+    expect(space.children(null).filter(({ style }) => (style as { sample?: true } | null)?.sample)).toEqual([]);
+  });
+
+  it("⌘N ve menüler sormadan boş açar", async () => {
+    const { space } = await open();
+    for (const id of ["newPage", "newBoard", "newSheet"]) await choose(id);
+    expect(document.body.querySelector(".ask-sample")).toBeNull();
+    expect(space.children(null).map(({ title, style }) => [title, style])).toEqual([["", null], ["", null], ["", null]]);
   });
 
   it("ayarların dışına basınca kapanır, içine basınca kapanmaz", async () => {

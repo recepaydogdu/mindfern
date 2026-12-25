@@ -385,6 +385,7 @@ describe("kabukta", () => {
   it("yeni sayfa seçilen görünüşle açılır", async () => {
     await open({ welcomed: true, look: { intro: false }, newPage: { wide: true, cover: true } });
     await click("Yeni sayfa");
+    await click("Hayır");
     const [page] = space.children(null);
     expect(page!.style).toMatchObject({ wide: true });
     expect(page!.cover).toMatchObject({ seed: expect.any(Number) });

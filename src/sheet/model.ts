@@ -24,6 +24,8 @@ export interface Cell {
   v?: number | string | boolean;
   f?: string;
   s?: CellStyle;
+  /** "+" ile gelen örneğin dokunulmamış hücresi. */
+  e?: true;
 }
 type Line = ReadonlyMap<number, Cell>;
 export interface Sheet {
@@ -46,6 +48,13 @@ const FIRST_COLS = 12;
 
 export const newSheet = (name: string): Sheet => ({ id: crypto.randomUUID().slice(0, 8), name, rows: FIRST_ROWS, cols: FIRST_COLS, widths: {}, frozen: false, cells: new Map() });
 export const cellAt = (sheet: Sheet, row: number, col: number): Cell | undefined => sheet.cells.get(row)?.get(col);
+
+/** Kopyalanan ya da çekilen hücre kullanıcınındır, örnek sayılmaz. */
+export const ownCell = (cell: Cell | undefined): Cell | undefined => {
+  if (!cell?.e) return cell;
+  const { e: _, ...rest } = cell;
+  return rest;
+};
 
 const isEmpty = (cell: Cell | undefined) => !cell || (cell.v === undefined && cell.f === undefined && !cell.s);
 
@@ -192,7 +201,7 @@ export function fillCells(sheet: Sheet, from: Area, to: Area, continued = true):
   const length = end - start + 1;
   const spot = (at: number, across: number): Spot => (down ? { row: at, col: across } : { row: across, col: at });
   for (let across = side; across <= sideEnd; across++) {
-    const source = Array.from({ length }, (_, i) => { const { row, col } = spot(start + i, across); return cellAt(sheet, row, col); });
+    const source = Array.from({ length }, (_, i) => { const { row, col } = spot(start + i, across); return ownCell(cellAt(sheet, row, col)); });
     const next = continued ? series(source) : undefined;
     for (let at = first; at <= last; at++) {
       if (at >= start && at <= end) continue;
@@ -281,10 +290,10 @@ export function readSheets(value: unknown, fallbackName: string): Sheet[] {
       Object.entries(record(cells)).flatMap(([place, raw]): [Spot, Cell][] => {
         const at = /^([A-Z]{1,3})([1-9]\d{0,5})$/.exec(place);
         if (!at) return [];
-        const { v, f, s } = record(raw);
+        const { v, f, s, e } = record(raw);
         const style = readStyle(s);
         const content = typeof f === "string" && f.startsWith("=") ? { f } : (typeof v === "number" && Number.isFinite(v)) || typeof v === "string" || typeof v === "boolean" ? { v } : {};
-        return [[{ row: Number(at[2]) - 1, col: colIndex(at[1]!) }, { ...content, ...(style && { s: style }) } as Cell]];
+        return [[{ row: Number(at[2]) - 1, col: colIndex(at[1]!) }, { ...content, ...(style && { s: style }), ...(e === true && { e }) } as Cell]];
       }),
     );
   });

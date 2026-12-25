@@ -7,7 +7,9 @@ export type TagColor = (typeof TAG_COLORS)[number];
 
 export const PAGE_FONTS = ["sans", "serif", "mono"] as const;
 /** `uncounted` ise sayfanın işleri ana sayfada görünmez. */
-export type PageStyle = { font: (typeof PAGE_FONTS)[number]; small: boolean; wide: boolean; uncounted?: true };
+export type PageStyle = { font: (typeof PAGE_FONTS)[number]; small: boolean; wide: boolean; uncounted?: true; sample?: true; samples?: SampleParts };
+/** Örnek sayfanın ilk adı ve parçalarının ilk hâlinin özetleri. */
+export type SampleParts = { title: string; parts: Record<string, string> };
 
 export type Cover = { seed: number; first: TagColor; second: TagColor } | { file: string };
 
@@ -16,12 +18,15 @@ export const isFileId = (value: unknown): value is string => typeof value === "s
 export const readColor = (value: unknown): TagColor => TAG_COLORS.find((color) => color === value) ?? "gray";
 
 export function readStyle(value: Json): PageStyle {
-  const { font, small, wide, uncounted } = fields(value);
+  const { font, small, wide, uncounted, sample, samples } = fields(value);
+  const { title, parts } = fields(samples);
   return {
     font: PAGE_FONTS.find((name) => name === font) ?? "sans",
     small: small === true,
     wide: wide === true,
     ...(uncounted === true && { uncounted }),
+    ...(sample === true && { sample }),
+    ...(samples !== undefined && { samples: { title: typeof title === "string" ? title : "", parts: fields(parts) as Record<string, string> } }),
   };
 }
 
