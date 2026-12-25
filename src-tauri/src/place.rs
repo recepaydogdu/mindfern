@@ -65,9 +65,14 @@ pub async fn place_reveal(app: AppHandle) -> Result<()> {
 /// Sistemin klasör penceresi. Vazgeçilirse boş döner.
 #[tauri::command]
 pub async fn place_choose(app: AppHandle, action: String) -> Result<Option<String>> {
+    ask(&app, action, true).await
+}
+
+/// Klasör ya da dosya seçtirir.
+pub async fn ask(app: &AppHandle, action: String, folders: bool) -> Result<Option<String>> {
     let (send, receive) = std::sync::mpsc::channel();
     app.run_on_main_thread(move || {
-        let _ = send.send(choose(&action));
+        let _ = send.send(choose(&action, folders));
     })
     .map_err(other)?;
     spawn_blocking(move || receive.recv())
@@ -77,14 +82,16 @@ pub async fn place_choose(app: AppHandle, action: String) -> Result<Option<Strin
 }
 
 #[cfg(target_os = "macos")]
-fn choose(action: &str) -> Option<String> {
+fn choose(action: &str, folders: bool) -> Option<String> {
     use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
     use objc2_foundation::{MainThreadMarker, NSString};
 
     let panel = NSOpenPanel::openPanel(MainThreadMarker::new()?);
-    panel.setCanChooseDirectories(true);
-    panel.setCanChooseFiles(false);
-    panel.setCanCreateDirectories(true);
+    panel.setCanChooseDirectories(folders);
+    panel.setCanChooseFiles(!folders);
+    panel.setCanCreateDirectories(folders);
+    // `.cursor` gibi gizli klasörlerdeki ayar dosyaları da seçilebilsin.
+    panel.setShowsHiddenFiles(!folders);
     panel.setPrompt(Some(&NSString::from_str(action)));
     if panel.runModal() != NSModalResponseOK {
         return None;
@@ -93,7 +100,7 @@ fn choose(action: &str) -> Option<String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn choose(_: &str) -> Option<String> {
+fn choose(_: &str, _: bool) -> Option<String> {
     None
 }
 

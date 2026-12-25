@@ -1,4 +1,4 @@
-import { Bell, CalendarDots, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, User, X } from "@phosphor-icons/react";
+import { Bell, CalendarDots, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, PlugsConnected, User, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import packageInfo from "../../package.json";
@@ -14,10 +14,11 @@ import { NOTICE_KEYS, type NoticeProps, Notices } from "./Notices";
 import { Pages, PAGES_KEYS, type PagesProps } from "./Pages";
 import { MAIL_KEYS, MailSettings, PROFILE_KEYS, ProfileSettings } from "./ProfileAndMail";
 import { ShortcutList } from "./ShortcutList";
+import { ConnectedApps, type ConnectedAppsProps, MCP_KEYS } from "./ConnectedApps";
 import { VOICE_KEYS, VoiceSettings, type VoiceSettingsProps } from "./VoiceSettings";
 import { Storage, STORAGE_KEYS, type StorageProps } from "./Storage";
 
-export type Tab = "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "backup" | "profile";
+export type Tab = "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "mcp" | "backup" | "profile";
 
 /** Sekmeler ve aramada bulunabilmeleri için içlerindeki ayarların adları. */
 const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: MessageKey[] }[] = [
@@ -28,6 +29,7 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
   { id: "calendars", icon: CalendarDots, label: "calendars.title", contents: CALENDAR_KEYS },
   { id: "mail", icon: Envelope, label: "mail.title", contents: MAIL_KEYS },
   { id: "voice", icon: Microphone, label: "speech.title", contents: VOICE_KEYS },
+  { id: "mcp", icon: PlugsConnected, label: "mcp.title", contents: MCP_KEYS },
   { id: "storage", icon: HardDrives, label: "storage.title", contents: STORAGE_KEYS },
   { id: "backup", icon: ClockCounterClockwise, label: "backup.title", contents: BACKUP_KEYS },
   { id: "profile", icon: User, label: "profile.title", contents: PROFILE_KEYS },
@@ -44,11 +46,12 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   mail: ComponentProps<typeof MailSettings>;
   storage: StorageProps;
   voice: VoiceSettingsProps;
+  mcp: ConnectedAppsProps;
   profile: ComponentProps<typeof ProfileSettings>;
   onClose: () => void;
 }
 
-export function Settings({ first = "appearance", appearance, pages, backup, notices, calendars, mail, storage, voice, profile, onClose, ...shortcutProps }: Props) {
+export function Settings({ first = "appearance", appearance, pages, backup, notices, calendars, mail, storage, voice, mcp, profile, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>(first);
   const [query, setQuery] = useState("");
@@ -132,6 +135,7 @@ export function Settings({ first = "appearance", appearance, pages, backup, noti
           {shown === "mail" && <MailSettings {...mail} />}
           {shown === "storage" && <Storage {...storage} />}
           {shown === "voice" && <VoiceSettings {...voice} />}
+          {shown === "mcp" && <ConnectedApps {...mcp} />}
           {shown === "backup" && <Backup {...backup} />}
           {shown === "profile" && <ProfileSettings {...profile} />}
           {shown === "shortcuts" && <ShortcutList {...shortcutProps} />}

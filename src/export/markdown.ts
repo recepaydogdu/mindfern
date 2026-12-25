@@ -21,6 +21,8 @@ interface Places {
   synced: (page: string) => StoredBlock[];
   /** Şu an içi yazılan eşzamanlı bloklar; kendi kendini içeren sonsuza kadar açılmasın. */
   open: Set<string>;
+  /** Başlıklar `#` ile başlar; dosyalarda ilk düzey sayfanın adına ayrılmıştır. */
+  bare?: boolean;
 }
 
 /** Metnin içinde kendiliğinden biçime dönüşecek işaretler. */
@@ -30,7 +32,7 @@ const escapeStart = (line: string) =>
   line.replace(/^(\s*)([#+=-])/gm, "$1\\$2").replace(/^(\s*\d+)([.)])(?=\s|$)/gm, "$1\\$2");
 /** Parantez, Markdown'da adresin bittiği yer sanılır. */
 const brackets = (text: string) => text.replace(/\(/g, "%28").replace(/\)/g, "%29");
-const address = (path: string) => brackets(path.split("/").map(encodeURIComponent).join("/"));
+const address = (path: string) => path.startsWith("mindfern://") ? path : brackets(path.split("/").map(encodeURIComponent).join("/"));
 const url = (href: string) => brackets(href.replace(/[\s<>]/g, encodeURIComponent));
 
 function code(text: string) {
@@ -101,7 +103,7 @@ function write(blocks: StoredBlock[], places: Places): string {
       out = mark + indent(text, pad).slice(text ? pad.length : 0) + (inside && `\n${indent(inside, pad)}`);
     } else if (type === "heading") {
       const level = typeof props.level === "number" ? props.level : 1;
-      out = join(line && `${"#".repeat(Math.min(level + 1, 6))} ${line.replace(/\n/g, " ")}`, inside);
+      out = join(line && `${"#".repeat(Math.min(places.bare ? level : level + 1, 6))} ${line.replace(/\n/g, " ")}`, inside);
     } else if (type === "quote" || type === "callout") {
       out = join(text, inside).replace(/^/gm, "> ").replace(/ +$/gm, (end) => (end.length > 1 ? end : ""));
     } else if (type === "divider") out = "---";
@@ -254,6 +256,8 @@ export async function toMarkdown(
   pages: readonly Page[],
   names: Names,
   fixed?: Fixed,
+  /** Verilirse sayfalar ve ekler dosya yolu yerine bu adreslerle yazılır. */
+  links?: { page: (id: string) => string | undefined; file: (id: string, name: string) => string },
 ): Promise<{ texts: TextFile[]; attachments: Attachment[] }> {
   const used = new Set<string>([names.files.toLowerCase(), ...(fixed ? [...fixed.files.values()].map((path) => path.toLowerCase()) : [])]);
   const paths = new Map<string, string>(fixed?.paths);
@@ -309,8 +313,10 @@ export async function toMarkdown(
     const title = (id: string) => space.page(id)?.title || names.untitled;
     const places: Places = {
       title,
-      page: (id) => (paths.has(id) ? relative(path, `${paths.get(id)!}.md`) : undefined),
+      bare: !!links,
+      page: (id) => links ? links.page(id) : (paths.has(id) ? relative(path, `${paths.get(id)!}.md`) : undefined),
       file: (id, name) => {
+        if (links) return links.file(id, name);
         let to = files.get(id);
         if (!to) {
           const [, stem = "", end = ""] = /^(.*?)(\.[^.]*)?$/s.exec(fileName(name, "file"))!;

@@ -11,7 +11,7 @@ import { Layer } from "../ui/Layer";
 import { Buddy } from "./Buddy";
 import { suggested } from "./startPage";
 
-const STEPS = ["name", "topics", "bring", "look", "place"] as const;
+const STEPS = ["name", "topics", "bring", "apps", "look", "place"] as const;
 const MODES: ModeChoice[] = ["system", "light", "dark"];
 
 interface Props {
@@ -22,7 +22,7 @@ interface Props {
   onLook: (change: Partial<Look>) => void;
   onMode: (mode: ModeChoice) => void;
   /** Son adım bitti ya da ilk açılış atlandı. */
-  onDone: (answers: { name: string; topics: Shelf[]; bringing: boolean; skipped: boolean }) => void;
+  onDone: (answers: { name: string; topics: Shelf[]; bringing: boolean; connecting: boolean; skipped: boolean }) => void;
 }
 
 /** İlk açılış: ad, konular, görünüm ve notların yeri. Her adım atlanabilir. */
@@ -32,11 +32,12 @@ export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDon
   const [name, setName] = useState("");
   const [topics, setTopics] = useState<Shelf[]>([]);
   const [bringing, setBringing] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const step = STEPS[at]!;
   const form = useRef<HTMLFormElement>(null);
   // Yeni adım klavyeyle ve ekran okuyucuyla başından başlar.
   useEffect(() => form.current!.querySelector<HTMLElement>("input.field, h2")!.focus(), [at]);
-  const done = (skipped: boolean) => onDone({ name: name.trim(), topics, bringing, skipped });
+  const done = (skipped: boolean) => onDone({ name: name.trim(), topics, bringing, connecting, skipped });
   const next = () => (at < STEPS.length - 1 ? setAt(at + 1) : done(false));
   const templates = suggested(topics).map((template) => template.name[language === "tr" ? 0 : 1]);
   return (
@@ -79,6 +80,12 @@ export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDon
             <>
               <Segments labelId="welcome-title" value={bringing ? "yes" : "no"} options={(["no", "yes"] as const).map((value) => ({ value, label: t(`welcome.bring.${value}`) }))} onChange={(value) => setBringing(value === "yes")} />
               <p className="hint" role="status">{t(bringing ? "welcome.bring.next" : "welcome.bring.later")}</p>
+            </>
+          )}
+          {step === "apps" && (
+            <>
+              <Segments labelId="welcome-title" value={connecting ? "yes" : "no"} options={(["no", "yes"] as const).map((value) => ({ value, label: t(`welcome.apps.${value}`) }))} onChange={(value) => setConnecting(value === "yes")} />
+              <p className="hint" role="status">{t(connecting ? "welcome.apps.next" : "welcome.apps.later")}</p>
             </>
           )}
           {step === "look" && (

@@ -135,6 +135,9 @@ import { useLogin } from "./useLogin";
 import { countPages } from "./countPages";
 import { readRegion, setRegion } from "../i18n/region";
 import { MAIL, mailAddress, readMail } from "../settings/mail";
+import { readAccess, writeAccess } from "../mcp/access";
+import { ApprovalCard } from "../mcp/ApprovalCard";
+import { ASK_NOTICE, useMcp } from "../mcp/useMcp";
 import { lookOfNew, NEW_PAGE, readNewPage, ROWS_OPEN, type RowsOpen } from "../settings/newPage";
 import { PROFILE, readProfile } from "../settings/profile";
 import { canPlay, Intro } from "../welcome/Intro";
@@ -157,9 +160,9 @@ interface Props {
 }
 
 type Overlay =
-  | { name: "settings"; first?: Tab }
+  | { name: "settings"; first?: Tab; next?: Overlay }
   | { name: "welcome" | "tour" }
-  | { name: "import"; tour?: boolean }
+  | { name: "import"; next?: Overlay }
   | { name: "export"; id: string }
   | { name: "menu" | "pageMenu" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
   | { name: "search" | "week" }
@@ -386,7 +389,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       },
     );
   };
-  const finishWelcome = ({ name, topics, bringing, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
+  const finishWelcome = ({ name, topics, bringing, connecting, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
     space.putSetting(WELCOMED, true);
     if (name) space.putSetting(PROFILE, { ...readProfile(space.setting(PROFILE)), name });
     closeOverlay();
@@ -394,7 +397,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     const start = commands.plant(buildStart(language === "tr", shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined));
     for (const seed of buildSuggested(topics, language === "tr")) commands.plant(seed);
     openPage(start);
-    setOverlay(bringing ? { name: "import", tour: true } : { name: "tour" });
+    // İstenen pencereler sırayla açılır, sonda kısa tur gelir.
+    const tour: Overlay = { name: "tour" };
+    const apps: Overlay = connecting ? { name: "settings", first: "mcp", next: tour } : tour;
+    setOverlay(bringing ? { name: "import", next: apps } : apps);
   };
   const { voice, asking: askingModel, setAsking: setAskingModel } = useVoice({
     space,
@@ -405,6 +411,33 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     openPage: (id, block) => openPage(id, block),
     createPage: (title) => commands.createPage({ title, ...newPageLook() }),
     isShown: (id) => id === page?.id || id === side?.id || id === peek?.id,
+  });
+  const gate = useMcp({
+    space,
+    commands,
+    documents,
+    boards,
+    books,
+    notes,
+    calendars,
+    backend,
+    language,
+    t,
+    newLook: newPageLook,
+    shell: {
+      open: (id, block) => {
+        setOverlay(undefined);
+        openPage(id, block);
+        void system.showWindow();
+      },
+      present: (id) => {
+        setOverlay({ name: "present", id });
+        void system.showWindow();
+      },
+    },
+    mcp: system.mcp,
+    notices: system.notices,
+    say: setToast,
   });
   /** Sesli notu olan yeni bir sayfa açar ve kaydı başlatır. */
   const createVoice = () => {
@@ -807,6 +840,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     notices: system.notices,
     notify,
     onOpen: (id) => {
+      if (id === ASK_NOTICE) return;
       setOverlay(undefined);
       if (!id) goTo(null);
       else if (space.isLive(id)) openPage(id);
@@ -1661,7 +1695,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             closeOverlay();
             openPage(id);
           }}
-          onClose={() => (overlay.tour ? setOverlay({ name: "tour" }) : closeOverlay())}
+          onClose={() => setOverlay(overlay.next)}
         />
       )}
       {overlay?.name === "export" && space.page(overlay.id) && (
@@ -1732,6 +1766,20 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             speech: voice.speech,
             spoken: voice.speech.language,
             onSpoken: (code) => space.putSetting(SPEECH_LANGUAGE, code),
+          }}
+          mcp={{
+            language,
+            mcp: system.mcp,
+            gate,
+            access: readAccess(space),
+            onAccess: (access) => writeAccess(space, access),
+            onOpenPage: (id) => {
+              if (!space.isLive(id)) return setToast({ text: t("notice.gone") });
+              closeOverlay();
+              openPage(id);
+            },
+            onUrl: (url) => void system.openUrl(url).catch(() => setToast({ text: t("editor.linkFailed") })),
+            onCopy: copy,
           }}
           backup={{
             language,
@@ -1807,7 +1855,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               return system.place.move(chosen);
             },
           }}
-          onClose={closeOverlay}
+          onClose={() => setOverlay(overlay.next)}
         />
       )}
       {(overlay?.name === "menu" || overlay?.name === "pageMenu") && overlayPage && (
@@ -1863,6 +1911,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       {overlay?.name === "tour" && <Tour buddy={look.buddy} onClose={closeOverlay} />}
       {intro && <Intro onDone={endIntro} />}
       <MissedCard list={reminders.missed.filter(({ row }) => space.isLive(row.id))} language={language} onAnswer={reminders.answer} onClose={reminders.clearMissed} />
+      <ApprovalCard gate={gate} />
       <WarmLight when={look.warm} />
       <Toast message={toast} onClose={closeToast} />
       <SaveNotice language={language} saver={space.saver} />

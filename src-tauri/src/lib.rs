@@ -1,9 +1,12 @@
 mod calendars;
 mod commands;
+pub mod connect;
 pub mod files;
 pub mod images;
 mod keyboard;
+mod links;
 mod login;
+pub mod mcp;
 mod menu;
 mod mirror;
 mod notices;
@@ -25,6 +28,7 @@ pub fn run() {
         .manage(notices::Answers::default())
         .manage(print::Papers::default())
         .manage(speech::Speech::default())
+        .manage(mcp::Calls::default())
         .register_asynchronous_uri_scheme_protocol(files::SCHEME, files::serve)
         .register_uri_scheme_protocol(print::SCHEME, print::serve)
         .setup(|app| {
@@ -38,7 +42,12 @@ pub fn run() {
             if let Ok(cache) = app.path().app_cache_dir() {
                 let _ = std::fs::remove_dir_all(cache.join("opened"));
             }
+            mcp::listen(app.handle(), &dir);
             app.manage(Data::new(dir));
+            // Pencere ayar dosyasında gizli kurulur; istekle açılan Mindfern öne çıkmaz.
+            if !std::env::args().any(|arg| arg == mcp::QUIET) {
+                menu::show_window(app.handle());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -112,6 +121,14 @@ pub fn run() {
             speech::voice_take,
             speech::voice_drop,
             speech::voice_settings,
+            links::connect_list,
+            links::connect_add,
+            links::connect_remove,
+            links::connect_file,
+            links::connect_snippet,
+            mcp::mcp_calls,
+            mcp::mcp_answer,
+            mcp::mcp_publish,
             keyboard::keymap,
             menu::set_menu,
             open_url,

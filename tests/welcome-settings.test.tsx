@@ -18,6 +18,8 @@ import type { Json, Page } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 import { SHELVES } from "../src/templates/library";
 import { buildSuggested } from "../src/welcome/startPage";
+import { readAccess } from "../src/mcp/access";
+import type { AppLink } from "../src/shell/system";
 import { fakeMachine, fakeNotices } from "./notices";
 import { US_KEYMAP } from "../src/actions/keys";
 
@@ -174,14 +176,13 @@ describe("kabukta", () => {
     await click("Devam");
     expect(dialog()!.textContent).toContain("Notlarımı getireceğim");
     await click("Devam");
+    expect(dialog()!.textContent).toContain("ChatGPT");
+    await click("Devam");
     await click("Büyük");
     expect(document.documentElement.dataset.size).toBe("large");
-    await click("Geri");
-    await click("Geri");
+    for (let i = 0; i < 3; i++) await click("Geri");
     expect((find("İş") as HTMLInputElement).checked).toBe(true);
-    await click("Devam");
-    await click("Devam");
-    await click("Devam");
+    for (let i = 0; i < 4; i++) await click("Devam");
     expect(dialog()!.textContent).toContain("Bu bilgisayarda");
     await click("Başla");
     expect(space.setting("welcomed")).toBe(true);
@@ -198,11 +199,70 @@ describe("kabukta", () => {
     await open({ look: { intro: false } });
     for (let i = 0; i < 2; i++) await click("Devam");
     await click("Notlarımı getireceğim");
+    await click("Devam");
+    await click("Bağlayacağım");
     for (let i = 0; i < 2; i++) await click("Devam");
     await click("Başla");
     expect(dialog()!.textContent).toContain("Obsidian");
     await click("Kapat");
+    expect(dialog()!.textContent).toContain("Notlara erişim");
+    await click("Kapat");
     expect(dialog()?.textContent).toContain("Devam");
+  });
+
+  describe("bağlı uygulamalar", () => {
+    const link = (id: string, more: Partial<AppLink> = {}): AppLink => ({ id, name: id, installed: true, status: "off", file: `~/.${id}`, download: "https://example.com", ...more });
+    async function openTab(links: AppLink[]) {
+      fake.mcp.apps.mockImplementation(async () => links);
+      await open();
+      await click("Ayarlar");
+      await click("Bağlı uygulamalar");
+    }
+    it("bağlamadan önce sorar; ilk bağlantı ana anahtarı açar", async () => {
+      await openTab([link("codex")]);
+      expect(readAccess(space).on).toBe(false);
+      await click("Bağla: codex");
+      expect(dialog()!.ownerDocument.body.textContent).toContain("~/.codex");
+      expect(fake.mcp.connect).not.toHaveBeenCalled();
+      await click("Vazgeç");
+      expect(fake.mcp.connect).not.toHaveBeenCalled();
+      await click("Bağla: codex");
+      await click("Bağla");
+      expect(fake.mcp.connect).toHaveBeenCalledWith("codex");
+      expect(readAccess(space).on).toBe(true);
+    });
+    it("bozuk ayar dosyası söylenir ve erişim açılmaz", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      fake.mcp.connect.mockRejectedValue({ kind: "broken" });
+      await openTab([link("codex")]);
+      await click("Bağla: codex");
+      await click("Bağla");
+      expect(document.querySelector('.settings [role="alert"]')!.textContent).toContain("okunamadı");
+      expect(readAccess(space).on).toBe(false);
+    });
+    it("kalıcı silmeye sürekli izin ayrıca sorulur", async () => {
+      await openTab([]);
+      await type(find("Kalıcı silme"), "always");
+      expect(readAccess(space).all.erase).toBe("off");
+      await click("İzin ver");
+      expect(readAccess(space).all.erase).toBe("always");
+      await click("Yalnız okusun");
+      expect(readAccess(space).all).toMatchObject({ read: "always", create: "off", erase: "off" });
+    });
+    it("izinler bağlantı sürecine yazılır, gelen istek yanıtlanır", async () => {
+      await openTab([]);
+      await click("Notlara erişim");
+      expect(fake.mcp.publish.mock.lastCall![0]).toMatchObject({ on: true, all: { erase: "off" } });
+      fake.mcp.calls.mockResolvedValueOnce([{ id: 7, app: "codex", client: "Codex", name: "create_page", args: { title: "Gelen" } }]);
+      await act(async () => fake.mcp.onCall.mock.lastCall![0]());
+      expect(document.querySelector(".approval")!.textContent).toContain("Codex izin istiyor");
+      await click("Onayla");
+      expect(fake.mcp.answer).toHaveBeenCalledWith(7, expect.objectContaining({ content: [expect.objectContaining({ text: expect.stringContaining("Gelen") })] }));
+      expect(space.livePages().map(({ title }) => title)).toEqual(["Gelen"]);
+      await click("Hepsini geri al");
+      await click("Hepsini geri al");
+      expect(space.livePages()).toHaveLength(0);
+    });
   });
 
   it("ilk açılış atlanınca bir şey kurulmaz ve bir daha sorulmaz", async () => {

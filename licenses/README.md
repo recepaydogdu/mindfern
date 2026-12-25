@@ -27,6 +27,8 @@ Uygulamayla birlikte dağıtılan parçalar ve lisans dosyaları.
 | objc2, block2, objc2-user-notifications (Rust) | MIT | `objc2.txt` |
 | whisper.cpp ve ggml | MIT | `whisper-cpp.txt` |
 | whisper-rs, whisper-rs-sys (Rust) | Unlicense | `whisper-rs.txt` |
+| toml_edit (Rust) | MIT veya Apache 2.0 | `toml-edit.txt` |
+| libc (Rust) | MIT veya Apache 2.0 | `libc.txt` |
 | Whisper large-v3-turbo modeli (uygulamayla gelmez, istenirse iner) | MIT | `whisper-model.txt` |
 
 Rust bağımlılıklarının tam dökümü yayımdan önce çıkarılacak.

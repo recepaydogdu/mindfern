@@ -1,0 +1,77 @@
+.approval {
+  position: fixed;
+  inset: auto 20px 20px auto;
+  width: min(420px, calc(100vw - 40px));
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--raised);
+  color: inherit;
+  box-shadow: var(--shadow-menu);
+}
+
+.approval header {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.approval header svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.approval header strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.approval small {
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+}
+
+.approval pre {
+  max-height: min(260px, 40vh);
+  margin: 10px 0 6px;
+  padding: 8px 10px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: var(--ui-size-small);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.approval .actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.approval-always {
+  margin-inline-end: auto;
+}
+
+.mcp-more {
+  margin: 12px 0;
+}
+
+.mcp-more summary {
+  color: var(--text-2);
+}
+
+.mcp-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.mcp-presets [aria-pressed="true"]:is(*, :hover) {
+  background: var(--ink);
+  color: var(--on-ink);
+}

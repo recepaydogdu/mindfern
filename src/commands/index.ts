@@ -4,7 +4,7 @@ import { DATABASE, type Field, hasOptions, isDone, newId, readFields, readViews,
 import { nextTurn, uncheck } from "../database/repeat";
 import { parseValue, textOf } from "../database/values";
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
-import type { Json, Page } from "../store/types";
+import type { Json, Page, PagePatch } from "../store/types";
 import { type PageStyle, readStyle } from "../store/look";
 import { SYNCED, type Workspace } from "../store/workspace";
 import { type Seed, type SeedPage, swapIds } from "../templates/seed";
@@ -13,7 +13,7 @@ type Changes = Parameters<Workspace["putPages"]>[0];
 type Step = { undo: Changes; redo: Changes; key?: string; time: number };
 
 /** Yalnız bu işi geri alır; sonradan yapılanlara dokunmaz. */
-export type Revert = () => void;
+export type Revert = () => boolean;
 
 const HISTORY_LIMIT = 200;
 const DAY = 24 * 60 * 60 * 1000;
@@ -27,6 +27,8 @@ const MERGE_WINDOW = 1000;
 export class Commands {
   private undone: Step[] = [];
   private done: Step[] = [];
+
+  private grouping = false;
 
   constructor(private readonly space: Workspace) {}
 
@@ -257,7 +259,7 @@ export class Commands {
     const page = this.requireDatabase(database);
     const fields = readFields(page.fields);
     const raw = fields.find(({ id }) => id === field);
-    if (!raw || raw.type === type) return { lost: 0, revert: () => {} };
+    if (!raw || raw.type === type) return { lost: 0, revert: () => false };
     // Hesaplanan alan başka türe dönünce o anki sonuçları yazılır.
     const old = resolveFields(this.space, page, language).find(({ id }) => id === field)!;
     const { id: _id, name, options = [] } = raw;
@@ -494,25 +496,58 @@ export class Commands {
     this.undone = clean(this.undone);
   }
 
+  /** Sayfanın kaydını tek adımda değiştirir. */
+  change(id: string, set: PagePatch): Revert {
+    this.requireOpen(id);
+    return this.run([{ id, set }]);
+  }
+
+  /** İçinde yapılan bütün değişiklikler tek adımda geri alınır. */
+  group<T>(work: () => T): { result: T; revert: Revert } {
+    const { done: before, grouping } = this;
+    this.done = [];
+    this.grouping = true;
+    try {
+      const result = work();
+      const steps = this.done;
+      this.done = before;
+      this.grouping = grouping;
+      if (!steps.length) return { result, revert: () => false };
+      return { result, revert: this.keep(steps.toReversed().flatMap(({ undo }) => undo), steps.flatMap(({ redo }) => redo)) };
+    } catch (error) {
+      // Yarım kalan iş bırakılmaz.
+      for (const { undo } of this.done.toReversed()) this.space.putPages(undo);
+      this.done = before;
+      this.grouping = grouping;
+      throw error;
+    }
+  }
+
   private run(redo: Changes, key?: string): Revert {
-    const undo = this.space.putPages(redo);
+    return this.keep(this.space.putPages(redo), redo, key);
+  }
+
+  private keep(undo: Changes, redo: Changes, key?: string): Revert {
     const time = Date.now();
     const last = this.done.at(-1);
     this.undone = [];
     if (key && last?.key === key && time - last.time < MERGE_WINDOW) {
       last.redo = redo;
       last.time = time;
-      return () => {};
+      return () => false;
     }
     const step = { undo, redo, key, time };
     this.done.push(step);
-    if (this.done.length > HISTORY_LIMIT) this.done.shift();
+    // Gruptaki adımlar sonunda bir tanedir; sınır onlara uygulanmaz.
+    if (!this.grouping && this.done.length > HISTORY_LIMIT) this.done.shift();
     let used = false;
     return () => {
-      if (used) return;
+      if (used) return false;
       used = true;
-      if (this.done.at(-1) === step) this.undo();
-      else if (this.done.includes(step) && this.canApply(undo)) this.run(undo);
+      if (this.done.at(-1) === step) return this.undo();
+      if (!this.done.includes(step) || !this.canApply(undo)) return false;
+      this.run(undo);
+      return true;
     };
   }
 

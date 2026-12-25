@@ -4,9 +4,21 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Keymap } from "../actions/keys";
 import type { menuSpec } from "../actions/menu";
 import type { QuickEvents } from "../home/quickLink";
+import type { Answer, Call } from "../mcp/gate";
 import type { Allowed, Notice } from "../reminders/plan";
 import type { PlaceFit, PlaceInfo } from "../store/backend";
 
+/** Notlara bağlanabilen uygulama. */
+export interface AppLink {
+  id: string;
+  name: string;
+  installed: boolean;
+  /** `stale`: kayıt var ama Mindfern'in eski yerini gösteriyor. `broken`: ayar dosyası okunamıyor. */
+  status: "off" | "on" | "stale" | "broken";
+  /** Kaydın yazıldığı ayar dosyası; Claude masaüstünde boştur, orada uzantı kurulur. */
+  file: string | null;
+  download: string;
+}
 export type LoginState = "on" | "off" | "waiting" | "unsupported";
 
 /** Pencere, menü ve klavye için sistemden istenenler. */
@@ -55,6 +67,21 @@ export const system = {
     check: (chosen: string | null) => invoke<{ path: string; fit: PlaceFit }>("place_check", { chosen }),
     move: (chosen: string | null) => invoke<boolean>("place_move", { chosen }),
     onProgress: (run: (percent: number) => void) => listen<number>("place-progress", (event) => run(event.payload)),
+  },
+  /** Claude gibi uygulamaların notlara ulaştığı yerel kapı. */
+  mcp: {
+    /** Bekleyen istekleri verir ve listeden çıkarır. */
+    calls: () => invoke<Call[]>("mcp_calls"),
+    onCall: (run: () => void) => listen("mcp-call", run),
+    answer: (id: number, answer: Answer) => invoke<void>("mcp_answer", { id, answer }),
+    /** Araç listesi ve izinler; Mindfern kapalıyken de okunur. */
+    publish: (list: object) => invoke<void>("mcp_publish", { list }),
+    apps: () => invoke<AppLink[]>("connect_list"),
+    connect: (id: string) => invoke<void>("connect_add", { id }),
+    disconnect: (id: string) => invoke<void>("connect_remove", { id }),
+    /** Seçilen dosyanın adı; vazgeçilirse boş. */
+    addToFile: (action: string) => invoke<string | null>("connect_file", { action }),
+    snippet: () => invoke<string>("connect_snippet"),
   },
   setZoom: (factor: number) => getCurrentWebview().setZoom(factor),
 };

@@ -1,0 +1,224 @@
+import { type Access, type Group, type Level, levelsOf, readAccess, writeAccess } from "./access";
+import { check, ToolError } from "./schema";
+import type { About, Outcome, Tool, Tools } from "./tool";
+
+/** Bağlı uygulamadan gelen istek. */
+export interface Call {
+  id: number;
+  app: string;
+  client: string;
+  name: string;
+  args: unknown;
+}
+export interface Answer {
+  content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+  isError?: boolean;
+}
+
+/** Kullanıcının onayını bekleyen iş. */
+export interface Asked {
+  id: string;
+  app: string;
+  client: string;
+  group: Group;
+  about: About;
+}
+
+/** Yapılmış iş. */
+export interface Work {
+  id: string;
+  client: string;
+  about: About;
+  time: number;
+  page?: string;
+  undo?: Outcome["undo"];
+  /** Geri alındı ya da arada başka değişiklik olduğu için alınamadı. */
+  state?: "undone" | "stuck";
+}
+
+/** Bu kadar sonra "onay bekleniyor" denir; iş, onay verilince yine yapılır. */
+const PATIENCE = 45_000;
+/** Onaydan sonra sonucu sorulmayan iş bu kadar saklanır. */
+const KEEP = 10 * 60_000;
+const MOST_ASKED = 20;
+const MOST_WORK = 200;
+
+interface Pending {
+  asked: Asked;
+  outcome: Promise<Answer>;
+  decide: (yes: boolean) => void;
+}
+
+const say = (text: string, isError = false): Answer => ({ content: [{ type: "text", text }], ...(isError && { isError }) });
+const DECLINED = "The user declined this in Mindfern. Do not try it again unless they ask.";
+const WAITING = "Waiting for the user to approve this in Mindfern. It has NOT been done yet. Tell the user to look at the Mindfern window, then call this tool again with exactly the same arguments to get the result.";
+
+/** Bağlı uygulamaların isteklerini izinlere göre yapar, sorar ya da geri çevirir. */
+export class Gate {
+  version = 0;
+  asked: readonly Asked[] = [];
+  work: readonly Work[] = [];
+  /** Yeni bir onay istendi. */
+  onAsk: (asked: Asked) => void = () => {};
+  /** Bir iş yapıldı. */
+  onWork: (work: Work) => void = () => {};
+  private readonly pending = new Map<string, Pending>();
+  private readonly tools: ReadonlyMap<string, Tool>;
+  private readonly listeners = new Set<() => void>();
+  /** Değiştiren işler sırayla yapılır; aynı sayfaya iki yazma birbirini ezmez. */
+  private line: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    list: readonly Tool[],
+    private readonly given: () => Tools,
+  ) {
+    this.tools = new Map(list.map((each) => [each.name, each]));
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+  private notify() {
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
+
+  private access(): Access {
+    return readAccess(this.given().space);
+  }
+
+  /** Uygulamayı listeye ekler ve en son ne zaman geldiğini yazar. */
+  private meet({ app, client }: Call, access: Access) {
+    const known = access.apps[app];
+    const now = Date.now();
+    if (known && known.name === client && now - (known.seen ?? 0) < 60_000) return;
+    writeAccess(this.given().space, { ...access, apps: { ...access.apps, [app]: { levels: {}, ...known, name: client || known?.name || app, seen: now } } });
+  }
+
+  async handle(call: Call): Promise<Answer> {
+    const access = this.access();
+    if (!access.on) return say("Access to notes is turned off in Mindfern. The user can turn it on in Settings > Connected apps.", true);
+    this.meet(call, access);
+    const found = this.tools.get(call.name);
+    if (!found) return say(`Unknown tool: ${call.name}`, true);
+    const level = levelsOf(access, call.app)[found.group];
+    if (level === "off") return say(`The user has not allowed this kind of change ("${found.group}") in Mindfern. They can change it in Settings > Connected apps.`, true);
+    const args = call.args ?? {};
+    let about: About | undefined;
+    try {
+      check(args, found.input);
+      // Var olmayan ya da kilitli bir sayfa için kullanıcıya boşuna sorulmaz.
+      about = found.about?.(args as never, this.given());
+    } catch (error) {
+      return this.failed(call.name, error);
+    }
+    if (level === "always") return this.perform(found, args, call, about);
+    return this.ask(found, args, call, about ?? { title: call.name });
+  }
+
+  private ask(found: Tool, args: unknown, call: Call, about: About): Promise<Answer> {
+    // Onay beklerken aynı istek yeniden gelirse ikinci kart açılmaz; ilkinin sonucu verilir.
+    const key = JSON.stringify([call.app, call.name, args]);
+    let waiting = this.pending.get(key);
+    if (!waiting) {
+      if (this.asked.length >= MOST_ASKED) return Promise.resolve(say("Too many requests are already waiting for the user's approval in Mindfern.", true));
+      const asked: Asked = { id: crypto.randomUUID(), app: call.app, client: call.client, group: found.group, about };
+      let decide: Pending["decide"] = () => {};
+      const outcome = new Promise<boolean>((resolve) => (decide = resolve)).then((yes) => {
+        this.asked = this.asked.filter(({ id }) => id !== asked.id);
+        this.notify();
+        return yes ? this.perform(found, args, call, about) : say(DECLINED, true);
+      });
+      waiting = { asked, outcome, decide };
+      this.pending.set(key, waiting);
+      this.asked = [...this.asked, asked];
+      this.notify();
+      this.onAsk(asked);
+    }
+    const mine = waiting;
+    return new Promise((resolve) => {
+      let late = false;
+      const timer = setTimeout(() => {
+        late = true;
+        resolve(say(WAITING));
+      }, PATIENCE);
+      void mine.outcome.then((answer) => {
+        clearTimeout(timer);
+        const drop = () => void (this.pending.get(key) === mine && this.pending.delete(key));
+        // Sonucu bekleyen kalmadıysa, aynı istek yeniden gelince verilmek üzere saklanır.
+        if (late) setTimeout(drop, KEEP);
+        else drop();
+        resolve(answer);
+      });
+    });
+  }
+
+  /** Karttaki yanıt. `always` verilirse bu uygulama aynı tür işi bir daha sormaz. */
+  decide(id: string, yes: boolean, always = false) {
+    const waiting = [...this.pending.values()].find(({ asked }) => asked.id === id);
+    if (!waiting) return;
+    const { app, group } = waiting.asked;
+    if (yes && always) this.setLevel(app, group, "always");
+    waiting.decide(yes);
+    if (!yes || !always) return;
+    for (const { asked, decide } of this.pending.values()) if (asked.app === app && asked.group === group) decide(true);
+  }
+
+  setLevel(app: string, group: Group, level: Level) {
+    const access = this.access();
+    const known = access.apps[app] ?? { name: app, levels: {} };
+    writeAccess(this.given().space, { ...access, apps: { ...access.apps, [app]: { ...known, levels: { ...known.levels, [group]: level } } } });
+  }
+
+  private perform(found: Tool, args: unknown, call: Call, about: About | undefined): Promise<Answer> {
+    const run = async (): Promise<Answer> => {
+      try {
+        const { text, images = [], undo, page } = await found.run(args as never, this.given());
+        if (about && found.group !== "read") {
+          const done: Work = { id: crypto.randomUUID(), client: call.client, about, time: Date.now(), page, undo };
+          this.work = [done, ...this.work].slice(0, MOST_WORK);
+          this.notify();
+          this.onWork(done);
+        }
+        return { content: [{ type: "text", text }, ...images.map((image) => ({ type: "image" as const, ...image }))] };
+      } catch (error) {
+        return this.failed(call.name, error);
+      }
+    };
+    if (found.group === "read") return run();
+    const turn = this.line.then(run);
+    this.line = turn;
+    return turn;
+  }
+
+  private failed(name: string, error: unknown): Answer {
+    if (!(error instanceof ToolError)) console.error(`${name} yapılamadı`, error);
+    return say(error instanceof ToolError ? error.message : `Mindfern could not do this: ${error instanceof Error ? error.message : "unknown error"}`, true);
+  }
+
+  /** İşi geri alır. Arada başka değişiklik olduysa dokunmaz ve `false` döner. */
+  async undo(id: string): Promise<boolean> {
+    const work = this.work.find((each) => each.id === id);
+    if (!work?.undo || work.state) return false;
+    const turn = this.line.then(work.undo);
+    this.line = turn.catch(() => {});
+    const done = await turn.then(
+      (answer) => answer !== false,
+      (error) => {
+        console.error("Geri alınamadı", error);
+        return false;
+      },
+    );
+    this.work = this.work.map((each) => (each.id === id ? { ...each, state: done ? "undone" : "stuck" } : each));
+    this.notify();
+    return done;
+  }
+
+  /** Geri alınabilen bütün işleri, sondan başa doğru geri alır; kaçının alınamadığını söyler. */
+  async undoAll(): Promise<{ done: number; stuck: number }> {
+    const count = { done: 0, stuck: 0 };
+    for (const { id, undo, state } of [...this.work]) if (undo && !state) count[(await this.undo(id)) ? "done" : "stuck"]++;
+    return count;
+  }
+}

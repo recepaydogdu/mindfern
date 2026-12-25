@@ -2069,6 +2069,7 @@ version = "0.0.1"
 dependencies = [
  "base64 0.23.1",
  "block2",
+ "libc",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
@@ -2082,6 +2083,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-opener",
  "tempfile",
+ "toml_edit",
  "unicode-normalization",
  "ureq",
  "whisper-rs",
