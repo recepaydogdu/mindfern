@@ -1980,7 +1980,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               if (choices.event !== undefined && reminders.allowed === "undecided") reminders.ask();
             },
             onAsk: reminders.ask,
-            onSystem: () => void system.notices.settings().catch(() => setToast({ text: t("notice.settingsFailed") })),
+            onSystem: () => {
+              reminders.watch();
+              void system.notices.settings().catch(() => setToast({ text: t("notice.settingsFailed") }));
+            },
             onTest: reminders.test,
           }}
           calendars={{ calendars, language }}

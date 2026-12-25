@@ -9,6 +9,8 @@ import type { Workspace } from "../store/workspace";
 import { type Allowed, dueBetween, planNotices, readSnoozed, reminded, SNOOZED } from "./plan";
 
 const TICK = 20_000;
+/** İzin sorulduktan sonra yanıtın beklendiği süre. */
+const WAIT = 5 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 /** Uygulamanın hatırlatmalara en son baktığı an; kapalıyken gelenler bundan bulunur. */
@@ -54,9 +56,14 @@ export function useReminders({ space, commands, calendars, language, notices, on
     return () => removeEventListener("focus", again);
   }, [check]);
   useEffect(() => {
-    if (!asking || allowed !== "undecided") return;
+    // macOS, sorusu ekranda beklerken de "kapalı" diyebilir; izin gelene kadar bakılır.
+    if (!asking || allowed === "granted" || allowed === "unsupported") return;
     const timer = setInterval(() => void check(), 1000);
-    return () => clearInterval(timer);
+    const end = setTimeout(() => clearInterval(timer), WAIT);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(end);
+    };
   }, [asking, allowed, check]);
   const ask = useCallback(() => {
     setAsking(true);
@@ -168,5 +175,5 @@ export function useReminders({ space, commands, calendars, language, notices, on
     ask();
   };
 
-  return { allowed, ask, test, missed, answer, clearMissed: () => setMissed([]) };
+  return { allowed, ask, watch: () => setAsking(true), test, missed, answer, clearMissed: () => setMissed([]) };
 }

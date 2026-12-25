@@ -21,6 +21,9 @@ describe("hatırlatmalar ekranda", () => {
   let root: Root;
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     vi.useFakeTimers({ now: NOW, toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     box = document.body.appendChild(document.createElement("div"));
     root = createRoot(box);
@@ -87,6 +90,21 @@ describe("hatırlatmalar ekranda", () => {
     await pass(60_000);
     expect(notices.ask).toHaveBeenCalledTimes(1);
     expect(notices.plan).not.toHaveBeenCalled();
+  });
+
+  it("macOS soru beklerken kapalı dese de verilen izin görülür", async () => {
+    const { notices } = await open("undecided", { start: "2026-12-26T15:00" });
+    notices.ask.mockResolvedValue("denied");
+    notices.allowed.mockResolvedValue("denied");
+    const button = (name: string) => [...document.querySelectorAll("button")].find((each) => each.textContent!.trim() === name);
+    await act(async () => button("Ayarlar")!.click());
+    await act(async () => button("Bildirimler")!.click());
+    await act(async () => button(translate("tr", "notices.ask"))!.click());
+    await pass(3000);
+    expect(button("Deneme gönder")!.disabled).toBe(true);
+    notices.allowed.mockResolvedValue("granted");
+    await pass(2000);
+    expect(button("Deneme gönder")!.disabled).toBe(false);
   });
 
   it("hatırlatma yoksa izin sorulmaz", async () => {
