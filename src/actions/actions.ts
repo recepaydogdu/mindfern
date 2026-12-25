@@ -8,6 +8,7 @@ export type ActionId =
   | "quickNote"
   | "today"
   | "newBoard"
+  | "newSheet"
   | "newTab"
   | "closeTab"
   | "nextTab"
@@ -46,6 +47,7 @@ export const ACTIONS: Record<ActionId, Action> = {
   quickNote: { label: "action.quickNote", keys: [{ char: "n", alt: true }] },
   today: { label: "action.today", keys: [{ char: "d" }] },
   newBoard: { label: "action.newBoard", keys: [{ char: "b", shift: true }] },
+  newSheet: { label: "action.newSheet", keys: [{ char: "e", shift: true }] },
   newTab: { label: "action.newTab", keys: [{ char: "t" }] },
   closeTab: { label: "action.closeTab", keys: [{ char: "w" }] },
   nextTab: { label: "action.nextTab", keys: [{ code: "Tab", cmd: false, ctrl: true }] },

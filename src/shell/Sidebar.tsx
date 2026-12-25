@@ -1,4 +1,4 @@
-import { CalendarBlank, GearSix, Graph, House, MagnifyingGlass, NotePencil, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
+import { CalendarBlank, GearSix, Graph, GridNine, House, MagnifyingGlass, NotePencil, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
 import { PageIcon } from "../ui/PageIcon";
@@ -12,6 +12,7 @@ interface Props extends ComponentProps<typeof PageTree> {
   onNew: () => void;
   onNewDatabase: () => void;
   onNewBoard: () => void;
+  onNewSheet: () => void;
   onHome: () => void;
   homeOpen: boolean;
   /** Bekleyen iş sayısı. */
@@ -26,7 +27,7 @@ interface Props extends ComponentProps<typeof PageTree> {
   hidden: ReadonlySet<SidebarPart>;
 }
 
-export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onHome, homeOpen, waiting, onToday, todayOpen, onMap, mapOpen, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
+export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onMap, mapOpen, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
   const t = useTranslate();
   const pinned = tree.space.pinned();
   return (
@@ -101,6 +102,10 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
         <button type="button" className="row icon-row quiet" onClick={onNewBoard}>
           <Presentation aria-hidden />
           {t("action.newBoard")}
+        </button>
+        <button type="button" className="row icon-row quiet" onClick={onNewSheet}>
+          <GridNine aria-hidden />
+          {t("action.newSheet")}
         </button>
           </>
         )}

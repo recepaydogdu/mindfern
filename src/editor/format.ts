@@ -1,4 +1,5 @@
 import { isBoard, type StoredBoard, summarizeBoard } from "../board/model";
+import { isSheets, summarizeSheets } from "../sheet/model";
 import { TAG_COLORS } from "../store/look";
 import type { Json, Task } from "../store/types";
 import { findInText } from "../ui/match";
@@ -259,6 +260,7 @@ export const pageLink = (page: string, block?: string) => `mindfern://page/${pag
 /** Aramanın, geri bağlantıların ve iş listelerinin kullandığı özet. */
 export function summarize(content: StoredContent | StoredBoard): { text: string; links: string[]; tasks: Task[] } {
   if (isBoard(content)) return summarizeBoard(content);
+  if (isSheets(content)) return summarizeSheets(content);
   const { blocks } = content;
   const lines: string[] = [];
   const links = new Set<string>();

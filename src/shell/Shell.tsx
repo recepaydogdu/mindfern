@@ -41,8 +41,11 @@ import type { Commands } from "../commands";
 import { DatabaseView, starter } from "../database/DatabaseView";
 import { DatabaseContext, type DatabaseHost } from "../database/host";
 import { Boards } from "../board/board";
-import { BoardPage } from "../board/BoardPage";
+import { BoardView } from "../board/BoardView";
 import { BOARD } from "../board/model";
+import { Books } from "../sheet/book";
+import { SHEET } from "../sheet/model";
+import { SheetView } from "../sheet/SheetView";
 import { DATABASE } from "../database/model";
 import type { ButtonProps } from "../editor/host";
 import { databaseOf, RowFields } from "../database/Row";
@@ -98,6 +101,7 @@ import { readExpanded, setExpanded } from "./PageTree";
 import { MissingView, readRecent, rememberPage } from "./places";
 import { RowPeek } from "./RowPeek";
 import { SaveNotice } from "./SaveNotice";
+import { WholePage } from "./WholePage";
 import { Sidebar } from "./Sidebar";
 import { system as realSystem } from "./system";
 import { TrashView } from "./TrashView";
@@ -182,6 +186,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const documents = useMemo(() => new Documents(space, language), [space, language]);
   const capture = useMemo(() => new Capture(space, commands, documents, t, language), [space, commands, documents, t, language]);
   const boards = useMemo(() => new Boards(space), [space]);
+  const books = useMemo(() => new Books(space), [space]);
+  books.firstName = `${t("sheet.tab")} 1`;
   const sideEditor = useRef<Editor | null>(null);
   const setSideEditor = useCallback((ready: Editor | null) => void (sideEditor.current = ready), []);
   const notes = useMemo(() => new Notes(space, backend.notes), [space]);
@@ -203,7 +209,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const peek = page && peeked.id !== page.id && space.isLive(peeked.id) ? space.page(peeked.id) : undefined;
   const besideId = beside && current(beside);
   const side = besideId && besideId !== page?.id && space.isLive(besideId) ? space.page(besideId) : undefined;
-  documents.kept = boards.kept = side?.id;
+  documents.kept = boards.kept = books.kept = side?.id;
   const missing = place !== null && !alive(place);
   const back = step(history, -1, alive);
   const forward = step(history, 1, alive);
@@ -289,6 +295,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   };
   const createBoard = (parent: string | null) => {
     const id = commands.createPage({ parent, kind: BOARD, icon: { name: "board", color: "orange" } });
+    if (parent) setExpanded(space, parent, true);
+    return id;
+  };
+  const createSheet = (parent: string | null) => {
+    const id = commands.createPage({ parent, kind: SHEET, icon: { name: "sheet", color: "green" } });
     if (parent) setExpanded(space, parent, true);
     return id;
   };
@@ -397,6 +408,13 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       if (!space.page(board!)!.locked) drawn[side]();
       return;
     }
+    const table = !field || field === document.body ? page?.id : field.closest<HTMLElement>("[data-sheet]")?.dataset.sheet;
+    const book = table && space.page(table)?.kind === SHEET ? books.now(table) : undefined;
+    // Hücreye yazarken yazılan geri alınır, yazmıyorken tablo.
+    if (book && !field?.closest("[data-sheet][data-editing], .sheet-rename, .sheet-place")) {
+      if (!space.page(table!)!.locked) book[side]();
+      return;
+    }
     // Yazının içinde duran veritabanındaki iş, yazının değil sayfaların geçmişindedir.
     const written = field && !field.closest(".database, .database-name") && documents.at(field);
     if (written) return void written[side]();
@@ -406,18 +424,23 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     else commands[side]();
   };
 
+  /** Hücreye yazılmakta olan, uygulama kapanırken kaybolmasın. */
+  const settleSheets = () => [page, side].forEach((each) => each && books.now(each.id)?.settle?.());
   const warned = useRef(false);
   const leave = async (then: () => Promise<void>) => {
+    settleSheets();
     // Kayıt olmuyorsa ilk istekte uyarı görünsün; ikinci istek kullanıcının kararıdır.
     if ((await space.saver.flush()) || warned.current) return then();
     warned.current = true;
     return system.showWindow();
   };
 
+  /** Kendi görünümü olan, bütün kâğıdı kaplayan sayfalar. */
+  const isWhole = (kind: string) => kind === BOARD || kind === SHEET;
   const enabled = (id: ActionId) => {
     if (id === "back") return !!back;
     if (id === "forward") return !!forward;
-    if (id === "find") return [page, side].some((each) => each && each.kind !== BOARD);
+    if (id === "find") return [page, side].some((each) => each && !isWhole(each.kind));
     if (id === "nextTab" || id === "previousTab") return tabs.list.length > 1;
     if (id === "openBeside") return !!page || !!side;
     if (id === "focusMode") return !!page;
@@ -442,6 +465,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     newBoard: () => {
       setOverlay(undefined);
       goTo(createBoard(null));
+    },
+    newSheet: () => {
+      setOverlay(undefined);
+      goTo(createSheet(null));
     },
     newTab: () => {
       openInTab(null);
@@ -474,7 +501,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     redo: () => replay("redo"),
     find: () => {
       const [first, second] = inSide() ? [side, page] : [page, side];
-      const wanted = [first, second].find((each) => each && each.kind !== BOARD);
+      const wanted = [first, second].find((each) => each && !isWhole(each.kind));
       if (wanted) setFind(({ count }) => ({ page: wanted.id, count: count + 1 }));
     },
     toggleSidebar: () => space.putSetting("sidebar", !sidebar),
@@ -660,6 +687,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       return id;
     },
     createBoardIn: (parent: string | null) => createBoard(parent),
+    createSheetIn: (parent: string | null) => createSheet(parent),
     createDatabaseIn: (parent: string | null, view: "table" | "board" | "calendar") => createDatabase(parent, view),
   });
   const hostFor = (id: string | undefined) => ({
@@ -670,6 +698,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     spellcheck,
     linkable: () => actionsForEditor.linkableFrom(id),
     createBoard: () => actionsForEditor.createBoardIn(id ?? null),
+    createSheet: () => actionsForEditor.createSheetIn(id ?? null),
     createPage: (title: string) => actionsForEditor.createIn(id ?? null, title),
     createDatabase: (view: "table" | "board" | "calendar") => actionsForEditor.createDatabaseIn(id ?? null, view),
   });
@@ -775,7 +804,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const restoreVersion = async (id: string, content: Json) => {
     const before = await space.content(id);
     const put = (next: Json) =>
-      (space.page(id)?.kind === BOARD ? boards : documents).replace(id, next).catch((error) => {
+      ({ [BOARD]: boards, [SHEET]: books }[space.page(id)!.kind] ?? documents).replace(id, next).catch((error) => {
         console.error("Geri getirilemedi", error);
         setToast({ text: t("history.restoreFailed") });
       });
@@ -861,7 +890,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       { id: "icon", icon: <Smiley />, label: t(icon ? "page.icon" : "page.addIcon"), run: () => setOverlay({ name: "icon", id }) },
     ];
     return [
-      ...(full && !locked ? (kind === BOARD ? look.slice(0, 1) : look) : []),
+      ...(full && !locked ? (isWhole(kind) ? look.slice(0, 1) : look) : []),
       ...(id === side?.id ? [] : [{ id: "beside", icon: <SquareSplitHorizontal />, label: t("page.openBeside"), run: () => openBeside(id) }]),
       ...(full ? [] : [{ id: "tab", icon: <Browsers />, label: t("page.openTab"), run: () => openInTab(id) }]),
       { id: "add", icon: <Plus />, label: t("page.addInside"), run: () => create(id) },
@@ -896,7 +925,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       },
       { id: "history", icon: <ClockCounterClockwise />, label: t("history.title"), run: () => showPanel(id, "history") },
       { id: "notes", icon: <ChatCircleText />, label: t("note.title"), run: () => showPanel(id, "notes") },
-      ...(kind === BOARD || locked
+      ...(isWhole(kind) || locked
         ? []
         : [
             {
@@ -1067,20 +1096,16 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       open: notesOpen,
       onToggle: () => (notesOpen ? setPanel(undefined) : showPanel(page.id, "notes")),
     };
-    if (page.kind === BOARD) {
-      return (
-        <BoardPage
-          notes={notesButton}
-          key={page.id}
-          page={page}
-          boards={boards}
-          space={space}
-          commands={commands}
-          host={pane.host}
-          tools={pane.tools}
-          focusTitle={focusCount}
-          onMenu={onMenu}
-        />
+    if (isWhole(page.kind)) {
+      const frame = { page, commands, onMenu, notes: notesButton, tools: pane.tools, focusTitle: focusCount };
+      return page.kind === BOARD ? (
+        <WholePage key={page.id} {...frame} opened={boards} untitled="board.untitled">
+          {(board) => <BoardView page={page} board={board} space={space} host={pane.host} />}
+        </WholePage>
+      ) : (
+        <WholePage key={page.id} {...frame} opened={books} untitled="sheet.untitled">
+          {(book) => <SheetView page={page} book={book} language={language} notify={pane.host.notify} />}
+        </WholePage>
       );
     }
     const finding = find.page === page.id ? find.count : 0;
@@ -1194,6 +1219,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               searchKeys={shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined}
               onNew={() => create()}
               onNewBoard={() => goTo(createBoard(null))}
+              onNewSheet={() => goTo(createSheet(null))}
               onNewDatabase={() => open(createDatabase(null), true)}
               onHome={() => goTo(null)}
               homeOpen={place === null}

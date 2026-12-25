@@ -7,6 +7,8 @@ import type { Json, Page, Version } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { timeAgo } from "../ui/time";
 import { BOARD, isBoard, readItems } from "../board/model";
+import { isSheets, readSheets, type Sheet, SHEET } from "../sheet/model";
+import { show } from "../sheet/value";
 import { type Change, compare, compareWords, restoreBlock } from "./compare";
 
 const NAMES: Record<string, MessageKey> = {
@@ -31,14 +33,28 @@ const NAMES: Record<string, MessageKey> = {
   "board-draw": "board.draw",
   "board-image": "board.image",
   "board-page": "board.page",
+  "sheet-row": "sheet.row",
   button: "block.button",
 };
 
-/** Tahtanın öğeleri, karşılaştırma için blok gibi okunur. */
-const asBlocks = (content: Json): StoredContent | undefined =>
+const sheetRows = ({ id, cells }: Sheet, language: Language) =>
+  [...cells]
+    .sort(([a], [b]) => a - b)
+    .map(([row, line]) => {
+      const list = [...line].sort(([a], [b]) => a - b);
+      const text = list.flatMap(([, { f, v, s }]) => (f !== undefined ? [f] : v === undefined ? [] : [show(v, s?.n ?? "auto", language)])).join(" · ");
+      return { id: `${id}:${row}`, type: "sheet-row", ...(text && { content: [{ text }] }), props: { cells: list } as unknown as Record<string, Json> };
+    });
+/** Binlerce değişen satır paneli dondurmasın. */
+const MOST = 200;
+
+/** Tahtanın öğeleri ve hesap tablosunun satırları, karşılaştırma için blok gibi okunur. */
+const asBlocks = (content: Json, language: Language): StoredContent | undefined =>
   isBoard(content)
     ? { v: 1, blocks: readItems(content.items).map(({ id, type, text, ...props }) => ({ id, type: `board-${type}`, ...(text && { content: [{ text }] }), props: props as unknown as Record<string, Json> })) }
-    : ((content as unknown as StoredContent | null) ?? undefined);
+    : isSheets(content)
+      ? { v: 1, blocks: readSheets(content.sheets, "").flatMap((sheet) => sheetRows(sheet, language)) }
+      : ((content as unknown as StoredContent | null) ?? undefined);
 
 function ChangeRow({ change, onRestore }: { change: Change; onRestore?: (id: string) => void }) {
   const t = useTranslate();
@@ -106,16 +122,16 @@ export function HistoryPanel({ space, page, language, onRestore, onClose, resize
   useEffect(() => {
     let current = true;
     void space.content(id).then(
-      (content) => current && setNow(asBlocks(content) ?? { v: 1, blocks: [] }),
+      (content) => current && setNow(asBlocks(content, language) ?? { v: 1, blocks: [] }),
       () => {},
     );
     return () => void (current = false);
-  }, [space, id, page.edited_at, round]);
+  }, [space, id, language, page.edited_at, round]);
 
   const at = versions ? Math.max(0, chosen ? versions.findIndex((version) => version.id === chosen) : versions.length - 1) : 0;
   const version = versions?.[at];
-  const board = page.kind === BOARD;
-  const old = version && asBlocks(version.content);
+  const whole = page.kind === BOARD || page.kind === SHEET;
+  const old = useMemo(() => version && asBlocks(version.content, language), [version, language]);
   const readable = old?.v === 1 && Array.isArray(old.blocks);
   const changes = useMemo(
     () => (readable && now ? compare(old!, now, (other) => space.page(other)?.title || t("page.untitled")) : []),
@@ -180,15 +196,16 @@ export function HistoryPanel({ space, page, language, onRestore, onClose, resize
             </p>
             {different && (
               <ul className="history-list">
-                {changes.map((change, i) => (
+                {changes.slice(0, MOST).map((change, i) => (
                   <ChangeRow
                     key={change.kind === "same" ? `same-${i}` : `${change.kind}-${change.id}`}
                     change={change}
                     onRestore={
-                      locked || !now || board ? undefined : (block) => void restore(restoreBlock(old!, now, block) as unknown as Json)
+                      locked || !now || whole ? undefined : (block) => void restore(restoreBlock(old!, now, block) as unknown as Json)
                     }
                   />
                 ))}
+                {changes.length > MOST && <li className="history-same">{t("history.more", { count: (changes.length - MOST).toLocaleString(language) })}</li>}
               </ul>
             )}
             {(different || moved) && !locked && (

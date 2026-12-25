@@ -10,6 +10,8 @@ export type MenuItem =
       label: string;
       /** Aynı adlı satırları ayırmaya yarayan soluk yazı. */
       detail?: string;
+      /** Görünmeden aranan sözcükler. */
+      words?: string;
       icon?: ReactNode;
       danger?: boolean;
       /** Verilirse satır açılıp kapanan bir seçenektir. */
@@ -27,6 +29,8 @@ interface Props {
   footer?: string;
   /** Üstte arama kutusu gösterir. */
   searchable?: boolean;
+  /** Açıklamalı satırlar için geniş kutu. */
+  wide?: boolean;
   onClose: () => void;
 }
 
@@ -61,12 +65,12 @@ export function usePlace(box: RefObject<HTMLElement | null>, { x, y }: Anchor): 
 export const fold = (text: string) =>
   text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ı/g, "i").replace(/\p{M}/gu, "");
 
-export function Menu({ label, items, anchor, footer, searchable = false, onClose }: Props) {
+export function Menu({ label, items, anchor, footer, searchable = false, wide = false, onClose }: Props) {
   const t = useTranslate();
   const [query, setQuery] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const place = usePlace(box, anchor);
-  const found = query ? items.filter((item) => item !== "-" && fold(item.label).includes(fold(query))) : items;
+  const found = query ? items.filter((item) => item !== "-" && fold(`${item.label} ${item.words ?? ""}`).includes(fold(query))) : items;
   const shown = found.slice(0, MOST);
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -90,7 +94,7 @@ export function Menu({ label, items, anchor, footer, searchable = false, onClose
   };
 
   return (
-    <Layer label={label} className="menu" style={{ left: place.x, top: place.y }} onClose={onClose}>
+    <Layer label={label} className={wide ? "menu wide" : "menu"} style={{ left: place.x, top: place.y }} onClose={onClose}>
       <div ref={box} className="menu-body" onKeyDown={onKeyDown}>
         {searchable && (
           <input

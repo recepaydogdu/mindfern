@@ -1,5 +1,8 @@
 import type { StoredBlock, StoredContent, StoredInline } from "../editor/format";
 import { isArrow, isBoard, isBox, type Item, readItems } from "../board/model";
+import { Calc, usedSize } from "../sheet/calc";
+import { isSheets, readSheets, type Sheet } from "../sheet/model";
+import { show } from "../sheet/value";
 import { readPageLink } from "../editor/format";
 import { resolveFields, rowsOf } from "../database/compute";
 import { DATABASE, type Field, valueOf } from "../database/model";
@@ -215,6 +218,20 @@ interface Names {
   language: string;
 }
 
+/** Her sekme bir tablo olur; formüllerin sonuçları yazılır. */
+function sheetsText(sheets: Sheet[], language: string): string {
+  const calc = new Calc(sheets, language);
+  return sheets
+    .flatMap((sheet) => {
+      const { rows, cols } = usedSize(sheet);
+      if (!rows) return [];
+      const lines = Array.from({ length: rows }, (_, row) => `| ${Array.from({ length: cols }, (_, col) => escape(show(calc.value(sheet, row, col), calc.format(sheet, row, col), language)).replace(/\s*\n\s*/g, "<br>") || " ").join(" | ")} |`);
+      lines.splice(1, 0, `| ${Array(cols).fill("---").join(" | ")} |`);
+      return [`${sheets.length > 1 ? `## ${escape(sheet.name)}\n\n` : ""}${lines.join("\n")}`];
+    })
+    .join("\n\n");
+}
+
 /** Verilen sayfaları, aralarındaki bağlantıları koruyarak Markdown dosyalarına çevirir. */
 export async function toMarkdown(
   space: Workspace,
@@ -238,8 +255,13 @@ export async function toMarkdown(
   const files = new Map<string, string>();
   const synced = new Map<string, StoredBlock[]>();
   const boards = new Map<string, Item[]>();
+  const books = new Map<string, Sheet[]>();
   const blocksOf = async (id: string) => {
     const content = await space.content(id);
+    if (isSheets(content)) {
+      books.set(id, readSheets(content.sheets, names.untitled));
+      return [];
+    }
     if (!isBoard(content)) return (content as unknown as StoredContent | null)?.blocks ?? [];
     boards.set(id, readItems(content.items));
     return [];
@@ -288,7 +310,7 @@ export async function toMarkdown(
             .join("\n")
         : "";
     const rows = page.kind === DATABASE ? rowsTable(rowsOf(space, page.id), resolveFields(space, page, names.language), names.name, names.language, places) : "";
-    const body = [about, rows, boardText(boards.get(page.id) ?? [], places), write(blocks, places)].filter(Boolean).join("\n\n");
+    const body = [about, rows, boardText(boards.get(page.id) ?? [], places), sheetsText(books.get(page.id) ?? [], names.language), write(blocks, places)].filter(Boolean).join("\n\n");
     texts.push({ path, text: `# ${escape(title(page.id))}\n${body && `\n${body}\n`}` });
   }
   return { texts, attachments: [...files].map(([id, path]) => ({ id, path })) };

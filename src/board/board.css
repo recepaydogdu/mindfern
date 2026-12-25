@@ -1,37 +1,3 @@
-.board-page {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.board-page .topbar {
-  position: relative;
-  z-index: 1;
-  flex: none;
-  background: linear-gradient(var(--paper) 30%, transparent);
-}
-
-.board-title {
-  max-width: 50%;
-  margin-inline-start: 8px;
-  padding: 5px 8px;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: var(--text);
-  font: 600 15px/1.3 var(--font-text);
-  text-overflow: ellipsis;
-}
-
-.board-title:hover:not(:read-only) {
-  background: var(--wash);
-}
-
-.board-drag {
-  flex: 1;
-  align-self: stretch;
-}
-
 /* Tahta kendi içine kapalıdır. Kapalı olmazsa WebKit her öğeyi ayrı bir katmana çıkarır;
    500 öğede bellek 40 GB'ı aşar ve sayfa çöker. */
 .board {

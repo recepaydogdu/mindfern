@@ -16,6 +16,7 @@ export const PAGE_ICONS: Record<string, [P.Icon, string]> = {
   list: [P.ListBullets, "liste madde list"],
   board: [P.Presentation, "tahta çizim pano board whiteboard"],
   table: [P.Table, "tablo veritabanı table database"],
+  sheet: [P.GridNine, "hesap tablosu excel hücre formül spreadsheet sheet cells"],
   chart: [P.ChartBar, "grafik rapor chart report"],
   wallet: [P.Wallet, "cüzdan bütçe para wallet budget money"],
   cart: [P.ShoppingCart, "alışveriş sepet market shopping cart"],

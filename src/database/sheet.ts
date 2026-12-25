@@ -5,10 +5,13 @@ import { type DateValue, type Field, type FieldType, hasOptions, newId, type Opt
 import { isComputed } from "./compute";
 import { parseValue, textOf } from "./values";
 
-/** Virgül, noktalı virgül veya sekmeyle ayrılmış metni hücrelere böler; tırnak içindeki satır sonu korunur. */
-export function parseCsv(source: string): string[][] {
+/**
+ * Virgül, noktalı virgül veya sekmeyle ayrılmış metni hücrelere böler; tırnak içindeki satır sonu korunur.
+ * Ayraç verilmezse bulunur ve boş satırlar atlanır.
+ */
+export function parseCsv(source: string, given?: string): string[][] {
   const text = source.replace(/^\uFEFF/, "");
-  const mark = separator(text);
+  const mark = given ?? separator(text);
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -31,7 +34,7 @@ export function parseCsv(source: string): string[][] {
     } else cell += char;
   }
   if (cell || row.length) rows.push([...row, cell]);
-  return rows.filter((cells) => cells.some((each) => each.trim()));
+  return given ? rows : rows.filter((cells) => cells.some((each) => each.trim()));
 }
 
 /** Başlık satırında tırnak dışında en çok geçen ayraç. */

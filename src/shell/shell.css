@@ -1023,6 +1023,18 @@ dialog {
   border-top: 1px solid var(--line);
 }
 
+.menu.wide .menu-body {
+  width: 460px;
+}
+
+.menu.wide .menu-label {
+  flex: none;
+}
+
+.menu.wide .menu-detail {
+  max-width: none;
+}
+
 .menu-row {
   display: flex;
   gap: 10px;
@@ -1985,17 +1997,52 @@ kbd {
   }
 }
 
+/* Bütün kâğıdı kaplayan sayfalar: tahta ve hesap tablosu */
+.whole-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.whole-page .topbar {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  background: linear-gradient(var(--paper) 30%, transparent);
+}
+
+.whole-title {
+  max-width: 50%;
+  margin-inline-start: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font: 600 15px/1.3 var(--font-text);
+  text-overflow: ellipsis;
+}
+
+.whole-title:hover:not(:read-only) {
+  background: var(--wash);
+}
+
+.whole-drag {
+  flex: 1;
+  align-self: stretch;
+}
+
 /* Odak kipi: ortada yalnız kâğıt kalır */
 .shell[data-focus] .paper {
   justify-self: center;
   width: min(100% - 2 * var(--paper-gap), var(--focus-width));
 }
 
-.shell[data-focus] .paper:is([data-kind="board"], [data-kind="database"]) {
+.shell[data-focus] .paper:is([data-kind="board"], [data-kind="sheet"], [data-kind="database"]) {
   width: calc(100% - 2 * var(--paper-gap));
 }
 
-.shell[data-focus] .topbar > :not(.topbar-title, .board-title, .board-drag) {
+.shell[data-focus] .topbar > :not(.topbar-title, .whole-title, .whole-drag) {
   display: none;
 }
 
