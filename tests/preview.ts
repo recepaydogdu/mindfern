@@ -108,7 +108,7 @@ mockIPC(
           ...JSON.parse(query.get("set") ?? "{}"),
         },
       };
-    if (command === "space_list")
+    if (/^space_(?!look|apply)/.test(command))
       return {
         open: "ilk",
         list: [

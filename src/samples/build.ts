@@ -98,7 +98,7 @@ function onBoard(kit: Kit) {
     arrow("idea", "who"),
     arrow("idea", "what"),
     arrow("who", "date", say("yeterse", "if enough")),
-    box("try", "text", 0, 320, 520, 80, say("Dene: boş yere çift tıkla ve yaz. Bir notu sürükle, oku peşinden gelir. Not seçiliyken Tab'a bas, yanına yenisi açılır.", "Try it: double-click an empty spot and type. Drag a note and its arrow follows. Press Tab with a note selected to add another beside it.")),
+    box("try", "text", -20, -160, 270, 130, say("Dene: boş yere çift tıkla ve yaz. Bir notu sürükle, oku peşinden gelir. Not seçiliyken Tab'a bas, yanına yenisi açılır.", "Try it: double-click an empty spot and type. Drag a note and its arrow follows. Press Tab with a note selected to add another beside it.")),
   ];
   const root = kit.add({ kind: BOARD, title: say("Takas günü planı", "Swap day plan"), icon: { name: "board", color: "orange" } });
   kit.pages.find(({ id }) => id === root)!.content = toStoredBoard(items);

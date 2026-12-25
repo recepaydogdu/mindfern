@@ -434,6 +434,17 @@ textarea.board-text,
   }
 }
 
+/* En küçük pencerede araçlar biraz daralır, tek satırda kalır. */
+@container (max-width: 520px) {
+  .board-feet .board-bar .icon-button {
+    width: 29px;
+  }
+
+  .board-feet .board-bar hr {
+    margin: 0 1px;
+  }
+}
+
 .board-zoom {
   min-width: 48px;
   height: 34px;
