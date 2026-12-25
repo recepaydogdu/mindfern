@@ -57,4 +57,6 @@ npm run app:build  # Mindfern.app
 | `tests/` | Testler |
 | `licenses/` | Kullanılan parçaların lisansları |
 
-Mindfern'in kendi lisansı henüz seçilmedi.
+## Lisans
+
+MIT, metni `LICENSE` dosyasında. Kullanılan parçaların lisansları `licenses/` klasöründe ve uygulamanın ayarlarındadır.

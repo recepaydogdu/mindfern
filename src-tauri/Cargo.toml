@@ -3,6 +3,7 @@ name = "mindfern"
 version = "0.0.1"
 description = "Yerel öncelikli not uygulaması"
 edition = "2021"
+license = "MIT"
 publish = false
 
 [lib]
