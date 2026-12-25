@@ -102,11 +102,13 @@
   --marker-purple: #b58aff;
   --marker-pink: #ff7fc0;
   --ink-paper-line: color-mix(in srgb, var(--text) 13%, transparent);
+  --soft: var(--field);
 }
 
 /*
  * Görünümler. Herbaryum bitki defteri gibidir: kitap yazısı, ince çizgiler, kutu ve gölge yok.
  * Gölgelik büyük renk yüzeyleri, yuvarlak ve kalın yazı kullanır; ona özel düzen canopy.css'te.
+ * Ferah yumuşak bir zeminin üstünde açık bir kâğıttır, sistemin düz yazısını kullanır; düzeni airy.css'te.
  */
 :root {
   --font-text: var(--font-book);
@@ -183,6 +185,43 @@
   --home-side: 48px;
   --shadow-small: none;
   --ground: var(--desk);
+}
+
+:root[data-style="airy"] {
+  --font-text: system-ui, sans-serif;
+  --font-display: system-ui, sans-serif;
+  --title-size: 42px;
+  --title-line: 1.12;
+  --title-weight: 700;
+  --title-spacing: -0.028em;
+  --title-color: inherit;
+  --heading-weight: 650;
+  --heading-color: inherit;
+  --aside-style: normal;
+  --sidebar-width: 254px;
+  --sidebar-gap: 22px;
+  --row-height: 35px;
+  --row-radius: 11px;
+  --radius-small: 6px;
+  --radius: 10px;
+  --radius-large: 16px;
+  --card-radius: 18px;
+  --menu-radius: 14px;
+  --box-radius: 20px;
+  --tick-radius: 6px;
+  --paper-gap: 10px;
+  --paper-radius: 18px;
+  --shadow-small: 0 0 0 1px var(--line-faint), 0 8px 22px -16px var(--shadow);
+  --shadow-paper: 0 0 0 1px var(--line-faint), 0 14px 34px -26px var(--shadow);
+  --ground: color-mix(in srgb, var(--soft) 14%, var(--desk));
+  --sprout: color-mix(in srgb, var(--ink) 62%, var(--field));
+}
+
+/* Ferah'ta açık olan yerin zemini; kendi kâğıdı olan sayfada o kâğıttan hesaplanır. */
+:root[data-style="airy"],
+:root[data-style="airy"] [data-paper] {
+  --here: color-mix(in srgb, var(--soft) 30%, var(--paper));
+  --here-side: color-mix(in srgb, var(--soft) 25%, var(--desk));
 }
 
 /* Koyu renkli kenar çubuğunun içi kendi yazı renklerini taşır. */
@@ -427,6 +466,11 @@
   --board: radial-gradient(ellipse 46% 30% at 22% 18%, #ffffff12, transparent),
     radial-gradient(ellipse 38% 22% at 78% 46%, #ffffff0e, transparent),
     radial-gradient(ellipse 52% 26% at 40% 86%, #ffffff10, transparent);
+}
+
+/* Tahtaların yüzey rengi parlaktır; yumuşak zeminleri tebeşir tozundan çıkar. */
+:is([data-paper="blueboard"], [data-paper="chalkboard"]) {
+  --soft: color-mix(in srgb, var(--text) 25%, var(--raised));
 }
 
 /* Kullanıcı başka çizgi seçtiyse ya da sade kâğıt istediyse tahtanın izleri çekilir. */

@@ -102,7 +102,7 @@ interface Props {
   blocks: OpenTask[];
   hidden: ReadonlySet<HomePart>;
   style: Style;
-  /** Herbaryum'da eğrelti, Gölgelik'te filiz görünsün mü? */
+  /** Bitki görünsün mü? Gölgelik'te filiz, öbürlerinde yılın eğreltisi. */
   plant: boolean;
   onCapture: (text: string, kind: Kind | undefined) => Promise<boolean>;
   onOpen: (id: string, block?: string) => void;
@@ -167,12 +167,12 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
 
   return (
     <div className="home" data-plant={plant ? "" : undefined}>
-      {plant && book && <Frond activity={activity} today={today} language={language} />}
+      {plant && style !== "canopy" && <Frond activity={activity} today={today} language={language} />}
       <header className="home-top">
         <div className="home-hello">
           {profile.photo && <img src={profile.photo} alt="" />}
           <h1>{book ? date : hello}</h1>
-          {plant && !book && <Buddy />}
+          {plant && style === "canopy" && <Buddy />}
         </div>
         <p>{book ? `${hello}. ${waitingText}.` : `${day} · ${waitingText}`}</p>
         {exam && (

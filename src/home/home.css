@@ -684,7 +684,7 @@
   margin-top: 12px;
   color: var(--text-2);
   font-size: 13.5px;
-  font-style: italic;
+  font-style: var(--aside-style);
   line-height: 1.4;
   text-align: center;
   text-wrap: balance;

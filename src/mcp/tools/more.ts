@@ -289,7 +289,7 @@ export const moreTools = [
   tool<{ mode?: ModeChoice; design?: Style; paper?: PaperId; accent?: InkId; text_size?: (typeof CHOICES)["size"][number] }>({
     name: "change_look",
     group: "edit",
-    description: "Change how Mindfern looks: light or dark, design (herbarium: book-like and quiet; canopy: bold green), color set, accent color and text size. Only when the user asks for it.",
+    description: "Change how Mindfern looks: light or dark, design (herbarium: book-like and quiet; canopy: bold green; airy: light, roomy sheet on a soft ground), color set, accent color and text size. Only when the user asks for it.",
     input: { type: "object", properties: { mode: { type: "string", enum: ["light", "dark", "system"] }, design: { type: "string", enum: [...STYLES] }, paper: { type: "string", enum: [...PAPERS] }, accent: { type: "string", enum: INKS }, text_size: { type: "string", enum: CHOICES.size } } },
     about: ({ mode, design, paper, accent, text_size }, tools) => ({ title: tools.t("did.look"), detail: [mode, design, paper, accent, text_size].filter(Boolean).join(", ") || undefined }),
     run: ({ mode, design, paper, accent, text_size }, { space }) => {

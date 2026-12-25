@@ -5,6 +5,7 @@ import "@fontsource-variable/caveat";
 import "./theme/theme.css";
 import "./shell/shell.css";
 import "./theme/canopy.css";
+import "./theme/airy.css";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

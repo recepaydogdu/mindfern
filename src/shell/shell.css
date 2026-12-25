@@ -28,16 +28,6 @@ body {
   pointer-events: none;
 }
 
-body,
-.paper {
-  position: relative;
-  min-height: 0;
-  margin: var(--paper-gap);
-  overflow: hidden;
-  border-radius: var(--paper-radius);
-  background: var(--paper);
-}
-
 .shell {
   position: relative;
   display: grid;
@@ -984,7 +974,7 @@ img.page-icon {
   --curl: var(--ink);
 }
 
-:root:not([data-style="canopy"]) .page-look[data-paper] {
+:root:not([data-style="canopy"], [data-style="airy"]) .page-look[data-paper] {
   --title-color: var(--ink);
   --heading-color: var(--ink);
 }
@@ -1713,7 +1703,7 @@ kbd {
 
 .styles {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 18px;
   margin: 18px 0 22px;
 }
@@ -1800,6 +1790,31 @@ kbd {
   background: var(--field);
   color: var(--on-field);
   font: 900 36px / 1 var(--font-round);
+}
+
+.style-preview[data-look="airy"] {
+  background: color-mix(in srgb, var(--field) 22%, var(--desk));
+}
+
+.style-preview[data-look="airy"] i {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--wash-strong);
+}
+
+.style-preview[data-look="airy"] > span:first-child {
+  border: 0;
+}
+
+.style-preview[data-look="airy"] > span:last-child {
+  margin: 7px 7px 7px 0;
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.style-preview[data-look="airy"] b {
+  color: var(--text);
+  font: 700 32px / 1 system-ui, sans-serif;
 }
 
 .papers {

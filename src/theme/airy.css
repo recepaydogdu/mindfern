@@ -1,0 +1,325 @@
+/*
+ * Ferah görünümüne özel düzen: yumuşak zeminin üstünde açık bir kâğıt, düz yazı, bol boşluk.
+ * Temel kurallar Herbaryum'un kurallarıdır; burada yalnız Ferah'ta ayrılan yerler vardır.
+ */
+
+/* Kenar çubuğu zeminin üstünde çizgisiz durur. */
+[data-style="airy"] .sidebar {
+  --row-text: 14px;
+  --here: var(--here-side);
+
+  border: 0;
+}
+
+[data-style="airy"] .sidebar-brand {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+[data-style="airy"] .sidebar-find {
+  gap: 8px;
+  margin-inline: 12px;
+}
+
+[data-style="airy"] .sidebar-search {
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--wash);
+}
+
+[data-style="airy"] .sidebar-search:hover {
+  background: var(--wash-strong);
+}
+
+[data-style="airy"] .sidebar-new {
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+[data-style="airy"] .sidebar h2 {
+  font-size: var(--ui-size-small);
+  font-weight: 600;
+}
+
+[data-style="airy"] .sidebar .row {
+  width: auto;
+  margin-inline: 10px;
+  padding-inline: 12px;
+  border-radius: var(--row-radius);
+  font-weight: 500;
+}
+
+[data-style="airy"] .sidebar button.row {
+  width: calc(100% - 20px);
+}
+
+[data-style="airy"] .sidebar .icon-row > svg {
+  display: block;
+}
+
+[data-style="airy"] .sidebar .row:hover {
+  background: var(--wash);
+}
+
+/* Açık olan yer, eğreltinin renginde yumuşak bir zemin alır. */
+[data-style="airy"] .sidebar .row:is([aria-current], [aria-selected="true"]) {
+  background: var(--here);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+[data-style="airy"] .sidebar .row:is([aria-current], [aria-selected="true"])::after {
+  content: none;
+}
+
+[data-style="airy"] .sidebar .row:is([aria-current], [aria-selected="true"]) .sidebar-count {
+  color: inherit;
+}
+
+[data-style="airy"] .sidebar .tree-row {
+  padding-inline: calc(12px + var(--depth) * var(--tree-indent)) 10px;
+}
+
+/* Simge adın önünde durur; üstüne gelince yerini açma okuna bırakır. */
+[data-style="airy"] .sidebar .tree-icon {
+  position: relative;
+  order: 0;
+}
+
+[data-style="airy"] .sidebar .tree-icon .page-icon {
+  font-size: 18px;
+}
+
+[data-style="airy"] .sidebar .tree-icon [data-default] {
+  display: grid;
+}
+
+[data-style="airy"] .sidebar .tree-caret {
+  inset: -3px;
+  width: auto;
+  border-radius: 8px;
+  background: var(--ground);
+  opacity: 0;
+}
+
+[data-style="airy"] .sidebar .tree-row:is(:hover, :focus-visible) .tree-caret {
+  opacity: 1;
+}
+
+[data-style="airy"] .sidebar-me {
+  width: calc(100% - 20px);
+  margin-inline: 10px;
+  padding-inline: 10px;
+  border-radius: var(--row-radius);
+}
+
+/* Yan paneller de ayrı birer kâğıttır. */
+[data-style="airy"] .panel {
+  border: 0;
+  box-shadow: var(--shadow-paper);
+}
+
+[data-style="airy"] .segments {
+  background: var(--wash);
+  box-shadow: none;
+}
+
+[data-style="airy"] .tab {
+  border: 0;
+  border-radius: 10px;
+}
+
+[data-style="airy"] .tab[aria-selected="true"] {
+  background: var(--paper);
+  color: var(--text);
+  box-shadow: var(--shadow-small);
+}
+
+[data-style="airy"] .tabs {
+  padding-block-end: 0;
+}
+
+/* Ana sayfa */
+[data-style="airy"] .home {
+  gap: 44px;
+}
+
+[data-style="airy"] .home h1 {
+  color: inherit;
+  font-size: 44px;
+  font-weight: 700;
+}
+
+[data-style="airy"] .home > header p {
+  margin-top: 10px;
+  font-size: 16px;
+}
+
+[data-style="airy"] :is(.home-head, .home-new) h2 {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+[data-style="airy"] .home-head {
+  margin-bottom: 8px;
+}
+
+[data-style="airy"] .capture,
+[data-style="airy"] .capture:focus-within {
+  min-height: 58px;
+  margin: 0;
+  padding: 0 12px 0 20px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--raised);
+  box-shadow: var(--shadow-small);
+}
+
+[data-style="airy"] .capture:focus-within {
+  outline: 2px solid var(--ink);
+}
+
+[data-style="airy"] .capture input {
+  font-size: 16px;
+}
+
+[data-style="airy"] .home-tasks li {
+  min-height: 42px;
+  border: 0;
+  font-size: 15px;
+}
+
+[data-style="airy"] .home-from {
+  font-size: var(--ui-size);
+}
+
+[data-style="airy"] .home-coming button {
+  min-height: 58px;
+  border: 0;
+}
+
+[data-style="airy"] .home-coming button > span:last-child {
+  display: grid;
+  gap: 1px;
+}
+
+[data-style="airy"] .home-coming strong {
+  font-size: 15px;
+  font-weight: 560;
+}
+
+[data-style="airy"] .home-coming small {
+  font-size: var(--ui-size);
+}
+
+[data-style="airy"] .home-leaf {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--here);
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.1;
+  text-align: center;
+}
+
+[data-style="airy"] .home-leaf b {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+[data-style="airy"] .home-week {
+  padding: 16px 20px;
+  border: 0;
+  border-radius: var(--card-radius);
+  background: var(--here);
+}
+
+[data-style="airy"] .home-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+  gap: 16px;
+  border: 0;
+}
+
+[data-style="airy"] .home-cards li {
+  border: 0;
+}
+
+[data-style="airy"] .home-cards button {
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+  height: 168px;
+  padding: 18px;
+  border-radius: var(--card-radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-small);
+  transition: transform var(--time-fast) var(--ease-out);
+}
+
+[data-style="airy"] .home-cards button:hover {
+  transform: translateY(-2px);
+}
+
+[data-style="airy"] .home-cards .page-icon {
+  display: grid;
+  margin-bottom: 12px;
+  font-size: 20px;
+}
+
+[data-style="airy"] .home-cards strong {
+  font-size: 15px;
+  font-weight: 620;
+}
+
+[data-style="airy"] .home-cards button > span:not(.page-icon) {
+  display: -webkit-box;
+  margin-top: 4px;
+  font-size: var(--ui-size);
+  line-height: 1.4;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+[data-style="airy"] .home-cards button > small {
+  grid-row: 4;
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+}
+
+[data-style="airy"] .frond svg {
+  fill: var(--sprout);
+}
+
+[data-style="airy"] .table-head {
+  border-color: var(--line-strong);
+}
+
+/* Veritabanı: açık olan görünüm yumuşak bir zemin alır. */
+[data-style="airy"] .view-tabs [role="tab"] {
+  height: 34px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+
+[data-style="airy"] .view-tabs [aria-selected="true"] {
+  background: var(--here);
+}
+
+[data-style="airy"] .view-tabs [aria-selected="true"]::after {
+  content: none;
+}

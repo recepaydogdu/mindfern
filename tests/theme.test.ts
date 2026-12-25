@@ -65,6 +65,25 @@ describe("tema", () => {
     expect(low).toEqual([]);
   });
 
+  it("Ferah'ın yumuşak zeminlerinde yazı ve her mürekkep en az 4,5:1 okunur", () => {
+    const part = (name: string) => Number(css.match(new RegExp(`--${name}: color-mix\\(in srgb, var\\(--soft\\) (\\d+)%`))![1]) / 100;
+    const low: string[] = [];
+    for (const { name, colors } of papers) {
+      const block = css.match(new RegExp(`\\n\\[data-mode="${name.split(" ")[1]}"\\] \\{([^}]*)\\}`))![1]!;
+      const chosen = [...block.matchAll(/--ink-\w+: (#\w{6});/g)].map((m) => readableInk(m[1]!, [colors.paper!, colors.raised!, colors.desk!]));
+      const soft = isBoard(name.split(" ")[0] as (typeof PAPERS)[number]) ? over(colors.text!, colors.raised!, 0.25) : colors.field!;
+      const ground = over(soft, colors.desk!, part("ground"));
+      const pairs: [string, string[], string][] = [
+        ["zemin", [colors["text-2"]!, colors["text-3"]!, colors.ink!, ...chosen], ground],
+        ["arama kutusu", [colors["text-2"]!, colors["text-3"]!], over(colors.text!, ground, 0.05)],
+        ["açık satır", [colors.ink!, ...chosen], over(soft, colors.desk!, part("here-side"))],
+        ["yumuşak yüzey", [colors.text!, colors["text-2"]!, colors.ink!, ...chosen], over(soft, colors.paper!, part("here"))],
+      ];
+      for (const [where, fronts, back] of pairs) for (const front of fronts) if (contrast(front, back) < 4.5) low.push(`${name} ${where} ${front} ${contrast(front, back).toFixed(2)}`);
+    }
+    expect(low).toEqual([]);
+  });
+
   it("renk değerleri yalnız tema dosyasında durur", () => {
     const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter(
       (f) => /\.(css|tsx?)$/.test(f) && f !== "theme/theme.css",

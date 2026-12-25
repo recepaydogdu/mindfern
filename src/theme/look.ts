@@ -1,7 +1,7 @@
 import type { Mode } from "./mode";
 
 /** Uygulamanın görünümleri; ilki ilk açılışta gelir. */
-export const STYLES = ["herbarium", "canopy"] as const;
+export const STYLES = ["herbarium", "canopy", "airy"] as const;
 export type Style = (typeof STYLES)[number];
 
 /** Renk takımları, ayarlardaki sırasıyla. Tahtalar dışında her birinin açığı ve koyusu vardır. */
@@ -39,7 +39,7 @@ export interface Look extends Choices {
   motion: boolean;
   /** Uygulama açılırken logonun çizilmesi. */
   intro: boolean;
-  /** Ana sayfadaki bitki: Herbaryum'da eğrelti, Gölgelik'te filiz. */
+  /** Ana sayfadaki bitki: Gölgelik'te filiz, öbürlerinde yılın eğreltisi. */
   buddy: boolean;
 }
 
