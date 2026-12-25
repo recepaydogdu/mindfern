@@ -175,7 +175,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
           <h1>{book ? date : hello}</h1>
           {plant && !book && <Buddy />}
         </div>
-        <p>{book ? `${hello}. ${waitingText}.` : `${day}, ${waitingText}`}</p>
+        <p>{book ? `${hello}. ${waitingText}.` : `${day} · ${waitingText}`}</p>
         {exam && (
           <button type="button" className="home-exam" onClick={() => onOpen(exam.row.id)}>
             <CalendarCheck aria-hidden />

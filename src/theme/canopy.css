@@ -263,6 +263,10 @@
   [data-style="canopy"] .page > header.page-head::after {
     content: none !important;
   }
+
+  [data-style="canopy"] .page > header.page-head .page-title {
+    padding-inline-end: 0 !important;
+  }
 }
 
 @container (max-width: 640px) {
