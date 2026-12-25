@@ -12,7 +12,7 @@ import { backend } from "../src/store/backend";
 import type { Op } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 
-// Uygulamanın dosya biçiminde, baştan uydurulmuş küçük bir yedek.
+// Baştan uydurulmuş küçük bir yedek.
 const DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const pack = (points: number[]) => {
   const last = [0, 0, 0];
@@ -140,7 +140,7 @@ describe("uygulama yedeği", () => {
     expect(haul.study).toEqual({ [home.id]: { "t1:dog": [2, "2026-12-30"], p1: [1, "2026-12-26"] } });
     expect([...haul.files.values()].map(({ name }) => name).sort()).toEqual(["Ses.webm", "r.png"]);
     expect(skipped(haul)).toEqual([
-      "Ev: yeniTür: type", "Yedek: settings", "Sabah özeti: routine", "Yedek/files/bos.png: unused", "kayıp.png: missing", "Çöpteki: trashed", "İşler: Pano: filter", "İşler: Yeni: type",
+      "Ev: yeniTür: type", "Yedek/notlar/backup.json: settings", "Sabah özeti: routine", "Yedek/files/bos.png: unused", "kayıp.png: missing", "Çöpteki: trashed", "İşler: Pano: filter", "İşler: Yeni: type",
     ].sort());
   });
 

@@ -8,7 +8,7 @@ import type { SeedPage } from "../templates/seed";
 import { fold } from "../ui/Menu";
 import { BadFile, readEvernote } from "./evernote";
 import { block, dataFile, Haul, plain, setBlocks, titleFrom } from "./haul";
-import { isAppBackup, APP_BACKUP, appBackupIn, readAppBackup } from "./appBackup";
+import { APP_BACKUP, appBackupIn, isAppBackup, readAppBackup } from "./appBackup";
 import { type Links, readHtml, type Target } from "./html";
 import { type MarkdownLinks, readMarkdown, readText } from "./markdown";
 import { readDocx } from "./office/docx";

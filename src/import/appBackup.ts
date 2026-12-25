@@ -21,10 +21,10 @@ import { readFormula } from "./office/xlsx";
 import { decodeText, type Source } from "./zip";
 
 /**
- * Uygulamanın kendi dışa aktardığı zip'i ya da tek dosyalık yedeği. Dosya yalnız okunur.
+ * Not uygulaması yedeği: bütün sayfaların tek JSON dosyasında durduğu zip ya da dosyanın kendisi.
+ * Adından değil, içindekilerin biçiminden tanınır. Dosya yalnız okunur.
  */
-export const APP_BACKUP = /^notlar\/backup\.json$/;
-const FILES = "notlar/files.json";
+export const APP_BACKUP = /^[^/]+\/backup\.json$/;
 const VERSION = 1;
 const LARGEST = 500 * 1024 * 1024;
 
@@ -58,7 +58,7 @@ export async function appBackupIn(source: Source): Promise<AppBackup | undefined
 const COLORS: Record<string, TagColor> = { violet: "purple", yellow: "amber", brown: "orange" };
 const colorOf = (value: unknown): TagColor | undefined => COLORS[text(value)] ?? TAG_COLORS.find((name) => name === value);
 
-/** Onların simge adı → bizimki. Çizimler aynı açık lisanslı kitaplıktan. */
+/** Yedekteki simge adı → bizimki. Çizimler aynı açık lisanslı kitaplıktan. */
 const ICONS = new Map<string, string>([
   ...Object.entries(PAGE_ICONS).map(([name, [Icon]]): [string, string] => [(Icon.displayName ?? "").replace(/Icon$/, "").replace(/(?!^)(?=[A-Z])/g, "-").toLowerCase(), name]),
   ["house-line", "home"],
@@ -108,8 +108,9 @@ const pointsOf = ({ pts, q }: Bag): number[] => (Array.isArray(pts) ? pts.map((v
 
 export async function readAppBackup(backup: AppBackup, box: string | undefined, sources: readonly Source[], haul: Haul, language: string): Promise<void> {
   const label = (path: string) => (box === undefined ? path : `${box}/${path}`);
+  const inside = sources.find(({ path }) => APP_BACKUP.test(path))?.path ?? "backup.json";
   if (backup.version !== VERSION) {
-    haul.skip(label(box === undefined ? sources[0]!.path : "notlar/backup.json"), "version");
+    haul.skip(label(box === undefined ? sources[0]!.path : inside), "version");
     return;
   }
   const { pages: rawPages, comments, settings } = backup as unknown as Bag;
@@ -190,7 +191,7 @@ export async function readAppBackup(backup: AppBackup, box: string | undefined, 
     return null;
   };
 
-  /** Uygulamanın satır içi parçaları editör kitaplığının biçimindedir; bizim dönüştürücümüz okuyabilsin diye adları değişir. */
+  /** Yedeğin satır içi parçaları editör kitaplığının biçimindedir; bizim dönüştürücümüz okuyabilsin diye adları değişir. */
   const inline = (value: unknown, voices: ReadonlyMap<string, string>): unknown[] => {
     if (typeof value === "string") return value ? [{ type: "text", text: value, styles: {} }] : [];
     return bags(value).flatMap((item): unknown[] => {
@@ -597,7 +598,7 @@ export async function readAppBackup(backup: AppBackup, box: string | undefined, 
   const { daily, routines } = bag(settings);
   haul.daily = ids.get(text(bag(daily).parent));
   for (const routine of bags(routines)) haul.skip(text(routine.name) || text(routine.id), "routine");
-  if (Object.keys(bag(settings)).length) haul.skip("Yedek", "settings");
+  if (Object.keys(bag(settings)).length) haul.skip(label(box === undefined ? sources[0]!.path : inside), "settings");
   // Zip'teki okunabilir kopyalar yedeğin aynısıdır; yalnız hiçbir yerde geçmeyen ekler söylenir.
   for (const { path } of listed.values()) {
     const source = byPath.get(path);
@@ -613,7 +614,9 @@ const kindOf = (page: Bag): string => {
 };
 
 async function readList(sources: readonly Source[]): Promise<Map<string, { path: string; name: string }>> {
-  const source = sources.find(({ path }) => path === FILES);
+  // Eklerin listesi yedeğin yanındadır.
+  const list = sources.find(({ path }) => APP_BACKUP.test(path))?.path.replace(/backup\.json$/, "files.json");
+  const source = sources.find(({ path }) => path === list);
   if (!source) return new Map();
   try {
     return new Map(bags(JSON.parse(decodeText(await source.read()))).map(({ id, path, name }) => [text(id), { path: text(path).normalize("NFC"), name: text(name) }]));
@@ -622,7 +625,7 @@ async function readList(sources: readonly Source[]): Promise<Map<string, { path:
   }
 }
 
-/** Yüzde biçimli hücreye yazılmış 0,12 orada da %12'dir; bizde yazınca yüzdeye çevrildiği için geri alınır. */
+/** Yüzde biçimli hücreye yazılmış 0,12 yedekte %12'dir; bizde yazınca yüzdeye çevrildiği için geri alınır. */
 const withoutPercent = (cell: Cell, typed: string, format: Format | undefined): Cell =>
   format === "percent" && typeof cell.v === "number" && !typed.includes("%") ? { ...cell, v: Number((cell.v * 100).toPrecision(15)) } : cell;
 

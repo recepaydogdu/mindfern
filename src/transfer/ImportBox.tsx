@@ -8,7 +8,7 @@ import type { Source } from "../import/zip";
 import { chooseFiles } from "../ui/files";
 import { Layer } from "../ui/Layer";
 
-const GUIDES = ["backup", "notion", "obsidian", "evernote", "office"] as const;
+const GUIDES = ["notion", "obsidian", "evernote", "office", "backup"] as const;
 
 interface Props {
   language: Language;
