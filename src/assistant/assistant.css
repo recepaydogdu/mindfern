@@ -530,6 +530,287 @@
 }
 
 /* Ayarlar */
+.where,
+.connect {
+  display: grid;
+  gap: 8px;
+}
+
+.where h4,
+.connect h4 {
+  margin: 6px 0 0;
+  font: 600 var(--ui-size) / 1.4 var(--font-text);
+}
+
+.where-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.where-card {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: var(--ui-size) / 1.4 var(--font-text);
+  text-align: start;
+}
+
+.where-card:hover {
+  background: var(--wash);
+}
+
+.where-card[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink-wash);
+}
+
+.where-card strong,
+.where-card em {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.where-card small {
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+}
+
+.where-card em {
+  color: var(--ink);
+  font-size: var(--ui-size-small);
+}
+
+.connect {
+  position: relative;
+  margin-top: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.connect h4 {
+  margin: 0;
+}
+
+.connect-again {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+}
+
+.connect ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-inline-start: 20px;
+  line-height: 1.5;
+}
+
+.connect li .button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.connect li > .button {
+  margin-inline-start: 8px;
+}
+
+.connect .assistant-key {
+  margin-top: 6px;
+}
+
+.connect-scene {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 300px;
+  max-width: 100%;
+  height: 74px;
+}
+
+.connect-scene > span {
+  display: grid;
+  flex: none;
+  gap: 4px;
+  place-items: center;
+  width: 96px;
+  color: var(--text-3);
+  font: var(--ui-size-small) / 1.3 var(--font-text);
+}
+
+.connect-scene > span svg {
+  width: 30px;
+  height: 30px;
+  color: var(--ink);
+}
+
+.connect-scene > i {
+  flex: 1;
+  border-top: 1.5px dashed var(--line);
+}
+
+.connect-key {
+  position: absolute;
+  top: 15px;
+  inset-inline-start: calc(100% - 128px);
+  width: 18px;
+  height: 18px;
+  color: var(--ink);
+}
+
+.connect-ready {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--ink-wash);
+  color: var(--text);
+}
+
+.connect-ready svg {
+  color: var(--ink);
+}
+
+.connect-ready span {
+  flex: 1;
+}
+
+.memory {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.memory-bar {
+  flex: none;
+  overflow: hidden;
+  width: 110px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.memory-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ink);
+}
+
+.memory[data-heavy] .memory-bar i {
+  background: var(--marker-amber);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .connect-key {
+    animation: key-carried 2.4s ease-in-out 0.4s 1 backwards;
+  }
+}
+
+@keyframes key-carried {
+  0% {
+    inset-inline-start: 80px;
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  25% {
+    inset-inline-start: 98px;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Panelde yer seçimi ve günlük hak */
+.chat-problem .button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.assistant header h2 {
+  flex: none;
+}
+
+.assistant header .chat-place {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  height: 24px;
+  margin-inline: 8px auto;
+  padding: 0 7px;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-3);
+  font: var(--ui-size-small) / 1.4 var(--font-text);
+}
+
+.assistant header h2:has(+ .icon-button) {
+  flex: 1;
+}
+
+.chat-place:hover {
+  background: var(--wash);
+}
+
+.chat-place span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-place svg {
+  flex: none;
+  width: 9px;
+  height: 9px;
+}
+
+.chat-usage svg {
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+}
+
+.chat-usage circle {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3;
+}
+
+.chat-usage circle + circle {
+  stroke: var(--ink);
+}
+
+.chat-usage[data-low] circle + circle {
+  stroke: var(--marker-amber);
+}
+
+.chat-count {
+  margin: 0 0 6px;
+  color: var(--text-3);
+  font: var(--ui-size-small) / 1.5 var(--font-text);
+}
+
+.chat-count strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .assistant-instruction {
   box-sizing: border-box;
   height: auto;

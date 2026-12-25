@@ -93,7 +93,18 @@ function openAiBody({ kind, model, system, messages, tools }: Request) {
     ...(tools.length > 0 && { tools: tools.map(({ name, description, input }) => ({ type: "function", function: { name, description, parameters: input } })) }),
     // Düşünmeden yanıtlayan küçük model çok daha hızlıdır.
     ...(kind === "local" && { max_tokens: MOST_LOCAL_REPLY, temperature: 0.3, chat_template_kwargs: { enable_thinking: false } }),
+    ...quickly(kind, model),
   };
+}
+
+/** Uzun düşünme hem bekletir hem kısıtlı hakkı bitirir. */
+function quickly(kind: Kind, model: string): object {
+  if (kind === "groq") {
+    if (model.startsWith("openai/gpt-oss")) return { reasoning_effort: "low", include_reasoning: false };
+    return model.startsWith("qwen/") ? { reasoning_effort: "none" } : {};
+  }
+  // Açık kalırsa düşünce metnini her adımda geri ister.
+  return kind === "deepseek" ? { thinking: { type: "disabled" } } : {};
 }
 
 /** Nesne olmayan ya da okunamayan girdi `undefined` döner. */
@@ -186,7 +197,8 @@ function openAiReader(): Reader {
       const choice = bag((lineOf(line).choices as unknown[] | undefined)?.[0]);
       const delta = bag(choice.delta);
       any ||= !!choice.delta;
-      text += str(delta.content);
+      // Mistral'in düşünen modelleri içeriği parçalar hâlinde verir.
+      text += Array.isArray(delta.content) ? delta.content.map((part) => str(bag(part).text)).join("") : str(delta.content);
       for (const each of Array.isArray(delta.tool_calls) ? delta.tool_calls.map(bag) : []) {
         const { index, id, function: call, type: _, ...extra } = each;
         const fn = bag(call);

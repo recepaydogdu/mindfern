@@ -1,4 +1,4 @@
-import { CLOUDS, readSettings } from "../assistant/settings";
+import { isRoomy, readSettings } from "../assistant/settings";
 import { ToolError } from "../mcp/schema";
 import type { Tool, Tools } from "../mcp/tool";
 import { TOOLS } from "../mcp/tools";
@@ -247,7 +247,7 @@ export class Plugs {
   private make() {
     const { space } = this.given();
     const { kind } = readSettings(space);
-    const cloud = !!kind && CLOUDS.includes(kind);
+    const cloud = isRoomy(kind);
     const key = `${this.version} ${cloud}`;
     const from = space.setting("plugs");
     if (this.made?.key === key && this.made.from === from) return this.made;

@@ -3,10 +3,12 @@ import type { Json } from "../store/types";
 import type { Workspace } from "../store/workspace";
 
 /** Soruların gidebileceği yerler. */
-export const KINDS = ["local", "ollama", "lmstudio", "address", "anthropic", "openai", "google", "openrouter"] as const;
+export const KINDS = ["local", "ollama", "lmstudio", "address", "anthropic", "openai", "google", "openrouter", "groq", "mistral", "deepseek", "xai", "together"] as const;
 export type Kind = (typeof KINDS)[number];
 /** Kullanıcının kendi anahtarıyla kullandığı, internetteki hizmetler. */
-export const CLOUDS: readonly Kind[] = ["anthropic", "openai", "google", "openrouter"];
+export const CLOUDS: readonly Kind[] = ["anthropic", "openai", "google", "openrouter", "groq", "mistral", "deepseek", "xai", "together"];
+/** Bütün araçların ve uzun notların bir istekte verilebildiği yerler. Groq'un ücretsiz hakkı dakikada 8.000 parçadır, bizim araçların hepsi tek başına bunu aşar. */
+export const isRoomy = (kind: Kind | undefined) => !!kind && kind !== "groq" && CLOUDS.includes(kind);
 
 /** Kullanıcının kendi yazdığı yeniden yazma komutu. */
 export interface OwnCommand {
@@ -54,4 +56,23 @@ export const writeSettings = (space: Workspace, change: Partial<AssistantSetting
 export const targetOf = ({ kind = "local", url, size }: AssistantSettings): Target => ({ kind, url, size });
 
 /** Soru sorulacak kadar ayar yapılmış mı? */
-export const isReady = ({ kind, size, url, models }: AssistantSettings) => !!kind && (kind === "local" ? !!size : !!models[kind] && (kind !== "address" || !!url));
+export const isReady = (settings: AssistantSettings) => !!settings.kind && canUse(settings, settings.kind);
+/** Panelden doğrudan geçilebilen, kurulmuş yer. */
+export const canUse = ({ size, url, models }: AssistantSettings, kind: Kind) => (kind === "local" ? !!size : !!models[kind] && (kind !== "address" || !!url));
+
+/** Hizmetin son yanıtta bildirdiği günlük hak. */
+export interface Allowance {
+  kind: Kind;
+  limit: number;
+  left: number;
+  /** Tamamının geri geleceği an. */
+  full: number;
+}
+const USAGE = "assistantUsage";
+export const writeAllowance = (space: Workspace, allowance: Allowance) => space.putSetting(USAGE, { ...allowance });
+export function readAllowance(space: Workspace, kind: Kind | undefined, now = Date.now()): Allowance | undefined {
+  const saved = record(space.setting(USAGE));
+  const { limit, left, full } = saved as Partial<Allowance>;
+  if (!kind || saved.kind !== kind || typeof limit !== "number" || typeof left !== "number" || typeof full !== "number" || limit <= 0) return undefined;
+  return { kind, limit, left: full <= now ? limit : Math.min(limit, Math.max(0, left)), full };
+}

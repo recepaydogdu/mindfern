@@ -1,4 +1,5 @@
 import { ASSISTANT, levelsOf, readAccess } from "../mcp/access";
+import { DATABASE } from "../database/model";
 import { readBrain } from "./schedule";
 import type { Answer, Gate } from "../mcp/gate";
 import { readText } from "../mcp/text";
@@ -7,10 +8,10 @@ import { TOOLS } from "../mcp/tools";
 import type { backend } from "../store/backend";
 import type { ChatRecord, Json, Page } from "../store/types";
 import { bodyOf, type Message, parseArgs, readerFor, type Reply, StreamError, type ToolCall, type ToolSpec } from "./llm";
-import { type AssistantSettings, CLOUDS, isReady, readSettings, targetOf } from "./settings";
+import { type AssistantSettings, isReady, isRoomy, type Kind, readAllowance, readSettings, targetOf, writeAllowance, writeSettings } from "./settings";
 
 /** Kullanıcıya ne yapacağı söylenebilen sorunlar. */
-export const PROBLEMS = ["refused", "key", "noKey", "money", "noModel", "busy", "long", "memory", "noRunner", "start", "cut", "slow", "address", "full", "broken", "declined", "steps", "empty", "short", "setup", "other"] as const;
+export const PROBLEMS = ["refused", "key", "noKey", "money", "noModel", "busy", "used", "long", "memory", "noRunner", "start", "cut", "slow", "address", "full", "broken", "declined", "steps", "empty", "short", "setup", "other"] as const;
 export type Problem = (typeof PROBLEMS)[number];
 
 export class AssistantError extends Error {
@@ -65,6 +66,19 @@ const FEW = new Set("search_notes read_page list_pages create_page append_to_pag
 /** Karakter olarak sınırlar. Yerel modelin 16.384 parçalık belleğine araçlar ve yanıtla birlikte sığar. */
 const SMALL = { page: 6000, result: 6000, all: 22_000, steps: 12 };
 const BIG = { page: 40_000, result: 60_000, all: 1_200_000, steps: 40 };
+/** Groq'un dakikalık sınırına bir soru ve onun araç adımı sığsın diye. */
+const TIGHT = { page: 5000, result: 4000, all: 9000, steps: 12 };
+/** Dar yerde uzun tanımlı araçlar yalnız sorudan gerekli oldukları anlaşılırsa verilir. */
+const HEAVY: Record<string, RegExp> = {
+  draw_outline: /harita|tahta|şema|çiz|map|board|diagram|draw/i,
+  read_database: /tablo|veritaban|satır|sütun|kayıt|liste|database|table|row|column|record|list/i,
+  add_row: /tablo|veritaban|satır|kayıt|ekle|database|table|row|record|add/i,
+  update_row: /tablo|veritaban|satır|kayıt|değiştir|güncelle|işaretle|database|table|row|record|update|change|mark/i,
+  set_routine: /her (gün|sabah|akşam|hafta|ay|pazar|salı|çarşamba|perşembe|cuma)|kendiliğinden|otomatik|düzenli|every|daily|weekly|monthly|automatic/i,
+};
+/** Dakikalık sınıra takılan istek en çok bu kadar saniye bekletilip sürdürülür. */
+const MOST_WAIT = 70;
+const MOST_WAITS = 4;
 const MOST_CHATS = 200;
 const TITLE = 60;
 
@@ -112,6 +126,8 @@ export class Assistant {
   prepare: () => Promise<void> = async () => {};
   /** Yanıt durdurulunca eklentilerde süren işi de keser. */
   onStop: () => void = () => {};
+  /** Hizmet dakikalık sınırda beklettiği için yanıtın süreceği an. */
+  waiting?: number;
   private readonly running = new Map<string, Stopper>();
   private readonly listeners = new Set<() => void>();
   private loading?: Promise<void>;
@@ -137,6 +153,10 @@ export class Assistant {
   get ready() {
     return isReady(this.settings);
   }
+  /** Seçili hizmetin günlük hakkı; bildirmeyen hizmette yoktur. */
+  get allowance() {
+    return readAllowance(this.given().space, this.settings.kind);
+  }
   get chat(): Chat | undefined {
     return this.chats.find(({ id }) => id === this.openId);
   }
@@ -157,6 +177,13 @@ export class Assistant {
         console.error("Sohbetler okunamadı", error);
       },
     ));
+  }
+
+  /** Asistanı başka bir yerde çalıştırır; `again` son soruyu orada yeniden sorar. */
+  async moveTo(kind: Kind, again = false) {
+    writeSettings(this.given().space, { kind });
+    this.notify();
+    if (again) await this.retry();
   }
 
   open(id: string | undefined) {
@@ -240,7 +267,7 @@ export class Assistant {
     try {
       if (!isReady(settings)) throw new AssistantError("setup");
       if (settings.notes) await this.until(this.prepare(), stopper);
-      const tools = settings.notes ? this.toolsFor(settings) : [];
+      const tools = settings.notes ? this.toolsFor(settings, asked?.text, shown[0]) : [];
       let before = "";
       await this.converse(
         {
@@ -311,9 +338,13 @@ export class Assistant {
     return page ? given.t("assistant.read", { title: nameOf(given, page) }) : given.t("assistant.looked");
   }
 
-  toolsFor({ kind }: AssistantSettings): readonly Tool[] {
+  toolsFor({ kind }: AssistantSettings, asked = "", page?: string): readonly Tool[] {
     const all = [...TOOLS, ...this.more()];
-    return kind && CLOUDS.includes(kind) ? all : all.filter(({ name }) => FEW.has(name) || !TOOLS.some((tool) => tool.name === name));
+    if (isRoomy(kind)) return all;
+    const few = all.filter(({ name }) => FEW.has(name) || !TOOLS.some((tool) => tool.name === name));
+    if (kind !== "groq") return few;
+    const open = page && this.given().space.page(page)?.kind;
+    return few.filter(({ name }) => !HEAVY[name] || HEAVY[name].test(asked) || (open === DATABASE && name.endsWith("_row")) || (open === DATABASE && name === "read_database") || (open === "board" && name === "draw_outline"));
   }
 
   /** Aynı gün içinde değişmez; modelin hazır tuttuğu baş taraf boşa gitmesin. */
@@ -415,10 +446,20 @@ export class Assistant {
     const specs: ToolSpec[] = tools.map(({ name, description, input }) => ({ name, description, input }));
     const all = [...messages];
     const past = new Map<string, number>();
+    let waits = 0;
     const quit = stopper.on(() => this.gate.withdraw(ASSISTANT));
     try {
       for (let step = 0; step < limits.steps; step++) {
-        const reply = await this.once(settings, system, fit(all, limits.all), specs, stopper, onText);
+        let reply: Reply;
+        try {
+          reply = await this.once(settings, system, fit(all, limits.all), specs, stopper, onText);
+        } catch (error) {
+          const wait = waitOf(error);
+          if (wait === undefined || ++waits > MOST_WAITS) throw error;
+          await this.rest(wait, stopper);
+          step--;
+          continue;
+        }
         if (reply.ending === "refused") throw new AssistantError("declined");
         if (reply.ending === "cut") throw new AssistantError("short");
         if (reply.ending === "broken") throw new AssistantError("cut");
@@ -446,6 +487,7 @@ export class Assistant {
     let failure: unknown;
     const body = bodyOf({ kind, model: settings.models[kind] ?? "local", system, messages, tools });
     const asked = this.machine.ask(id, targetOf(settings), body, (line) => {
+      if (line.startsWith('{"allowance"')) return this.count(kind, line);
       if (stopper.stopped || failure) return;
       try {
         const text = reader.take(line);
@@ -464,6 +506,26 @@ export class Assistant {
     return reader.end();
   }
 
+  private count(kind: Kind, line: string) {
+    const { limit, left, reset } = (JSON.parse(line) as { allowance: { limit: number; left: number; reset: number } }).allowance;
+    writeAllowance(this.given().space, { kind, limit, left, full: Date.now() + reset * 1000 });
+    this.notify();
+  }
+
+  /** Dakikalık sınırın açılmasını bekler. */
+  private async rest(seconds: number, stopper: Stopper) {
+    this.waiting = Date.now() + seconds * 1000;
+    this.notify();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await this.until(new Promise<void>((resolve) => (timer = setTimeout(resolve, seconds * 1000))), stopper);
+    } finally {
+      clearTimeout(timer);
+      this.waiting = undefined;
+      this.notify();
+    }
+  }
+
   /** Durdurulunca beklemeyi hemen bırakır. */
   private until<T>(work: Promise<T>, stopper: Stopper): Promise<T> {
     return new Promise((resolve, reject) => {
@@ -475,7 +537,13 @@ export class Assistant {
 
 export const textOf = (answer: Answer) => answer.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
 
-const limitsOf = ({ kind }: AssistantSettings) => (kind && CLOUDS.includes(kind) ? BIG : SMALL);
+const limitsOf = ({ kind }: AssistantSettings) => (kind === "groq" ? TIGHT : isRoomy(kind) ? BIG : SMALL);
+
+/** Kısa beklemeyle geçecek yoğunluksa kaç saniye bekleneceği. */
+function waitOf(error: unknown): number | undefined {
+  const { kind, wait } = (typeof error === "object" && error ? error : {}) as { kind?: unknown; wait?: unknown };
+  return kind === "busy" && typeof wait === "number" && wait <= MOST_WAIT ? wait + 1 : undefined;
+}
 
 const lengthOf = (message: Message) => message.text.length + (message.role === "assistant" ? message.calls.reduce((sum, { args }) => sum + args.length, 0) : 0);
 

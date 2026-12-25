@@ -99,7 +99,7 @@ export class Routines {
       changeRoutine(space, id, { last: Date.now() });
       const given = this.given();
       const { assistant, commands, language, newLook } = given;
-      const words = await assistant.work(`${RESULT}\n\nTask: ${routine.prompt}`, this.readers(), stopper);
+      const words = await assistant.work(`${RESULT}\n\nTask: ${routine.prompt}`, this.readers(routine.prompt), stopper);
       const now = readRoutines(space).find((each) => each.id === id) ?? routine;
       const title = new Date().toLocaleString(language, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
       const goal = now.page === TODAY ? await given.today() : now.end ? now.page : undefined;
@@ -122,10 +122,10 @@ export class Routines {
   }
 
   /** Yalnız okuyan araçlar; okumaya izin sormak gerekiyorsa hiçbiri. */
-  private readers() {
+  private readers(prompt: string) {
     const { assistant, space } = this.given();
     if (!assistant.settings.notes || levelsOf(readAccess(space), ASSISTANT).read !== "always") return [];
-    return assistant.toolsFor(assistant.settings).filter((tool) => tool.group === "read" && !tool.asks && !tool.groupFor && !SHOWY.has(tool.name) && TOOLS.includes(tool));
+    return assistant.toolsFor(assistant.settings, prompt).filter((tool) => tool.group === "read" && !tool.asks && !tool.groupFor && !SHOWY.has(tool.name) && TOOLS.includes(tool));
   }
 
   /** İkinci beyin sayfasını açar ve ilk kez doldurur. */

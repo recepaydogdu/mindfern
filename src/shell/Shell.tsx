@@ -2127,6 +2127,11 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               helper.assistant.removeAll();
               setToast({ text: t("assistant.chats.removed") });
             },
+            onUrl: (url) => void system.openUrl(url).catch(() => setToast({ text: t("editor.linkFailed") })),
+            onAsk: () => {
+              closeOverlay();
+              showChat();
+            },
             children: (
               <>
               <RoutineSettings

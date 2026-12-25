@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Assistant, fit, type Reaction } from "../src/assistant/chat";
 import { bodyOf, type Message, readerFor } from "../src/assistant/llm";
 import { clean, isPlain, replaced, sliceInline, tidyCards } from "../src/assistant/rewrite";
-import { readSettings, writeSettings } from "../src/assistant/settings";
+import { bestModel, serviceOf } from "../src/assistant/services";
+import { readAllowance, readSettings, writeSettings } from "../src/assistant/settings";
 import { Routines } from "../src/assistant/routines";
 import { addRoutine, isDue, readBrain, readRoutines, writeBrain } from "../src/assistant/schedule";
 import { Boards } from "../src/board/board";
@@ -25,7 +26,7 @@ import { Workspace } from "../src/store/workspace";
 import { cardsOf } from "../src/study/cards";
 import { pressNotice } from "../src/ui/Toast";
 
-type Turn = { text?: string; calls?: [string, object | string][]; fail?: unknown; hang?: true };
+type Turn = { first?: string; text?: string; calls?: [string, object | string][]; fail?: unknown; hang?: true };
 
 function build(...turns: Turn[]) {
   const ops: Op[] = [];
@@ -54,7 +55,8 @@ function build(...turns: Turn[]) {
       stop: async (id) => void stopped.push(id),
       ask: async (_id, _target, body, onLine) => {
         bodies.push(JSON.parse(body));
-        const { text = "", calls = [], fail, hang } = turns.shift()!;
+        const { first, text = "", calls = [], fail, hang } = turns.shift()!;
+        if (first) onLine(first);
         for (const part of text.match(/.{1,4}/gs) ?? []) onLine(JSON.stringify({ choices: [{ delta: { content: part } }] }));
         if (hang) return new Promise(() => {});
         if (fail) throw fail;
@@ -556,4 +558,81 @@ it("eklentiler sorudan önce hazırlanır, durdurunca onların işi de kesilir",
   assistant.stop();
   await sending;
   expect(order).toEqual(["hazır 0", "dur"]);
+});
+
+describe("dakikalık ve günlük sınır", () => {
+  const groq = (kit: ReturnType<typeof build>) => writeSettings(kit.space, { kind: "groq", size: "medium", models: { groq: "openai/gpt-oss-120b" } });
+
+  it("Groq'a bir istek dakikalık sınırın altında kalır", async () => {
+    const kit = build({ text: "Tamam." });
+    groq(kit);
+    const id = kit.page("Uzun", "kelime ".repeat(9000));
+    await kit.assistant.send("Bu sayfayı özetle", { page: id });
+    const sent = JSON.stringify(kit.bodies[0]);
+    // Türkçede bir parça yaklaşık üç harf tutar; 8.000 parçadan yanıta da yer kalmalı.
+    expect(sent.length).toBeLessThan(17_000);
+    expect(sent).toContain('"reasoning_effort":"low"');
+    expect(kit.bodies[0]!.tools!.map((tool) => tool.function.name)).not.toContain("draw_outline");
+  });
+
+  it("çizim ve tablo araçları sorudan ya da açık sayfadan anlaşılınca verilir", () => {
+    const kit = build();
+    groq(kit);
+    const names = (asked: string, page?: string) => kit.assistant.toolsFor(kit.assistant.settings, asked, page).map(({ name }) => name);
+    expect(names("Zihin haritası çiz")).toContain("draw_outline");
+    expect(names("Merhaba")).not.toContain("read_database");
+    const board = kit.commands.createPage({ kind: "board", title: "T" });
+    expect(names("Merhaba", board)).toContain("draw_outline");
+  });
+
+  it("kısa beklemede kendiliğinden sürer, günlük hak saklanır", async () => {
+    vi.useFakeTimers();
+    try {
+      const kit = build({ first: '{"allowance":{"limit":100,"left":40,"reset":3600}}', fail: { kind: "busy", wait: 12 } }, { text: "Buyur." });
+      groq(kit);
+      const sending = kit.assistant.send("Merhaba");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(kit.assistant.waiting).toBeGreaterThan(Date.now());
+      await vi.advanceTimersByTimeAsync(9000);
+      await sending;
+      expect(kit.last().text).toBe("Buyur.");
+      expect(kit.assistant.waiting).toBeUndefined();
+      expect(kit.assistant.allowance).toMatchObject({ limit: 100, left: 40 });
+      expect(readAllowance(kit.space, "groq", Date.now() + 3_700_000)!.left).toBe(100);
+      expect(readAllowance(kit.space, "openai")).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("beklerken durdurulabilir; uzun bekleme sorun olarak gösterilir", async () => {
+    const kit = build({ fail: { kind: "busy", wait: 30 } }, { fail: { kind: "busy", wait: 600 } });
+    groq(kit);
+    const sending = kit.assistant.send("Merhaba");
+    await vi.waitFor(() => expect(kit.assistant.waiting).toBeDefined());
+    kit.assistant.stop();
+    await sending;
+    expect(kit.last().stopped).toBe(true);
+    await kit.assistant.retry();
+    expect(kit.last().problem).toBe("busy");
+  });
+
+  it("hak bitince soru bu bilgisayardaki modelle sürer", async () => {
+    const kit = build({ fail: { kind: "used" } }, { text: "Buradayım." });
+    groq(kit);
+    await kit.assistant.send("Merhaba");
+    expect(kit.last().problem).toBe("used");
+    await kit.assistant.moveTo("local", true);
+    expect(kit.last()).toMatchObject({ text: "Buradayım." });
+    expect(kit.assistant.settings).toMatchObject({ kind: "local", models: { groq: "openai/gpt-oss-120b" } });
+  });
+});
+
+it("yeni bağlanan hizmete uygun ve en yeni model seçilir", () => {
+  const best = (kind: Parameters<typeof serviceOf>[0], ...names: string[]) => bestModel(serviceOf(kind)!, names);
+  expect(best("groq", "whisper-large-v3", "openai/gpt-oss-20b", "openai/gpt-oss-120b")).toBe("openai/gpt-oss-120b");
+  expect(best("google", "gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.8-flash-image")).toBe("gemini-3.8-flash");
+  expect(best("anthropic", "claude-opus-5-6", "claude-sonnet-4-20250514", "claude-sonnet-5-6")).toBe("claude-sonnet-5-6");
+  expect(best("xai", "grok-4.20-0309-reasoning", "grok-4.7", "grok-4.5")).toBe("grok-4.7");
+  expect(best("groq", "whisper-large-v3")).toBeUndefined();
 });

@@ -1,5 +1,5 @@
 import "./assistant.css";
-import { ArrowClockwise, ArrowsInSimple, ArrowsOutSimple, ArrowUp, CaretRight, CheckCircle, CircleNotch, ClockCounterClockwise, Copy, FileArrowDown, FilePlus, GearSix, Microphone, NotePencil, Paperclip, Plant, Quotes, Stop, Trash, WarningCircle, X } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowsInSimple, ArrowsOutSimple, ArrowUp, CaretDown, CaretRight, CheckCircle, CircleNotch, ClockCounterClockwise, Copy, FileArrowDown, FilePlus, GearSix, Laptop, Microphone, NotePencil, Paperclip, Plant, Quotes, Stop, Trash, WarningCircle, X } from "@phosphor-icons/react";
 import { type KeyboardEvent, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DATABASE } from "../database/model";
 import type { StoredBlock } from "../editor/format";
@@ -12,6 +12,8 @@ import { timeAgo } from "../ui/time";
 import { VoiceContext } from "../voice/context";
 import type { Assistant, Reaction, Step } from "./chat";
 import { Formatted } from "./Formatted";
+import { type Allowance, canUse, KINDS } from "./settings";
+import { kindName } from "./Where";
 import { useDictation } from "./useDictation";
 
 interface Props {
@@ -52,6 +54,7 @@ export function ChatPanel(props: Props) {
   useSyncExternalStore(assistant.subscribe, () => assistant.version, () => assistant.version);
   useEffect(() => void assistant.load(), [assistant]);
   const [history, setHistory] = useState<Anchor>();
+  const [places, setPlaces] = useState<Anchor>();
   /** Bu sayfa soruya eklenmesin denmiş. */
   const [without, setWithout] = useState<string>();
   const { chat, chats, ready, settings } = assistant;
@@ -78,6 +81,22 @@ export function ChatPanel(props: Props) {
       <header>
         <Plant weight="fill" aria-hidden />
         <h2>{t("assistant.title")}</h2>
+        {ready && settings.kind && (
+          <button
+            type="button"
+            className="chat-place"
+            title={t("assistant.switch")}
+            aria-label={`${t("assistant.switch")}: ${kindName(settings.kind, t)}`}
+            aria-haspopup="menu"
+            onClick={({ currentTarget }) => {
+              const { left, bottom } = currentTarget.getBoundingClientRect();
+              setPlaces({ x: left, y: bottom + 4 });
+            }}
+          >
+            <span>{kindName(settings.kind, t)}</span>
+            <CaretDown weight="bold" aria-hidden />
+          </button>
+        )}
         <button type="button" className="icon-button" aria-label={t("assistant.new")} title={t("assistant.new")} onClick={() => assistant.open(undefined)}>
           <NotePencil />
         </button>
@@ -171,8 +190,26 @@ export function ChatPanel(props: Props) {
           onClose={() => setHistory(undefined)}
         />
       )}
+      {places && (
+        <Menu
+          label={t("assistant.switch")}
+          anchor={places}
+          items={[
+            ...KINDS.filter((kind) => canUse(settings, kind)).map((kind) => ({
+              id: kind,
+              label: kindName(kind, t),
+              detail: kind === "local" ? t(`assistant.size.${settings.size}` as MessageKey) : settings.models[kind],
+              checked: kind === settings.kind,
+              run: () => assistant.moveTo(kind),
+            })),
+            "-",
+            { id: "settings", icon: <GearSix />, label: t("assistant.settings"), run: onSettings },
+          ]}
+          onClose={() => setPlaces(undefined)}
+        />
+      )}
       <p className="chat-status" role="status">
-        {busy ? t("assistant.working") : ""}
+        {assistant.waiting ? t("assistant.waitingFor", { name: settings.kind ? kindName(settings.kind, t) : "" }) : busy ? t("assistant.working") : ""}
       </p>
     </aside>
   );
@@ -191,6 +228,9 @@ function Answer({ reaction, title, last, busy, assistant, gate, space, page, blo
   const read = useMemo(() => blocks(text), [blocks, text]);
   const titleOf = (id: string) => space.page(id)?.title || t("page.untitled");
   const sources = pages.filter((id) => space.isLive(id));
+  const { settings } = assistant;
+  // Hizmet yanıt veremiyorsa soru, inmiş modelle burada sürebilir.
+  const canGoLocal = !!problem && OUT_OF_REACH.has(problem) && settings.kind !== "local" && canUse(settings, "local");
   const canAdd = page?.kind === "page" && !page.locked;
   const undo = (id: string) => void gate.undo(id).then((done) => done || onNotify(t("mcp.stuck")));
   return (
@@ -204,6 +244,7 @@ function Answer({ reaction, title, last, busy, assistant, gate, space, page, blo
         </div>
       )}
       {busy && <span className="chat-wave" role="img" aria-label={t("assistant.working")} />}
+      {busy && assistant.waiting && <Waiting until={assistant.waiting} />}
       {stopped && <p className="chat-note">{t("assistant.stopped")}</p>}
       {problem && (
         <div className="chat-problem" role="alert">
@@ -215,6 +256,12 @@ function Answer({ reaction, title, last, busy, assistant, gate, space, page, blo
           {NEEDS_SETTINGS.has(problem) && (
             <button type="button" className="button" onClick={onSettings}>
               {t("assistant.settings")}
+            </button>
+          )}
+          {last && canGoLocal && (
+            <button type="button" className="button" onClick={() => void assistant.moveTo("local", true)}>
+              <Laptop aria-hidden />
+              {t("assistant.goLocal")}
             </button>
           )}
         </div>
@@ -258,6 +305,33 @@ function Answer({ reaction, title, last, busy, assistant, gate, space, page, blo
     </div>
   );
 }
+const OUT_OF_REACH = new Set(["used", "money", "busy", "refused", "slow", "key", "noKey"]);
+
+/** Hizmetin dakikalık sınırı açılana kadar geri sayar. */
+function Waiting({ until }: { until: number }) {
+  const t = useTranslate();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <p className="chat-note">{t("assistant.waiting", { seconds: String(Math.max(1, Math.ceil((until - now) / 1000))) })}</p>;
+}
+
+/** Günlük haktan kalanı gösteren halka; basınca sayıları yazar. */
+function Usage({ allowance: { limit, left }, open, onOpen }: { allowance: Allowance; open: boolean; onOpen: (open: boolean) => void }) {
+  const t = useTranslate();
+  const used = limit - left;
+  const label = t("assistant.usage", { used: String(used), limit: String(limit) });
+  return (
+    <button type="button" className="icon-button chat-usage" data-low={left / limit <= 0.1 || undefined} aria-expanded={open} aria-label={label} title={label} onClick={() => onOpen(!open)}>
+      <svg viewBox="0 0 20 20" aria-hidden>
+        <circle cx="10" cy="10" r="7.5" />
+        <circle cx="10" cy="10" r="7.5" pathLength={100} strokeDasharray={`${(used / limit) * 100} 100`} />
+      </svg>
+    </button>
+  );
+}
 const NEEDS_SETTINGS = new Set(["setup", "key", "noKey", "noModel", "refused", "address", "memory", "noRunner"]);
 
 function StepRow({ step: { title, detail, state, work }, gate, onUndo }: { step: Step; gate: Gate; onUndo: (id: string) => void }) {
@@ -294,13 +368,14 @@ interface ComposerProps extends Props {
 /** Yazılmakta olan soru, panel kapanıp açılınca kaybolmaz. */
 let draft = "";
 
-function Composer({ assistant, busy, attached, attachable, onAttach, onSend, onNotify }: ComposerProps) {
+function Composer({ assistant, language, busy, attached, attachable, onAttach, onSend, onNotify }: ComposerProps) {
   const t = useTranslate();
   const voice = useContext(VoiceContext);
   const [text, setText] = useState(draft);
   draft = text;
   const field = useRef<HTMLTextAreaElement>(null);
-  const { quote } = assistant;
+  const { quote, allowance } = assistant;
+  const [counting, setCounting] = useState(false);
   useLayoutEffect(() => {
     const { style } = field.current!;
     style.height = "0";
@@ -352,6 +427,12 @@ function Composer({ assistant, busy, attached, attachable, onAttach, onSend, onN
           send();
         }}
       />
+      {counting && allowance && (
+        <p className="chat-count" role="status">
+          <strong>{t("assistant.usage", { used: String(allowance.limit - allowance.left), limit: String(allowance.limit) })}</strong>
+          {allowance.left < allowance.limit && ` ${t("assistant.usage.full", { time: new Date(allowance.full).toLocaleString(language, { ...(new Date(allowance.full).toDateString() !== new Date().toDateString() && { weekday: "long" }), hour: "2-digit", minute: "2-digit" }) })}`} {t("assistant.usage.help")}
+        </p>
+      )}
       <div className="chat-bar">
         {attachable && (
           <button type="button" className="chat-page" aria-pressed={!!attached} title={t(attached ? "assistant.pageOn" : "assistant.pageOff")} onClick={() => onAttach(!attached)}>
@@ -360,6 +441,7 @@ function Composer({ assistant, busy, attached, attachable, onAttach, onSend, onN
           </button>
         )}
         <i />
+        {allowance && <Usage allowance={allowance} open={counting} onOpen={setCounting} />}
         {voice && (
           <button type="button" className="icon-button" data-on={dictation.phase === "listening" || undefined} disabled={dictation.phase === "writing"} aria-label={t(mic)} title={t(mic)} onClick={() => void (dictation.phase === "listening" ? dictation.stop() : dictation.start())}>
             {dictation.phase === "writing" ? <CircleNotch className="spin" /> : <Microphone weight={dictation.phase === "listening" ? "fill" : "regular"} />}

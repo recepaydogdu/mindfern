@@ -79,6 +79,9 @@ fn size_of(id: &str) -> Result<&'static Size> {
 pub struct Trouble {
     pub kind: &'static str,
     message: String,
+    /// Hizmet yeniden denemek için kaç saniye beklenmesini istedi?
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wait: Option<u64>,
 }
 type Result<T> = std::result::Result<T, Trouble>;
 
@@ -87,6 +90,7 @@ impl Trouble {
         Self {
             kind,
             message: message.to_string(),
+            wait: None,
         }
     }
 }
@@ -166,6 +170,9 @@ pub struct Model {
     /// Yarım kalmış indirmenin yüzdesi.
     part: u64,
     fits: bool,
+    /// Çalışırken kapladığı bellek ve bilgisayarın belleği.
+    needs: u64,
+    memory: u64,
 }
 
 #[tauri::command]
@@ -183,6 +190,8 @@ pub async fn assistant_sizes(app: AppHandle) -> Result<Vec<Model>> {
                 part: size.file.part(&folder(data)) * 100 / size.file.size,
                 // Bilgisayarın yarısından çoğunu tek başına kaplayan model her şeyi yavaşlatır.
                 fits: size.needs * 2 <= memory,
+                needs: size.needs,
+                memory,
             })
             .collect())
     })
@@ -413,7 +422,7 @@ pub struct Target {
 }
 
 /// Kendi anahtarıyla kullanılan hizmetler ve kök adresleri.
-const CLOUDS: [(&str, &str); 4] = [
+const CLOUDS: [(&str, &str); 9] = [
     ("anthropic", "https://api.anthropic.com/v1"),
     ("openai", "https://api.openai.com/v1"),
     (
@@ -421,6 +430,11 @@ const CLOUDS: [(&str, &str); 4] = [
         "https://generativelanguage.googleapis.com/v1beta/openai",
     ),
     ("openrouter", "https://openrouter.ai/api/v1"),
+    ("groq", "https://api.groq.com/openai/v1"),
+    ("mistral", "https://api.mistral.ai/v1"),
+    ("deepseek", "https://api.deepseek.com/v1"),
+    ("xai", "https://api.x.ai/v1"),
+    ("together", "https://api.together.xyz/v1"),
 ];
 
 /// Anahtarın saklandığı ad. Kendi yazılan adreste anahtar o sunucuya bağlıdır; adres
@@ -571,15 +585,66 @@ fn refusal(status: u16, body: &str) -> Trouble {
             Some(text.to_owned())
         })
         .unwrap_or_else(|| body.to_owned());
+    let low = body.to_lowercase();
     let kind = match status {
         401 | 403 => "key",
+        // Google ve xAI geçersiz anahtara 400 der.
+        400 if low.contains("api key") => "key",
         402 => "money",
         404 => "noModel",
+        429 if low.contains("insufficient_quota") => "money",
+        // Beklemekle hemen açılmayan günlük hak.
+        429 if low.contains("per day") || low.contains("per-day") || low.contains("perday") => {
+            "used"
+        }
         429 | 529 => "busy",
-        400 | 413 if said.contains("context") || said.contains("too long") => "long",
+        413 => "long",
+        400 if low.contains("context") || low.contains("too long") => "long",
         _ => "other",
     };
     Trouble::new(kind, said.chars().take(400).collect::<String>())
+}
+
+/// "2m59.56s", "7.66s", "120ms" gibi bir süreyi saniyeye çevirir.
+fn seconds(text: &str) -> Option<u64> {
+    let mut total = 0.0;
+    let mut rest = text.trim();
+    while !rest.is_empty() {
+        let end = rest.find(|one: char| !one.is_ascii_digit() && one != '.')?;
+        let number: f64 = rest[..end].parse().ok()?;
+        rest = &rest[end..];
+        let end = rest
+            .find(|one: char| one.is_ascii_digit())
+            .unwrap_or(rest.len());
+        total += number
+            * match &rest[..end] {
+                "d" => 86_400.0,
+                "h" => 3600.0,
+                "m" => 60.0,
+                "s" => 1.0,
+                "ms" => 0.001,
+                _ => return None,
+            };
+        rest = &rest[end..];
+    }
+    Some(total.ceil() as u64)
+}
+
+/// Hizmetin bildirdiği günlük hak. Öbür hizmetlerde aynı adlı başlık dakikalık sınırdır.
+fn allowance(kind: &str, headers: &ureq::http::HeaderMap) -> Option<String> {
+    if kind != "groq" {
+        return None;
+    }
+    let read = |name: &str| headers.get(name)?.to_str().ok();
+    let limit: u64 = read("x-ratelimit-limit-requests")?.parse().ok()?;
+    let left: u64 = read("x-ratelimit-remaining-requests")?.parse().ok()?;
+    let reset = read("x-ratelimit-reset-requests")
+        .and_then(seconds)
+        .unwrap_or(0);
+    Some(
+        serde_json::json!({ "allowance": { "limit": limit, "left": left, "reset": reset } })
+            .to_string(),
+    )
 }
 
 /// Soruyu gönderir. Yanıt geldikçe her `data:` satırı olduğu gibi `on` ile iletilir.
@@ -625,14 +690,25 @@ fn ask(
         .send(body)
         .map_err(lost)?;
     let status = answer.status().as_u16();
+    if let Some(line) = allowance(&target.kind, answer.headers()) {
+        on(&line);
+    }
     if status != 200 {
+        let wait = answer
+            .headers()
+            .get("retry-after")
+            .and_then(|one| one.to_str().ok()?.trim().parse::<f64>().ok())
+            .map(|one| one.max(0.0).ceil() as u64);
         let said = answer
             .body_mut()
             .with_config()
             .limit(64 * 1024)
             .read_to_string()
             .unwrap_or_default();
-        return Err(refusal(status, &said));
+        return Err(Trouble {
+            wait,
+            ..refusal(status, &said)
+        });
     }
     stream(answer.body_mut().as_reader(), stop, on)
 }
@@ -682,25 +758,39 @@ pub async fn assistant_models(app: AppHandle, target: Target) -> Result<Vec<Stri
     run(app, move |app, data| {
         Ok((|| {
             let Reach { base, key } = reach(app, data, &target, &AtomicBool::new(false))?;
-            let request = agent().get(format!("{base}/models"));
-            let mut answer = sign(request, &target.kind, key.as_deref())
-                .config()
-                .timeout_global(Some(Duration::from_secs(20)))
-                .build()
-                .call()
-                .map_err(lost)?;
-            let status = answer.status().as_u16();
-            let said = answer.body_mut().read_to_string().map_err(lost)?;
-            if status != 200 {
-                return Err(refusal(status, &said));
+            let get = |path: &str| -> Result<String> {
+                let request = agent().get(format!("{base}/{path}"));
+                let mut answer = sign(request, &target.kind, key.as_deref())
+                    .config()
+                    .timeout_global(Some(Duration::from_secs(20)))
+                    .build()
+                    .call()
+                    .map_err(lost)?;
+                let status = answer.status().as_u16();
+                let said = answer.body_mut().read_to_string().map_err(lost)?;
+                if status == 200 {
+                    Ok(said)
+                } else {
+                    Err(refusal(status, &said))
+                }
+            };
+            // OpenRouter model listesini herkese verir; anahtar ayrıca sorulur.
+            if target.kind == "openrouter" {
+                get("key")?;
             }
-            let value: serde_json::Value =
-                serde_json::from_str(&said).map_err(|error| Trouble::new("address", error))?;
+            let value: serde_json::Value = serde_json::from_str(&get("models")?)
+                .map_err(|error| Trouble::new("address", error))?;
             let list = value["data"]
                 .as_array()
+                .or_else(|| value.as_array())
                 .ok_or_else(|| Trouble::new("address", "model listesi yok"))?;
             Ok(list
                 .iter()
+                // Together resim ve ses modellerini de aynı listede verir.
+                .filter(|one| {
+                    target.kind != "together"
+                        || one["type"].as_str().is_none_or(|kind| kind == "chat")
+                })
                 .filter_map(|one| one["id"].as_str())
                 .map(|name| name.trim_start_matches("models/").to_owned())
                 .collect())
@@ -811,6 +901,44 @@ mod tests {
         assert_eq!(refusal(401, "{}").kind, "key");
         assert_eq!(refusal(429, "").kind, "busy");
         assert_eq!(refusal(500, "düz yazı").message, "düz yazı");
+        assert_eq!(
+            refusal(
+                400,
+                r#"{"code":"invalid-argument","error":"Incorrect API key provided."}"#
+            )
+            .kind,
+            "key"
+        );
+        let daily = r#"{"error":{"message":"Rate limit reached for model on requests per day (RPD): Limit 100"}}"#;
+        assert_eq!(refusal(429, daily).kind, "used");
+        let minute = r#"{"error":{"message":"Rate limit reached for model on tokens per minute (TPM): Limit 8000"}}"#;
+        assert_eq!(refusal(429, minute).kind, "busy");
+        assert_eq!(
+            refusal(429, r#"{"error":{"code":"insufficient_quota"}}"#).kind,
+            "money"
+        );
+    }
+
+    #[test]
+    fn daily_allowance_is_read_from_headers() {
+        assert_eq!(seconds("2m59.56s"), Some(180));
+        assert_eq!(seconds("120ms"), Some(1));
+        assert_eq!(seconds("1h2m3s"), Some(3723));
+        assert_eq!(seconds("yarın"), None);
+        let mut headers = ureq::http::HeaderMap::new();
+        assert_eq!(allowance("groq", &headers), None);
+        for (name, value) in [
+            ("x-ratelimit-limit-requests", "100"),
+            ("x-ratelimit-remaining-requests", "97"),
+            ("x-ratelimit-reset-requests", "43m12s"),
+        ] {
+            headers.insert(name, value.parse().unwrap());
+        }
+        assert_eq!(
+            allowance("groq", &headers).unwrap(),
+            r#"{"allowance":{"left":97,"limit":100,"reset":2592}}"#
+        );
+        assert_eq!(allowance("openai", &headers), None);
     }
 
     #[test]

@@ -93,6 +93,41 @@ const task = (host: string, block: string, words: string) => ({ host, page: host
 const activity = Object.fromEntries(Array.from({ length: 350 }, (_, i) => [dayOf(-i), { done: (i * 7) % 4, pages: { walk: (i * 13 + (i >> 3) * 5) % 23 } }]));
 
 mockWindows(query.get("window") ?? "main");
+/*
+ * Asistanın sahte hizmeti. "dogru" ile başlayan anahtarı kabul eder. İkinci soru dakikalık sınıra,
+ * dördüncüsü günlük sınıra takılır.
+ */
+const keys = new Set<string>();
+let left = 97;
+let asked = 0;
+const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
+async function assistant(command: string, { target, key, on }: { target?: { kind: string }; key?: string; on?: { onmessage: (line: string) => void } }) {
+  const kind = target?.kind ?? "";
+  if (command === "assistant_sizes")
+    return ([["small", 1.28, 2], ["medium", 2.74, 4], ["large", 5.68, 7.5]] as const).map(([id, size, needs], i) => ({ id, size: size * 1e9, needs: needs * 1e9, memory: 8 * 1024 ** 3, ready: i < 2, loading: false, part: 0, fits: needs * 2 <= 8.6 }));
+  if (command === "assistant_has_key") return keys.has(kind);
+  if (command === "assistant_set_key") return void (key ? keys.add(key.startsWith("dogru") ? kind : `!${kind}`) : keys.delete(`!${kind}`) || keys.delete(kind));
+  if (command === "assistant_models") {
+    await later(900);
+    if (!keys.has(kind)) throw { kind: "key", message: "" };
+    return ["whisper-large-v3", "openai/gpt-oss-20b", "openai/gpt-oss-120b"];
+  }
+  if (command !== "assistant_ask") return null;
+  await later(500);
+  if (kind === "groq") {
+    asked++;
+    on!.onmessage(JSON.stringify({ allowance: { limit: 100, left: asked === 4 ? (left = 0) : asked === 2 ? left : --left, reset: 2592 } }));
+    if (asked === 2) throw { kind: "busy", message: "", wait: 6 };
+    if (asked === 4) throw { kind: "used", message: "Rate limit reached on requests per day" };
+  }
+  for (const word of "Merhaba! Bu, önizlemenin sahte yanıtı.".split(" ")) {
+    on!.onmessage(JSON.stringify({ choices: [{ delta: { content: `${word} ` } }] }));
+    await later(40);
+  }
+  on!.onmessage(JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] }));
+  return null;
+}
+
 mockIPC(
   (command, args) => {
     const { id } = (args ?? {}) as { id?: string };
@@ -118,6 +153,7 @@ mockIPC(
         deleted: query.has("spaces") ? [{ id: "eski", name: "Eski proje", icon: { name: "rocket", color: "red" }, first: false, deleted_at: Date.now() - 3 * 86_400_000 }] : [],
       };
     if (command === "space_look") return { pages: [], tasks: [], settings: id === "okul" ? { access: { on: true } } : {} };
+    if (command.startsWith("assistant_")) return assistant(command, (args ?? {}) as never);
     if (command === "keymap") return US_KEYMAP;
     if (command === "page_content") return id === "walk" ? WALK : null;
     if (command === "page_start") return STARTS[id!] ?? [];

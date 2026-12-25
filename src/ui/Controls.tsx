@@ -3,7 +3,7 @@ import { type ReactNode, useId } from "react";
 
 interface RowProps {
   label: string;
-  help?: string;
+  help?: ReactNode;
   icon?: ReactNode;
   children: (labelId: string) => ReactNode;
 }

@@ -210,6 +210,9 @@ export interface LocalModel {
   /** Yarım kalmış indirmenin yüzdesi. */
   part: number;
   fits: boolean;
+  /** Çalışırken kapladığı bellek ve bilgisayarın belleği. */
+  needs: number;
+  memory: number;
 }
 
 /** Eklenti sunucusunun gizli olmayan tanımı. */
