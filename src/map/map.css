@@ -1,0 +1,146 @@
+/* Sayfaların haritası */
+.map {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  container-type: inline-size;
+  font-family: var(--font-text);
+}
+
+.map canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.map .topbar {
+  background: none;
+}
+
+.map-title {
+  flex: 1;
+  margin: 0 0 0 8px;
+  font: 620 calc(var(--ui-size) * 1.1) / 1 var(--font-text);
+}
+
+.map-find {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 230px;
+}
+
+.map-find > svg {
+  position: absolute;
+  left: 11px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.map-find input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  padding: 0 11px 0 34px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--shadow-small);
+  color: var(--text);
+  font: var(--ui-size) / 1 var(--font-text);
+}
+
+.map-find input:focus-visible {
+  outline: 2px solid var(--ink);
+}
+
+.map-find ul {
+  position: absolute;
+  top: 40px;
+  right: 0;
+  width: 100%;
+  margin: 0;
+  padding: 5px;
+  border-radius: var(--menu-radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+  list-style: none;
+}
+
+.map-count {
+  position: absolute;
+  bottom: 22px;
+  left: 22px;
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+  pointer-events: none;
+}
+
+.map-bar {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 5px;
+  border-radius: 13px;
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+  translate: -50% 0;
+}
+
+.map-bar button:not(.icon-button) {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: none;
+  color: var(--text-2);
+  font: 520 var(--ui-size) / 1 var(--font-text);
+  white-space: nowrap;
+}
+
+.map-bar button:not(.icon-button):hover {
+  background: var(--wash);
+}
+
+.map-bar button[aria-pressed="true"] {
+  background: var(--ink-wash);
+  color: var(--ink);
+}
+
+.map-empty {
+  position: relative;
+  max-width: 340px;
+  margin: auto;
+  padding-bottom: 60px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.map-empty > svg {
+  width: 34px;
+  height: 34px;
+  color: var(--ink);
+}
+
+.map-empty h2 {
+  margin: 10px 0 6px;
+  color: var(--text);
+  font: 620 calc(var(--ui-size) * 1.25) / 1.3 var(--font-text);
+}
+
+.map-empty p {
+  margin: 0 0 16px;
+  line-height: 1.55;
+}
+
+@container (max-width: 760px) {
+  .map-count {
+    bottom: 74px;
+  }
+}

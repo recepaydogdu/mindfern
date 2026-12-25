@@ -9,6 +9,7 @@ import {
 } from "@blocknote/react";
 import {
   CaretDown,
+  ChatCircleText,
   Code,
   Copy,
   type Icon,
@@ -88,7 +89,7 @@ function LinkForm({ url, onSave }: { url: string; onSave: (url: string) => void 
 
 type Panel = "kind" | "color" | "link";
 
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({ editor, onNote }: { editor: Editor; onNote?: () => void }) {
   const t = useTranslate();
   const styles = useActiveStyles(editor) as Record<string, unknown>;
   const bar = useExtension(FormattingToolbarExtension, { editor });
@@ -167,6 +168,20 @@ function Toolbar({ editor }: { editor: Editor }) {
             >
               <PaintBucket />
             </button>
+            {onNote && (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={t("note.add")}
+                title={t("note.add")}
+                onClick={() => {
+                  onNote();
+                  bar.store.setState(false);
+                }}
+              >
+                <ChatCircleText />
+              </button>
+            )}
           </>
         )}
       </div>
@@ -295,9 +310,9 @@ function LinkBar({
   );
 }
 
-export function Toolbars({ editor, onCopy }: { editor: Editor; onCopy: (text: string, done: string) => void }) {
+export function Toolbars({ editor, onCopy, onNote }: { editor: Editor; onCopy: (text: string, done: string) => void; onNote?: () => void }) {
   // Bileşen kimliği değişmesin; yoksa her çizimde açık bölme kapanırdı.
-  const [Selection] = useState(() => () => <Toolbar editor={editor} />);
+  const [Selection] = useState(() => () => <Toolbar editor={editor} onNote={onNote} />);
   const [Link] = useState(() => (props: LinkToolbarProps) => <LinkBar {...props} editor={editor} onCopy={onCopy} />);
   return (
     <>

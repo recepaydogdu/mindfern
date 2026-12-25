@@ -20,7 +20,110 @@ pub struct Hit {
     pub inside: bool,
 }
 
+/// Başlığı geçen ama bağlanmamış sayfa.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Mention {
+    pub id: String,
+    pub line: String,
+    /// Yazı sayfanın kendisinde; `false` ise eşzamanlı bir bloğun içindedir.
+    pub own: bool,
+}
+
+const MOST_MENTIONS: usize = 20;
+
+/// `word`, satırda bütün bir sözcük olarak nerede geçiyor? Baytla sayılır.
+fn whole_word(line: &str, word: &str) -> Option<usize> {
+    line.match_indices(word).map(|(at, _)| at).find(|at| {
+        let before = line[..*at].chars().next_back();
+        let after = line[at + word.len()..].chars().next();
+        ![before, after].into_iter().flatten().any(char::is_alphanumeric)
+    })
+}
+
 impl Store {
+    /// Bu sayfaya bağlantı veren sayfalar, yeni düzenlenen başta.
+    pub fn links_to(&self, id: &str) -> Result<Vec<String>> {
+        let found = self
+            .db
+            .prepare(
+                "SELECT host.id FROM links l
+                 JOIN pages p ON p.id = l.source
+                 LEFT JOIN links h ON p.kind = 'synced' AND h.target = p.id
+                 JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN h.source ELSE p.id END
+                 WHERE l.target = ?1 AND host.id <> ?1
+                   AND host.trashed_at IS NULL AND host.kind <> 'synced'
+                 GROUP BY host.id ORDER BY host.edited_at DESC, host.id",
+            )?
+            .query_map([id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(found)
+    }
+
+    /// Bu sayfanın adı geçen ama ona bağlanmamış sayfalar.
+    pub fn mentions_of(&self, id: &str) -> Result<Vec<Mention>> {
+        let title: Option<String> = self
+            .db
+            .query_row("SELECT title FROM pages WHERE id = ?1", [id], |r| r.get(0))
+            .optional()?;
+        let word = fold(title.unwrap_or_default().trim());
+        // Çok kısa ad her yerde geçer; dizin de üç harften kısasını bilmez.
+        if word.chars().count() < 3 {
+            return Ok(vec![]);
+        }
+        let linked = self.links_to(id)?;
+        let mut query = self.db.prepare(
+            "SELECT host.id, p.kind <> 'synced', s.body, c.text FROM search s
+             JOIN pages p ON p.n = s.rowid
+             JOIN contents c ON c.page = p.id
+             LEFT JOIN links h ON p.kind = 'synced' AND h.target = p.id
+             JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN h.source ELSE p.id END
+             WHERE search MATCH ?1 AND host.id <> ?2 AND host.trashed_at IS NULL
+               AND host.kind <> 'synced' AND host.template = 0
+             ORDER BY host.edited_at DESC, host.id",
+        )?;
+        let phrase = format!("body : \"{}\"", word.replace('"', "\"\""));
+        let mut rows = query.query([phrase.as_str(), id])?;
+        let mut found: Vec<Mention> = Vec::new();
+        while let Some(row) = rows.next()? {
+            let host: String = row.get(0)?;
+            if linked.contains(&host) || found.iter().any(|m| m.id == host) {
+                continue;
+            }
+            let (body, text): (String, String) = (row.get(2)?, row.get(3)?);
+            let Some((n, at)) = body
+                .lines()
+                .enumerate()
+                .find_map(|(n, line)| Some((n, line[..whole_word(line, &word)?].chars().count())))
+            else {
+                continue;
+            };
+            found.push(Mention {
+                id: host,
+                line: shorten(text.lines().nth(n).unwrap_or_default(), at),
+                own: row.get(1)?,
+            });
+            if found.len() == MOST_MENTIONS {
+                break;
+            }
+        }
+        Ok(found)
+    }
+
+    /// Çöpte olmayan sayfaların arasındaki bütün bağlantılar.
+    pub fn graph(&self) -> Result<Vec<(String, String)>> {
+        let found = self
+            .db
+            .prepare(
+                "SELECT source, target FROM links
+                 JOIN pages a ON a.id = source JOIN pages b ON b.id = target
+                 WHERE a.trashed_at IS NULL AND b.trashed_at IS NULL AND source <> target
+                 ORDER BY source, target",
+            )?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(found)
+    }
+
     /// Bütün sözcükleri içeren sayfalar; önce başlığı eşleşenler, sonra yeni düzenlenenler.
     pub fn search(&self, query: &str) -> Result<Vec<Hit>> {
         let plain = fold(query);

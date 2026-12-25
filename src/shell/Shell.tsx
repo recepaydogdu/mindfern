@@ -17,6 +17,8 @@ import {
   PushPinSlash,
   Browsers,
   House,
+  ChatCircleText,
+  Graph as GraphIcon,
   SidebarSimple,
   SquareSplitHorizontal,
   Smiley,
@@ -51,7 +53,7 @@ import { errorKind } from "../store/types";
 import { writeAtTop } from "../editor/blocks";
 import { Documents } from "../editor/documents";
 import { EditorView } from "../editor/EditorView";
-import { countText, pageLink, readPageLink, summarize, type StoredContent, toStored, type EditorBlock } from "../editor/format";
+import { countText, linkMention, pageLink, readPageLink, summarize, type StoredContent, toStored, type EditorBlock } from "../editor/format";
 import type { Editor } from "../editor/schema";
 import { type Language, LanguageContext, useTranslate } from "../i18n";
 import { Settings } from "../settings/Settings";
@@ -69,7 +71,12 @@ import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 import { Section } from "../ui/Section";
 import { Toast, type ToastMessage } from "../ui/Toast";
-import { current, type History, START, step, TRASH, visit } from "./history";
+import { Notes } from "../notes/notes";
+import { NotesPanel } from "../notes/NotesPanel";
+import "../notes/notes.css";
+import { MapView } from "../map/MapView";
+import { current, type History, isScreen, MAP, START, step, TRASH, visit } from "./history";
+import { type PageFacts, PageInfo, PageLinks, usePageFacts } from "./PageLinks";
 import { useIntent, useScrollMemory } from "./gestures";
 import { LinkPreview } from "./LinkPreview";
 import { Resizer } from "./Resizer";
@@ -106,6 +113,7 @@ interface Pane {
   tools: ReactNode;
   editor: RefObject<Editor | null>;
   onReady: (editor: Editor | null) => void;
+  facts: PageFacts;
 }
 
 const ZOOM_STEP = 1.1;
@@ -158,8 +166,12 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const boards = useMemo(() => new Boards(space), [space]);
   const sideEditor = useRef<Editor | null>(null);
   const setSideEditor = useCallback((ready: Editor | null) => void (sideEditor.current = ready), []);
-  /** Yandaki panelde geçmişi gösterilen sayfa. */
-  const [panel, setPanel] = useState<string>();
+  const notes = useMemo(() => new Notes(space, backend.notes), [space]);
+  useSyncExternalStore(notes.subscribe, () => notes.version, () => notes.version);
+  /** Yandaki panelde geçmişi ya da notları gösterilen sayfa. */
+  const [panel, setPanel] = useState<{ page: string; name: "history" | "notes"; note?: string }>();
+  /** Haritada çevresiyle gösterilecek sayfa. */
+  const [mapped, setMapped] = useState<string>();
   /** Yanda açık duran satır ve başlığına odaklanma isteği. */
   const [peeked, setPeeked] = useState({ id: "", title: 0 });
   const peekEditor = useRef<Editor | null>(null);
@@ -167,7 +179,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const [recording, setRecording] = useState(false);
   const [keymap, setKeymap] = useState<Keymap>(US_KEYMAP);
 
-  const alive = (id: string) => id === TRASH || space.isLive(id);
+  const alive = (id: string) => isScreen(id) || space.isLive(id);
   const place = current(history);
   const page = place !== null && space.isLive(place) ? space.page(place) : undefined;
   const peek = page && peeked.id !== page.id && space.isLive(peeked.id) ? space.page(peeked.id) : undefined;
@@ -215,7 +227,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   };
   const go = (id: string | null, { title = false } = {}) => {
     const { to, from } = intent.current;
-    if (id !== null && id !== TRASH && (to === "beside" || (to === "here" && from === "side"))) openBeside(id);
+    if (id !== null && !isScreen(id) && (to === "beside" || (to === "here" && from === "side"))) openBeside(id);
     else if (to === "tab") openInTab(id);
     else {
       closePeek();
@@ -268,6 +280,33 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     return revert;
   };
   const goTo = (next: string | null) => go(next);
+  /** Panel hep asıl bölmedeki sayfanındır; yanda duran sayfa oraya geçer. */
+  const showPanel = (id: string, name: "history" | "notes", note?: string) => {
+    closePeek();
+    setFocused(false);
+    if (id === side?.id) setBeside(undefined);
+    setHistory((now) => visit(now, id));
+    setPanel({ page: id, name, note });
+  };
+  const noteRemoved = (undo: () => void) => setToast({ text: t("note.removed"), action: { label: t("action.undo"), run: undo } });
+  /** Başka sayfada geçen adı bu sayfaya bağlar. */
+  const linkFrom = async (from: string, to: Page, refresh: () => void) => {
+    const title = space.page(from)!.title || t("page.untitled");
+    const before = await space.content(from);
+    const linked = before && linkMention(before as unknown as StoredContent, to.title, to.id);
+    if (!linked) return setToast({ text: t("links.notFound") });
+    await documents.replace(from, linked as unknown as Json);
+    const after = JSON.stringify(await space.content(from));
+    const undo = async () => {
+      // Arada o sayfaya yazıldıysa eskisine dönmek yazılanı silerdi.
+      if (JSON.stringify(await space.content(from)) !== after) return setToast({ text: t("links.changed") });
+      await documents.replace(from, before);
+      await space.saver.flush();
+      refresh();
+    };
+    setToast({ text: t("links.linked", { title }), action: { label: t("action.undo"), run: () => void undo() } });
+    await space.saver.flush();
+  };
   /** Açık sayfa çöpe giderse gezilen en yakın sayfaya, yoksa başlangıca dönülür. */
   const trash = (id: string) => {
     const { title } = space.page(id)!;
@@ -275,7 +314,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     const wasOpen = new Map(
       tabs.list.flatMap((tab) => {
         const shown = current(tab.history);
-        return shown !== null && shown !== TRASH && space.isInside(shown, id) ? [[tab.id, shown] as const] : [];
+        return shown !== null && !isScreen(shown) && space.isInside(shown, id) ? [[tab.id, shown] as const] : [];
       }),
     );
     const wasBeside = side && space.isInside(side.id, id) ? beside : undefined;
@@ -328,7 +367,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     // Yazının içinde duran veritabanındaki iş, yazının değil sayfaların geçmişindedir.
     const written = field && !field.closest(".database, .database-name") && documents.at(field);
     if (written) return void written[side]();
-    const own = field instanceof HTMLInputElement && field.type !== "radio" && !field.hasAttribute("data-app-undo");
+    const typed = field instanceof HTMLTextAreaElement || (field instanceof HTMLInputElement && field.type !== "radio");
+    const own = typed && !field.hasAttribute("data-app-undo");
     if (own) document.execCommand(side);
     else commands[side]();
   };
@@ -382,6 +422,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     openBeside: () => {
       if (side) setBeside(undefined);
       else if (page) openBeside(page.id);
+    },
+    map: () => {
+      setOverlay(undefined);
+      setMapped(undefined);
+      goTo(MAP);
     },
     focusMode: () => {
       if (!page) return;
@@ -513,6 +558,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           }),
         () => setToast({ text: t("file.saveFailed") }),
       ),
+    openNote: (id: string, note: string) => showPanel(id, "notes", note),
+    noteRemoved: (undo: () => void) => noteRemoved(undo),
     openNew: (id: string) => open(id, true),
     createSynced: (content: StoredContent) => commands.createSynced(content),
     linkableFrom: (from: string | undefined) => {
@@ -531,6 +578,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const hostFor = (id: string | undefined) => ({
     ...actionsForEditor,
     documents,
+    notes,
     language,
     spellcheck,
     linkable: () => actionsForEditor.linkableFrom(id),
@@ -759,7 +807,9 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         label: t("page.moveTo"),
         run: () => setOverlay({ name: "move", id, anchor }),
       },
-      { id: "history", icon: <ClockCounterClockwise />, label: t("history.title"), run: () => (openPage(id), setPanel(id)) },
+      { id: "history", icon: <ClockCounterClockwise />, label: t("history.title"), run: () => showPanel(id, "history") },
+      { id: "notes", icon: <ChatCircleText />, label: t("note.title"), run: () => showPanel(id, "notes") },
+      { id: "map", icon: <GraphIcon />, label: t("map.show"), run: () => (setMapped(id), goTo(MAP)) },
       {
         id: "export",
         icon: <DownloadSimple />,
@@ -903,14 +953,26 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       </button>
     </>
   );
+  const mainFacts = usePageFacts(space, page);
+  const sideFacts = usePageFacts(space, side);
+  useEffect(() => {
+    for (const id of [page?.id, side?.id, peek?.id]) if (id) notes.open(id).catch((error) => console.error("Notlar okunamadı", error));
+  }, [notes, page?.id, side?.id, peek?.id]);
   /** Bir bölmede bir sayfa; asıl bölme de yandaki de bununla çizilir. */
   const pageView = (page: Page, pane: Pane) => {
     const home = databaseOf(page, (id) => space.page(id));
     const focusCount = focusTitle.id === page.id ? focusTitle.count : 0;
     const onMenu = (anchor: Anchor) => setOverlay({ name: "pageMenu", id: page.id, anchor });
+    const notesOpen = shownPanel === "notes" && panel?.page === page.id;
+    const notesButton = {
+      count: notes.unresolved(page.id).length,
+      open: notesOpen,
+      onToggle: () => (notesOpen ? setPanel(undefined) : showPanel(page.id, "notes")),
+    };
     if (page.kind === BOARD) {
       return (
         <BoardPage
+          notes={notesButton}
           key={page.id}
           page={page}
           boards={boards}
@@ -927,6 +989,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     return (
       <PageView
         page={page}
+        notes={notesButton}
+        info={<PageInfo page={page} facts={pane.facts} language={language} />}
         plain={look.plain}
         commands={commands}
         focusTitle={focusCount}
@@ -946,11 +1010,13 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             editable={!page.locked}
             host={pane.host}
             target={target?.page === page.id ? target : undefined}
+            notesInPanel={notesOpen}
             find={finding}
             onFindClose={() => setFind(({ count }) => ({ page: "", count }))}
             onReady={pane.onReady}
           />
         )}
+        <PageLinks space={space} facts={pane.facts} onOpen={goTo} onLink={(from) => linkFrom(from, page, pane.facts.refresh)} />
       </PageView>
     );
   };
@@ -987,6 +1053,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const tabLabel = (place: string | null) => {
     if (place === null) return { title: t("tabs.start"), icon: <House aria-hidden /> };
     if (place === TRASH) return { title: t("trash.title"), icon: <Trash aria-hidden /> };
+    if (place === MAP) return { title: t("map.title"), icon: <GraphIcon aria-hidden /> };
     const shown = space.page(place);
     return { title: shown?.title || t("page.untitled"), icon: <PageIcon value={shown?.icon ?? null} /> };
   };
@@ -995,7 +1062,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     return [
       { id: "close", icon: <X />, label: t("action.closeTab"), run: () => shutTab(id) },
       { id: "others", icon: <Browsers />, label: t("tabs.closeOthers"), run: () => switchTab(closeOthers(tabs, id)) },
-      ...(shown !== null && shown !== TRASH && space.isLive(shown)
+      ...(shown !== null && !isScreen(shown) && space.isLive(shown)
         ? [{ id: "beside", icon: <SquareSplitHorizontal />, label: t("page.openBeside"), run: () => openBeside(shown) }]
         : []),
     ];
@@ -1003,13 +1070,13 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const bare = focused && !!page;
   const showTabs = tabs.list.length > 1 && !bare;
   const showPeek = !bare && peek;
-  const showPanel = !bare && !peek && page && panel === page.id;
-  const showSide = !bare && !showPeek && !showPanel && side;
+  const shownPanel = !bare && !peek && page && panel?.page === page.id ? panel.name : undefined;
+  const showSide = !bare && !showPeek && !shownPanel && side;
   const overlayPage = overlay && "id" in overlay && space.isLive(overlay.id) ? space.page(overlay.id) : undefined;
 
   return (
     <DatabaseContext value={databaseHost}>
-    <div className="shell" data-sidebar={sidebar && !bare ? "" : undefined} data-panel={showPeek || showPanel || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined}>
+    <div className="shell" data-sidebar={sidebar && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined}>
       <Water on={look.motion} />
       {sidebar && !bare && (
         <aside className="sidebar" aria-label={t("sidebar.label")}>
@@ -1030,6 +1097,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onNew={() => create()}
               onNewBoard={() => goTo(createBoard(null))}
               onNewDatabase={() => open(createDatabase(null), true)}
+              onMap={run.map}
+              mapOpen={place === MAP}
               onTrash={() => goTo(TRASH)}
               trashOpen={place === TRASH}
               onSettings={run.settings}
@@ -1052,7 +1121,9 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       <main ref={mainPane} className="paper" data-kind={page?.kind}>
         <Section key={paneKey}>
           {page ? (
-            pageView(page, { host, tools, onReady: setEditor, editor })
+            pageView(page, { host, tools, onReady: setEditor, editor, facts: mainFacts })
+          ) : place === MAP ? (
+            <MapView space={space} tools={tools} chosen={mapped} onOpen={goTo} />
           ) : (
             <Paper title={t(place === TRASH ? "trash.title" : "start.title")} tools={tools}>
               {place === TRASH && <TrashView space={space} commands={commands} onRestored={restored} />}
@@ -1093,7 +1164,21 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           </RowPeek>
         </Section>
       )}
-      {showPanel && (
+      {shownPanel === "notes" && page && (
+        <Section key={`notes ${page.id}`}>
+          <NotesPanel
+            page={page}
+            notes={notes}
+            language={language}
+            shown={panel?.note}
+            onShow={(block) => openPage(page.id, block)}
+            onRemoved={noteRemoved}
+            onClose={() => setPanel(undefined)}
+            resizer={resizer("panelWidth")}
+          />
+        </Section>
+      )}
+      {shownPanel === "history" && page && (
         <Section>
           <HistoryPanel
             key={page.id}
@@ -1109,7 +1194,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       {showSide && (
         <section className="paper side" data-pane="side" aria-label={t("side.label")}>
           {resizer("sideWidth")}
-          <Section key={showSide.id}>{pageView(showSide, { host: sideHost, tools: sideTools, onReady: setSideEditor, editor: sideEditor })}</Section>
+          <Section key={showSide.id}>{pageView(showSide, { host: sideHost, tools: sideTools, onReady: setSideEditor, editor: sideEditor, facts: sideFacts })}</Section>
         </section>
       )}
       <LinkPreview space={space} />

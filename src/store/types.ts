@@ -69,3 +69,30 @@ export interface Hit {
   cut: boolean;
   inside: boolean;
 }
+
+/** Adı geçen ama bağlanmamış sayfa. */
+export interface Mention {
+  id: string;
+  line: string;
+  /** `false` ise yazı, sayfadaki eşzamanlı bir bloğun içindedir. */
+  own: boolean;
+}
+
+/** Notun yeri. Metne bağlı notun kimliği yazının içinde de durur; yazı silinirse blok kalır. */
+export interface NoteAnchor {
+  block: string;
+  quote?: string;
+}
+
+/** Kenar notu ya da ona yazılan yanıt. */
+export interface Note {
+  id: string;
+  page: string;
+  /** Yanıtın bağlı olduğu not. */
+  parent: string | null;
+  /** `null` ise not sayfanın bütününedir. */
+  anchor: NoteAnchor | null;
+  text: string;
+  created_at: number;
+  resolved_at: number | null;
+}

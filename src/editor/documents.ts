@@ -9,8 +9,9 @@ import { translate, type Language } from "../i18n";
 import { putBlock } from "./blocks";
 import { TAG_COLORS } from "../store/look";
 import type { Json } from "../store/types";
+import { notesIn } from "../notes/mark";
 import type { Workspace } from "../store/workspace";
-import { type EditorBlock, fromStored, toStored } from "./format";
+import { type EditorBlock, fromStored, type StoredContent, toStored } from "./format";
 import { FindExtension } from "./find";
 import { createHighlighter } from "./languages";
 import { type Editor, schema } from "./schema";
@@ -19,23 +20,31 @@ const COLOR_NAMES = new Set<unknown>(["default", ...TAG_COLORS]);
 const isColorName = (name: string) => name === "textColor" || name === "backgroundColor";
 
 /** Web'den yapıştırılan özel renkler alınmaz; koyu kâğıtta okunmaz olurdu. */
-function plainColors(node: Node): Node {
+function plainColors(node: Node, notes: ReadonlySet<string>): Node {
   const marks = node.marks.filter(
-    (mark: Mark) => !isColorName(mark.type.name) || COLOR_NAMES.has(mark.attrs.stringValue ?? mark.attrs.value),
+    (mark: Mark) =>
+      (!isColorName(mark.type.name) || COLOR_NAMES.has(mark.attrs.stringValue ?? mark.attrs.value)) &&
+      !(mark.type.name === "note" && String(mark.attrs.stringValue).split(" ").some((id) => notes.has(id))),
   );
   if (node.isText) return node.mark(marks);
   const attrs = Object.fromEntries(
     Object.entries(node.attrs).map(([name, value]) => [name, isColorName(name) && !COLOR_NAMES.has(value) ? "default" : value]),
   );
-  return node.type.create(attrs, plainFragment(node.content), marks);
+  return node.type.create(attrs, plainFragment(node.content, notes), marks);
 }
-const plainFragment = (content: Fragment) => Fragment.fromArray(content.content.map(plainColors));
+const plainFragment = (content: Fragment, notes: ReadonlySet<string>) => Fragment.fromArray(content.content.map((node) => plainColors(node, notes)));
 
 const PastedColors = createExtension({
   key: "pastedColors",
   prosemirrorPlugins: [
     new Plugin({
-      props: { transformPasted: (slice) => new Slice(plainFragment(slice.content), slice.openStart, slice.openEnd) },
+      props: {
+        transformPasted: (slice, view) => {
+          // Kopyalanan yazı notunu götürmez; kesilen ya da sürüklenen götürür.
+          const stay = view.dragging?.move ? new Set<string>() : notesIn(view.state.doc);
+          return new Slice(plainFragment(slice.content, stay), slice.openStart, slice.openEnd);
+        },
+      },
     }),
   ],
 });
@@ -200,6 +209,14 @@ export function createEditor(
 /** En son açılan sayfaların editörleri; geri dönünce geri alma geçmişi de durur. */
 const KEPT = 6;
 
+/** Alanların sırası önemli değil; veritabanı onları harf sırasıyla verir. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  const [one, two] = [Object.entries(a), b as Record<string, unknown>];
+  return one.length === Object.keys(two).length && one.every(([key, value]) => key in two && same(value, two[key]));
+}
+
 /** Açık sayfalar. Yazılanı kayıt kuyruğuna bağlar. */
 export class Documents {
   private readonly editors = new Map<string, Promise<Editor>>();
@@ -269,6 +286,17 @@ export class Documents {
     const opening = this.editors.get(id);
     if (!opening) return this.space.putContent(id, content);
     const editor = await opening;
+    // Sıra aynıysa yalnız değişen bloklar yenilenir; uzun sayfada tek sözcük için bütün sayfa kurulmaz.
+    const now = toStored(editor.document as EditorBlock[]).blocks;
+    const next = (content as unknown as StoredContent | null)?.blocks ?? [];
+    if (next.length && now.length === next.length && now.every(({ id }, i) => id === next[i]!.id)) {
+      editor.transact(() => {
+        now.forEach((block, i) => {
+          if (!same(block, next[i])) editor.replaceBlocks([block.id], [blocks[i] as never]);
+        });
+      });
+      return;
+    }
     editor.replaceBlocks(editor.document, (blocks.length ? blocks : [{ type: "paragraph" }]) as never);
   }
 

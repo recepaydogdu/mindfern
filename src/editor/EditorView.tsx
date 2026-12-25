@@ -2,7 +2,8 @@ import "@blocknote/core/style.css";
 import "@blocknote/react/style.css";
 import "./editor.css";
 import { useEffect, useState } from "react";
-import { useTranslate } from "../i18n";
+import { NotesLayer } from "../notes/NotesLayer";
+import { type Language, useTranslate } from "../i18n";
 import type { Page } from "../store/types";
 import { EditorSurface } from "./EditorSurface";
 import { FindBar } from "./FindBar";
@@ -17,6 +18,8 @@ export interface EditorViewProps {
   /** Gidilecek blok; sayaç her istekte artar. */
   target?: { block: string; count: number };
   /** Sıfırdan farklı her yeni değerde sayfada bul açılır. */
+  /** Notlar yandaki panelde gösteriliyor mu? */
+  notesInPanel?: boolean;
   find: number;
   onFindClose: () => void;
   /** Hazır olan editörü kabuğa verir; başlıktan geçiş bunu kullanır. */
@@ -82,7 +85,7 @@ export function EditorView(props: EditorViewProps) {
   return <OpenEditor {...props} editor={state} />;
 }
 
-function OpenEditor({ editor, page, editable, host, target, find, onFindClose }: EditorViewProps & { editor: Editor }) {
+function OpenEditor({ editor, page, editable, host, target, find, onFindClose, notesInPanel = false }: EditorViewProps & { editor: Editor }) {
   // Çizgili kâğıtta ilk satır bir çizgiye oturur; başlık büyüyünce yeniden hesaplanır.
   useEffect(() => {
     const body = editor.domElement?.closest<HTMLElement>(".editor");
@@ -122,6 +125,15 @@ function OpenEditor({ editor, page, editable, host, target, find, onFindClose }:
           }}
         />
       )}
+      <NotesLayer
+        editor={editor}
+        page={page.id}
+        notes={host.notes}
+        language={host.language as Language}
+        panel={notesInPanel}
+        onOpen={(note) => host.openNote(page.id, note)}
+        onRemoved={host.noteRemoved}
+      />
       <EditorSurface editor={editor} pageId={page.id} editable={editable} host={host} />
     </>
   );

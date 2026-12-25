@@ -3,6 +3,11 @@ const LIMIT = 60;
 /** Çöp ekranının gezinmedeki adı; sayfa kimlikleriyle karışmaz. */
 export const TRASH = "trash";
 
+/** Haritanın gezinmedeki adı. */
+export const MAP = "map";
+/** Sayfa olmayan, her zaman açılabilen ekranlar. */
+export const isScreen = (place: string) => place === TRASH || place === MAP;
+
 /** Gezilen yerler. `null` başlangıç ekranıdır. Değişmez; her işlem yenisini döndürür. */
 export interface History {
   places: (string | null)[];

@@ -34,6 +34,7 @@ const MENUS: { title: MessageKey; items: Entry[] }[] = [
       "toggleSidebar",
       "openBeside",
       "focusMode",
+      "map",
       "toggleMode",
       "-",
       "back",

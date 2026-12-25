@@ -1,7 +1,7 @@
 //! Arayüzün çağırabildiği işler.
 
 use crate::store::backup::{self, Attachment, Day, Restored, TextFile};
-use crate::store::{ErrorKind, FileInfo, Hit, Op, Result, Snapshot, Store, StoreError, Table};
+use crate::store::{ErrorKind, FileInfo, Hit, Mention, Op, Result, Snapshot, Store, StoreError, Table};
 use crate::{files, images};
 use serde_json::{Map, Value};
 use std::{
@@ -91,6 +91,21 @@ pub async fn page_records(
 #[tauri::command]
 pub async fn page_search(app: AppHandle, query: String) -> Result<Vec<Hit>> {
     run(app, move |_, store| opened(store)?.search(&query)).await
+}
+
+#[tauri::command]
+pub async fn page_links(app: AppHandle, id: String) -> Result<Vec<String>> {
+    run(app, move |_, store| opened(store)?.links_to(&id)).await
+}
+
+#[tauri::command]
+pub async fn page_mentions(app: AppHandle, id: String) -> Result<Vec<Mention>> {
+    run(app, move |_, store| opened(store)?.mentions_of(&id)).await
+}
+
+#[tauri::command]
+pub async fn page_graph(app: AppHandle) -> Result<Vec<(String, String)>> {
+    run(app, move |_, store| opened(store)?.graph()).await
 }
 
 /// Aramadaki önizleme için sayfanın ilk satırları.

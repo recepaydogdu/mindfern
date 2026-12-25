@@ -1,4 +1,5 @@
 import { createContext } from "react";
+import type { Notes } from "../notes/notes";
 import type { Page } from "../store/types";
 import type { Anchor } from "../ui/Menu";
 import type { Documents } from "./documents";
@@ -58,6 +59,11 @@ export interface EditorHost {
   openFile: (id: string, name: string) => void;
   saveFile: (id: string, name: string) => void;
   documents: Documents;
+  notes: Notes;
+  /** Notu yandaki panelde gösterir. */
+  openNote: (page: string, note: string) => void;
+  /** Silinen notun geri alınabileceğini bildirir. */
+  noteRemoved: (undo: () => void) => void;
   edit: (edit: BlockEdit) => void;
   /** Bu editör bir eşzamanlı bloğun içinde mi? */
   inside: boolean;

@@ -1,9 +1,10 @@
-import { BlockNoteSchema, createHeadingBlockSpec, defaultBlockSpecs, defaultInlineContentSpecs } from "@blocknote/core";
+import { BlockNoteSchema, createHeadingBlockSpec, defaultBlockSpecs, defaultInlineContentSpecs, defaultStyleSpecs } from "@blocknote/core";
 import { createReactBlockSpec, createReactInlineContentSpec } from "@blocknote/react";
 import { Question } from "@phosphor-icons/react";
 import { use, useSyncExternalStore } from "react";
 import { DatabaseBlock } from "../database/DatabaseBlock";
 import { useTranslate } from "../i18n";
+import { noteMark } from "../notes/mark";
 import { PageIcon } from "../ui/PageIcon";
 import { dayLabel } from "./dates";
 import { UNKNOWN } from "./format";
@@ -129,6 +130,7 @@ export const schema = BlockNoteSchema.create({
     button: buttonBlock(),
     unknown: unknownBlock(),
   },
+  styleSpecs: { ...defaultStyleSpecs, note: noteMark() },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageLink: pageLinkInline, date: dateInline },
 });
 

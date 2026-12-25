@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { Commands } from "../commands";
 import { UnreadableContent } from "../editor/format";
 import { useTranslate } from "../i18n";
-import { PageTools } from "../shell/PageView";
+import { type NotesButton, PageTools } from "../shell/PageView";
 import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import type { Anchor } from "../ui/Menu";
@@ -19,10 +19,11 @@ interface Props {
   tools: ReactNode;
   focusTitle: number;
   onMenu: (anchor: Anchor) => void;
+  notes: NotesButton;
 }
 
 /** Tahta sayfası: adı üst çubukta, tahta bütün kâğıtta. */
-export function BoardPage({ page, boards, space, commands, host, tools, focusTitle, onMenu }: Props) {
+export function BoardPage({ page, boards, space, commands, host, tools, focusTitle, onMenu, notes }: Props) {
   const t = useTranslate();
   const [state, setState] = useState<Board | "unreadable" | "failed">();
   const [tries, setTries] = useState(0);
@@ -65,7 +66,7 @@ export function BoardPage({ page, boards, space, commands, host, tools, focusTit
           }}
         />
         <span className="board-drag" data-tauri-drag-region />
-        <PageTools page={page} commands={commands} onMenu={onMenu} />
+        <PageTools page={page} commands={commands} onMenu={onMenu} notes={notes} />
       </div>
       {typeof state === "object" && <BoardView key={page.id} page={page} board={state} space={space} host={host} />}
       {typeof state === "string" && (

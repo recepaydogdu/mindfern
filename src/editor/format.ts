@@ -1,6 +1,7 @@
 import { isBoard, type StoredBoard, summarizeBoard } from "../board/model";
 import { TAG_COLORS } from "../store/look";
 import type { Json, Task } from "../store/types";
+import { findInText } from "../ui/match";
 
 /**
  * Sayfa içeriğinin saklanan biçimi. Editör kitaplığının biçiminden ayrıdır: kitaplık değişse
@@ -19,7 +20,7 @@ export interface StoredBlock {
   children?: StoredBlock[];
 }
 export type StoredInline =
-  | ({ text: string; link?: string } & Partial<Record<Mark, true>> & { color?: string; background?: string })
+  | ({ text: string; link?: string; note?: string } & Partial<Record<Mark, true>> & { color?: string; background?: string })
   | { page: string }
   | { date: string };
 export interface StoredTable {
@@ -134,6 +135,8 @@ function storeInline(items: EditorInline[], link?: string): StoredInline[] {
     for (const mark of MARKS) if (styles[mark]) stored[mark] = true;
     if (isColor(styles.textColor)) stored.color = styles.textColor;
     if (isColor(styles.backgroundColor)) stored.background = styles.backgroundColor;
+    // Bu yazıya bağlı kenar notlarının kimlikleri, boşlukla ayrılmış.
+    if (typeof styles.note === "string" && styles.note) stored.note = styles.note;
     if (link !== undefined) stored.link = link;
     return [stored];
   });
@@ -310,4 +313,34 @@ export function relink(content: Json, ids: ReadonlyMap<string, string>): Json {
       return [name, relink(value, ids)];
     }),
   );
+}
+
+const INSIDE_WORD = /[\p{L}\p{N}]/u;
+
+/** Sayfanın adının geçtiği ilk yeri o sayfaya giden bir bağlantıya çevirir. Bulamazsa `undefined`. */
+export function linkMention({ v, blocks }: StoredContent, title: string, page: string): StoredContent | undefined {
+  let done = false;
+  const inline = (items: StoredInline[]): StoredInline[] =>
+    items.flatMap((item): StoredInline[] => {
+      if (done || !("text" in item) || item.link !== undefined || item.code) return [item];
+      const { text } = item;
+      const found = findInText(text, title.trim()).find(
+        ({ from, to }) => ![[...text.slice(0, from)].at(-1), [...text.slice(to)][0]].some((char) => char && INSIDE_WORD.test(char)),
+      );
+      if (!found) return [item];
+      done = true;
+      const around = [{ ...item, text: text.slice(0, found.from) }, { page }, { ...item, text: text.slice(found.to) }];
+      return around.filter((piece) => !("text" in piece) || piece.text);
+    });
+  const visit = (block: StoredBlock): StoredBlock => {
+    if (done || block.type === "code" || block.type === "math") return block;
+    const { content, table, children } = block;
+    const next = { ...block };
+    if (content) next.content = inline(content);
+    if (table) next.table = { ...table, rows: table.rows.map((row) => row.map((cell) => ({ ...cell, content: inline(cell.content) }))) };
+    if (children) next.children = children.map(visit);
+    return next;
+  };
+  const next = blocks.map(visit);
+  return done ? { v, blocks: next } : undefined;
 }

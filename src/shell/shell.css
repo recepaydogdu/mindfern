@@ -2055,3 +2055,115 @@ kbd {
     animation: appear var(--time-menu) var(--ease-out);
   }
 }
+
+/* Başlığın altındaki bilgi ve sayfanın altındaki bağlantılar */
+.page-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  min-height: 1.6em;
+  margin: 6px 0 0;
+  color: var(--text-3);
+  font: var(--ui-size-small) / 1.6 var(--font-text);
+  letter-spacing: 0;
+}
+
+.page-info button {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.page-info button:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.page-links {
+  margin-top: 34px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line-strong);
+  font: var(--ui-size) / 1.4 var(--font-text);
+  letter-spacing: 0;
+}
+
+.page-links section + section {
+  margin-top: 20px;
+}
+
+.page-links h2 {
+  margin: 0 0 6px;
+  color: var(--text-3);
+  font: 560 var(--ui-size-small) / 1.4 var(--font-text);
+}
+
+.page-links ul {
+  margin: 0 -10px;
+  padding: 0;
+  list-style: none;
+}
+
+.mention-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.mention-row > .row {
+  flex: 1;
+  min-width: 0;
+}
+
+.mention-row .row-title {
+  flex: none;
+  max-width: 45%;
+}
+
+.mention-row small {
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mention-row > .button {
+  display: flex;
+  flex: none;
+  gap: 5px;
+  align-items: center;
+}
+
+.mention-row > svg {
+  flex: none;
+  margin-inline-end: 10px;
+  color: var(--text-3);
+}
+
+.notes-button {
+  position: relative;
+}
+
+.notes-button > span {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font: 650 9.5px / 14px var(--font-text);
+}
+
+/* Altında bağlantı listesi varsa kısa sayfada araya boş bir ekran girmez. */
+.page:has(.page-links) .editor {
+  min-height: 34vh;
+  margin-bottom: 0;
+  padding-bottom: 48px;
+}

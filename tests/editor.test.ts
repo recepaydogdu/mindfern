@@ -447,6 +447,20 @@ describe("eşzamanlı blok ve çoğaltma", () => {
     return { space, commands: new Commands(space), documents: new Documents(space, "tr") };
   };
 
+  it("sayfa değiştirilirken yalnız farklı bloklar yenilenir", async () => {
+    const { space, commands, documents } = setup();
+    const id = commands.createPage();
+    space.putContent(id, page(text("a", "bir"), text("b", "iki"), text("c", "üç")) as unknown as Json);
+    const editor = await documents.open(id);
+    mount(editor);
+    const kept = editor.prosemirrorState.doc.firstChild!.child(0);
+    await documents.replace(id, page(text("a", "bir"), text("b", "yeni"), text("c", "üç")) as unknown as Json);
+    expect(lines(editor)).toEqual(["bir", "yeni", "üç"]);
+    expect(editor.prosemirrorState.doc.firstChild!.child(0)).toBe(kept);
+    await documents.replace(id, page(text("c", "üç"), text("a", "bir")) as unknown as Json);
+    expect(lines(editor)).toEqual(["üç", "bir"]);
+  });
+
   it("bir kopyada yazılan öbürüne geçer, geri alma yazılan yerde kalır", async () => {
     const { space, commands, documents } = setup();
     const id = commands.createSynced(page(text("a", "ortak")));

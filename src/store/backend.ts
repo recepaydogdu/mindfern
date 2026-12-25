@@ -1,5 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { FileInfo, Hit, Json, Op, Snapshot, Version } from "./types";
+import type { FileInfo, Hit, Json, Mention, Note, Op, Snapshot, Version } from "./types";
 
 export type TextFile = { path: string; text: string };
 export type Attachment = { path: string; id: string };
@@ -30,6 +30,13 @@ export const backend = {
   playerAddress: () => invoke<string>("player_address"),
   search: (query: string) => invoke<Hit[]>("page_search", { query }),
   pageStart: (id: string) => invoke<string[]>("page_start", { id }),
+  /** Sayfaya bağlantı verenler, yeni düzenlenen başta. */
+  linksTo: (id: string) => invoke<string[]>("page_links", { id }),
+  /** Adı geçen ama bağlanmamış sayfalar. */
+  mentionsOf: (id: string) => invoke<Mention[]>("page_mentions", { id }),
+  /** Sayfaların arasındaki bütün bağlantılar. */
+  graph: () => invoke<[string, string][]>("page_graph"),
+  notes: (page: string) => invoke<Note[]>("page_records", { table: "comments", page }),
   versions: (page: string) => invoke<Version[]>("page_records", { table: "versions", page }),
   clean: () => invoke<void>("store_clean"),
   /** Bugünün yedeği yoksa alır. */

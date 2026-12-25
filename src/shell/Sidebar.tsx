@@ -1,4 +1,4 @@
-import { Table, GearSix, MagnifyingGlass, NotePencil, Plus, Presentation, Trash } from "@phosphor-icons/react";
+import { Table, GearSix, Graph, MagnifyingGlass, NotePencil, Plus, Presentation, Trash } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
 import { PageIcon } from "../ui/PageIcon";
@@ -12,13 +12,15 @@ interface Props extends ComponentProps<typeof PageTree> {
   onNew: () => void;
   onNewDatabase: () => void;
   onNewBoard: () => void;
+  onMap: () => void;
+  mapOpen: boolean;
   onTrash: () => void;
   trashOpen: boolean;
   onSettings: () => void;
   hidden: ReadonlySet<SidebarPart>;
 }
 
-export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
+export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onMap, mapOpen, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
   const t = useTranslate();
   const pinned = tree.space.pinned();
   return (
@@ -29,6 +31,12 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
         {searchKeys && <span aria-hidden>{searchKeys}</span>}
       </button>
       <div className="sidebar-scroll" data-scroll>
+        {!hidden.has("map") && (
+          <button type="button" className="row icon-row" aria-current={mapOpen ? "page" : undefined} onClick={onMap}>
+            <Graph aria-hidden />
+            {t("map.title")}
+          </button>
+        )}
         {pinned.length > 0 && !hidden.has("pinned") && (
           <section className="pinned" aria-labelledby="pinned-title">
             <div className="sidebar-heading">

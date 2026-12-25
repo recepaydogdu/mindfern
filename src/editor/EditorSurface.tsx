@@ -1,8 +1,10 @@
 import { SideMenuExtension, SuggestionMenu } from "@blocknote/core/extensions";
 import { BlockNoteViewRaw, SideMenuController, useExtension, useExtensionState } from "@blocknote/react";
-import { ArrowsClockwise, Copy, DotsSixVertical, LinkSimple, PaintBucket, Plus, Swap, Trash } from "@phosphor-icons/react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowsClockwise, ChatCircleText, Copy, DotsSixVertical, LinkSimple, PaintBucket, Plus, Swap, Trash } from "@phosphor-icons/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslate } from "../i18n";
+import { markNote } from "../notes/mark";
+import { NoteField } from "../notes/NoteThread";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { BlockEditor } from "./BlockEditor";
 import { colorBlocks, convertBlocks, duplicateBlocks, kindOf, targetBlocks, TEXT_KINDS, writeBelow } from "./blocks";
@@ -16,6 +18,9 @@ import { makeSynced } from "./synced";
 import { TableTools } from "./tables";
 import { Toolbars } from "./toolbar";
 
+/** Yazılmakta olan not: bir blok ya da seçili yazı. */
+type NewNote = { block: string; anchor: Anchor; range?: { from: number; to: number }; quote: string };
+
 type Overlay = { name: "block" | "kind" | "color"; blocks: EditorBlockOf[]; anchor: Anchor };
 
 interface Props {
@@ -27,11 +32,25 @@ interface Props {
   inside?: boolean;
 }
 
+const QUOTE = 140;
+
+/** Bloğun yazısı; notun yanında neye ait olduğunu gösterir. */
+function quoteOf(editor: Editor, id: string): string {
+  let text = "";
+  editor.prosemirrorState.doc.descendants((node) => {
+    if (text || node.attrs.id !== id) return !text;
+    text = node.firstChild?.textBetween(0, node.firstChild.content.size, " ").trim() ?? "";
+    return false;
+  });
+  return text;
+}
+
 /** Yazı alanı ile ona ait menüler, çubuklar ve küçük pencereler. */
 export function EditorSurface({ editor, pageId, editable, host, inside = false }: Props) {
   const t = useTranslate();
   const [overlay, setOverlay] = useState<Overlay>();
   const [edit, setEdit] = useState<BlockEdit>();
+  const [note, setNote] = useState<NewNote>();
   const context = useMemo(() => ({ ...host, inside, edit: setEdit }), [host, inside]);
   const { documents, spellcheck } = host;
 
@@ -50,6 +69,20 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
     setOverlay({ name: "block", blocks: targetBlocks(editor, block), anchor }),
   );
   const close = () => setOverlay(undefined);
+  const noteSelection = useCallback(() => {
+    const { from, to } = editor.prosemirrorState.selection;
+    const block = editor.getSelection()?.blocks[0] ?? editor.getTextCursorPosition().block;
+    const box = getSelection()?.rangeCount ? getSelection()!.getRangeAt(0).getBoundingClientRect() : editor.domElement!.getBoundingClientRect();
+    const quote = editor.prosemirrorState.doc.textBetween(from, to, " ").trim();
+    setNote({ block: block.id, range: { from, to }, quote, anchor: { x: box.left, y: box.bottom + 8 } });
+  }, [editor]);
+  const saveNote = (text: string) => {
+    const { block, range, quote } = note!;
+    const id = crypto.randomUUID();
+    if (range) markNote(editor, range.from, range.to, id);
+    host.notes.add(pageId, text, { id, anchor: { block, ...(quote && { quote: quote.length > QUOTE ? `${quote.slice(0, QUOTE)}…` : quote }) } });
+    setNote(undefined);
+  };
   const items = ({ blocks, anchor }: Overlay): MenuItem[] => {
     const texts = blocks.filter(kindOf);
     const styled = blocks.filter((block) => "textColor" in block.props);
@@ -91,6 +124,16 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
               run: () => makeSynced(editor, blocks, host.createSynced),
             },
           ]),
+      ...(inside
+        ? []
+        : [
+            {
+              id: "note",
+              icon: <ChatCircleText />,
+              label: t("note.add"),
+              run: () => setNote({ block: blocks[0]!.id, anchor, quote: quoteOf(editor, blocks[0]!.id) }),
+            },
+          ]),
       "-",
       { id: "delete", icon: <Trash />, label: t("editor.delete"), danger: true, run: () => void editor.removeBlocks(blocks) },
     ];
@@ -111,13 +154,13 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
         {editable && (
           <>
             <Suggestions editor={editor} host={context} />
-            <Toolbars editor={editor} onCopy={host.copy} />
+            <Toolbars editor={editor} onCopy={host.copy} onNote={inside ? undefined : noteSelection} />
             <TableTools editor={editor} />
             {!inside && <SideMenuController sideMenu={sideMenu} />}
           </>
         )}
       </BlockNoteViewRaw>
-      {(overlay || edit) && <KeepCaret editor={editor} />}
+      {(overlay || edit || note) && <KeepCaret editor={editor} />}
       {overlay && <Frozen editor={editor} />}
       {overlay?.name === "block" && (
         <Menu label={t("editor.blockMenu")} items={items(overlay)} anchor={overlay.anchor} onClose={close} />
@@ -137,6 +180,14 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
         />
       )}
       {overlay?.name === "color" && <BlockColors editor={editor} overlay={overlay} onClose={close} />}
+      {note && (
+        <Popover label={t("note.add")} anchor={note.anchor} onClose={() => setNote(undefined)}>
+          <div className="note-new">
+            <h2>{t("note.one")}</h2>
+            <NoteField autoFocus label={t("note.write")} onSend={saveNote} />
+          </div>
+        </Popover>
+      )}
       {edit && <BlockEditor key={edit.block} editor={editor} edit={edit} onClose={() => setEdit(undefined)} />}
     </HostContext>
   );

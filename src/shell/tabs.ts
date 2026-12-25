@@ -1,5 +1,5 @@
 import type { Json } from "../store/types";
-import { current, type History, START, TRASH, visit } from "./history";
+import { current, type History, isScreen, START, visit } from "./history";
 
 export const MOST_TABS = 20;
 
@@ -59,7 +59,7 @@ export function readTabs(value: Json | undefined, exists: (id: string) => boolea
   const { places, at: open } = (typeof value === "object" && value !== null ? value : {}) as { places?: unknown; at?: unknown };
   const kept = (Array.isArray(places) ? places : [])
     .map((place, index) => ({ place, index }))
-    .filter((each): each is { place: string | null; index: number } => each.place === null || (typeof each.place === "string" && (each.place === TRASH || exists(each.place))))
+    .filter((each): each is { place: string | null; index: number } => each.place === null || (typeof each.place === "string" && (isScreen(each.place) || exists(each.place))))
     .slice(0, MOST_TABS)
     .map(({ place, index }) => ({ index, tab: { id: crypto.randomUUID() as string, history: place === null ? START : visit(START, place) } }));
   if (kept.length < 2) {

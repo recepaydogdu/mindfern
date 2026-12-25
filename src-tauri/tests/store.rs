@@ -459,6 +459,65 @@ fn search_finds_titles_first_and_ignores_turkish_marks() {
 }
 
 #[test]
+fn links_mentions_and_graph() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let page = |id: &str, title: &str, edited: i64| {
+        put(
+            Table::Pages,
+            id,
+            json!({ "title": title, "edited_at": edited }),
+        )
+    };
+    let write = |id: &str, text: &str, links: &[&str]| Op::Content {
+        id: id.into(),
+        content: json!([]),
+        text: text.into(),
+        links: links.iter().map(|l| (*l).to_string()).collect(),
+        tasks: vec![],
+    };
+    store
+        .apply(&[
+            page("elma", "Işıklı Elma", 1),
+            page("linked", "Bağlı", 2),
+            write("linked", "ışıklı elma burada", &["elma"]),
+            page("named", "Anan", 3),
+            write("named", "ilk satır\nDün IŞIKLI ELMA'yı gördüm", &["linked"]),
+            page("longer", "Uzun", 4),
+            write("longer", "ışıklı elmalar", &[]),
+            put(Table::Pages, "shared", json!({ "kind": "synced" })),
+            write("shared", "ışıklı elma ortak", &["linked"]),
+            page("host", "Ev", 5),
+            write("host", "", &["shared"]),
+            page("gone", "Giden", 6),
+            write("gone", "ışıklı elma", &["elma"]),
+            put(Table::Pages, "gone", json!({ "trashed_at": 1 })),
+            page("short", "ab", 7),
+        ])
+        .unwrap();
+    assert_eq!(store.links_to("elma").unwrap(), ["linked"]);
+    // Eşzamanlı bloktaki bağlantı, onu gösteren sayfanındır.
+    let mut to_linked = store.links_to("linked").unwrap();
+    to_linked.sort();
+    assert_eq!(to_linked, ["host", "named"]);
+    let mut found = store.mentions_of("elma").unwrap();
+    found.sort_by(|a, b| a.id.cmp(&b.id));
+    let seen: Vec<_> = found
+        .iter()
+        .map(|m| (m.id.as_str(), m.line.as_str(), m.own))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("host", "ışıklı elma ortak", false),
+            ("named", "Dün IŞIKLI ELMA'yı gördüm", true)
+        ]
+    );
+    assert!(store.mentions_of("short").unwrap().is_empty());
+    assert_eq!(store.graph().unwrap().len(), 4);
+}
+
+#[test]
 fn only_real_images_are_recognised() {
     use mindfern_lib::images::mime;
     assert_eq!(mime(b"\x89PNG\r\n\x1a\n...."), Some("image/png"));

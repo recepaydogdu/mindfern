@@ -1,4 +1,4 @@
-import { CaretLeft, DotsThree, ImageSquare, Lock, Smiley } from "@phosphor-icons/react";
+import { ChatCircleText, CaretLeft, DotsThree, ImageSquare, Lock, Smiley } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Commands } from "../commands";
 import { useTranslate } from "../i18n";
@@ -113,7 +113,13 @@ export function TitleField({ page, commands, focus, onEnter }: { page: Page; com
 }
 
 /** Üst çubuğun sağındakiler: kilit, sabitleme şeridi ve sayfa menüsü. */
-export function PageTools({ page, commands, onMenu }: { page: Page; commands: Commands; onMenu: (anchor: Anchor) => void }) {
+export interface NotesButton {
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+}
+
+export function PageTools({ page, commands, onMenu, notes }: { page: Page; commands: Commands; onMenu: (anchor: Anchor) => void; notes: NotesButton }) {
   const t = useTranslate();
   const { id, locked } = page;
   return (
@@ -138,6 +144,17 @@ export function PageTools({ page, commands, onMenu }: { page: Page; commands: Co
       </button>
       <button
         type="button"
+        className="icon-button notes-button"
+        aria-label={notes.count ? `${t("note.title")} (${notes.count})` : t("note.title")}
+        title={t("note.title")}
+        aria-pressed={notes.open}
+        onClick={notes.onToggle}
+      >
+        <ChatCircleText />
+        {notes.count > 0 && <span aria-hidden>{notes.count}</span>}
+      </button>
+      <button
+        type="button"
         className="icon-button"
         aria-label={t("page.menu")}
         title={t("page.menu")}
@@ -154,6 +171,9 @@ export function PageTools({ page, commands, onMenu }: { page: Page; commands: Co
 
 interface Props {
   page: Page;
+  notes: NotesButton;
+  /** Başlığın altındaki bilgi satırı. */
+  info: ReactNode;
   commands: Commands;
   /** Sade görünümde çizim kapakları gösterilmez. */
   plain: boolean;
@@ -170,7 +190,7 @@ interface Props {
   children: ReactNode;
 }
 
-export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, onMenu, tools, home, onEnter, children }: Props) {
+export function PageView({ page, notes, info, plain, commands, focusTitle, onIcon, onCover, onMenu, tools, home, onEnter, children }: Props) {
   const t = useTranslate();
   const { id, locked } = page;
   const cover = readCover(page.cover);
@@ -182,7 +202,7 @@ export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, o
       <Paper
         title={page.title || t("page.untitled")}
         tools={tools}
-        pageTools={<PageTools page={page} commands={commands} onMenu={onMenu} />}
+        pageTools={<PageTools page={page} commands={commands} onMenu={onMenu} notes={notes} />}
         cover={cover && !(plain && "seed" in cover) && <CoverView cover={cover} onChange={locked ? undefined : onCover} />}
       >
         <header className="page-head">
@@ -220,6 +240,7 @@ export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, o
             </div>
           )}
           <TitleField page={page} commands={commands} focus={focusTitle} onEnter={onEnter} />
+          {info}
         </header>
         {children}
       </Paper>
