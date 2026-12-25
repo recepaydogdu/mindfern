@@ -128,6 +128,11 @@ pub async fn page_records(
 }
 
 #[tauri::command]
+pub async fn chat_list(app: AppHandle) -> Result<Vec<Map<String, Value>>> {
+    run(app, |_, store| opened(store)?.chats()).await
+}
+
+#[tauri::command]
 pub async fn page_search(app: AppHandle, query: String) -> Result<Vec<Hit>> {
     run(app, move |_, store| opened(store)?.search(&query)).await
 }

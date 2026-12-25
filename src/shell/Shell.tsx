@@ -137,6 +137,10 @@ import { countPages } from "./countPages";
 import { readRegion, setRegion } from "../i18n/region";
 import { MAIL, mailAddress, readMail } from "../settings/mail";
 import { readAccess, writeAccess } from "../mcp/access";
+import { ChatPanel } from "../assistant/ChatPanel";
+import { readSettings, writeSettings } from "../assistant/settings";
+import { useAssistant } from "../assistant/useAssistant";
+import type { Tools } from "../mcp/tool";
 import { ApprovalCard } from "../mcp/ApprovalCard";
 import { ASK_NOTICE, useMcp } from "../mcp/useMcp";
 import { lookOfNew, NEW_PAGE, readNewPage, ROWS_OPEN, type RowsOpen } from "../settings/newPage";
@@ -336,6 +340,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const openBeside = (id: string) => {
     closePeek();
     setPanel(undefined);
+    setChatOpen(false);
     setFocused(false);
     // Aynı sayfa iki yerde birden yazılmaz; açık olan yana geçer, yerine önceki sayfa gelir.
     if (id === page?.id) setHistory((now) => step(now, -1, (other) => other !== id && alive(other)) ?? visit(now, null));
@@ -413,7 +418,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     createPage: (title) => commands.createPage({ title, ...newPageLook() }),
     isShown: (id) => id === page?.id || id === side?.id || id === peek?.id,
   });
-  const gate = useMcp({
+  const toolset: Tools = {
     space,
     commands,
     documents,
@@ -452,10 +457,22 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         return { all: all.map(({ name }) => name), shown: [...pictures.values()].flatMap(({ from: at, type }) => ("base64" in at ? [{ data: at.base64, mimeType: `image/${type}` }] : [])) };
       },
     },
+  };
+  const gate = useMcp({
+    ...toolset,
     mcp: system.mcp,
     notices: system.notices,
     say: setToast,
   });
+  const [chatOpen, setChatOpen] = useState(false);
+  const showChat = () => {
+    closePeek();
+    setPanel(undefined);
+    setFocused(false);
+    setChatOpen(true);
+  };
+  const helper = useAssistant({ ...toolset, machine: backend.assistant, gate, say: setToast, show: showChat, settings: () => setOverlay({ name: "settings", first: "assistant" }) });
+  helper.setPage(() => page?.id);
   /** Sesli notu olan yeni bir sayfa açar ve kaydı başlatır. */
   const createVoice = () => {
     const id = commands.createPage({ title: voiceName(t, language), ...newPageLook() });
@@ -529,6 +546,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   /** Panel hep asıl bölmedeki sayfanındır; yanda duran sayfa oraya geçer. */
   const showPanel = (id: string, name: "history" | "notes", note?: string) => {
     closePeek();
+    setChatOpen(false);
     setFocused(false);
     if (id === side?.id) setBeside(undefined);
     setHistory((now) => visit(now, id));
@@ -708,6 +726,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         setToast({ text: t("export.printFailed") });
       });
     },
+    assistant: () => (showAssistant ? setChatOpen(false) : showChat()),
     map: () => {
       setOverlay(undefined);
       setMapped(undefined);
@@ -948,6 +967,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   });
   const hostFor = (id: string | undefined) => ({
     ...actionsForEditor,
+    assistant: helper.host,
     documents,
     notes,
     language,
@@ -1474,14 +1494,15 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const showTabs = tabs.list.length > 1 && !bare;
   const showPeek = !bare && peek;
   const shownPanel = !bare && !peek && page && panel?.page === page.id ? panel.name : undefined;
-  const showSide = !bare && !showPeek && !shownPanel && side;
+  const showAssistant = !bare && !showPeek && !shownPanel && chatOpen;
+  const showSide = !bare && !showPeek && !shownPanel && !showAssistant && side;
   const overlayPage = overlay && "id" in overlay && space.isLive(overlay.id) ? space.page(overlay.id) : undefined;
 
   return (
     <DatabaseContext value={databaseHost}>
     <VoiceContext value={voice}>
     <InkContext value={inkContext}>
-    <div className="shell" data-sidebar={sidebar && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined}>
+    <div className="shell" data-sidebar={sidebar && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showAssistant || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined}>
       <Water on={look.motion} />
       {sidebar && !bare && (
         <aside className="sidebar" aria-label={t("sidebar.label")}>
@@ -1508,6 +1529,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               waiting={waitingCount ? waitingCount.toLocaleString(language) : undefined}
               onToday={openToday}
               todayOpen={!!page && (page.props as { day?: unknown } | null)?.day === dayId(now)}
+              onAssistant={run.assistant}
+              assistantOpen={showAssistant}
               onMap={run.map}
               mapOpen={place === MAP}
               onTemplates={run.templates}
@@ -1660,6 +1683,30 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           />
         </Section>
       )}
+      {showAssistant && (
+        <Section>
+          <ChatPanel
+            assistant={helper.assistant}
+            gate={gate}
+            space={space}
+            page={page}
+            language={language}
+            wide={space.setting("assistantWide") === true}
+            onWide={(wide) => space.putSetting("assistantWide", wide)}
+            onOpenPage={(id) => openPage(id)}
+            onUrl={(url) => documents.onLink(url)}
+            onCopy={copy}
+            blocks={helper.blocks}
+            onAdd={(id, text) => void helper.add(id, text)}
+            onNewPage={(title, text) => openPage(helper.newPage(title, text))}
+            onRemoved={(undo) => setToast({ text: t("assistant.removed"), action: { label: t("action.undo"), run: undo } })}
+            onSettings={() => setOverlay({ name: "settings", first: "assistant" })}
+            onNotify={notify}
+            onClose={() => setChatOpen(false)}
+            resizer={resizer("panelWidth")}
+          />
+        </Section>
+      )}
       {showSide && (
         <section className="paper side" data-pane="side" aria-label={t("side.label")}>
           {resizer("sideWidth")}
@@ -1783,6 +1830,15 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             speech: voice.speech,
             spoken: voice.speech.language,
             onSpoken: (code) => space.putSetting(SPEECH_LANGUAGE, code),
+          }}
+          assistant={{
+            language,
+            settings: readSettings(space),
+            onSettings: (change) => writeSettings(space, change),
+            machine: backend.assistant,
+            models: helper.models,
+            access: readAccess(space),
+            onAccess: (access) => writeAccess(space, access),
           }}
           mcp={{
             language,

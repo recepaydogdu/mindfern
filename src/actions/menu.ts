@@ -35,6 +35,7 @@ const MENUS: { title: MessageKey; items: Entry[] }[] = [
       "openBeside",
       "focusMode",
       "map",
+      "assistant",
       "templates",
       "-",
       "present",

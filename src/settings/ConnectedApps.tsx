@@ -1,7 +1,7 @@
 import "../mcp/mcp.css";
 import { useEffect, useState } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
-import { type Access, type Group, GROUPS, type Level, LEVELS, levelsOf, presetOf, PRESETS, type Preset } from "../mcp/access";
+import { type Access, ASSISTANT, type Group, GROUPS, type Level, LEVELS, levelsOf, presetOf, PRESETS, type Preset } from "../mcp/access";
 import type { Gate } from "../mcp/gate";
 import type { AppLink, system } from "../shell/system";
 import { Confirm } from "../ui/Confirm";
@@ -76,7 +76,7 @@ export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPag
     onAccess({ ...access, apps: { ...access.apps, [scope]: { ...access.apps[scope]!, levels: kept } } });
   };
   const preset = presetOf(levels);
-  const known = Object.entries(access.apps);
+  const known = Object.entries(access.apps).filter(([id]) => id !== ASSISTANT);
   const near = links?.filter(({ installed, status }) => installed || status !== "off") ?? [];
   const far = links?.filter((link) => !near.includes(link)) ?? [];
 

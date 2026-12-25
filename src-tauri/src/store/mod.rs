@@ -226,6 +226,11 @@ impl Store {
         self.records(table, Some(page))
     }
 
+    /// Asistanla yapılan bütün sohbetler.
+    pub fn chats(&self) -> Result<Vec<Map<String, Value>>> {
+        self.records(Table::Chats, None)
+    }
+
     fn records(&self, table: Table, page: Option<&str>) -> Result<Vec<Map<String, Value>>> {
         let columns = table.columns();
         let names: Vec<_> = columns.iter().map(|c| c.0).collect();
@@ -572,7 +577,11 @@ impl Writer<'_> {
                 return Ok(());
             }
         }
-        if next.is_some_and(|next| next.to_string() == content) {
+        // Yazıya çevrilmiş hâller karşılaştırılır; değerin kendisi yazıyla hiç eşit çıkmaz.
+        if next
+            .map(ToString::to_string)
+            .is_some_and(|next| next == content)
+        {
             return Ok(());
         }
         let version: String = self

@@ -1,4 +1,5 @@
 import { createContext } from "react";
+import type { AssistantHost } from "../assistant/host";
 import type { Notes } from "../notes/notes";
 import type { Page } from "../store/types";
 import type { Anchor } from "../ui/Menu";
@@ -70,6 +71,8 @@ export interface EditorHost {
   openNote: (page: string, note: string) => void;
   /** Silinen notun geri alınabileceğini bildirir. */
   noteRemoved: (undo: () => void) => void;
+  /** Uygulamanın asistanı; şablon önizlemesinde yoktur. */
+  assistant?: AssistantHost;
   edit: (edit: BlockEdit) => void;
   /** Bu editörün yazdığı sayfa; eşzamanlı bloğun içindeyse o içeriğin kendisi. */
   pageId?: string;

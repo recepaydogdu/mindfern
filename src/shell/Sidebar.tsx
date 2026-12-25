@@ -1,4 +1,4 @@
-import { CalendarBlank, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
+import { CalendarBlank, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
 import { PageIcon } from "../ui/PageIcon";
@@ -19,6 +19,8 @@ interface Props extends ComponentProps<typeof PageTree> {
   waiting?: string;
   onToday: () => void;
   todayOpen: boolean;
+  onAssistant: () => void;
+  assistantOpen: boolean;
   onMap: () => void;
   mapOpen: boolean;
   onTemplates: () => void;
@@ -29,7 +31,7 @@ interface Props extends ComponentProps<typeof PageTree> {
   hidden: ReadonlySet<SidebarPart>;
 }
 
-export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
+export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
   const t = useTranslate();
   const pinned = tree.space.pinned();
   return (
@@ -53,6 +55,12 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
           <button type="button" className="row icon-row" aria-current={todayOpen ? "page" : undefined} onClick={onToday}>
             <CalendarBlank aria-hidden />
             {t("home.today")}
+          </button>
+        )}
+        {!hidden.has("assistant") && (
+          <button type="button" className="row icon-row" aria-expanded={assistantOpen} onClick={onAssistant}>
+            <Plant aria-hidden />
+            {t("assistant.title")}
           </button>
         )}
         {!hidden.has("map") && (

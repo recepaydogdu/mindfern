@@ -64,6 +64,8 @@ export interface Tool {
   group: Group;
   /** Girdiye göre başka izin gerekiyorsa. */
   groupFor?: (args: never) => Group;
+  /** Sürekli izin verilmiş olsa da her seferinde sorulur. */
+  asks?: true;
   /** Yapay zekânın okuduğu açıklama, İngilizce. */
   description: string;
   input: Schema & { type: "object" };

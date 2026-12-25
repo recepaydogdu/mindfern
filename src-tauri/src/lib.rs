@@ -1,9 +1,12 @@
+pub mod assistant;
 mod calendars;
 mod commands;
 pub mod connect;
+mod fetch;
 pub mod files;
 pub mod images;
 mod keyboard;
+mod keys;
 mod links;
 mod login;
 pub mod mcp;
@@ -28,6 +31,7 @@ pub fn run() {
         .manage(notices::Answers::default())
         .manage(print::Papers::default())
         .manage(speech::Speech::default())
+        .manage(assistant::Assistant::default())
         .manage(mcp::Calls::default())
         .register_asynchronous_uri_scheme_protocol(files::SCHEME, files::serve)
         .register_uri_scheme_protocol(print::SCHEME, print::serve)
@@ -56,6 +60,7 @@ pub fn run() {
             commands::store_apply,
             commands::page_content,
             commands::page_records,
+            commands::chat_list,
             commands::page_search,
             commands::page_start,
             commands::page_links,
@@ -122,6 +127,15 @@ pub fn run() {
             speech::voice_take,
             speech::voice_drop,
             speech::voice_settings,
+            assistant::assistant_sizes,
+            assistant::assistant_load,
+            assistant::assistant_load_stop,
+            assistant::assistant_remove,
+            assistant::assistant_ask,
+            assistant::assistant_stop,
+            assistant::assistant_models,
+            assistant::assistant_has_key,
+            assistant::assistant_set_key,
             links::connect_list,
             links::connect_add,
             links::connect_remove,
@@ -163,6 +177,7 @@ pub fn run() {
             }
             if let RunEvent::Exit = event {
                 app.state::<speech::Speech>().finish();
+                app.state::<assistant::Assistant>().finish();
             }
         });
 }

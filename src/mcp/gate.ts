@@ -1,4 +1,4 @@
-import { type Access, type Group, type Level, levelsOf, readAccess, writeAccess } from "./access";
+import { type Access, ASSISTANT, type Group, type Level, levelsOf, readAccess, writeAccess } from "./access";
 import { check, ToolError } from "./schema";
 import type { About, Outcome, Tool, Tools } from "./tool";
 
@@ -22,11 +22,14 @@ export interface Asked {
   client: string;
   group: Group;
   about: About;
+  /** Sürekli izin verilemez. */
+  once?: true;
 }
 
 /** Yapılmış iş. */
 export interface Work {
   id: string;
+  app: string;
   client: string;
   about: About;
   time: number;
@@ -65,6 +68,7 @@ export class Gate {
   private readonly pending = new Map<string, Pending>();
   private readonly tools: ReadonlyMap<string, Tool>;
   private readonly listeners = new Set<() => void>();
+  private readonly done = new WeakMap<Answer, Work>();
   /** Değiştiren işler sırayla yapılır; aynı sayfaya iki yazma birbirini ezmez. */
   private line: Promise<unknown> = Promise.resolve();
 
@@ -84,6 +88,9 @@ export class Gate {
     for (const listener of this.listeners) listener();
   }
 
+  /** Yanıtın arkasındaki iş; okuyan araçta yoktur. */
+  workOf = (answer: Answer): Work | undefined => this.done.get(answer);
+
   private access(): Access {
     return readAccess(this.given().space);
   }
@@ -98,9 +105,19 @@ export class Gate {
 
   async handle(call: Call): Promise<Answer> {
     const access = this.access();
+    if (call.app === ASSISTANT) return say("This name is reserved.", true);
     if (!access.on) return say("Access to notes is turned off in Mindfern. The user can turn it on in Settings > Connected apps.", true);
     this.meet(call, access);
-    const found = this.tools.get(call.name);
+    return this.serve(call, access, PATIENCE);
+  }
+
+  /** Kendi asistanımızın isteği: onayı süresiz bekler. `more` yalnız onun kullanabildiği araçlardır. */
+  assist(call: Omit<Call, "app" | "id">, more: readonly Tool[] = []): Promise<Answer> {
+    return this.serve({ ...call, app: ASSISTANT, id: 0 }, this.access(), undefined, more);
+  }
+
+  private async serve(call: Call, access: Access, patience?: number, more: readonly Tool[] = []): Promise<Answer> {
+    const found = this.tools.get(call.name) ?? more.find(({ name }) => name === call.name);
     if (!found) return say(`Unknown tool: ${call.name}`, true);
     const group = (typeof call.args === "object" && call.args && found.groupFor?.(call.args as never)) || found.group;
     const level = levelsOf(access, call.app)[group];
@@ -114,17 +131,17 @@ export class Gate {
     } catch (error) {
       return this.failed(call.name, error);
     }
-    if (level === "always") return this.perform(found, args, call, about);
-    return this.ask(found, group, args, call, about ?? { title: call.name });
+    if (level === "always" && !found.asks) return this.perform(found, args, call, about);
+    return this.ask(found, group, args, call, about ?? { title: call.name }, patience);
   }
 
-  private ask(found: Tool, group: Group, args: unknown, call: Call, about: About): Promise<Answer> {
+  private ask(found: Tool, group: Group, args: unknown, call: Call, about: About, patience?: number): Promise<Answer> {
     // Onay beklerken aynı istek yeniden gelirse ikinci kart açılmaz; ilkinin sonucu verilir.
     const key = JSON.stringify([call.app, call.name, args]);
     let waiting = this.pending.get(key);
     if (!waiting) {
       if (this.asked.length >= MOST_ASKED) return Promise.resolve(say("Too many requests are already waiting for the user's approval in Mindfern.", true));
-      const asked: Asked = { id: crypto.randomUUID(), app: call.app, client: call.client, group, about };
+      const asked: Asked = { id: crypto.randomUUID(), app: call.app, client: call.client, group, about, ...(found.asks && { once: true }) };
       let decide: Pending["decide"] = () => {};
       const outcome = new Promise<boolean>((resolve) => (decide = resolve)).then((yes) => {
         this.asked = this.asked.filter(({ id }) => id !== asked.id);
@@ -140,12 +157,14 @@ export class Gate {
     const mine = waiting;
     return new Promise((resolve) => {
       let late = false;
-      const timer = setTimeout(() => {
-        late = true;
-        resolve(say(WAITING));
-      }, PATIENCE);
+      const timer =
+        patience &&
+        setTimeout(() => {
+          late = true;
+          resolve(say(WAITING));
+        }, patience);
       void mine.outcome.then((answer) => {
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         const drop = () => void (this.pending.get(key) === mine && this.pending.delete(key));
         // Sonucu bekleyen kalmadıysa, aynı istek yeniden gelince verilmek üzere saklanır.
         if (late) setTimeout(drop, KEEP);
@@ -166,6 +185,11 @@ export class Gate {
     for (const { asked, decide } of this.pending.values()) if (asked.app === app && asked.group === group) decide(true);
   }
 
+  /** Sahibi vazgeçince bekleyen onayları kapatır. */
+  withdraw(app: string) {
+    for (const { asked, decide } of [...this.pending.values()]) if (asked.app === app) decide(false);
+  }
+
   setLevel(app: string, group: Group, level: Level) {
     const access = this.access();
     const known = access.apps[app] ?? { name: app, levels: {} };
@@ -176,13 +200,15 @@ export class Gate {
     const run = async (): Promise<Answer> => {
       try {
         const { text, images = [], undo, page } = await found.run(args as never, this.given());
+        const answer: Answer = { content: [{ type: "text", text }, ...images.map((image) => ({ type: "image" as const, ...image }))] };
         if (about && found.group !== "read") {
-          const done: Work = { id: crypto.randomUUID(), client: call.client, about, time: Date.now(), page, undo };
+          const done: Work = { id: crypto.randomUUID(), app: call.app, client: call.client, about, time: Date.now(), page, undo };
           this.work = [done, ...this.work].slice(0, MOST_WORK);
+          this.done.set(answer, done);
           this.notify();
           this.onWork(done);
         }
-        return { content: [{ type: "text", text }, ...images.map((image) => ({ type: "image" as const, ...image }))] };
+        return answer;
       } catch (error) {
         return this.failed(call.name, error);
       }

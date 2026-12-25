@@ -33,6 +33,9 @@ export const PRESETS = {
 } as const;
 export type Preset = keyof typeof PRESETS;
 
+/** Uygulamanın kendi asistanı. Dışarıdan bağlananların anahtarına ve genel izinlerine bağlı değildir. */
+export const ASSISTANT = "@assistant";
+
 const ACCESS = "access";
 const isLevel = (value: unknown): value is Level => LEVELS.includes(value as Level);
 const record = (value: unknown) => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
@@ -55,6 +58,6 @@ export function readAccess(space: Workspace): Access {
 
 export const writeAccess = (space: Workspace, access: Access) => space.putSetting(ACCESS, access as unknown as NonNullable<Json>);
 
-export const levelsOf = (access: Access, app: string): Levels => ({ ...access.all, ...access.apps[app]?.levels });
+export const levelsOf = (access: Access, app: string): Levels => ({ ...(app === ASSISTANT ? PRESETS.ask : access.all), ...access.apps[app]?.levels });
 
 export const presetOf = (levels: Levels) => (Object.keys(PRESETS) as Preset[]).find((name) => GROUPS.every((group) => PRESETS[name][group] === levels[group]));

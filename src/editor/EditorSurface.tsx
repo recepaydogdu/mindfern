@@ -1,6 +1,7 @@
 import { SideMenuExtension, SuggestionMenu } from "@blocknote/core/extensions";
+import { Draft, type DraftJob, selectedIn } from "../assistant/Draft";
 import { BlockNoteViewRaw, SideMenuController, useExtension, useExtensionState } from "@blocknote/react";
-import { ArrowsClockwise, ChatCircleText, Copy, DotsSixVertical, LinkSimple, PaintBucket, Plus, Swap, Trash } from "@phosphor-icons/react";
+import { ArrowsClockwise, ChatCircleText, Copy, DotsSixVertical, LinkSimple, MagicWand, PaintBucket, Plus, Swap, Trash } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslate } from "../i18n";
 import { markNote } from "../notes/mark";
@@ -51,6 +52,7 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
   const [overlay, setOverlay] = useState<Overlay>();
   const [edit, setEdit] = useState<BlockEdit>();
   const [note, setNote] = useState<NewNote>();
+  const [draft, setDraft] = useState<DraftJob>();
   const context = useMemo(() => ({ ...host, inside, pageId, edit: setEdit }), [host, inside, pageId]);
   const { documents, spellcheck } = host;
 
@@ -76,6 +78,13 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
     const quote = editor.prosemirrorState.doc.textBetween(from, to, " ").trim();
     setNote({ block: block.id, range: { from, to }, quote, anchor: { x: box.left, y: box.bottom + 8 } });
   }, [editor]);
+  const under = useCallback((): Anchor => {
+    const box = getSelection()?.rangeCount ? getSelection()!.getRangeAt(0).getBoundingClientRect() : undefined;
+    // Boş satırda seçimin kutusu sıfırdır; bloğun kendisine bakılır.
+    const { left, bottom } = box?.height ? box : (editor.domElement!.querySelector(`[data-id="${CSS.escape(editor.getTextCursorPosition().block.id)}"]`) ?? editor.domElement!).getBoundingClientRect();
+    return { x: left, y: bottom + 8 };
+  }, [editor]);
+  const rewriteSelection = useCallback(() => setDraft({ name: "rewrite", selected: selectedIn(editor), anchor: under() }), [editor, under]);
   const saveNote = (text: string) => {
     const { block, range, quote } = note!;
     const id = crypto.randomUUID();
@@ -106,6 +115,9 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
               run: () => setOverlay({ name: "color", blocks: styled, anchor }),
             },
           ]
+        : []),
+      ...(texts.length && host.assistant
+        ? [{ id: "rewrite", icon: <MagicWand />, label: t("rewrite.more"), run: () => setDraft({ name: "rewrite", selected: selectedIn(editor, blocks.map(({ id }) => id)), anchor }) }]
         : []),
       { id: "copy", icon: <Copy />, label: t("editor.duplicate"), run: () => duplicateBlocks(editor, blocks) },
       {
@@ -153,14 +165,14 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
       >
         {editable && (
           <>
-            <Suggestions editor={editor} host={context} />
-            <Toolbars editor={editor} onCopy={host.copy} onNote={inside ? undefined : noteSelection} />
+            <Suggestions editor={editor} host={context} onWrite={(name) => setDraft({ name, after: editor.getTextCursorPosition().block.id, anchor: under() })} />
+            <Toolbars editor={editor} onCopy={host.copy} onNote={inside ? undefined : noteSelection} assistant={host.assistant} onRewrite={rewriteSelection} />
             <TableTools editor={editor} />
             {!inside && <SideMenuController sideMenu={sideMenu} />}
           </>
         )}
       </BlockNoteViewRaw>
-      {(overlay || edit || note) && <KeepCaret editor={editor} />}
+      {(overlay || edit || note || draft) && <KeepCaret editor={editor} />}
       {overlay && <Frozen editor={editor} />}
       {overlay?.name === "block" && (
         <Menu label={t("editor.blockMenu")} items={items(overlay)} anchor={overlay.anchor} onClose={close} />
@@ -188,6 +200,7 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
           </div>
         </Popover>
       )}
+      {draft && <Draft key={`${draft.name} ${draft.anchor.x} ${draft.anchor.y}`} editor={editor} job={draft} onClose={() => setDraft(undefined)} />}
       {edit && <BlockEditor key={edit.block} editor={editor} edit={edit} onClose={() => setEdit(undefined)} />}
     </HostContext>
   );

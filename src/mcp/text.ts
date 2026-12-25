@@ -3,6 +3,7 @@ import { readPageLink, type StoredBlock, type StoredInline } from "../editor/for
 import { inline, toMarkdown } from "../export/markdown";
 import { type MarkdownLinks, readInline, readMarkdown } from "../import/markdown";
 import type { Page } from "../store/types";
+import type { Workspace } from "../store/workspace";
 import { nameOf, type Tools } from "./tool";
 
 const FILE = /^mindfern:\/\/file\/([0-9a-f]{64})(?:\/([^?#]*))?/;
@@ -19,6 +20,17 @@ export async function readText({ space, language, t }: Tools, page: Page): Promi
   const text = texts.find(({ path }) => path.endsWith(".md"))!.text;
   // İlk satırdaki sayfa adı ayrıca söylenir.
   return text.replace(/^# .*\n+/, "").trimEnd();
+}
+
+/** Bir sayfanın parçası olan blokların Markdown hâli. */
+export function blocksText(tools: Tools, blocks: StoredBlock[]): Promise<string> {
+  const page = { id: crypto.randomUUID(), kind: "page", title: "", parent: null, props: null, cover: null, icon: null } as Page;
+  const { space } = tools;
+  const alone = Object.create(space, {
+    content: { value: async (id: string) => (id === page.id ? { v: 1, blocks } : space.content(id)) },
+    parentOf: { value: (each: Page) => (each.id === page.id ? null : space.parentOf(each)) },
+  }) as Workspace;
+  return readText({ ...tools, space: alone }, page);
 }
 
 /** Markdown'ı bloklara çevirir; `mindfern://` adresleri sayfaya ve saklanan dosyaya bağlanır. */

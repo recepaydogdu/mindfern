@@ -1,6 +1,6 @@
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, Version } from "./types";
+import type { ChatRecord, FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, Version } from "./types";
 
 /** `base64` verilirse parça yazı değil, onun açılmış hâlidir. */
 export type TextFile = { path: string; text: string; base64?: boolean };
@@ -115,6 +115,24 @@ export const backend = {
     onLoad: (run: (percent: number) => void) => listen<number>("speech-load", ({ payload }) => run(payload)),
     onPart: (run: (percent: number) => void) => listen<{ percent: number }>("speech-part", ({ payload }) => run(payload.percent)),
   },
+  /** Asistanın yerel modeli ve yanıtların akışı. Anahtarlar Rust tarafında kalır. */
+  assistant: {
+    sizes: () => invoke<LocalModel[]>("assistant_sizes"),
+    load: (size: string) => invoke<boolean>("assistant_load", { size }),
+    stopLoad: () => invoke<void>("assistant_load_stop"),
+    remove: (size: string) => invoke<void>("assistant_remove", { size }),
+    onLoad: (run: (percent: number) => void) => listen<number>("assistant-load", ({ payload }) => run(payload)),
+    ask: (id: string, target: Target, body: string, onLine: (line: string) => void) => {
+      const on = new Channel<string>();
+      on.onmessage = onLine;
+      return invoke<void>("assistant_ask", { id, target, body, on });
+    },
+    stop: (id: string) => invoke<void>("assistant_stop", { id }),
+    models: (target: Target) => invoke<string[]>("assistant_models", { target }),
+    hasKey: (target: Target) => invoke<boolean>("assistant_has_key", { target }),
+    setKey: (target: Target, key: string) => invoke<void>("assistant_set_key", { target, key }),
+    chats: () => invoke<ChatRecord[]>("chat_list"),
+  },
   readSite: async (url: string) => {
     const answer = new Uint8Array(await invoke<ArrayBuffer>("site_read", { url }));
     const line = answer.indexOf(10);
@@ -122,6 +140,22 @@ export const backend = {
     return { ...head, body: answer.subarray(line + 1) };
   },
 };
+
+/** Sorunun gideceği yer; `kind` türleri `src/assistant/settings.ts` içindedir. */
+export interface Target {
+  kind: string;
+  url: string;
+  size: string;
+}
+export interface LocalModel {
+  id: "small" | "medium" | "large";
+  size: number;
+  ready: boolean;
+  loading: boolean;
+  /** Yarım kalmış indirmenin yüzdesi. */
+  part: number;
+  fits: boolean;
+}
 
 export const MAX_FILE_SIZE = 25 * 1024 * 1024;
 

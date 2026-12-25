@@ -1,0 +1,327 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Assistant, fit, type Reaction } from "../src/assistant/chat";
+import { bodyOf, type Message, readerFor } from "../src/assistant/llm";
+import { clean, isPlain, replaced, sliceInline } from "../src/assistant/rewrite";
+import { readSettings, writeSettings } from "../src/assistant/settings";
+import { Boards } from "../src/board/board";
+import { Calendars } from "../src/calendar/calendars";
+import { Commands } from "../src/commands";
+import { Documents } from "../src/editor/documents";
+import type { StoredBlock, StoredContent } from "../src/editor/format";
+import { translate } from "../src/i18n";
+import { ASSISTANT, levelsOf, PRESETS, readAccess, writeAccess } from "../src/mcp/access";
+import { Gate } from "../src/mcp/gate";
+import { blocksFrom, blocksText } from "../src/mcp/text";
+import type { Tools } from "../src/mcp/tool";
+import { TOOLS } from "../src/mcp/tools";
+import { Notes } from "../src/notes/notes";
+import { Books } from "../src/sheet/book";
+import type { Json, Op } from "../src/store/types";
+import { Workspace } from "../src/store/workspace";
+
+type Turn = { text?: string; calls?: [string, object | string][]; fail?: unknown; hang?: true };
+
+function build(...turns: Turn[]) {
+  const ops: Op[] = [];
+  const saved = new Map<string, Json>();
+  const space = new Workspace({ pages: [], settings: {} }, { apply: async (list: Op[]) => { ops.push(...list); for (const op of list) if (op.op === "content") saved.set(op.id, op.content); }, content: async (id: string) => saved.get(id) ?? null } as never);
+  const commands = new Commands(space);
+  const tools = {
+    space, commands,
+    documents: new Documents(space, "tr"),
+    boards: new Boards(space),
+    books: new Books(space),
+    notes: new Notes(space, async () => []),
+    calendars: new Calendars(space, { fetchCalendar: vi.fn(), readCalendar: vi.fn(), forgetCalendar: vi.fn() }),
+    backend: { search: vi.fn(async () => []), versions: vi.fn(async () => []), openTasks: vi.fn(async () => []) },
+    language: "tr",
+    t: (key: never, values: never) => translate("tr", key, values),
+    newLook: () => ({}),
+    shell: {},
+  } as unknown as Tools;
+  const gate = new Gate(TOOLS, () => tools);
+  const bodies: { messages: { role: string; content: string }[]; tools?: { function: { name: string } }[] }[] = [];
+  const stopped: string[] = [];
+  const assistant = new Assistant(
+    {
+      chats: async () => [],
+      stop: async (id) => void stopped.push(id),
+      ask: async (_id, _target, body, onLine) => {
+        bodies.push(JSON.parse(body));
+        const { text = "", calls = [], fail, hang } = turns.shift()!;
+        for (const part of text.match(/.{1,4}/gs) ?? []) onLine(JSON.stringify({ choices: [{ delta: { content: part } }] }));
+        if (hang) return new Promise(() => {});
+        if (fail) throw fail;
+        calls.forEach(([name, args], index) => {
+          const whole = typeof args === "string" ? args : JSON.stringify(args);
+          onLine(JSON.stringify({ choices: [{ delta: { tool_calls: [{ index, id: `c${index}`, function: { name, arguments: whole.slice(0, 5) } }] } }] }));
+          onLine(JSON.stringify({ choices: [{ delta: { tool_calls: [{ index, function: { arguments: whole.slice(5) } }] } }] }));
+        });
+        onLine(JSON.stringify({ choices: [{ delta: {}, finish_reason: calls.length ? "tool_calls" : "stop" }] }));
+      },
+    },
+    gate,
+    () => tools,
+  );
+  writeSettings(space, { kind: "local", size: "medium" });
+  const last = () => assistant.chat!.entries.at(-1) as Reaction;
+  const text = async (id: string) => ((await space.content(id)) as unknown as StoredContent).blocks.map(({ content }) => content?.map((item) => ("text" in item ? item.text : "")).join("")).join("|");
+  /** Sayfa açar; kimliği belli olunca modelin adımları yazılır. */
+  const page = (title: string, words: string) => {
+    const id = commands.createPage({ title });
+    space.putContent(id, { v: 1, blocks: [{ id: `${title}-1`, type: "text", content: [{ text: words }] }] });
+    return id;
+  };
+  return { turns, page, space, commands, gate, assistant, bodies, last, text, tools, stopped, ops };
+}
+
+beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+describe("sohbet", () => {
+  it("yanıt akar, saklanır ve sonraki soruda geçmişle gider", async () => {
+    const { assistant, bodies, last, ops, space } = build({ text: "Merhaba, buyur." }, { text: "Evet." });
+    await assistant.send("Merhaba");
+    expect(last()).toMatchObject({ text: "Merhaba, buyur.", steps: [] });
+    await assistant.send("Emin misin?");
+    expect(bodies[1]!.messages.slice(1).map(({ role, content }) => `${role}: ${content}`)).toEqual(["user: Merhaba", "assistant: Merhaba, buyur.", "user: Emin misin?"]);
+    await space.saver.flush();
+    const saved = ops.findLast((op) => op.op === "put" && op.table === "chats") as Extract<Op, { op: "put" }>;
+    expect(saved.set).toMatchObject({ title: "Merhaba" });
+    expect(saved.set.messages).toHaveLength(4);
+  });
+
+  it("yazmadan önce sorar; onaylanınca yapar ve geri alınabilir", async () => {
+    const { assistant, gate, page, turns, last, text } = build();
+    const id = page("Liste", "ekmek");
+    turns.push({ calls: [["append_to_page", { page_id: id, markdown: "süt" }]] }, { text: "Ekledim." });
+    const sending = assistant.send("süt ekle", { page: id });
+    await vi.waitFor(() => expect(gate.asked).toHaveLength(1));
+    expect(gate.asked[0]).toMatchObject({ app: ASSISTANT, client: "Asistan" });
+    expect(await text(id)).toBe("ekmek");
+    gate.decide(gate.asked[0]!.id, true);
+    await sending;
+    expect(await text(id)).toBe("ekmek|süt");
+    expect(last()).toMatchObject({ text: "Ekledim.", pages: [id] });
+    const { work } = last().steps[0]!;
+    expect(await gate.undo(work!)).toBe(true);
+    expect(await text(id)).toBe("ekmek");
+  });
+
+  it("reddedilen iş yapılmaz ve modele söylenir", async () => {
+    const { assistant, gate, page, turns, last, text, bodies } = build();
+    const id = page("Liste", "ekmek");
+    turns.push({ calls: [["append_to_page", { page_id: id, markdown: "süt" }]] }, { text: "Peki." });
+    const sending = assistant.send("süt ekle", { page: id });
+    await vi.waitFor(() => expect(gate.asked).toHaveLength(1));
+    gate.decide(gate.asked[0]!.id, false);
+    await sending;
+    expect(await text(id)).toBe("ekmek");
+    expect(last().steps[0]!.state).toBe("failed");
+    expect(bodies[1]!.messages.at(-1)!.content).toContain("declined");
+  });
+
+  it("onay beklerken durdurulunca kart kapanır, iş yapılmaz", async () => {
+    const { assistant, gate, page, turns, last, text } = build();
+    const id = page("Liste", "ekmek");
+    turns.push({ calls: [["append_to_page", { page_id: id, markdown: "süt" }]] });
+    const sending = assistant.send("süt ekle", { page: id });
+    await vi.waitFor(() => expect(gate.asked).toHaveLength(1));
+    assistant.stop();
+    await sending;
+    await vi.waitFor(() => expect(gate.asked).toHaveLength(0));
+    expect(last()).toMatchObject({ stopped: true });
+    expect(assistant.isBusy()).toBe(false);
+    expect(await text(id)).toBe("ekmek");
+  });
+
+  it("yazarken durdurulunca o ana kadarki yazı kalır; yeniden denenir", async () => {
+    const { assistant, last, stopped } = build({ text: "Yarım", hang: true }, { text: "Tam yanıt" });
+    const sending = assistant.send("anlat");
+    await vi.waitFor(() => expect(last().text).toBe("Yarım"));
+    assistant.stop();
+    await sending;
+    expect(last()).toMatchObject({ text: "Yarım", stopped: true });
+    expect(stopped).toHaveLength(1);
+    await assistant.retry();
+    expect(last().text).toBe("Tam yanıt");
+    expect(assistant.chat!.entries).toHaveLength(2);
+  });
+
+  it("dışarıya kapalı olsa da çalışır; dışarıdan bu adla girilemez", async () => {
+    const { assistant, gate, page, turns, last, space } = build();
+    const id = page("Liste", "ekmek");
+    writeAccess(space, { ...readAccess(space), on: false });
+    turns.push({ calls: [["read_page", { page_id: id }]] }, { text: "Ekmek var." });
+    await assistant.send("ne var?");
+    expect(last()).toMatchObject({ text: "Ekmek var.", steps: [{ title: "Okundu: Liste", state: "done" }] });
+    writeAccess(space, { ...readAccess(space), on: true, all: PRESETS.free });
+    expect(await gate.handle({ id: 1, app: ASSISTANT, client: "x", name: "read_page", args: { page_id: id } })).toMatchObject({ isError: true });
+    // Dışarıya verilen geniş izin asistana geçmez.
+    expect(levelsOf(readAccess(space), ASSISTANT).edit).toBe("ask");
+  });
+
+  it("notlar kapalıyken ne araç ne sayfa verilir; uydurulan araç çalışmaz", async () => {
+    const { assistant, page, bodies, space, turns, last } = build();
+    const id = page("Gizli", "sır");
+    writeSettings(space, { notes: false });
+    turns.push({ calls: [["read_page", { page_id: id }]] }, { text: "Bakamam." });
+    await assistant.send("oku", { page: id });
+    expect(bodies[0]!.tools).toBeUndefined();
+    expect(JSON.stringify(bodies)).not.toContain("sır");
+    expect(last().steps[0]!.state).toBe("failed");
+  });
+
+  it("bozuk girdi ve kısır döngü modele söylenir", async () => {
+    const { assistant, bodies, turns, last } = build();
+    turns.push({ calls: [["list_pages", "{bozuk"]] }, ...Array.from({ length: 3 }, () => ({ calls: [["list_pages", {}]] as [string, object][] })), { text: "Tamam" });
+    await assistant.send("say");
+    expect(bodies[1]!.messages.at(-1)!.content).toContain("not valid JSON");
+    expect(bodies[4]!.messages.at(-1)!.content).toContain("already called");
+    expect(last().text).toBe("Tamam");
+  });
+
+  it("sorunun nedeni yazar", async () => {
+    const { assistant, last } = build({ text: "Yar", fail: { kind: "memory", message: "3" } });
+    await assistant.send("x");
+    expect(last()).toMatchObject({ text: "Yar", problem: "memory" });
+  });
+
+  it("silinen sohbet geri getirilir", async () => {
+    const { assistant } = build({ text: "a" });
+    await assistant.send("x");
+    const { id } = assistant.chat!;
+    const undo = assistant.remove(id);
+    expect(assistant.chats).toHaveLength(0);
+    undo();
+    expect(assistant.chats.map((chat) => chat.id)).toEqual([id]);
+  });
+});
+
+describe("hizmet biçimleri", () => {
+  const messages: Message[] = [
+    { role: "user", text: "sor" },
+    { role: "assistant", text: "", calls: [{ id: "t1", name: "a", args: "{}" }, { id: "t2", name: "b", args: '{"x":1}' }], raw: [{ type: "thinking", thinking: "", signature: "imza" }, { type: "tool_use", id: "t1", name: "a", input: {} }, { type: "tool_use", id: "t2", name: "b", input: { x: 1 } }] },
+    { role: "tool", id: "t1", name: "a", text: "bir", failed: false, images: [] },
+    { role: "tool", id: "t2", name: "b", text: "iki", failed: true, images: [{ data: "AA", mimeType: "image/png" }] },
+  ];
+
+  it("Anthropic: sonuçlar tek iletide, düşünme olduğu gibi, sıcaklık yok", () => {
+    const body = JSON.parse(bodyOf({ kind: "anthropic", model: "m", system: "s", messages, tools: [{ name: "a", description: "d", input: { type: "object" } }] }));
+    expect(body.messages.map((message: { role: string }) => message.role)).toEqual(["user", "assistant", "user"]);
+    expect(body.messages[1].content[0]).toEqual({ type: "thinking", thinking: "", signature: "imza" });
+    expect(body.messages[2].content).toMatchObject([{ type: "tool_result", tool_use_id: "t1" }, { tool_use_id: "t2", is_error: true, content: [{ type: "text" }, { type: "image" }] }]);
+    expect(body).toMatchObject({ system: "s", stream: true, tools: [{ name: "a", input_schema: { type: "object" } }] });
+    expect(body).not.toHaveProperty("temperature");
+    expect(body).not.toHaveProperty("thinking");
+  });
+
+  it("Anthropic akışı: yazı, imzalı düşünme ve parçalı araç girdisi", () => {
+    const reader = readerFor("anthropic");
+    for (const event of [
+      { type: "message_start", message: {} },
+      { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "", signature: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: "im" } },
+      { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: "za" } },
+      { type: "content_block_start", index: 1, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 1, delta: { type: "text_delta", text: "Bak" } },
+      { type: "content_block_delta", index: 1, delta: { type: "text_delta", text: "ıyorum" } },
+      { type: "content_block_start", index: 2, content_block: { type: "tool_use", id: "t", name: "read_page", input: {} } },
+      { type: "content_block_delta", index: 2, delta: { type: "input_json_delta", partial_json: '{"page_' } },
+      { type: "content_block_delta", index: 2, delta: { type: "input_json_delta", partial_json: 'id":"p"}' } },
+      { type: "message_delta", delta: { stop_reason: "tool_use" } },
+    ]) reader.take(JSON.stringify(event));
+    expect(reader.end()).toEqual({
+      text: "Bakıyorum",
+      ending: "tools",
+      calls: [{ id: "t", name: "read_page", args: '{"page_id":"p"}' }],
+      raw: [{ type: "thinking", thinking: "", signature: "imza" }, { type: "text", text: "Bakıyorum" }, { type: "tool_use", id: "t", name: "read_page", input: { page_id: "p" } }],
+    });
+  });
+
+  it("yarım kalan araç çağrısı çalıştırılmaz; ret ve hata ayrılır", () => {
+    const cut = readerFor("anthropic");
+    cut.take(JSON.stringify({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t", name: "erase", input: {} } }));
+    cut.take(JSON.stringify({ type: "message_delta", delta: { stop_reason: "max_tokens" } }));
+    expect(cut.end()).toMatchObject({ ending: "cut", calls: [] });
+    const refused = readerFor("anthropic");
+    refused.take(JSON.stringify({ type: "message_delta", delta: { stop_reason: "refusal" } }));
+    expect(refused.end().ending).toBe("refused");
+    expect(readerFor("openai").end().ending).toBe("broken");
+    expect(() => readerFor("openai").take('{"error":{"message":"overloaded"}}')).toThrow("overloaded");
+  });
+
+  it("yerel modelin düşüncesi görünmez; Google imzası geri gider", () => {
+    const reader = readerFor("google");
+    expect(reader.take('{"choices":[{"delta":{"content":"<think>hım"}}]}')).toBe("");
+    expect(reader.take('{"choices":[{"delta":{"content":"</think>\\nSelam"}}]}')).toBe("Selam");
+    reader.take('{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"g","function":{"name":"a","arguments":"{}"},"extra_content":{"google":{"thought_signature":"i"}}}]},"finish_reason":"tool_calls"}]}');
+    const { calls, raw } = reader.end();
+    const body = JSON.parse(bodyOf({ kind: "google", model: "m", system: "", tools: [], messages: [{ role: "assistant", text: "", calls, raw }] }));
+    expect(body.messages[1].tool_calls[0]).toMatchObject({ id: "g", extra_content: { google: { thought_signature: "i" } } });
+  });
+
+  it("uzayan konuşma sığdırılır, son soru kalır", () => {
+    const long = "x".repeat(5000);
+    const all: Message[] = [{ role: "user", text: long }, { role: "assistant", text: long, calls: [] }, { role: "user", text: "son" }, { role: "assistant", text: "", calls: [{ id: "1", name: "a", args: "{}" }] }, { role: "tool", id: "1", name: "a", text: long, failed: false, images: [] }, { role: "assistant", text: "", calls: [{ id: "2", name: "a", args: "{}" }] }, { role: "tool", id: "2", name: "a", text: long, failed: false, images: [] }];
+    const short = fit(all, 6000);
+    expect(short[0]).toMatchObject({ role: "user", text: "son" });
+    expect(short.at(-1)).toEqual(all.at(-1));
+    expect(fit(all, 100_000)).toEqual(all);
+  });
+});
+
+describe("yeniden yazma", () => {
+  const block = (content: StoredBlock["content"], more: Partial<StoredBlock> = {}): StoredBlock => ({ id: "b", type: "text", content, ...more });
+
+  it("yalnız seçili bölüm değişir, bloğun türü ve öbür yazı kalır", () => {
+    const heading = block([{ text: "Ali " }, { page: "p" }, { text: " okula gidyor bugün", bold: true }], { type: "heading", props: { level: 2 } });
+    const result = replaced([heading], [block([{ text: "okula gidiyor" }], { id: "yeni" })], { from: 6, to: 18 });
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ id: "b", type: "heading" });
+    expect(result[0]!.content!.map((item) => ("text" in item ? item.text : "[p]")).join("")).toBe("Ali [p] okula gidiyor bugün");
+  });
+
+  it("bir satırın parçası listeye dönünce kalan yazı kaybolmaz", () => {
+    const result = replaced([block([{ text: "önce süt ekmek sonra" }])], [block([{ text: "süt" }], { type: "todo" }), block([{ text: "ekmek" }], { type: "todo" })], { from: 5, to: 14 });
+    expect(result.map(({ type, content }) => `${type}:${content!.map((item) => ("text" in item ? item.text : "")).join("")}`)).toEqual(["text:önce ", "todo:süt", "todo:ekmek", "text: sonra"]);
+  });
+
+  it("satır içi yazı bölünür", () => {
+    expect(sliceInline([{ text: "abc" }, { date: "2026-01-01" }, { text: "def", bold: true }], 2, 6)).toEqual([{ text: "c" }, { date: "2026-01-01" }, { text: "de", bold: true }]);
+  });
+
+  it("alt sayfa ya da resim içeren seçimin yerine yazılmaz", () => {
+    expect(isPlain([block([])])).toBe(true);
+    expect(isPlain([block([], { children: [block([], { type: "image" })] })])).toBe(false);
+    expect(isPlain([block([], { type: "page" })])).toBe(false);
+  });
+
+  it("çit içindeki yanıt açılır", () => {
+    expect(clean("```markdown\n- [ ] süt\n```")).toBe("- [ ] süt");
+    expect(clean("```js\nx\n```")).toContain("```js");
+  });
+
+  it("değiştirilebilen bloklar Markdown'dan eksiksiz döner", async () => {
+    const { tools } = build();
+    const blocks: StoredBlock[] = [
+      block([{ text: "Başlık" }], { id: "1", type: "heading", props: { level: 2 } }),
+      block([{ text: "kalın", bold: true }, { text: " ve " }, { text: "bağ", link: "https://a.example" }], { id: "2" }),
+      block([{ text: "iş" }], { id: "3", type: "todo", props: { done: true } }),
+      block([{ text: "alıntı" }], { id: "4", type: "quote" }),
+      block([{ text: "madde" }], { id: "5", type: "bullet", children: [block([{ text: "iç" }], { id: "6", type: "bullet" })] }),
+    ];
+    const bare = (list: StoredBlock[]): unknown => list.map(({ id: _, children, ...rest }) => ({ ...rest, ...(children?.length && { children: bare(children) }) }));
+    expect(bare(blocksFrom(tools, await blocksText(tools, blocks)))).toEqual(bare(blocks));
+  });
+});
+
+describe("ayarlar", () => {
+  it("bozuk kayıt sorun çıkarmaz, anahtar hiç yazılmaz", () => {
+    const { space } = build();
+    space.putSetting("assistant", { kind: "yok", commands: [1, { id: "a", name: "A", prompt: "p" }], models: [] } as never);
+    expect(readSettings(space)).toMatchObject({ kind: undefined, notes: true, commands: [{ id: "a", name: "A", prompt: "p" }], models: {} });
+    expect(Object.keys(readSettings(space))).not.toContain("key");
+  });
+});

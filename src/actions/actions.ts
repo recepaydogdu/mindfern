@@ -17,6 +17,7 @@ export type ActionId =
   | "openBeside"
   | "focusMode"
   | "map"
+  | "assistant"
   | "templates"
   | "import"
   | "export"
@@ -63,6 +64,7 @@ export const ACTIONS: Record<ActionId, Action> = {
   previousTab: { label: "action.previousTab", keys: [{ code: "Tab", cmd: false, ctrl: true, shift: true }] },
   openBeside: { label: "action.openBeside", keys: [{ char: "\\", shift: true }, { code: "Backslash", shift: true }] },
   map: { label: "action.map", keys: [{ char: "g", shift: true }] },
+  assistant: { label: "action.assistant", keys: [{ char: "j" }] },
   templates: { label: "action.templates", keys: [{ char: "n", shift: true }] },
   print: { label: "action.print", keys: [{ char: "p" }] },
   present: { label: "action.present", keys: [{ char: "p", shift: true }] },

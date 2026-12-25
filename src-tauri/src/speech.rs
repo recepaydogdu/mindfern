@@ -1,20 +1,19 @@
 //! Sesi bu bilgisayarda yazıya çevirme: modeli indirme, sesi parçalara bölme ve okuma.
 
 use crate::commands::Data;
+use crate::fetch::Remote;
 use crate::place::{other, run};
 use crate::store::{Result, StoreError};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
-    io::{Read, Write},
+    io::Write,
     ops::Range,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering::SeqCst},
         Mutex, PoisonError,
     },
-    time::Duration,
 };
 use tauri::{AppHandle, Emitter, Manager};
 use whisper_rs::{
@@ -22,10 +21,12 @@ use whisper_rs::{
 };
 
 /// Whisper large-v3-turbo, 5 bit. MIT lisanslı. Adres tek bir sürüme sabitlidir; özeti tutmazsa kullanılmaz.
-const ADDRESS: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin";
-const NAME: &str = "ggml-large-v3-turbo-q5_0.bin";
-const SIZE: u64 = 574_041_195;
-const DIGEST: &str = "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2";
+const MODEL: Remote = Remote {
+    address: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
+    name: "ggml-large-v3-turbo-q5_0.bin",
+    size: 574_041_195,
+    digest: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+};
 
 /// Sesin saniyedeki örnek sayısı.
 pub const RATE: usize = 16_000;
@@ -54,21 +55,17 @@ pub struct Model {
     size: u64,
 }
 
-fn folder(data: &Data) -> PathBuf {
+pub fn folder(data: &Data) -> PathBuf {
     data.base.join("models")
-}
-
-fn is_ready(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|file| file.len() == SIZE)
 }
 
 #[tauri::command]
 pub async fn speech_model(app: AppHandle) -> Result<Model> {
     run(app, |app, data| {
         Ok(Model {
-            ready: is_ready(&folder(data).join(NAME)),
+            ready: MODEL.is_ready(&folder(data)),
             loading: app.state::<Speech>().loading.try_lock().is_err(),
-            size: SIZE,
+            size: MODEL.size,
         })
     })
     .await
@@ -84,8 +81,8 @@ pub async fn speech_load(app: AppHandle) -> Result<bool> {
         };
         speech.stop_loading.store(false, SeqCst);
         let mut shown = 101;
-        load(&folder(data), &speech.stop_loading, &mut |done| {
-            let percent = done * 100 / SIZE;
+        MODEL.load(&folder(data), &speech.stop_loading, &mut |done| {
+            let percent = done * 100 / MODEL.size;
             if percent != shown {
                 shown = percent;
                 let _ = app.emit_to("main", "speech-load", percent);
@@ -108,82 +105,9 @@ pub async fn speech_remove(app: AppHandle) -> Result<()> {
         else {
             return Err(StoreError::invalid("model kullanılıyor"));
         };
-        match fs::remove_dir_all(folder(data)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
-            _ => Ok(()),
-        }
+        MODEL.remove(&folder(data))
     })
     .await
-}
-
-/// Bir istekte en çok bu kadar indirilir; takılan bağlantı böylece sonsuza dek beklenmez.
-const STEP: u64 = 8 * 1024 * 1024;
-
-fn load(dir: &Path, stop: &AtomicBool, progress: &mut dyn FnMut(u64)) -> Result<bool> {
-    let whole = dir.join(NAME);
-    if is_ready(&whole) {
-        return Ok(true);
-    }
-    fs::create_dir_all(dir)?;
-    let part = dir.join(format!("{NAME}.part"));
-    let mut file = File::options().create(true).append(true).open(&part)?;
-    let mut done = file.metadata()?.len();
-    if done > SIZE {
-        file.set_len(0)?;
-        done = 0;
-    }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(180)))
-        .build()
-        .into();
-    let mut buffer = vec![0; 64 * 1024];
-    while done < SIZE {
-        progress(done);
-        let last = (done + STEP).min(SIZE) - 1;
-        let mut answer = agent
-            .get(ADDRESS)
-            .header("range", format!("bytes={done}-{last}"))
-            .call()
-            .map_err(other)?;
-        if answer.status() != 206 {
-            return Err(other("sunucu parça vermedi"));
-        }
-        let mut body = answer.body_mut().as_reader().take(last - done + 1);
-        loop {
-            if stop.load(SeqCst) {
-                return Ok(false);
-            }
-            let read = body.read(&mut buffer)?;
-            if read == 0 {
-                break;
-            }
-            file.write_all(&buffer[..read])?;
-            done += read as u64;
-            progress(done);
-        }
-    }
-    file.sync_all()?;
-    drop(file);
-    let mut digest = Sha256::new();
-    let mut file = File::open(&part)?;
-    loop {
-        let read = file.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        digest.update(&buffer[..read]);
-    }
-    let found: String = digest
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    if found != DIGEST {
-        fs::remove_file(&part)?;
-        return Err(other("inen model bozuk"));
-    }
-    fs::rename(part, whole)?;
-    Ok(true)
 }
 
 /// Yazıya çevrilen bir parça ve sesin kaçıncı saniyesinde başladığı.
@@ -225,10 +149,10 @@ pub async fn speech_write(app: AppHandle, request: tauri::ipc::Request<'_>) -> R
             return Err(StoreError::invalid("başka bir ses yazılıyor"));
         };
         speech.stop_writing.store(false, SeqCst);
-        let model = folder(data).join(NAME);
-        if !is_ready(&model) {
+        if !MODEL.is_ready(&folder(data)) {
             return Err(StoreError::invalid("model yok"));
         }
+        let model = folder(data).join(MODEL.name);
         listen(
             &model,
             &sound,

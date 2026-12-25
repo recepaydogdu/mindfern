@@ -265,10 +265,12 @@ pub fn read_shared(home: &Path, path: &Path) -> Result<Vec<u8>> {
     let home = home.canonicalize()?;
     let inside = real.strip_prefix(&home).map_err(|_| closed())?;
     let mut parts = inside.iter().map(|part| part.to_string_lossy());
-    if parts.any(|part| part.starts_with('.')) || inside
+    if parts.any(|part| part.starts_with('.'))
+        || inside
             .iter()
             .next()
-            .is_some_and(|first| first.eq_ignore_ascii_case("library")) {
+            .is_some_and(|first| first.eq_ignore_ascii_case("library"))
+    {
         return Err(closed());
     }
     let name = real.file_name().unwrap_or_default().to_string_lossy();

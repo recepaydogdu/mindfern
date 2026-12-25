@@ -28,7 +28,7 @@ export function ApprovalCard({ gate }: { gate: Gate }) {
 function Card({ gate }: { gate: Gate }) {
   const t = useTranslate();
   const top = useTopLayer();
-  const { id, client, group, about } = gate.asked[0]!;
+  const { id, client, group, about, once } = gate.asked[0]!;
   const more = gate.asked.length - 1;
   return createPortal(
     <div role="group" ref={(box) => box?.showPopover?.()} popover="manual" className="approval" aria-label={t("mcp.asks", { app: client })}>
@@ -47,7 +47,7 @@ function Card({ gate }: { gate: Gate }) {
       {more > 0 && <small>{t("mcp.more", { count: String(more) })}</small>}
       <div className="actions">
         {/* Kalıcı silmeye sürekli izin yalnız ayarlardan verilir. */}
-        {group !== "erase" && (
+        {group !== "erase" && !once && (
           <button type="button" className="button approval-always" title={t("mcp.alwaysHelp", { app: client, group: t(`mcp.group.${group}`) })} onClick={() => gate.decide(id, true, true)}>
             {t("mcp.always")}
           </button>

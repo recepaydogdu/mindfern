@@ -19,6 +19,7 @@ macOS 14 veya üstü, Apple Silicon. Node 24, [Rust](https://rustup.rs) ve CMake
 
 ```sh
 npm install
+sh scripts/llama.sh  # bir kez: yerel yapay zekâ modelini çalıştıran llama.cpp'yi derler
 npm run app        # geliştirme penceresi
 npm test           # bütün testler
 npm run app:build  # Mindfern.app
@@ -41,6 +42,7 @@ npm run app:build  # Mindfern.app
 | `src/reminders/` | Hatırlatmalar, özet bildirimleri, kaçanlar |
 | `src/calendar/` | Takvim aboneliği ve .ics okuyucu |
 | `src/voice/` | Ses kaydı, oynatıcı, yazıya çevirme |
+| `src/assistant/` | Uygulama içi asistan: sohbet, yeniden yazma, modeller |
 | `src/mcp/` | Bağlı uygulamalar: izinler, onay kartı, araçlar |
 | `src/settings/` | Ayarlar penceresi |
 | `src/welcome/` | İlk açılış, tanıtım turu, açılış çizimi, filiz |

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { ToastMessage } from "../ui/Toast";
 import type { system } from "../shell/system";
-import { levelsOf, readAccess } from "./access";
+import { ASSISTANT, levelsOf, readAccess } from "./access";
 import { Gate } from "./gate";
 import type { Tools } from "./tool";
 import { INSTRUCTIONS, TOOLS } from "./tools";
@@ -36,7 +36,9 @@ export function useMcp(setup: Setup): Gate {
     // İzin verilmemişse kart, pencereye dönülünce görülür.
     notices.show({ id: `${ASK_NOTICE}|${Date.now()}`, at: null, title: t("mcp.asks", { app: client }), body: about.title, kind: "digest" }).catch((error) => console.error("Onay bildirimi gönderilemedi", error));
   };
-  gate.onWork = ({ id, client, about, undo }) => {
+  gate.onWork = ({ id, app, client, about, undo }) => {
+    // Asistanın yaptıkları sohbette yazar.
+    if (app === ASSISTANT) return;
     const { say, t } = latest.current;
     say({
       text: `${client}: ${about.title}`,
@@ -47,7 +49,7 @@ export function useMcp(setup: Setup): Gate {
   const access = space.setting("access");
   const list = useMemo(() => {
     const now = readAccess(space);
-    return { on: now.on, instructions: INSTRUCTIONS, tools: LIST, all: now.all, apps: Object.fromEntries(Object.keys(now.apps).map((id) => [id, levelsOf(now, id)])) };
+    return { on: now.on, instructions: INSTRUCTIONS, tools: LIST, all: now.all, apps: Object.fromEntries(Object.keys(now.apps).filter((id) => id !== ASSISTANT).map((id) => [id, levelsOf(now, id)])) };
   }, [space, access]);
   const published = useRef("");
   useEffect(() => {

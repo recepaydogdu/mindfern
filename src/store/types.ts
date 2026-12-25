@@ -88,6 +88,17 @@ export interface OpenTask {
   text: string;
 }
 
+/** Asistanla yapılan sohbet; içi `src/assistant/chat.ts` biçimindedir. */
+export interface ChatRecord {
+  id: string;
+  title: string;
+  /** Sohbetin başladığı sayfa. */
+  page: string | null;
+  messages: Json;
+  created_at: number;
+  edited_at: number;
+}
+
 export type RecentNote = Pick<Note, "id" | "page" | "text" | "created_at">;
 
 /** Notun yeri. Metne bağlı notun kimliği yazının içinde de durur; yazı silinirse blok kalır. */

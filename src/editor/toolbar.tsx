@@ -7,21 +7,8 @@ import {
   useEditorState,
   useExtension,
 } from "@blocknote/react";
-import {
-  CaretDown,
-  ChatCircleText,
-  Code,
-  Copy,
-  type Icon,
-  LinkBreak,
-  LinkSimple,
-  PaintBucket,
-  PencilSimple,
-  TextB,
-  TextItalic,
-  TextStrikethrough,
-  TextUnderline,
-} from "@phosphor-icons/react";
+import { CaretDown, ChatCircleText, Code, Copy, LinkBreak, LinkSimple, MagicWand, PaintBucket, PencilSimple, Plant, TextB, TextItalic, TextStrikethrough, TextUnderline, type Icon } from "@phosphor-icons/react";
+import type { AssistantHost } from "../assistant/host";
 import { type FormEvent, useState } from "react";
 import { type MessageKey, useTranslate } from "../i18n";
 import { PLAIN_TYPING } from "../ui/plain";
@@ -89,7 +76,14 @@ function LinkForm({ url, onSave }: { url: string; onSave: (url: string) => void 
 
 type Panel = "kind" | "color" | "link";
 
-function Toolbar({ editor, onNote }: { editor: Editor; onNote?: () => void }) {
+interface ToolbarProps {
+  editor: Editor;
+  onNote?: () => void;
+  assistant?: AssistantHost;
+  onRewrite: () => void;
+}
+
+function Toolbar({ editor, onNote, assistant, onRewrite }: ToolbarProps) {
   const t = useTranslate();
   const styles = useActiveStyles(editor) as Record<string, unknown>;
   const bar = useExtension(FormattingToolbarExtension, { editor });
@@ -181,6 +175,35 @@ function Toolbar({ editor, onNote }: { editor: Editor; onNote?: () => void }) {
               >
                 <ChatCircleText />
               </button>
+            )}
+            {assistant && (
+              <>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t("rewrite.title")}
+                  title={t("rewrite.title")}
+                  onClick={() => {
+                    onRewrite();
+                    bar.store.setState(false);
+                  }}
+                >
+                  <MagicWand />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t("write.ask")}
+                  title={t("write.ask")}
+                  onClick={() => {
+                    const { from, to } = editor.prosemirrorState.selection;
+                    assistant.ask(editor.prosemirrorState.doc.textBetween(from, to, "\n", " ").trim());
+                    bar.store.setState(false);
+                  }}
+                >
+                  <Plant />
+                </button>
+              </>
             )}
           </>
         )}
@@ -310,9 +333,9 @@ function LinkBar({
   );
 }
 
-export function Toolbars({ editor, onCopy, onNote }: { editor: Editor; onCopy: (text: string, done: string) => void; onNote?: () => void }) {
+export function Toolbars({ editor, onCopy, ...tools }: ToolbarProps & { onCopy: (text: string, done: string) => void }) {
   // Bileşen kimliği değişmesin; yoksa her çizimde açık bölme kapanırdı.
-  const [Selection] = useState(() => () => <Toolbar editor={editor} onNote={onNote} />);
+  const [Selection] = useState(() => () => <Toolbar editor={editor} {...tools} />);
   const [Link] = useState(() => (props: LinkToolbarProps) => <LinkBar {...props} editor={editor} onCopy={onCopy} />);
   return (
     <>

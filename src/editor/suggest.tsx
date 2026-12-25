@@ -1,6 +1,6 @@
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { SuggestionMenuController, type SuggestionMenuProps, useExtension } from "@blocknote/react";
-import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, GridNine, Microphone, PenNib, Plus, Presentation } from "@phosphor-icons/react";
+import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, GridNine, MagicWand, Microphone, PencilLine, PenNib, Plant, Plus, Presentation, TextAlignLeft } from "@phosphor-icons/react";
 import { type ReactNode, useContext, useEffect, useRef, type ReactElement } from "react";
 import { LanguageContext, type MessageKey, type Translate, useTranslate } from "../i18n";
 import { fold } from "../ui/Menu";
@@ -79,7 +79,7 @@ function SuggestList({ items, selectedIndex, onItemClick, loadingState }: Sugges
 
 type Source = (query: string) => Promise<Suggestion[]>;
 
-type Host = Pick<EditorHost, "linkable" | "createPage" | "createDatabase" | "createBoard" | "createSheet" | "createInk" | "openPage" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside">;
+type Host = Pick<EditorHost, "linkable" | "createPage" | "createDatabase" | "createBoard" | "createSheet" | "createInk" | "openPage" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside" | "assistant">;
 
 const DATABASES = [
   { view: "table", label: "block.databaseTable", words: "veritabanı tablo liste database table" },
@@ -89,7 +89,7 @@ const DATABASES = [
 const PAGES_IN_LINKS = 9;
 const PAGES_IN_MENTIONS = 8;
 
-export function Suggestions({ editor, host }: { editor: Editor; host: Host }) {
+export function Suggestions({ editor, host, onWrite }: { editor: Editor; host: Host; onWrite: (what: "continue" | "compose" | "summary") => void }) {
   const t = useTranslate();
   const language = useContext(LanguageContext);
   const menus = useExtension(SuggestionMenu, { editor });
@@ -229,6 +229,14 @@ export function Suggestions({ editor, host }: { editor: Editor; host: Host }) {
             },
           },
         ]),
+    ...(host.assistant
+      ? [
+          { id: "ai-continue", label: t("write.continue"), group: t("editor.group.assistant"), icon: <PencilLine />, words: "asistan yapay zeka sürdür tamamla assistant ai continue", run: () => onWrite("continue") },
+          { id: "ai-compose", label: t("write.compose"), group: t("editor.group.assistant"), icon: <MagicWand />, words: "asistan yapay zeka metin üret assistant ai write generate", run: () => onWrite("compose") },
+          ...(host.inside ? [] : [{ id: "ai-summary", label: t("write.summary"), group: t("editor.group.assistant"), icon: <TextAlignLeft />, words: "asistan yapay zeka özet assistant ai summarize", run: () => onWrite("summary") }]),
+          { id: "ai-ask", label: t("write.ask"), group: t("editor.group.assistant"), icon: <Plant />, words: "asistan yapay zeka soru sohbet assistant ai ask chat", run: () => host.assistant!.ask() },
+        ]
+      : []),
   ];
   const pageItems = (query: string, most: number): Suggestion[] =>
     filterSuggestions(
