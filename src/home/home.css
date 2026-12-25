@@ -242,6 +242,7 @@
 }
 
 .home-from {
+  min-height: 24px;
   display: flex;
   flex: 0 1 auto;
   gap: 5px;
