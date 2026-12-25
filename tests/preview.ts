@@ -3,7 +3,8 @@ import { US_KEYMAP } from "../src/actions/keys";
 
 /*
  * Arayüzü örnek notlarla tarayıcıda gösterir. Adrese yazılabilenler:
- * mode=light|dark, look={"style":"canopy"}, open=<sayfanın adı>, set={"ayar":değer}, empty (hiç not yok), welcome
+ * mode=light|dark, look={"style":"canopy"}, open=<sayfanın adı>, set={"ayar":değer}, empty (hiç not yok), welcome,
+ * paper={"paper":"night"} (Likya yürüyüşü sayfasının kendi kâğıdı)
  */
 const query = new URLSearchParams(location.search);
 const DAY = 86_400_000;
@@ -34,7 +35,7 @@ const row = (id: string, title: string, state: number, room: number, day: number
   page(id, title, "move", { props: { status: `s${state}`, room: `r${room}`, date: { start: dayOf(day) }, cost } });
 
 const pages = query.has("empty") || query.has("welcome") ? [] : [
-  page("walk", "Likya yürüyüşü", null, { icon: icon("mountains", "green") }),
+  page("walk", "Likya yürüyüşü", null, { icon: icon("mountains", "green"), style: query.has("paper") ? JSON.parse(query.get("paper")!) : null }),
   page("gear", "Malzeme", "walk"),
   page("people", "Yol arkadaşları", "walk"),
   page("move", "Taşınma", null, {

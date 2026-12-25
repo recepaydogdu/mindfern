@@ -1042,56 +1042,56 @@
 }
 
 /* Çizgili kâğıtta her satır bir çizgi aralığı kaplar. */
-[data-lines="ruled"] .editor:not(.editor-inside) {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)):not(.editor-inside) {
   --text-line: 2;
   --drop: 6px;
 
   margin-top: calc(round(up, var(--head-end, 0px) + 12px, var(--rule)) - var(--head-end, 0px) + var(--drop));
 }
 
-[data-lines="ruled"] .editor .bn-editor {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)) .bn-editor {
   line-height: var(--rule);
 }
 
-[data-lines="ruled"] .editor .bn-block-content:not([data-content-type="codeBlock"], [data-content-type="table"]) {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)) .bn-block-content:not([data-content-type="codeBlock"], [data-content-type="table"]) {
   padding-block: 0;
   line-height: var(--rule);
 }
 
-[data-lines="ruled"] .editor .bn-block-content[data-content-type="heading"] {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)) .bn-block-content[data-content-type="heading"] {
   padding-top: var(--rule);
 }
 
-[data-lines="ruled"] .editor .bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > [data-content-type="heading"] {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)) .bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > [data-content-type="heading"] {
   padding-top: 0;
 }
 
-[data-lines="ruled"] .editor [data-content-type="quote"] blockquote {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)) [data-content-type="quote"] blockquote {
   line-height: var(--rule);
 }
 
-[data-lines="ruled"] .editor [data-content-type="divider"] hr {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)) [data-content-type="divider"] hr {
   height: var(--rule);
   margin-block: 0;
 }
 
-[data-lines="ruled"] .editor .page-line {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)) .page-line {
   padding-block: 0;
 }
 
-[data-lines="ruled"] .editor [data-content-type="checkListItem"] > div:has(> input) {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)) [data-content-type="checkListItem"] > div:has(> input) {
   height: var(--rule);
 }
 
-[data-lines="ruled"] .editor .bn-block-content[data-content-type="bulletListItem"]::before {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)) .bn-block-content[data-content-type="bulletListItem"]::before {
   margin-top: calc(var(--rule) / 2 - 3px);
 }
 
-[data-lines="ruled"] .editor .side-buttons {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)) .side-buttons {
   height: var(--rule);
 }
 
-[data-lines="ruled"] .editor .callout .bn-block-content {
+[data-lines="ruled"] .editor:not(:where([data-lines]:not([data-lines="ruled"], :root) *)) .callout .bn-block-content {
   line-height: calc(var(--rule) - 4px);
 }
 

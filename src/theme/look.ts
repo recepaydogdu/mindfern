@@ -111,6 +111,17 @@ export function gentleText(text: string, paper: string): string {
   return text;
 }
 
+/** Kendi kâğıdı olan sayfanın öğesine yazılacaklar; yoksa sayfa uygulamanın kâğıdında kalır. */
+export function pagePaper({ paper, lines }: { paper?: PaperId | "night"; lines?: Choices["lines"] }, look: Look, mode: Mode) {
+  if (!paper && !lines) return {};
+  const colors = paper === "night" ? "fern" : (paper ?? currentPaper(look, mode));
+  return {
+    "data-paper": colors,
+    "data-mode": paper === "night" || isBoard(colors) ? "dark" : mode,
+    "data-lines": look.plain ? "plain" : (lines ?? look.lines),
+  };
+}
+
 /** Seçilen görünümü sayfanın köküne yazar. */
 export function applyLook(root: HTMLElement, look: Look, mode: Mode) {
   const paper = currentPaper(look, mode);

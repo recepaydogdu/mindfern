@@ -9,6 +9,7 @@ import type { system } from "../src/shell/system";
 import { readCover, readStyle } from "../src/store/look";
 import type { Op } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
+import { pagePaper, readLook } from "../src/theme/look";
 import emoji from "../src/ui/emoji.json";
 import { readIcon } from "../src/ui/icons";
 import { fold } from "../src/ui/Menu";
@@ -162,6 +163,24 @@ describe("sayfa ayarları", () => {
     commands.setLocked(a, false);
     commands.renamePage(a, "X");
     expect(space.page(a)?.title).toBe("X");
+  });
+
+  it("sayfanın kendi kâğıdı seçilir, bırakılınca uygulamaya uyar", () => {
+    const { space, commands, add } = setup();
+    const a = add("A");
+    const look = readLook({ paper: "clay", lines: "ruled" });
+    const worn = (mode: "light" | "dark" = "light") => pagePaper(readStyle(space.page(a)!.style), look, mode);
+    expect(worn()).toEqual({});
+    commands.setStyle(a, { paper: "night" });
+    expect(worn()).toEqual({ "data-paper": "fern", "data-mode": "dark", "data-lines": "ruled" });
+    commands.setStyle(a, { paper: "blueboard", lines: "plain" });
+    expect(worn()).toMatchObject({ "data-paper": "blueboard", "data-mode": "dark", "data-lines": "plain" });
+    commands.setStyle(a, { paper: undefined });
+    expect(worn("dark")).toEqual({ "data-paper": "clay", "data-mode": "dark", "data-lines": "plain" });
+    expect(pagePaper({ lines: "grid" }, { ...look, plain: true }, "light")).toMatchObject({ "data-lines": "plain" });
+    commands.setStyle(a, { lines: undefined });
+    expect(worn()).toEqual({});
+    expect(readStyle({ paper: "yok", lines: 3 })).toEqual({ font: "sans", small: false, wide: false });
   });
 
   it("bilinmeyen değerler güvenli karşılığına döner", () => {

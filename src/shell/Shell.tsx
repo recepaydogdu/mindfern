@@ -15,6 +15,7 @@ import {
   PencilSimple,
   Plus,
   Plant,
+  Notepad,
   PushPin,
   PushPinSlash,
   Browsers,
@@ -100,11 +101,12 @@ import { clearSamples, keepSamples } from "../samples/work";
 import { newCover, PAGE_FONTS, readCover, readStyle } from "../store/look";
 import type { Json, Page } from "../store/types";
 import type { TrashItem, Workspace } from "../store/workspace";
-import { applyLook, type Look, readLook } from "../theme/look";
+import { applyLook, type Look, pagePaper, readLook } from "../theme/look";
 import { type Mode, type ModeChoice, readMode, watchMode } from "../theme/mode";
 import { WarmLight } from "../theme/WarmLight";
 import { Water } from "../theme/Water";
 import { CoverPicker } from "../ui/CoverPicker";
+import { PaperPicker } from "../ui/PaperPicker";
 import { IconPicker } from "../ui/IconPicker";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
@@ -193,7 +195,7 @@ type Overlay =
   | { name: "sample"; kind: SampleKind }
   | { name: "import"; next?: Overlay }
   | { name: "export"; id: string }
-  | { name: "menu" | "pageMenu" | "show" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
+  | { name: "menu" | "pageMenu" | "show" | "rowMenu" | "font" | "paper" | "cover"; id: string; anchor: Anchor }
   | { name: "search" | "week" }
   | { name: "plan"; plan: Planned[] }
   | { name: "present" | "prompter" | "study"; id: string }
@@ -1351,6 +1353,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           },
       "-",
       { id: "font", icon: <TextAa />, label: t("page.font"), run: () => setOverlay({ name: "font", id, anchor }) },
+      { id: "paper", icon: <Notepad />, label: t("page.paper"), run: () => setOverlay({ name: "paper", id, anchor }) },
       {
         id: "small",
         icon: <TextT />,
@@ -1635,6 +1638,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         notes={notesButton}
         info={<PageInfo page={page} facts={pane.facts} language={language} counts={space.setting(WORD_COUNT) !== false} />}
         plain={look.plain}
+        paper={pagePaper(readStyle(page.style), look, shownMode)}
         commands={commands}
         focusTitle={focusCount}
         onIcon={() => setOverlay({ name: "icon", id: page.id })}
@@ -2297,6 +2301,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           onClose={closeOverlay}
         />
       )}
+      {overlay?.name === "paper" && overlayPage && <PaperPicker value={readStyle(overlayPage.style)} shownMode={shownMode} anchor={overlay.anchor} onPick={(change) => commands.setStyle(overlayPage.id, change)} onClose={closeOverlay} />}
       {overlay?.name === "cover" && overlayPage && (
         <CoverPicker
           value={readCover(overlayPage.cover)}

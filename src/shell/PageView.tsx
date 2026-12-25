@@ -4,6 +4,7 @@ import type { Commands } from "../commands";
 import { useTranslate } from "../i18n";
 import { fileUrl } from "../store/backend";
 import { type Cover, newCover, readCover, readStyle } from "../store/look";
+import type { pagePaper } from "../theme/look";
 import type { Json, Page } from "../store/types";
 import { CoverArt } from "../ui/CoverArt";
 import type { Anchor } from "../ui/Menu";
@@ -191,6 +192,8 @@ interface Props {
   commands: Commands;
   /** Sade görünümde çizim kapakları gösterilmez. */
   plain: boolean;
+  /** Sayfanın kendi kâğıdı varsa `data-` değerleri. */
+  paper?: ReturnType<typeof pagePaper>;
   /** Sıfırdan farklı her yeni değerde başlığa odaklanılır. */
   focusTitle: number;
   onIcon: () => void;
@@ -204,15 +207,14 @@ interface Props {
   children: ReactNode;
 }
 
-export function PageView({ page, notes, info, plain, commands, focusTitle, onIcon, onCover, onMenu, tools, home, onEnter, children }: Props) {
+export function PageView({ page, notes, info, plain, paper, commands, focusTitle, onIcon, onCover, onMenu, tools, home, onEnter, children }: Props) {
   const t = useTranslate();
   const { id, locked } = page;
   const cover = readCover(page.cover);
   const style = readStyle(page.style);
 
-
   return (
-    <div className="page-look" data-font={style.font} data-small={style.small || undefined} data-wide={style.wide || undefined} data-kind={page.kind}>
+    <div className="page-look" data-font={style.font} data-small={style.small || undefined} data-wide={style.wide || undefined} data-kind={page.kind} {...paper}>
       <Paper
         title={page.title || t("page.untitled")}
         tools={tools}

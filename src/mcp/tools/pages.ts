@@ -1,7 +1,8 @@
 import { DATABASE, readFields, valueOf } from "../../database/model";
 import { textOf } from "../../database/values";
 import type { StoredBlock } from "../../editor/format";
-import { newCover, PAGE_FONTS, readCover, readStyle, TAG_COLORS } from "../../store/look";
+import { newCover, PAGE_FONTS, PAGE_PAPERS, type PagePaper, type PageStyle, readCover, readStyle, TAG_COLORS } from "../../store/look";
+import { CHOICES, type Choices } from "../../theme/look";
 import type { Json, Page, PagePatch } from "../../store/types";
 import { PAGE_ICONS } from "../../ui/icons";
 import { ToolError } from "../schema";
@@ -201,10 +202,10 @@ export const pageTools = [
     },
   }),
 
-  tool<{ page_id: string; font?: (typeof PAGE_FONTS)[number]; small?: boolean; wide?: boolean; cover?: string }>({
+  tool<{ page_id: string; font?: (typeof PAGE_FONTS)[number]; small?: boolean; wide?: boolean; paper?: PagePaper | "app"; lines?: Choices["lines"] | "app"; cover?: string }>({
     name: "style_page",
     group: "edit",
-    description: "Change how a page looks: font, small text, full width and cover.",
+    description: "Change how a page looks: font, small text, full width, paper and cover.",
     input: {
       type: "object",
       properties: {
@@ -212,14 +213,17 @@ export const pageTools = [
         font: { type: "string", enum: PAGE_FONTS },
         small: { type: "boolean" },
         wide: { type: "boolean" },
+        paper: { type: "string", enum: ["app", ...PAGE_PAPERS], description: `Paper colors of this page only. "app" follows the app, "night" is always dark.` },
+        lines: { type: "string", enum: ["app", ...CHOICES.lines] },
         cover: { type: "string", description: `"none", "new" for a random drawing, or two colors such as "green:amber". Colors: ${TAG_COLORS.join(", ")}.` },
       },
       required: ["page_id"],
     },
     about: ({ page_id }, tools) => ({ title: tools.t("did.style", { page: nameOf(tools, openPage(tools, page_id)) }) }),
-    run: ({ page_id, cover, ...style }, tools) => {
+    run: ({ page_id, cover, paper, lines, ...rest }, tools) => {
       const page = openPage(tools, page_id);
       const set: PagePatch = {};
+      const style: Partial<PageStyle> = { ...rest, ...(paper && { paper: paper === "app" ? undefined : paper }), ...(lines && { lines: lines === "app" ? undefined : lines }) };
       if (Object.keys(style).length) set.style = { ...readStyle(page.style), ...style };
       if (cover === "none") set.cover = null;
       else if (cover === "new") set.cover = newCover() as unknown as Json;
@@ -229,7 +233,7 @@ export const pageTools = [
         const old = readCover(page.cover);
         set.cover = { ...newCover(), ...(old && "seed" in old && { seed: old.seed }), first, second } as unknown as Json;
       }
-      if (!Object.keys(set).length) throw new ToolError("Nothing to change. Give font, small, wide or cover.");
+      if (!Object.keys(set).length) throw new ToolError("Nothing to change. Give font, small, wide, paper, lines or cover.");
       return { text: `Changed the look of "${page.title}".`, page: page.id, undo: tracked(tools, () => tools.commands.change(page.id, set)).undo };
     },
   }),
