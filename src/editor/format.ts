@@ -1,4 +1,5 @@
 import { isBoard, type StoredBoard, summarizeBoard } from "../board/model";
+import { isInk } from "../ink/model";
 import { isSheets, summarizeSheets } from "../sheet/model";
 import { TAG_COLORS } from "../store/look";
 import type { Json, Task } from "../store/types";
@@ -54,6 +55,7 @@ const TYPES: Record<string, string> = {
   contents: "contents",
   synced: "synced",
   database: "database",
+  ink: "ink",
   image: "image",
   video: "video",
   audio: "audio",
@@ -260,6 +262,7 @@ export const pageLink = (page: string, block?: string) => `mindfern://page/${pag
 /** Aramanın, geri bağlantıların ve iş listelerinin kullandığı özet. */
 export function summarize(content: StoredContent | StoredBoard): { text: string; links: string[]; tasks: Task[] } {
   if (isBoard(content)) return summarizeBoard(content);
+  if (isInk(content)) return { text: "", links: [], tasks: [] };
   if (isSheets(content)) return summarizeSheets(content);
   const { blocks } = content;
   const lines: string[] = [];
@@ -280,7 +283,7 @@ export function summarize(content: StoredContent | StoredBoard): { text: string;
     return line;
   };
   const visit = (block: StoredBlock) => {
-    if ((block.type === "page" || block.type === "synced" || block.type === "database" || block.type === "button") && typeof block.props?.page === "string") links.add(block.props.page);
+    if ((block.type === "page" || block.type === "synced" || block.type === "database" || block.type === "ink" || block.type === "button") && typeof block.props?.page === "string") links.add(block.props.page);
     const line = read(block.content);
     // Eklerin adı ve açıklaması da aranır.
     for (const name of ["label", "name", "caption", "title", "description", "url"]) {

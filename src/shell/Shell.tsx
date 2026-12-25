@@ -43,6 +43,10 @@ import { DatabaseContext, type DatabaseHost } from "../database/host";
 import { Boards } from "../board/board";
 import { BoardView } from "../board/BoardView";
 import { BOARD } from "../board/model";
+import { InkContext } from "../ink/InkBlock";
+import { Inks } from "../ink/ink";
+import { INK } from "../ink/model";
+import { InkView } from "../ink/InkView";
 import { Books } from "../sheet/book";
 import { SHEET } from "../sheet/model";
 import { SheetView } from "../sheet/SheetView";
@@ -187,6 +191,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const capture = useMemo(() => new Capture(space, commands, documents, t, language), [space, commands, documents, t, language]);
   const boards = useMemo(() => new Boards(space), [space]);
   const books = useMemo(() => new Books(space), [space]);
+  const inks = useMemo(() => new Inks(space), [space]);
+  const inkContext = useMemo(() => ({ space, inks }), [space, inks]);
   books.firstName = `${t("sheet.tab")} 1`;
   const sideEditor = useRef<Editor | null>(null);
   const setSideEditor = useCallback((ready: Editor | null) => void (sideEditor.current = ready), []);
@@ -209,7 +215,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const peek = page && peeked.id !== page.id && space.isLive(peeked.id) ? space.page(peeked.id) : undefined;
   const besideId = beside && current(beside);
   const side = besideId && besideId !== page?.id && space.isLive(besideId) ? space.page(besideId) : undefined;
-  documents.kept = boards.kept = books.kept = side?.id;
+  documents.kept = side?.id;
   const missing = place !== null && !alive(place);
   const back = step(history, -1, alive);
   const forward = step(history, 1, alive);
@@ -298,6 +304,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     if (parent) setExpanded(space, parent, true);
     return id;
   };
+  /** Çizim yazının içinde durur; kenar çubuğunda açılmaz. */
+  const createInk = (parent: string | null) => commands.createPage({ parent, kind: INK, icon: { name: "ink", color: "purple" } });
   const createSheet = (parent: string | null) => {
     const id = commands.createPage({ parent, kind: SHEET, icon: { name: "sheet", color: "green" } });
     if (parent) setExpanded(space, parent, true);
@@ -402,10 +410,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   /** Arama kutusu gibi alanlar kendi yazdığını geri alır; başka her yerde sayfalar geri alınır. */
   const replay = (side: "undo" | "redo") => {
     const field = document.activeElement;
-    const board = !field || field === document.body ? page?.id : field.closest<HTMLElement>("[data-board]")?.dataset.board;
-    const drawn = board && space.page(board)?.kind === BOARD ? boards.now(board) : undefined;
+    const drawn = (["board", "ink"] as const).find((name) => (!field || field === document.body ? page?.kind === name : field.closest(`[data-${name}]`)));
     if (drawn) {
-      if (!space.page(board!)!.locked) drawn[side]();
+      const id = field?.closest<HTMLElement>(`[data-${drawn}]`)?.dataset[drawn] ?? page!.id;
+      if (!space.page(id)!.locked) (drawn === BOARD ? boards : inks).now(id)?.[side]();
       return;
     }
     const table = !field || field === document.body ? page?.id : field.closest<HTMLElement>("[data-sheet]")?.dataset.sheet;
@@ -436,7 +444,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   };
 
   /** Kendi görünümü olan, bütün kâğıdı kaplayan sayfalar. */
-  const isWhole = (kind: string) => kind === BOARD || kind === SHEET;
+  const isWhole = (kind: string) => [BOARD, SHEET, INK].includes(kind);
   const enabled = (id: ActionId) => {
     if (id === "back") return !!back;
     if (id === "forward") return !!forward;
@@ -688,6 +696,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     },
     createBoardIn: (parent: string | null) => createBoard(parent),
     createSheetIn: (parent: string | null) => createSheet(parent),
+    createInkIn: (parent: string | null) => createInk(parent),
     createDatabaseIn: (parent: string | null, view: "table" | "board" | "calendar") => createDatabase(parent, view),
   });
   const hostFor = (id: string | undefined) => ({
@@ -699,6 +708,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     linkable: () => actionsForEditor.linkableFrom(id),
     createBoard: () => actionsForEditor.createBoardIn(id ?? null),
     createSheet: () => actionsForEditor.createSheetIn(id ?? null),
+    createInk: () => actionsForEditor.createInkIn(id ?? null),
     createPage: (title: string) => actionsForEditor.createIn(id ?? null, title),
     createDatabase: (view: "table" | "board" | "calendar") => actionsForEditor.createDatabaseIn(id ?? null, view),
   });
@@ -804,7 +814,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const restoreVersion = async (id: string, content: Json) => {
     const before = await space.content(id);
     const put = (next: Json) =>
-      ({ [BOARD]: boards, [SHEET]: books }[space.page(id)!.kind] ?? documents).replace(id, next).catch((error) => {
+      ({ [BOARD]: boards, [SHEET]: books, [INK]: inks }[space.page(id)!.kind] ?? documents).replace(id, next).catch((error) => {
         console.error("Geri getirilemedi", error);
         setToast({ text: t("history.restoreFailed") });
       });
@@ -1098,6 +1108,13 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     };
     if (isWhole(page.kind)) {
       const frame = { page, commands, onMenu, notes: notesButton, tools: pane.tools, focusTitle: focusCount };
+      if (page.kind === INK) {
+        return (
+          <WholePage key={page.id} {...frame} opened={inks} untitled="ink.untitled">
+            {(ink) => <InkView page={page} ink={ink} space={space} />}
+          </WholePage>
+        );
+      }
       return page.kind === BOARD ? (
         <WholePage key={page.id} {...frame} opened={boards} untitled="board.untitled">
           {(board) => <BoardView page={page} board={board} space={space} host={pane.host} />}
@@ -1199,6 +1216,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
 
   return (
     <DatabaseContext value={databaseHost}>
+    <InkContext value={inkContext}>
     <div className="shell" data-sidebar={sidebar && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined}>
       <Water on={look.motion} />
       {sidebar && !bare && (
@@ -1500,6 +1518,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       <Toast message={toast} onClose={closeToast} />
       <SaveNotice language={language} saver={space.saver} />
     </div>
+    </InkContext>
     </DatabaseContext>
   );
 }

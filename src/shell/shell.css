@@ -374,6 +374,12 @@ body,
   appearance: none;
 }
 
+.slider:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
 .history-ends {
   display: flex;
   justify-content: space-between;
@@ -2038,7 +2044,7 @@ kbd {
   width: min(100% - 2 * var(--paper-gap), var(--focus-width));
 }
 
-.shell[data-focus] .paper:is([data-kind="board"], [data-kind="sheet"], [data-kind="database"]) {
+.shell[data-focus] .paper:is([data-kind="board"], [data-kind="sheet"], [data-kind="ink"], [data-kind="database"]) {
   width: calc(100% - 2 * var(--paper-gap));
 }
 

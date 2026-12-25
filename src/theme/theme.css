@@ -106,6 +106,17 @@
   --wash: color-mix(in srgb, var(--text) 5%, transparent);
   --wash-strong: color-mix(in srgb, var(--text) 9%, transparent);
   --ink-wash: color-mix(in srgb, var(--ink) 9%, transparent);
+  /* Fosforlu kalem; saydam sürüldüğü için canlı renkler */
+  --marker-gray: #9aa19d;
+  --marker-red: #ff6b5e;
+  --marker-orange: #ff9a3d;
+  --marker-amber: #ffd21f;
+  --marker-green: #6fdc5a;
+  --marker-teal: #35d6c4;
+  --marker-blue: #4fb0ff;
+  --marker-purple: #b58aff;
+  --marker-pink: #ff7fc0;
+  --ink-paper-line: color-mix(in srgb, var(--text) 13%, transparent);
 }
 
 :root[data-mode="light"],

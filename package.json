@@ -26,6 +26,7 @@
     "@tiptap/pm": "3.35.3",
     "fractional-indexing": "4.0.0",
     "katex": "0.19.1",
+    "perfect-freehand": "1.2.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "shiki": "4.8.2"

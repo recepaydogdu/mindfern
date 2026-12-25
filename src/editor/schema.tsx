@@ -4,6 +4,7 @@ import { Question } from "@phosphor-icons/react";
 import { use, useSyncExternalStore } from "react";
 import { DatabaseBlock } from "../database/DatabaseBlock";
 import { useTranslate } from "../i18n";
+import { InkBlock } from "../ink/InkBlock";
 import { noteMark } from "../notes/mark";
 import { PageIcon } from "../ui/PageIcon";
 import { dayLabel } from "./dates";
@@ -83,6 +84,14 @@ const databaseBlock = createReactBlockSpec(
   },
 );
 
+const inkBlock = createReactBlockSpec(
+  { type: "ink", propSchema: { page: { default: "" } }, content: "none" },
+  {
+    render: ({ block }) => <InkBlock id={block.props.page} />,
+    toExternalHTML: ({ block }) => <PageName id={block.props.page} />,
+  },
+);
+
 const pageLinkInline = createReactInlineContentSpec(
   { type: "pageLink", propSchema: { page: { default: "" } }, content: "none" },
   { render: ({ inlineContent }) => <PageName id={inlineContent.props.page} /> },
@@ -121,6 +130,7 @@ export const schema = BlockNoteSchema.create({
     page: pageBlock(),
     synced: syncedBlock(),
     database: databaseBlock(),
+    ink: inkBlock(),
     image: imageBlock(),
     video: videoBlock(),
     audio: audioBlock(),

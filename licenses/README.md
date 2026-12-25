@@ -16,6 +16,7 @@ Uygulamayla birlikte dağıtılan parçalar ve lisans dosyaları.
 | BlockNote (core, react) | MPL 2.0 | `blocknote.txt` |
 | Tiptap | MIT | `tiptap.txt` |
 | ProseMirror | MIT | `prosemirror.txt` |
+| perfect-freehand | MIT | `perfect-freehand.txt` |
 | fractional-indexing | CC0 1.0 | `fractional-indexing.txt` |
 | Tauri, opener ve genel kısayol eklentileri | MIT veya Apache 2.0 | `tauri.txt` |
 | global-hotkey | MIT veya Apache 2.0 | `global-hotkey.txt` |

@@ -1,11 +1,9 @@
 import type { Json } from "../store/types";
 import { Opened, UnreadableContent } from "../store/opened";
+import { Steps } from "../store/steps";
 import { Calc } from "./calc";
 import { isSheets, readSheets, type Sheet, toStoredSheets } from "./model";
 import { type Area, areaOf, type Spot } from "./ref";
-
-/** Geri alınabilen en çok adım. */
-const STEPS = 100;
 
 /** Seçim: `from` başlanan hücre, `to` sürüklenen uç. */
 export interface Choice {
@@ -25,8 +23,7 @@ export class Book {
   active: string;
   version = 0;
   private readonly choices = new Map<string, Choice>();
-  private before: Step[] = [];
-  private after: Step[] = [];
+  private readonly steps = new Steps<Step>();
   private lastKey?: string;
   private readonly listeners = new Set<() => void>();
   private calculated?: { sheets: readonly Sheet[]; language: string; day: string; calc: Calc };
@@ -77,10 +74,7 @@ export class Book {
 
   /** Aynı `key` ile art arda gelen değişiklikler tek adımda geri alınır. */
   change(sheets: readonly Sheet[], { key, active, choice }: { key?: string; active?: string; choice?: Choice } = {}) {
-    if (!(key && key === this.lastKey)) {
-      this.before = [...this.before, this.step()].slice(-STEPS);
-      this.after = [];
-    }
+    if (!(key && key === this.lastKey)) this.steps.add(this.step());
     this.put({ sheets, active: active ?? this.active, choice: choice ?? this.choice });
     this.lastKey = key;
     this.onChange();
@@ -102,15 +96,14 @@ export class Book {
   }
 
   undo() {
-    this.travel(this.before, this.after);
+    this.travel("undo");
   }
   redo() {
-    this.travel(this.after, this.before);
+    this.travel("redo");
   }
-  private travel(from: Step[], to: Step[]) {
-    const next = from.pop();
+  private travel(side: "undo" | "redo") {
+    const next = this.steps.travel(side, this.step());
     if (!next) return;
-    to.push(this.step());
     this.put(next);
     this.onChange();
   }

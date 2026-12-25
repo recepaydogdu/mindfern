@@ -9,8 +9,8 @@ export abstract class Opened<T> {
   private readonly open = new Map<string, Promise<T>>();
   /** Okunması bitenler. */
   private readonly ready = new Map<string, T>();
-  /** Yanda açık duran sayfa. */
-  kept?: string;
+  /** Ekranda duran belgeler ve kaç yerde durdukları. */
+  private readonly held = new Map<string, number>();
 
   constructor(private readonly space: Workspace) {}
 
@@ -28,8 +28,18 @@ export abstract class Opened<T> {
     this.open.delete(id);
     this.open.set(id, opening);
     opening.catch(() => this.open.delete(id));
-    for (const old of [...this.open.keys()].slice(0, -KEPT)) if (old !== this.kept) this.open.delete(old);
+    for (const old of [...this.open.keys()].slice(0, -KEPT)) if (!this.held.has(old)) this.open.delete(old);
     return opening;
+  }
+
+  /** Belge ekranda durduğu sürece önbellekte kalır; iki yerde aynı belge gösterilir. */
+  hold(id: string): () => void {
+    this.held.set(id, (this.held.get(id) ?? 0) + 1);
+    return () => {
+      const left = this.held.get(id)! - 1;
+      if (left) this.held.set(id, left);
+      else this.held.delete(id);
+    };
   }
 
   async replace(id: string, content: Json) {

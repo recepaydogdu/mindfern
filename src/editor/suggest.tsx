@@ -1,6 +1,6 @@
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { SuggestionMenuController, type SuggestionMenuProps, useExtension } from "@blocknote/react";
-import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, GridNine, Plus, Presentation } from "@phosphor-icons/react";
+import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, GridNine, PenNib, Plus, Presentation } from "@phosphor-icons/react";
 import { type ReactNode, useContext, useEffect, useRef, type ReactElement } from "react";
 import { LanguageContext, type MessageKey, type Translate, useTranslate } from "../i18n";
 import { fold } from "../ui/Menu";
@@ -79,7 +79,7 @@ function SuggestList({ items, selectedIndex, onItemClick, loadingState }: Sugges
 
 type Source = (query: string) => Promise<Suggestion[]>;
 
-type Host = Pick<EditorHost, "linkable" | "createPage" | "createDatabase" | "createBoard" | "createSheet" | "openPage" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside">;
+type Host = Pick<EditorHost, "linkable" | "createPage" | "createDatabase" | "createBoard" | "createSheet" | "createInk" | "openPage" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside">;
 
 const DATABASES = [
   { view: "table", label: "block.databaseTable", words: "veritabanı tablo liste database table" },
@@ -191,6 +191,14 @@ export function Suggestions({ editor, host }: { editor: Editor; host: Host }) {
         putBlock(editor, { type: "page", props: { page } });
         host.openPage(page);
       },
+    },
+    {
+      id: "ink",
+      label: t("block.ink"),
+      group: t("editor.group.pages"),
+      icon: <PenNib />,
+      words: "el yazısı çizim kalem mürekkep elle handwriting ink draw pen sketch",
+      run: () => void putBlock(editor, { type: "ink", props: { page: host.createInk() } }),
     },
     ...(host.inside ? [] : DATABASES.map(describeDatabase)),
     ...FILE_KINDS.map(describeFile),

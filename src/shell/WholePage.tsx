@@ -26,6 +26,7 @@ export function WholePage<T extends object>({ page, opened, commands, tools, unt
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let current = true;
+    const release = opened.hold(page.id);
     opened.get(page.id).then(
       (found) => {
         if (current) setState(found);
@@ -37,6 +38,7 @@ export function WholePage<T extends object>({ page, opened, commands, tools, unt
     );
     return () => {
       current = false;
+      release();
     };
   }, [opened, page.id, tries]);
   return (

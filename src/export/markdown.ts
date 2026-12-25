@@ -1,5 +1,7 @@
 import type { StoredBlock, StoredContent, StoredInline } from "../editor/format";
 import { isArrow, isBoard, isBox, type Item, readItems } from "../board/model";
+import { toSvg } from "../ink/draw";
+import { bottomOf, type InkColor, isInk, type Pen, readInk } from "../ink/model";
 import { Calc, usedSize } from "../sheet/calc";
 import { isSheets, readSheets, type Sheet } from "../sheet/model";
 import { show } from "../sheet/value";
@@ -111,7 +113,7 @@ function write(blocks: StoredBlock[], places: Places): string {
     } else if (type === "table" && block.table) out = table(block, places);
     else if (type === "math") out = string("tex") && `$$\n${string("tex")}\n$$`;
     else if (type === "contents") out = "";
-    else if (type === "page" || type === "database") {
+    else if (type === "page" || type === "database" || type === "ink") {
       const path = places.page(string("page"));
       const title = escape(places.title(string("page")));
       out = path ? `[${title}](${address(path)})` : title;
@@ -218,6 +220,9 @@ interface Names {
   language: string;
 }
 
+/** Yazı rengi, resmi gösteren programda siyahtır; koyu temadaki açık renk beyaz kâğıtta görünmezdi. */
+const printed = (color: InkColor, pen: Pen) => (color === "text" ? "currentColor" : color.startsWith("#") ? color : getComputedStyle(document.documentElement).getPropertyValue(pen === "highlighter" ? `--marker-${color}` : `--tag-${color}-fill`).trim() || "currentColor");
+
 /** Her sekme bir tablo olur; formüllerin sonuçları yazılır. */
 function sheetsText(sheets: Sheet[], language: string): string {
   const calc = new Calc(sheets, language);
@@ -256,8 +261,14 @@ export async function toMarkdown(
   const synced = new Map<string, StoredBlock[]>();
   const boards = new Map<string, Item[]>();
   const books = new Map<string, Sheet[]>();
+  const drawings = new Map<string, string>();
   const blocksOf = async (id: string) => {
     const content = await space.content(id);
+    if (isInk(content)) {
+      const { strokes } = readInk(content);
+      if (strokes.length) drawings.set(id, toSvg(strokes, Math.max(100, bottomOf(strokes) + 20), printed));
+      return [];
+    }
     if (isSheets(content)) {
       books.set(id, readSheets(content.sheets, names.untitled));
       return [];
@@ -310,7 +321,10 @@ export async function toMarkdown(
             .join("\n")
         : "";
     const rows = page.kind === DATABASE ? rowsTable(rowsOf(space, page.id), resolveFields(space, page, names.language), names.name, names.language, places) : "";
-    const body = [about, rows, boardText(boards.get(page.id) ?? [], places), sheetsText(books.get(page.id) ?? [], names.language), write(blocks, places)].filter(Boolean).join("\n\n");
+    const drawing = drawings.get(page.id);
+    const picture = drawing && `${unique(used, `${names.files}/`, fileName(page.title, "drawing"), ".svg")}.svg`;
+    if (drawing && picture) texts.push({ path: picture, text: drawing });
+    const body = [about, rows, picture && `![](${address(relative(path, picture))})`, boardText(boards.get(page.id) ?? [], places), sheetsText(books.get(page.id) ?? [], names.language), write(blocks, places)].filter(Boolean).join("\n\n");
     texts.push({ path, text: `# ${escape(title(page.id))}\n${body && `\n${body}\n`}` });
   }
   return { texts, attachments: [...files].map(([id, path]) => ({ id, path })) };

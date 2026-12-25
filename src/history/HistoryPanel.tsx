@@ -7,6 +7,7 @@ import type { Json, Page, Version } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { timeAgo } from "../ui/time";
 import { BOARD, isBoard, readItems } from "../board/model";
+import { INK, isInk, readInk } from "../ink/model";
 import { isSheets, readSheets, type Sheet, SHEET } from "../sheet/model";
 import { show } from "../sheet/value";
 import { type Change, compare, compareWords, restoreBlock } from "./compare";
@@ -34,6 +35,7 @@ const NAMES: Record<string, MessageKey> = {
   "board-image": "board.image",
   "board-page": "board.page",
   "sheet-row": "sheet.row",
+  ink: "block.ink",
   button: "block.button",
 };
 
@@ -52,6 +54,8 @@ const MOST = 200;
 const asBlocks = (content: Json, language: Language): StoredContent | undefined =>
   isBoard(content)
     ? { v: 1, blocks: readItems(content.items).map(({ id, type, text, ...props }) => ({ id, type: `board-${type}`, ...(text && { content: [{ text }] }), props: props as unknown as Record<string, Json> })) }
+    : isInk(content)
+      ? { v: 1, blocks: [{ id: "ink", type: "ink", content: [{ text: `${readInk(content).strokes.length} ✎` }], props: readInk(content) as unknown as Record<string, Json> }] }
     : isSheets(content)
       ? { v: 1, blocks: readSheets(content.sheets, "").flatMap((sheet) => sheetRows(sheet, language)) }
       : ((content as unknown as StoredContent | null) ?? undefined);
@@ -130,7 +134,7 @@ export function HistoryPanel({ space, page, language, onRestore, onClose, resize
 
   const at = versions ? Math.max(0, chosen ? versions.findIndex((version) => version.id === chosen) : versions.length - 1) : 0;
   const version = versions?.[at];
-  const whole = page.kind === BOARD || page.kind === SHEET;
+  const whole = [BOARD, SHEET, INK].includes(page.kind);
   const old = useMemo(() => version && asBlocks(version.content, language), [version, language]);
   const readable = old?.v === 1 && Array.isArray(old.blocks);
   const changes = useMemo(

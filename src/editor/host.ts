@@ -43,6 +43,8 @@ export interface EditorHost {
   createDatabase: (view: "table" | "board" | "calendar") => string;
   /** Açık sayfanın altında boş bir tahta açar. */
   createBoard: () => string;
+  /** Sayfanın içinde duracak boş bir çizim. */
+  createInk: () => string;
   /** Sayfanın altına boş bir hesap tablosu. */
   createSheet: () => string;
   /** Az önce açılan alt sayfaya, adı yazılsın diye başlığından girer. */

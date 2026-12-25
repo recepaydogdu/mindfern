@@ -332,7 +332,7 @@ textarea.board-text,
   height: 18px;
 }
 
-.board-bar [aria-pressed="true"] {
+.board-bar [aria-pressed="true"]:is(*, :hover) {
   background: var(--ink);
   color: var(--on-ink);
 }
