@@ -702,6 +702,7 @@ body,
   background: none;
   color: var(--title-color);
   resize: none;
+  field-sizing: content;
   font: var(--title-weight) calc(var(--title-size) * var(--font-page-scale)) / var(--title-line) var(--font-page-title);
   letter-spacing: var(--title-spacing);
 }

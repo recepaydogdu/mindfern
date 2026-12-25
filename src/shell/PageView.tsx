@@ -80,6 +80,8 @@ export function TitleField({ page, commands, focus, onEnter }: { page: Page; com
     field.setSelectionRange(field.value.length, field.value.length);
   }, [focus]);
   useEffect(() => {
+    // Yeni sürümlerde yüksekliği CSS ayarlar (field-sizing); ölçmek yalnız eski macOS için.
+    if (globalThis.CSS?.supports?.("field-sizing", "content")) return;
     const field = title.current!;
     const fit = () => {
       field.style.height = "0";
