@@ -320,12 +320,12 @@ export class Commands {
   }
 
   /** Başka uygulamadan gelen sayfaları kenar çubuğunun sonuna, tek adımda geri alınacak biçimde ekler. */
-  bring(pages: readonly SeedPage[]): { roots: string[]; undo: Revert } {
+  bring(pages: readonly SeedPage[]): { roots: string[]; ids: ReadonlyMap<string, string>; undo: Revert } {
     const ids = new Map(pages.map((page) => [page.id, crypto.randomUUID() as string]));
     const now = Date.now();
-    const roots = pages.filter(({ parent }) => parent === null).map(({ id }) => ids.get(id)!);
+    const top = pages.filter(({ parent }) => parent === null);
     const last = this.space.children(null).at(-1)?.position ?? null;
-    const places = generateNKeysBetween(last, null, roots.length);
+    const places = generateNKeysBetween(last, null, top.length);
     let at = 0;
     const undo = this.run(
       pages.map(({ id, content: _, ...page }) => ({
@@ -344,7 +344,11 @@ export class Commands {
       })),
     );
     for (const { id, content } of pages) if (content) this.space.putContent(ids.get(id)!, swapIds(content, ids));
-    return { roots, undo };
+    // İçeriği yazmak sayfayı az önce düzenlenmiş gösterirdi; eski tarihi geri konur.
+    this.space.putPages(pages.flatMap(({ id, content, edited_at }) => (content && edited_at !== undefined ? [{ id: ids.get(id)!, set: { edited_at } }] : [])));
+    // Şablonlar ve eşzamanlı içerikler kenar çubuğunda görünmez.
+    const roots = top.filter(({ kind, template }) => kind !== SYNCED && !template).map(({ id }) => ids.get(id)!);
+    return { roots, ids, undo };
   }
 
   /** Sayfayı alt sayfalarıyla kopyalar; aralarındaki bağlantılar kopyaları gösterir. */

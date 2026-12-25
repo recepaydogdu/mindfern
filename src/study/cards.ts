@@ -151,6 +151,11 @@ export function saveProgress(space: Workspace, page: string, cards: Card[], prog
   space.putSetting(STUDY, Object.fromEntries(all));
 }
 
+/** Başka uygulamadan gelen kartların ilerlemesini ekler. */
+export function bringProgress(space: Workspace, brought: Record<string, PageProgress>) {
+  if (Object.keys(brought).length) space.putSetting(STUDY, { ...readStudy(space.setting(STUDY)), ...brought });
+}
+
 /** Bugün tekrar edilecek kartı olan sayfalar. */
 export function duePages(space: Workspace, today: string): { page: string; count: number }[] {
   return Object.entries(readStudy(space.setting(STUDY)))

@@ -1,8 +1,10 @@
 import type { Commands } from "../commands";
-import { type StoredBlock, type StoredContent } from "../editor/format";
-import { hasBlocks, swapIds } from "../templates/seed";
+import { swapIds } from "../templates/seed";
 import { backend, MAX_FILE_SIZE } from "../store/backend";
 import type { Json } from "../store/types";
+import type { Workspace } from "../store/workspace";
+import { DAILY_PARENT } from "../home/capture";
+import { bringProgress } from "../study/cards";
 import type { Haul, Skipped } from "./haul";
 import type { Source } from "./zip";
 
@@ -11,12 +13,14 @@ export interface Brought {
   roots: string[];
   pages: number;
   files: number;
+  /** Kenar notları. */
+  notes: number;
   skipped: Skipped[];
   undo: () => void;
 }
 
 /** Ekleri saklar, sonra bütün sayfaları tek adımda ekler. Saklanamayan ek yazıda boş yer bırakmaz. */
-export async function saveHaul(haul: Haul, commands: Commands, onProgress?: (done: number, all: number) => void): Promise<Brought> {
+export async function saveHaul(haul: Haul, space: Workspace, commands: Commands, onProgress?: (done: number, all: number) => void): Promise<Brought> {
   const ids = new Map<string, string>();
   const failed = new Set<string>();
   let done = 0;
@@ -34,14 +38,50 @@ export async function saveHaul(haul: Haul, commands: Commands, onProgress?: (don
     }
     onProgress?.(++done, haul.files.size);
   }
-  const without = (blocks: StoredBlock[]): StoredBlock[] =>
-    blocks.flatMap((block) => (failed.has(block.props?.file as string) ? [] : [block.children ? { ...block, children: without(block.children) } : block]));
+  const days = new Set(space.livePages().map(({ props }) => dayOf(props)));
   for (const page of haul.pages) {
-    if (!page.content) continue;
-    if (failed.size && hasBlocks(page.content)) page.content = { ...(page.content as unknown as StoredContent), blocks: without(page.content.blocks) } as unknown as Json;
-    if (ids.size) page.content = swapIds(page.content, ids);
+    if (failed.size) {
+      page.content = withoutFiles(page.content, failed);
+      page.props = withoutFiles(page.props, failed);
+      page.icon = withoutFiles(page.icon, failed);
+      page.cover = withoutFiles(page.cover, failed);
+    }
+    if (ids.size) {
+      page.content = swapIds(page.content, ids);
+      page.props = swapIds(page.props, ids);
+      page.icon = swapIds(page.icon, ids);
+      page.cover = swapIds(page.cover, ids);
+    }
+    // Aynı günün iki günlük sayfası olmaz; gelen, sıradan sayfa olarak kalır.
+    const day = dayOf(page.props);
+    if (day !== undefined && days.has(day)) {
+      const { day: _, ...rest } = page.props as Record<string, Json>;
+      page.props = rest;
+    }
   }
-  return { ...commands.bring(haul.pages), pages: haul.pages.length, files: ids.size, skipped: haul.skipped };
+  const { roots, ids: made, undo } = commands.bring(haul.pages);
+  if (haul.notes.length) {
+    space.saver.push(haul.notes.map(({ id, page, ...note }) => ({ op: "put", table: "comments", id, set: { ...note, page: made.get(page)! } })));
+  }
+  bringProgress(space, Object.fromEntries(Object.entries(haul.study).map(([page, progress]) => [made.get(page)!, progress])));
+  if (haul.daily && space.setting(DAILY_PARENT) === undefined) space.putSetting(DAILY_PARENT, made.get(haul.daily)!);
+  return { roots, undo, pages: haul.pages.length, files: ids.size, notes: haul.notes.length, skipped: haul.skipped };
+}
+
+const dayOf = (props: Json): Json | undefined => (typeof props === "object" && props !== null && !Array.isArray(props) ? props.day : undefined);
+/** Saklanamayan ekin bloğu, tahta öğesi, satır değeri ya da simgesi boş yer bırakmadan çıkar. */
+function withoutFiles(value: Json, failed: ReadonlySet<string>): Json {
+  const holds = (item: Json): boolean => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return false;
+    return failed.has(item.file as string) || (item.type !== "bookmark" && typeof item.props === "object" && holds(item.props!));
+  };
+  if (Array.isArray(value)) return value.filter((item) => !holds(item)).map((item) => withoutFiles(item, failed));
+  if (typeof value !== "object" || value === null) return value;
+  if (failed.has(value.file as string)) {
+    const { file: _, ...rest } = value;
+    return "url" in rest ? rest : null;
+  }
+  return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, withoutFiles(item, failed)]));
 }
 
 export const sourceOf = (file: File, path = file.webkitRelativePath || file.name): Source => ({

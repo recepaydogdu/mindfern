@@ -1,12 +1,14 @@
 import { generateNKeysBetween } from "fractional-indexing";
 import type { StoredBlock, StoredInline } from "../editor/format";
 import { newId } from "../database/model";
-import type { Json } from "../store/types";
+import type { Json, Note } from "../store/types";
+import type { PageProgress } from "../study/cards";
 import type { SeedPage } from "../templates/seed";
+import type { Target } from "./html";
 import type { Source } from "./zip";
 
 /** Dosyanın alınmama nedeni. */
-export type Reason = "type" | "empty" | "broken" | "tooBig" | "pdf" | "old" | "locked" | "missing" | "hidden" | "unused" | "backup" | "part";
+export type Reason = "type" | "empty" | "broken" | "tooBig" | "pdf" | "old" | "locked" | "missing" | "hidden" | "unused" | "backup" | "part" | "trashed" | "settings" | "routine" | "repeat" | "form" | "filter" | "version";
 export interface Skipped {
   path: string;
   reason: Reason;
@@ -27,6 +29,12 @@ export class Haul {
   readonly pages: SeedPage[] = [];
   readonly files = new Map<string, Attached>();
   readonly skipped: Skipped[] = [];
+  /** Kenar notları; sayfa kimlikleri buradaki sayfalarınkidir. */
+  readonly notes: Note[] = [];
+  /** Çalışma kartlarının ilerlemesi, sayfa sayfa. */
+  readonly study: Record<string, PageProgress> = {};
+  /** Günlük sayfaların altında durduğu sayfa. */
+  daily?: string;
   /** Üstü verilmeyen sayfaların konacağı yer. */
   home: string | null = null;
   private readonly last = new Map<string | null, string>();
@@ -150,3 +158,18 @@ export const plain = (items: StoredInline[] = []) => items.map((item) => ("text"
 
 /** Dosya adından sayfa adı. */
 export const titleFrom = (path: string) => path.split("/").at(-1)!.replace(/\.[^.]{1,8}$/, "").trim();
+
+/** Yazının içine gömülmüş dosya (`data:` adresi). */
+export function dataFile(href: string, haul: Haul): Target | undefined {
+  const found = /^data:([\w.+-]+\/[\w.+-]+)?((?:;[^,;]*)*),/i.exec(href);
+  if (!found) return undefined;
+  try {
+    const body = href.slice(found[0].length);
+    const bytes = /;base64/i.test(found[2]!) ? Uint8Array.from(atob(decodeURIComponent(body).replace(/\s+/g, "")), (char) => char.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(body));
+    const mime = found[1]?.toLowerCase() ?? "";
+    const name = `resim-${haul.files.size + 1}.${{ "image/jpeg": "jpg", "image/svg+xml": "svg" }[mime] ?? mime.split("/")[1] ?? "bin"}`;
+    return { file: haul.attach({ path: `data:${haul.files.size}/${name}`, size: bytes.length, read: async () => bytes }), name, size: bytes.length };
+  } catch {
+    return undefined;
+  }
+}

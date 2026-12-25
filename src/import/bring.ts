@@ -7,7 +7,8 @@ import type { Json } from "../store/types";
 import type { SeedPage } from "../templates/seed";
 import { fold } from "../ui/Menu";
 import { BadFile, readEvernote } from "./evernote";
-import { block, Haul, plain, setBlocks, titleFrom } from "./haul";
+import { block, dataFile, Haul, plain, setBlocks, titleFrom } from "./haul";
+import { isAppBackup, APP_BACKUP, appBackupIn, readAppBackup } from "./appBackup";
 import { type Links, readHtml, type Target } from "./html";
 import { type MarkdownLinks, readMarkdown, readText } from "./markdown";
 import { readDocx } from "./office/docx";
@@ -16,7 +17,7 @@ import { readXlsx } from "./office/xlsx";
 import { BadZip, decodeText, readZip, type Source, TooBig } from "./zip";
 
 /** Dosya seçme penceresinde görünen türler. */
-export const IMPORTED = ".md,.markdown,.txt,.zip,.enex,.docx,.xlsx,.xlsm,.pptx,.html,.htm,.csv,.tsv";
+export const IMPORTED = ".md,.markdown,.txt,.zip,.enex,.docx,.xlsx,.xlsm,.pptx,.html,.htm,.csv,.tsv,.json";
 
 const TYPES: Record<string, "markdown" | "text" | "html" | "table" | "docx" | "xlsx" | "pptx" | "evernote"> = {
   md: "markdown", markdown: "markdown", txt: "text", html: "html", htm: "html", csv: "table", tsv: "table",
@@ -47,6 +48,8 @@ export interface BringOptions {
 interface Box {
   name?: string;
   sources: Source[];
+  /** Tek başına seçilmiş uygulama yedeği. */
+  backup?: unknown;
 }
 
 /** Seçilen dosyaları okuyup kaydedilmeye hazır sayfalara çevirir. Hiçbir dosya değiştirilmez. */
@@ -69,6 +72,10 @@ export async function bring(chosen: Source[], options: BringOptions): Promise<Ha
       } catch (error) {
         haul.skip(source.path, reasonOf(error));
       }
+    } else if (endOf(source.path) === "json") {
+      const backup = await appBackupIn(source);
+      if (backup) boxes.push({ sources: [source], backup });
+      else haul.skip(source.path, "type");
     } else loose.push(source);
   }
   for (const [name, sources] of folders) boxes.push({ name, sources });
@@ -76,7 +83,13 @@ export async function bring(chosen: Source[], options: BringOptions): Promise<Ha
   const all = boxes.reduce((sum, { sources }) => sum + sources.length, 0);
   let done = 0;
   for (const box of boxes) {
-    await readBox(box, haul, options, () => options.onProgress?.(Math.min(++done, all), all));
+    const inside = box.sources.find(({ path }) => APP_BACKUP.test(path));
+    const backup = box.backup ?? (inside && (await appBackupIn(inside)));
+    if (isAppBackup(backup)) {
+      await readAppBackup(backup, box.name, box.sources, haul, options.language);
+      done += box.sources.length;
+      options.onProgress?.(done, all);
+    } else await readBox(box, haul, options, () => options.onProgress?.(Math.min(++done, all), all));
   }
   return haul;
 }
@@ -373,20 +386,6 @@ function join(folder: string, path: string): string {
 function firstHeading(text: string): string | undefined {
   const body = text.replace(/^\uFEFF/, "").replace(/^---\r?\n[^]*?\r?\n(?:---|\.\.\.)\s*(?:\r?\n|$)/, "").trimStart();
   return /^#\s+\S.*/.exec(body)?.[0] ?? /^\S.*\r?\n=+\s*(?=\r?\n|$)/.exec(body)?.[0];
-}
-
-function dataFile(href: string, haul: Haul): Target | undefined {
-  const found = /^data:([\w.+-]+\/[\w.+-]+)?((?:;[^,;]*)*),/i.exec(href);
-  if (!found) return undefined;
-  try {
-    const body = href.slice(found[0].length);
-    const bytes = /;base64/i.test(found[2]!) ? Uint8Array.from(atob(decodeURIComponent(body).replace(/\s+/g, "")), (char) => char.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(body));
-    const mime = found[1]?.toLowerCase() ?? "";
-    const name = `resim-${haul.files.size + 1}.${{ "image/jpeg": "jpg", "image/svg+xml": "svg" }[mime] ?? mime.split("/")[1] ?? "bin"}`;
-    return { file: haul.attach({ path: `data:${haul.files.size}/${name}`, size: bytes.length, read: async () => bytes }), name, size: bytes.length };
-  } catch {
-    return undefined;
-  }
 }
 
 function pageHtml(text: string, title: string, links: Links): StoredBlock[] {

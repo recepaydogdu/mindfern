@@ -8,7 +8,7 @@ import type { Source } from "../import/zip";
 import { chooseFiles } from "../ui/files";
 import { Layer } from "../ui/Layer";
 
-const GUIDES = ["notion", "obsidian", "evernote", "office"] as const;
+const GUIDES = ["backup", "notion", "obsidian", "evernote", "office"] as const;
 
 interface Props {
   language: Language;
@@ -101,6 +101,7 @@ export function ImportBox({ language, onBring, onOpen, onClose }: Props) {
         <>
           <p role="status" className="transfer-result">
             {brought.pages ? t("import.brought", { pages: number(brought.pages), files: number(brought.files) }) : t("import.nothing")}
+            {brought.notes > 0 && ` ${t("import.notes", { count: number(brought.notes) })}`}
           </p>
           {brought.skipped.length > 0 && (
             <>

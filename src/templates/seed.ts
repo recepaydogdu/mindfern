@@ -5,7 +5,7 @@ import type { Json, Page } from "../store/types";
 import { SYNCED, type Workspace } from "../store/workspace";
 
 /** Şablonun bir sayfası. Kimliği yalnız şablonun içinde geçerlidir; açılırken yenisini alır. */
-export type SeedPage = Pick<Page, "id" | "kind" | "title" | "icon" | "cover" | "parent" | "position" | "props" | "fields" | "views" | "style" | "template"> & Partial<Pick<Page, "created_at" | "edited_at">> & { content: Json };
+export type SeedPage = Pick<Page, "id" | "kind" | "title" | "icon" | "cover" | "parent" | "position" | "props" | "fields" | "views" | "style" | "template"> & Partial<Pick<Page, "created_at" | "edited_at" | "pinned" | "locked">> & { content: Json };
 /** Kendi sayfaları, veritabanları ve yazılarıyla taşınabilen şablon. İlk sayfa şablonun kendisidir. */
 export interface Seed {
   pages: SeedPage[];

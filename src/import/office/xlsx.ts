@@ -102,7 +102,7 @@ function clockText(days: number): string {
 }
 
 /** Hesaplayabildiğimiz formül; değilse `undefined`. */
-function readFormula(text: string, tabs: ReadonlySet<string>, language: string): string | undefined {
+export function readFormula(text: string, tabs: ReadonlySet<string>, language: string): string | undefined {
   const english = `=${text.replace(/_xlfn\.(_xlws\.)?/g, "").trim()}`;
   let node: Node;
   try {

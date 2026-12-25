@@ -326,10 +326,10 @@ const FUNCTIONS = table<Func>({
     },
   },
   datebetween: {
-    takes: [3, 3],
+    takes: [2, 3],
     kind: "number",
     run: ([a, b, unit], env) => {
-      const [x, y, name] = [toMoment(a), toMoment(b), unitOf(toText(unit, env))];
+      const [x, y, name] = [toMoment(a), toMoment(b), unit === undefined ? "day" : unitOf(toText(unit, env))];
       return x && y && name ? between(x, y, name) : undefined;
     },
   },
