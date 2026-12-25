@@ -37,7 +37,7 @@ const MOVED: [&str; 8] = [
 ];
 
 /// Listede olmayan ayar yalnız kendi alanında geçerlidir.
-const SHARED_SETTINGS: [&str; 31] = [
+const SHARED_SETTINGS: [&str; 33] = [
     "language",
     "clock",
     "week",
@@ -66,6 +66,8 @@ const SHARED_SETTINGS: [&str; 31] = [
     "backup",
     "welcomed",
     "samples",
+    "updates",
+    "seenVersion",
     "peekWidth",
     "panelWidth",
     "sideWidth",

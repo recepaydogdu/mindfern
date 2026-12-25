@@ -1,4 +1,4 @@
-import { CalendarBlank, CaretDown, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
+import { ArrowsClockwise, CalendarBlank, CaretDown, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
 import { type ComponentProps, useState } from "react";
 import { useTranslate } from "../i18n";
 import { type Drag, PageTree } from "./PageTree";
@@ -40,13 +40,15 @@ interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" |
   onTrash: () => void;
   trashOpen: boolean;
   onSettings: () => void;
+  /** Bulunan yeni sürüm; basınca ayarlardaki yeri açılır. */
+  update?: { version: string; ready: boolean; open: () => void };
   profile: Profile;
   hidden: ReadonlySet<SidebarPart>;
   view: SidebarView;
   language: Language;
 }
 
-export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, onAddNew, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, profile, hidden, view, language, ...tree }: Props) {
+export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, onAddNew, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, update, profile, hidden, view, language, ...tree }: Props) {
   const t = useTranslate();
   const [drag, setDrag] = useState<Drag>();
   const [adding, setAdding] = useState<Anchor>();
@@ -176,6 +178,12 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
           <Trash aria-hidden />
           {t("trash.title")}
         </button>
+        )}
+        {update && (
+          <button type="button" className="row icon-row sidebar-update" onClick={update.open}>
+            <ArrowsClockwise aria-hidden />
+            {t(update.ready ? "updates.sidebarReady" : "updates.sidebar", { version: update.version })}
+          </button>
         )}
         {profile.name ? (
           <button type="button" className="sidebar-me" aria-label={`${profile.name}, ${t("settings.title")}`} title={t("settings.title")} onClick={onSettings}>

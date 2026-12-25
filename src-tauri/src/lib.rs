@@ -23,6 +23,8 @@ mod quick;
 pub mod speech;
 pub mod store;
 
+mod updates;
+
 use commands::Data;
 use tauri::{Manager, RunEvent, WindowEvent};
 
@@ -30,6 +32,8 @@ use tauri::{Manager, RunEvent, WindowEvent};
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Updates::default())
         .manage(quick::Before::default())
         .manage(notices::Answers::default())
         .manage(print::Papers::default())
@@ -180,6 +184,9 @@ pub fn run() {
             window_show,
             window_fullscreen,
             window_hide,
+            updates::update_check,
+            updates::update_load,
+            updates::update_install,
             leaving::quit,
             leaving::quit_stay,
             menu::edit_action,

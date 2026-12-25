@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Keymap } from "../actions/keys";
@@ -37,6 +37,16 @@ export const system = {
   quit: () => invoke<void>("quit"),
   /** Kayıt yazılamadı: dışarıdan gelen çıkış isteği geri çevrilir. */
   stay: () => invoke<void>("quit_stay"),
+  /** Yeni sürüm: sorma, indirme ve kurup yeniden açma ayrı adımlardır. */
+  updates: {
+    check: () => invoke<{ version: string; changes: unknown } | null>("update_check"),
+    load: (progress: (percent: number) => void) => {
+      const channel = new Channel<number>();
+      channel.onmessage = progress;
+      return invoke<void>("update_load", { progress: channel });
+    },
+    install: () => invoke<void>("update_install"),
+  },
   /** Her yerden çalışan hızlı not tuşu; `null` kaldırır. */
   quickKey: (shortcut: string | null) => invoke<void>("quick_key", { shortcut }),
   quickToggle: () => invoke<void>("quick_toggle"),

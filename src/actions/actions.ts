@@ -3,6 +3,7 @@ import { type Combo, codeOf, isCombo, isReserved, type Keymap, sameCombo } from 
 
 export type ActionId =
   | "settings"
+  | "updates"
   | "quit"
   | "newPage"
   | "quickNote"
@@ -52,6 +53,7 @@ interface Action {
 
 export const ACTIONS: Record<ActionId, Action> = {
   settings: { label: "action.settings", keys: [{ char: "," }] },
+  updates: { label: "action.updates", keys: [] },
   quit: { label: "action.quit", keys: [{ char: "q" }], fixed: true },
   newPage: { label: "action.newPage", keys: [{ char: "n" }] },
   // Başka uygulamadayken de çalışır.

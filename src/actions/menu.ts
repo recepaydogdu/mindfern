@@ -21,7 +21,7 @@ const native = (name: NativeName): Entry => ({ native: name, label: `menu.${name
 const MENUS: { title: MessageKey; items: Entry[] }[] = [
   {
     title: "menu.app",
-    items: [native("about"), "-", "settings", "-", native("hide"), native("hideOthers"), native("showAll"), "-", "quit"],
+    items: [native("about"), "updates", "-", "settings", "-", native("hide"), native("hideOthers"), native("showAll"), "-", "quit"],
   },
   { title: "menu.file", items: ["newPage", "quickNote", "today", "newBoard", "newSheet", "newVoice", "newTab", "search", "-", "import", "export", "print", "-", "closeTab", "closeWindow"] },
   {

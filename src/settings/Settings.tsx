@@ -1,4 +1,4 @@
-import { Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, Plant, PlayCircle, PlugsConnected, User, X } from "@phosphor-icons/react";
+import { ArrowsClockwise, Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, Plant, PlayCircle, PlugsConnected, User, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useEffect, useRef, useState, Fragment } from "react";
 import packageInfo from "../../package.json";
@@ -20,9 +20,10 @@ import { ASSISTANT_KEYS, AssistantSettings, type AssistantSettingsProps } from "
 import { VOICE_KEYS, VoiceSettings, type VoiceSettingsProps } from "./VoiceSettings";
 import { SPACE_KEYS, SpaceSettings, type SpaceSettingsProps } from "../spaces/SpaceSettings";
 import { Licenses } from "./Licenses";
+import { UPDATE_KEYS, UpdateSettings, type UpdateSettingsProps } from "../updates/UpdateSettings";
 import { Storage, STORAGE_KEYS, type StorageProps } from "./Storage";
 
-export type Tab = "spaces" | "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "assistant" | "mcp" | "backup" | "profile";
+export type Tab = "spaces" | "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "assistant" | "mcp" | "backup" | "profile" | "updates";
 
 /** Sekmeler ve aramada bulunabilmeleri için içlerindeki ayarların adları. */
 const GROUPS = ["app", "notes", "links"] as const;
@@ -32,6 +33,7 @@ const TABS: { id: Tab; group: (typeof GROUPS)[number]; icon: typeof Palette; lab
   { id: "pages", group: "app", icon: Files, label: "settings.pages", contents: PAGES_KEYS },
   { id: "shortcuts", group: "app", icon: Keyboard, label: "settings.shortcuts", contents: ACTION_IDS.map((id) => ACTIONS[id].label) },
   { id: "notices", group: "app", icon: Bell, label: "notices.title", contents: NOTICE_KEYS },
+  { id: "updates", group: "app", icon: ArrowsClockwise, label: "updates.title", contents: UPDATE_KEYS },
   { id: "spaces", group: "notes", icon: CirclesThree, label: "spaces.title", contents: SPACE_KEYS },
   { id: "storage", group: "notes", icon: HardDrives, label: "storage.title", contents: STORAGE_KEYS },
   { id: "backup", group: "notes", icon: ClockCounterClockwise, label: "backup.title", contents: BACKUP_KEYS },
@@ -56,13 +58,14 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   voice: VoiceSettingsProps;
   assistant: AssistantSettingsProps;
   mcp: ConnectedAppsProps;
+  updates: UpdateSettingsProps;
   profile: ComponentProps<typeof ProfileSettings>;
   /** "Mindfern'i tanı" sahnelerini açar. */
   onMeet: () => void;
   onClose: () => void;
 }
 
-export function Settings({ first = "appearance", spaces, appearance, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, profile, onMeet, onClose, ...shortcutProps }: Props) {
+export function Settings({ first = "appearance", spaces, appearance, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, updates, profile, onMeet, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>(first);
   const [query, setQuery] = useState("");
@@ -168,6 +171,7 @@ export function Settings({ first = "appearance", spaces, appearance, pages, back
           {shown === "voice" && <VoiceSettings {...voice} />}
           {shown === "assistant" && <AssistantSettings {...assistant} />}
           {shown === "mcp" && <ConnectedApps {...mcp} />}
+          {shown === "updates" && <UpdateSettings {...updates} />}
           {shown === "backup" && <Backup {...backup} />}
           {shown === "profile" && <ProfileSettings {...profile} />}
           {shown === "shortcuts" && <ShortcutList {...shortcutProps} />}

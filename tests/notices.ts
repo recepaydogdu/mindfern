@@ -41,6 +41,7 @@ export const fakeMachine = () => ({
     addToFile: vi.fn(async (_: string): Promise<string | null> => null),
     snippet: vi.fn(async () => "{}"),
   },
+  updates: { check: vi.fn(async (): Promise<{ version: string; changes: unknown } | null> => null), load: vi.fn(async (_: (percent: number) => void) => {}), install: vi.fn(async () => {}) },
   login: { state: vi.fn(async () => "off" as LoginState), set: vi.fn(async (on: boolean): Promise<LoginState> => (on ? "on" : "off")), settings: vi.fn(async () => {}) },
   place: {
     info: vi.fn(async (): Promise<PlaceInfo> => ({ path: "/notlar", moved: false, database: 2_000_000, files: 500_000, file_count: 3, backups: 1_000_000 })),

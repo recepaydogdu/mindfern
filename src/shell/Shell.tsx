@@ -150,6 +150,10 @@ import { SpaceMark } from "../spaces/SpaceMark";
 import { type Arrival, arrival, leaveFor, spaceName, type Spaces } from "../spaces/spaces";
 import { Sidebar } from "./Sidebar";
 import { useLogin } from "./useLogin";
+import packageInfo from "../../package.json";
+import { RELEASES } from "../updates/UpdateSettings";
+import { changesOf } from "../updates/news";
+import { SEEN_VERSION, UPDATES, useUpdates } from "../updates/useUpdates";
 import { countPages } from "./countPages";
 import { readRegion, setRegion } from "../i18n/region";
 import { MAIL, mailAddress, readMail } from "../settings/mail";
@@ -822,6 +826,24 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     return system.showWindow();
   };
 
+  const updatesOn = space.setting(UPDATES) !== false;
+  const updates = useUpdates(system, updatesOn, async () => {
+    settleSheets();
+    await voice.recorder.finish();
+    if (!(await space.saver.flush())) return false;
+    if (space.setting(BACKUP) !== false) await backend.backUp().catch((error) => console.error("Güncellemeden önce yedek alınamadı", error));
+    return true;
+  });
+  const showUpdates = () => setOverlay({ name: "settings", first: "updates" });
+  useEffect(() => {
+    const { version } = packageInfo;
+    const seen = space.setting(SEEN_VERSION);
+    if (seen === version) return;
+    space.putSetting(SEEN_VERSION, version);
+    // İlk kurulumda söylenecek bir yenilik yoktur.
+    if (seen && changesOf(version, language).length) setToast({ text: t("updates.done", { version }), action: { label: t("updates.what"), run: showUpdates } });
+  }, []);
+
   /** Kendi görünümü olan, bütün kâğıdı kaplayan sayfalar. */
   const isWhole = (kind: string) => [BOARD, SHEET, INK].includes(kind);
   /** Sunulan ve çalışılan sayfa: yazılan yer yandaysa oradaki. */
@@ -849,6 +871,10 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   };
   const run: Record<ActionId, () => void> = {
     settings: () => setOverlay({ name: "settings" }),
+    updates: () => {
+      showUpdates();
+      updates.check();
+    },
     quit: () => void voice.recorder.finish().then(() => leave(system.quit)),
     newPage: () => {
       setOverlay(undefined);
@@ -1766,6 +1792,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               onTrash={() => goTo(TRASH)}
               trashOpen={place === TRASH}
               onSettings={run.settings}
+              update={updates.state.found && { version: updates.state.found.version, ready: updates.state.step === "ready", open: showUpdates }}
               profile={readProfile(space.setting(PROFILE))}
               hidden={readHidden(space.setting(SIDEBAR_HIDDEN))}
               view={readSidebarView(space.setting(SIDEBAR_VIEW))}
@@ -2262,6 +2289,13 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           profile={{
             profile: readProfile(space.setting(PROFILE)),
             onProfile: (change) => space.putSetting(PROFILE, JSON.parse(JSON.stringify({ ...readProfile(space.setting(PROFILE)), ...change })) as NonNullable<Json>),
+          }}
+          updates={{
+            language,
+            updates,
+            auto: updatesOn,
+            onAuto: (on) => space.putSetting(UPDATES, on),
+            onPast: () => void system.openUrl(RELEASES),
           }}
           storage={{
             language,

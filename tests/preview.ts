@@ -155,6 +155,8 @@ mockIPC(
       };
     if (command === "space_look") return { pages: [], tasks: [], settings: id === "okul" ? { access: { on: true } } : {} };
     if (command.startsWith("assistant_")) return assistant(command, (args ?? {}) as never);
+    if (command === "update_check") return later(500).then(() => (query.has("update") ? { version: "9.9.0", changes: { tr: ["Takvimde hafta görünümü.", "Hesap tablosu daha hızlı açılıyor."], en: ["Week view in the calendar.", "Spreadsheets open faster."] } } : null));
+    if (command === "update_load") return (async () => { for (let i = 0; i <= 100; i += 10) { (args as { progress: { onmessage: (n: number) => void } }).progress.onmessage(i); await later(150); } })();
     if (command === "keymap") return US_KEYMAP;
     if (command === "page_content") return id === "walk" ? WALK : null;
     if (command === "page_start") return STARTS[id!] ?? [];
