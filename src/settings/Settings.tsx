@@ -18,6 +18,7 @@ import { ConnectedApps, type ConnectedAppsProps, MCP_KEYS } from "./ConnectedApp
 import { PLUG_KEYS } from "../plugs/PlugSettings";
 import { ASSISTANT_KEYS, AssistantSettings, type AssistantSettingsProps } from "../assistant/AssistantSettings";
 import { VOICE_KEYS, VoiceSettings, type VoiceSettingsProps } from "./VoiceSettings";
+import { Licenses } from "./Licenses";
 import { Storage, STORAGE_KEYS, type StorageProps } from "./Storage";
 
 export type Tab = "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "assistant" | "mcp" | "backup" | "profile";
@@ -60,6 +61,7 @@ export function Settings({ first = "appearance", appearance, pages, backup, noti
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>(first);
   const [query, setQuery] = useState("");
+  const [licenses, setLicenses] = useState(false);
   /** Aramadan seçilen ayar; sekmesi açılınca satırına gidilir. */
   const [wanted, setWanted] = useState<{ label: string }>();
   const body = useRef<HTMLElement>(null);
@@ -132,7 +134,12 @@ export function Settings({ first = "appearance", appearance, pages, backup, noti
           })}
           {tabs.length === 0 && <p role="status">{t("menu.noResults")}</p>}
         </nav>
-        <footer>{t("settings.version", { version: packageInfo.version })}</footer>
+        <footer>
+          {t("settings.version", { version: packageInfo.version })}
+          <button type="button" onClick={() => setLicenses(true)}>
+            {t("licenses.title")}
+          </button>
+        </footer>
       </aside>
       <section ref={body}>
         <button type="button" className="icon-button settings-close" aria-label={t("dialog.close")} onClick={onClose}>
@@ -154,6 +161,7 @@ export function Settings({ first = "appearance", appearance, pages, backup, noti
           {shown === "shortcuts" && <ShortcutList {...shortcutProps} />}
         </Section>
       </section>
+      {licenses && <Licenses onClose={() => setLicenses(false)} />}
     </Layer>
   );
 }

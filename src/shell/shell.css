@@ -2629,3 +2629,86 @@ textarea.settings-field {
 .sidebar .note-row:is(:hover, [aria-current]) :is(span, small) {
   color: inherit;
 }
+
+.settings footer button {
+  display: block;
+  padding: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.settings footer button:hover {
+  color: var(--ink);
+}
+
+/* Açık kaynak lisansları */
+.licenses[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(720px, calc(100vw - 48px));
+  height: min(640px, calc(100vh - 48px));
+  padding: 26px 28px 0;
+}
+
+.licenses :is(h2, p) {
+  margin: 0;
+}
+
+.licenses > p {
+  color: var(--text-2);
+}
+
+.licenses ul {
+  flex: 1;
+  min-height: 0;
+  padding: 0 0 24px;
+  margin: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.licenses li {
+  border-bottom: 1px solid var(--line);
+}
+
+.licenses li > button {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 4px;
+  background: none;
+  text-align: start;
+}
+
+.licenses li > button:hover {
+  color: var(--ink);
+}
+
+.licenses li > button span {
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.licenses li p {
+  padding: 0 4px;
+  color: var(--text-2);
+  user-select: text;
+}
+
+.licenses pre {
+  max-height: 300px;
+  padding: 12px;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--wash);
+  font: 12px/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  user-select: text;
+}

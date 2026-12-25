@@ -33,4 +33,5 @@ Uygulamayla birlikte dağıtılan parçalar ve lisans dosyaları.
 | multilingual-e5-small modeli, janusz-bit'in GGUF çevirisi (uygulamayla gelmez, istenirse iner) | MIT | `e5-model.txt` |
 | Whisper large-v3-turbo modeli (uygulamayla gelmez, istenirse iner) | MIT | `whisper-model.txt` |
 
-Rust bağımlılıklarının tam dökümü yayımdan önce çıkarılacak.
+Uygulamadaki tam liste `src/settings/licenses.json` dosyasındadır. `npm run licenses` paketlerin kendi lisans
+dosyalarından ve bu klasörden üretir; paketler değişince yeniden çalıştırılır.
