@@ -179,7 +179,7 @@ type Overlay =
   | { name: "welcome" | "tour" }
   | { name: "import"; next?: Overlay }
   | { name: "export"; id: string }
-  | { name: "menu" | "pageMenu" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
+  | { name: "menu" | "pageMenu" | "show" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
   | { name: "search" | "week" }
   | { name: "plan"; plan: Planned[] }
   | { name: "present" | "prompter" | "study"; id: string }
@@ -881,7 +881,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     addEventListener("keydown", pressed, true);
     return () => removeEventListener("keydown", pressed, true);
   }, []);
-  const spec = menuSpec(t, shortcuts, keymap, enabled);
+  const spec = menuSpec(t, shortcuts, keymap, enabled, language);
   const menus = JSON.stringify(recording ? spec.map((menu) => ({ ...menu, items: [] })) : spec);
   useEffect(() => void system.setMenu(JSON.parse(menus)).catch((e) => console.error("Menü kurulamadı", e)), [menus, system]);
   useLayoutEffect(
@@ -1218,6 +1218,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   }, [space, openId]);
 
   /** Sayfanın sağ üstündeki menü görünümü de değiştirir; ağaçtaki kısa olandır. */
+  const keysOf = (id: ActionId) => {
+    const combo = shortcuts[id];
+    return combo ? formatCombo(combo, keymap, language) : undefined;
+  };
   const pageMenu = (id: string, anchor: Anchor, full: boolean): MenuItem[] => {
     const { icon, cover, style, locked, pinned, kind } = space.page(id)!;
     const { small, wide } = readStyle(style);
@@ -1263,7 +1267,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     ];
     return [
       ...(full && !locked ? (isWhole(kind) ? look.slice(0, 1) : look) : []),
-      ...(id === side?.id ? [] : [{ id: "beside", icon: <SquareSplitHorizontal />, label: t("page.openBeside"), run: () => openBeside(id) }]),
+      ...(id === side?.id ? [] : [{ id: "beside", icon: <SquareSplitHorizontal />, label: t("page.openBeside"), keys: full ? keysOf("openBeside") : undefined, run: () => openBeside(id) }]),
       { id: "tab", icon: <Browsers />, label: t("page.openTab"), run: () => openInTab(id) },
       { id: "add", icon: <Plus />, label: t("page.addInside"), run: () => create(id) },
       ...(full || locked ? [] : names),
@@ -1289,11 +1293,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       ...(full && kind === "page"
         ? [
             "-" as const,
-            { id: "present", icon: <PresentationChart />, label: t("action.present"), run: () => setOverlay({ name: "present", id }) },
-            { id: "prompter", icon: <MonitorPlay />, label: t("action.prompter"), run: () => setOverlay({ name: "prompter", id }) },
-            { id: "study", icon: <Cards />, label: t("action.study"), run: () => setOverlay({ name: "study", id }) },
-            { id: "focus", icon: <ArrowsInSimple />, label: t("action.focusMode"), checked: focused, run: run.focusMode },
-            { id: "timer", icon: <TimerIcon />, label: t("action.timer"), checked: !!timer, run: run.timer },
+            { id: "focus", icon: <ArrowsInSimple />, label: t("action.focusMode"), keys: keysOf("focusMode"), checked: focused, run: run.focusMode },
+            { id: "show", icon: <PresentationChart />, label: t("page.show"), run: () => setOverlay({ name: "show", id, anchor }) },
             "-" as const,
           ]
         : []),
@@ -1322,6 +1323,13 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       { id: "trash", icon: <Trash />, label: t("page.trash"), danger: true, run: () => trash(id) },
     ];
   };
+  /** Sayfa menüsünden açılan ikinci liste; seyrek kullanılanlar asıl menüyü uzatmaz. */
+  const showMenu = (id: string): MenuItem[] => [
+    { id: "present", icon: <PresentationChart />, label: t("action.present"), keys: keysOf("present"), run: () => setOverlay({ name: "present", id }) },
+    { id: "prompter", icon: <MonitorPlay />, label: t("action.prompter"), keys: keysOf("prompter"), run: () => setOverlay({ name: "prompter", id }) },
+    { id: "study", icon: <Cards />, label: t("action.study"), keys: keysOf("study"), run: () => setOverlay({ name: "study", id }) },
+    { id: "timer", icon: <TimerIcon />, label: t("action.timer"), keys: keysOf("timer"), checked: !!timer, run: run.timer },
+  ];
   const rowMenu = (id: string): MenuItem[] => {
     const row = space.page(id)!;
     const locked = space.parentOf(row) !== null && space.page(row.parent!)!.locked;
@@ -1416,9 +1424,9 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const closeOverlay = useCallback(() => setOverlay(undefined), []);
   const closeToast = useCallback(() => setToast(undefined), []);
   const hint = (id: ActionId) => {
-    const combo = shortcuts[id];
+    const keys = keysOf(id);
     const label = t(ACTIONS[id].label);
-    return combo ? `${label} ${formatCombo(combo, keymap, language)}` : label;
+    return keys ? `${label} ${keys}` : label;
   };
   const sidebarButton = (
     <button
@@ -1473,12 +1481,12 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         {pane.tools}
         {above.length > 0 && (
           <nav className="trail" aria-label={t("page.trail")}>
-            {above.map(({ id, title }) => (
+            {above.map(({ id, title }, i) => (
               <Fragment key={id}>
+                {i > 0 && <span aria-hidden>/</span>}
                 <button type="button" data-page-link={id} onClick={() => goTo(id)}>
                   {title || t("page.untitled")}
                 </button>
-                <span aria-hidden>/</span>
               </Fragment>
             ))}
           </nav>
@@ -2115,6 +2123,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       {overlay?.name === "rowMenu" && overlayPage && (
         <Menu label={t("page.menu")} items={rowMenu(overlay.id)} anchor={overlay.anchor} onClose={closeOverlay} />
       )}
+      {overlay?.name === "show" && overlayPage && <Menu key="show" label={t("page.show")} items={showMenu(overlay.id)} anchor={overlay.anchor} onClose={closeOverlay} />}
       {overlay?.name === "font" && overlayPage && (
         <Menu
           key="font"

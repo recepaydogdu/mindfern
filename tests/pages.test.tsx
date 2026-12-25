@@ -250,7 +250,7 @@ describe("ekranda", () => {
     expect(row(a)).toBeNull();
     expect(box.textContent).toContain("“Elma” çöpe taşındı");
     expect(document.body.querySelector("textarea")).toBeNull();
-    await click("Geri Al");
+    await click("Geri al");
     expect(document.body.querySelector("textarea")?.value).toBe("Elma");
     await act(async () => void made.commands.trashPage(a));
     expect(box.textContent).toContain("Bu sayfa çöpte");

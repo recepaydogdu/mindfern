@@ -1,7 +1,7 @@
 import { CaretRight, DotsThree, Plus } from "@phosphor-icons/react";
 import { type CSSProperties, type KeyboardEvent, memo, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useVisible } from "../database/parts";
+import { useReveal, useVisible } from "../database/parts";
 import { useTranslate } from "../i18n";
 import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
@@ -60,6 +60,7 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu, part, l
   useEffect(() => () => cancelDrag.current?.(), []);
 
   const tabStop = [focusId, openId].find((id) => nodes.some((n) => n.page.id === id)) ?? nodes[0]?.page.id;
+  useReveal(list, nodes.findIndex((node) => node.page.id === openId), nodes.length, openId);
   const seen = useVisible(list, nodes.length, undefined, "[data-scroll]");
   const { from, to } = nodes.length > MOST_DRAWN ? seen : { from: 0, to: nodes.length };
   // Klavyenin durduğu satır görünmese de çizilir; yoksa odak kaybolur, ağaca Tab ile girilemez.

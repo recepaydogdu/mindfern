@@ -58,12 +58,19 @@ const MENUS: { title: MessageKey; items: Entry[] }[] = [
   { title: "menu.window", items: [native("minimize"), native("maximize"), "-", "nextTab", "previousTab"] },
 ];
 
+const SMALL = new Set(["ve", "veya", "ile", "and", "or", "in", "of", "to"]);
+
+/** Uygulamada yalnız ilk harf büyüktür; macOS menüsünde ise sözcükler büyük harfle başlar. */
+export const titleCase = (label: string, language: string) =>
+  label.replace(/\S+/g, (word, at: number) => (at > 0 && SMALL.has(word) ? word : word[0]!.toLocaleUpperCase(language) + word.slice(1)));
+
 /** Yerel menünün Rust'a gönderilen tanımı. */
 export function menuSpec(
   t: (key: MessageKey) => string,
   shortcuts: Shortcuts,
   keymap: Keymap,
   enabled: (id: ActionId) => boolean,
+  language: string,
 ) {
   return MENUS.map(({ title, items }) => ({
     title: t(title),
@@ -75,7 +82,7 @@ export function menuSpec(
       return {
         type: "command",
         id: item,
-        label: t(ACTIONS[item].label),
+        label: titleCase(t(ACTIONS[item].label), language),
         enabled: enabled(item),
         shortcut: combo && key ? { ...combo, key } : null,
       };

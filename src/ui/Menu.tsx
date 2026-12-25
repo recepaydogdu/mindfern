@@ -10,6 +10,8 @@ export type MenuItem =
       label: string;
       /** Aynı adlı satırları ayırmaya yarayan soluk yazı. */
       detail?: string;
+      /** Aynı işi yapan kısayol, ekranda yazıldığı gibi. */
+      keys?: string;
       /** Görünmeden aranan sözcükler. */
       words?: string;
       icon?: ReactNode;
@@ -129,6 +131,7 @@ export function Menu({ label, items, anchor, footer, searchable = false, wide = 
                 {item.icon}
                 <span className="menu-label">{item.label}</span>
                 {item.detail && <span className="menu-detail">{item.detail}</span>}
+                {item.keys && <span className="menu-keys" aria-hidden>{item.keys}</span>}
                 {item.checked && <Check weight="bold" className="menu-check" aria-hidden />}
               </button>
             ),

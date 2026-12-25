@@ -1,6 +1,6 @@
 import "./database.css";
 import { ArrowsDownUp, CaretDown, Copy, Funnel, MagnifyingGlass, PencilSimple, Plus, SlidersHorizontal, Trash, X } from "@phosphor-icons/react";
-import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Popover } from "../editor/Popover";
 import { type Translate, useTranslate } from "../i18n";
 import { fileName } from "../export/markdown";
@@ -56,7 +56,7 @@ interface Props {
   place?: string;
 }
 
-type Panel = { name: "filter" | "sort" | "settings" | "add" | "view" | "rename" | "templates"; anchor: Anchor };
+type Panel = { name: "filter" | "sort" | "settings" | "add" | "view" | "rename" | "templates" | "views"; anchor: Anchor };
 
 export function DatabaseView({ database, find = 0, place = database.id }: Props) {
   const t = useTranslate();
@@ -209,12 +209,33 @@ export function DatabaseView({ database, find = 0, place = database.id }: Props)
     </button>
   );
   const close = () => setPanel(undefined);
+  const strip = useRef<HTMLDivElement>(null);
+  const [crowded, setCrowded] = useState(false);
+  const tabNames = views.map((each) => each.id + each.name + each.type).join();
+  useLayoutEffect(() => {
+    const box = strip.current!;
+    const measure = () => setCrowded(box.scrollWidth > box.clientWidth + 1);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(box.parentElement!);
+    return () => watch.disconnect();
+  }, [tabNames, language]);
+  useLayoutEffect(() => {
+    const box = strip.current!;
+    const tab = box.querySelector<HTMLElement>("[aria-selected=true]");
+    if (!tab) return;
+    const [at, area] = [tab.getBoundingClientRect(), box.getBoundingClientRect()];
+    // Sağdaki solma payı seçili adın üstüne gelmez.
+    if (at.left < area.left) box.scrollLeft += at.left - area.left;
+    else if (at.right > area.right - 28) box.scrollLeft += at.right - area.right + 28;
+  }, [view.id, crowded]);
   const panelProps = panel && { database, view, fields, anchor: panel.anchor, onClose: close };
 
   return (
     <div className="database">
       <div className="database-bar">
-        <div className="view-tabs" role="tablist" aria-label={t("view.all")}>
+        <div className="view-strip">
+        <div ref={strip} className="view-tabs" role="tablist" aria-label={t("view.all")} data-more={crowded ? "" : undefined}>
           {views.map((each) => {
             const Drawn = VIEW_ICONS[each.type as ViewType];
             const now = each.id === view.id;
@@ -249,6 +270,12 @@ export function DatabaseView({ database, find = 0, place = database.id }: Props)
               </button>
             );
           })}
+        </div>
+          {crowded && (
+            <button type="button" className="icon-button" aria-label={t("view.all")} title={t("view.all")} onClick={(event) => openPanel("views", event.currentTarget)}>
+              <CaretDown />
+            </button>
+          )}
           {editable && (
             <button type="button" className="icon-button" aria-label={t("view.add")} title={t("view.add")} onClick={(event) => openPanel("add", event.currentTarget)}>
               <Plus />
@@ -312,6 +339,18 @@ export function DatabaseView({ database, find = 0, place = database.id }: Props)
       {panel?.name === "sort" && <SortPanel {...panelProps!} />}
       {panel?.name === "settings" && <ViewPanel {...panelProps!} onSheet={(what) => void sheet(what).catch(() => notify(t("import.failed")))} />}
       {panel?.name === "templates" && <TemplateMenu database={database} anchor={panel.anchor} onPick={(template) => peek(add(undefined, template))} onClose={close} />}
+      {panel?.name === "views" && (
+        <Menu
+          key="views"
+          label={t("view.all")}
+          items={views.map((each) => {
+            const Drawn = VIEW_ICONS[each.type as ViewType];
+            return { id: each.id, icon: Drawn && <Drawn />, label: nameOf(each), checked: each.id === view.id, run: () => show(each.id) };
+          })}
+          anchor={panel.anchor}
+          onClose={close}
+        />
+      )}
       {panel?.name === "add" && <Menu key="add" label={t("view.add")} items={viewItems(addView)} anchor={panel.anchor} onClose={close} />}
       {panel?.name === "view" && (
         <Menu

@@ -79,6 +79,27 @@ fn native(app: &AppHandle, name: &Native, label: &str) -> tauri::Result<Predefin
 }
 
 /// Ana iş parçacığında çalışır.
+/// Uygulama içi menüden kes, kopyala, yapıştır; Düzen menüsündeki komutun aynısını gönderir.
+#[tauri::command]
+pub fn edit_action(action: String) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::sel;
+        let selector = match action.as_str() {
+            "cut" => sel!(cut:),
+            "copy" => sel!(copy:),
+            "paste" => sel!(paste:),
+            _ => return,
+        };
+        if let Some(main) = objc2_foundation::MainThreadMarker::new() {
+            let app = objc2_app_kit::NSApplication::sharedApplication(main);
+            unsafe { app.sendAction_to_from(selector, None, None) };
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = action;
+}
+
 #[tauri::command]
 pub fn set_menu(app: AppHandle, menus: Vec<MenuSpec>) -> Result<(), String> {
     build(&app, &menus).map_err(|e| e.to_string())

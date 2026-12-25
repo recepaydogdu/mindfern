@@ -118,6 +118,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const t = useTranslate();
   const now = useNow();
   const [all, setAll] = useState(false);
+  const [allNext, setAllNext] = useState(false);
   const [sample, setSample] = useState({ text: "", count: 0 });
   const items = useMemo(() => readItems(space), [space, space.version]);
   const tasks = listTasks(space, blocks, items, now);
@@ -129,14 +130,13 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const [event, setEvent] = useState<{ event: CalendarEvent; anchor: Anchor }>();
   const minute = minuteId(now);
   const next: Next[] = [
-    ...coming.slice(0, SHOWN).map(({ row, database, value }) => {
+    ...coming.map(({ row, database, value }) => {
       const icon = readIcon(database.icon);
       return { key: row.id, title: row.title || t("page.untitled"), start: value.start, color: "name" in icon ? icon.color : ("gray" as const), onOpen: () => onOpen(row.id) };
     }),
     ...calendars
       .between(today, dayId(addDays(now, EVENT_DAYS)))
       .filter(({ start, end = start }) => end >= minute.slice(0, end.length))
-      .slice(0, SHOWN)
       .map((event) => ({
         key: `${event.calendar.id} ${event.uid} ${event.start}`,
         title: event.title || t("event.untitled"),
@@ -148,9 +148,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
           setEvent({ event, anchor: { x: box.left, y: box.bottom + 4 } });
         },
       })),
-  ]
-    .sort((a, b) => a.start.localeCompare(b.start))
-    .slice(0, SHOWN);
+  ].sort((a, b) => a.start.localeCompare(b.start));
   const { ticked, tick } = useTicks((task) => (task.block ? void documents.setTodo(task.block.page, task.block.block, true) : void commands.setDone(task.item!.row.id, true)));
   const left = tasks.length - tasks.filter(({ id }) => ticked.has(id)).length;
   const shows = (part: HomePart) => !hidden.has(part);
@@ -236,7 +234,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
                   })}
                 </ul>
                 {tasks.length > SHOWN && (
-                  <button type="button" className="home-more" onClick={() => setAll(!all)}>
+                  <button type="button" className="home-more" aria-expanded={all} onClick={() => setAll(!all)}>
                     {all ? t("home.less") : t("home.all", { count: tasks.length.toLocaleString(language) })}
                   </button>
                 )}
@@ -246,10 +244,15 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
               <Part title={t("home.part.upcoming")}>
                 {next.length === 0 && <p className="home-none">{t("home.noUpcoming")}</p>}
                 <ul className="home-coming">
-                  {next.map(({ key, ...item }) => (
+                  {next.slice(0, allNext ? MOST : SHOWN).map(({ key, ...item }) => (
                     <ComingRow key={key} item={item} language={language} now={now} />
                   ))}
                 </ul>
+                {next.length > SHOWN && (
+                  <button type="button" className="home-more" aria-expanded={allNext} onClick={() => setAllNext(!allNext)}>
+                    {allNext ? t("home.less") : t("home.all", { count: next.length.toLocaleString(language) })}
+                  </button>
+                )}
               </Part>
             )}
           </div>

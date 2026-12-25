@@ -170,6 +170,7 @@ pub fn run() {
             window_fullscreen,
             window_hide,
             quit,
+            menu::edit_action,
         ])
         .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
         .on_window_event(|window, event| {

@@ -1,9 +1,12 @@
+import { Capture } from "../src/home/capture";
+import { Documents } from "../src/editor/documents";
+import { LanguageContext, translate } from "../src/i18n";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTION_IDS, ACTIONS, resolveShortcuts } from "../src/actions/actions";
 import { formatCombo, type Keymap, US_KEYMAP } from "../src/actions/keys";
-import { menuSpec } from "../src/actions/menu";
+import { menuSpec, titleCase } from "../src/actions/menu";
 import { fakeMachine, fakeNotices } from "./notices";
 import { Commands } from "../src/commands";
 import { current, START, step, visit } from "../src/shell/history";
@@ -69,11 +72,17 @@ describe("kısayollar", () => {
     const keys = withKeys.map((id) => JSON.stringify(shortcuts[id]));
     expect(keys).not.toContain("null");
     expect(new Set(keys).size).toBe(keys.length);
-    const items = menuSpec((key) => key, shortcuts, keymap, () => true).flatMap((menu) => menu.items);
+    const items = menuSpec((key) => key, shortcuts, keymap, () => true, "tr").flatMap((menu) => menu.items);
     for (const id of withKeys) {
       const item = items.find((i) => "id" in i && i.id === id) as { shortcut: { key: string } };
       expect(item.shortcut.key).toBe(keymap[shortcuts[id]!.code]!.toLowerCase());
     }
+  });
+
+  it("macOS menüsünde sözcükler büyük harfle başlar", () => {
+    expect(titleCase("Kenar çubuğunu göster veya gizle", "tr")).toBe("Kenar Çubuğunu Göster veya Gizle");
+    expect(titleCase("İçe aktar…", "tr")).toBe("İçe Aktar…");
+    expect(titleCase("Find in page", "en")).toBe("Find in Page");
   });
 
   it("kaldırılan ve değiştirilen kısayol korunur, öntanımlısı başkasına çarpmaz", () => {
@@ -262,6 +271,74 @@ describe("kabuk", () => {
   const choose = (id: string) => act(async () => menu(id));
   const title = () => document.body.querySelector<HTMLTextAreaElement>("textarea")?.value;
 
+  it("kenar çubuğundaki artı dört tür sayfa ekler, Çöp listeyle kaymaz", async () => {
+    const { space } = await open();
+    const kinds = async (row: number) => {
+      await click("Yeni ekle");
+      const rows = [...document.body.querySelectorAll<HTMLElement>("[role=menuitem]")];
+      expect(rows).toHaveLength(4);
+      await act(async () => rows[row]!.click());
+    };
+    for (const row of [0, 1, 2, 3]) await kinds(row);
+    expect(space.children(null).map(({ kind }) => kind).sort()).toEqual(["board", "database", "page", "sheet"]);
+    expect(find("Çöp").closest(".sidebar-scroll")).toBeNull();
+  });
+
+  it("ayarların dışına basınca kapanır, içine basınca kapanmaz", async () => {
+    await open();
+    await click("Ayarlar");
+    const dialog = document.body.querySelector("dialog.settings")!;
+    const down = (target: Element) => act(async () => void target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 5, clientY: 5 })));
+    await down(dialog.querySelector("h2")!);
+    expect(dialog.isConnected).toBe(true);
+    await down(dialog);
+    expect(dialog.isConnected).toBe(false);
+  });
+
+  it("yaklaşanların beşten sonrası düğmeyle açılır", async () => {
+    const { space, commands } = await open();
+    const capture = new Capture(space, commands, new Documents(space, "tr"), (key, values) => translate("tr", key, values), "tr");
+    await act(async () => {
+      for (let i = 0; i < 7; i++) await capture.save(`yarın 1${i}:00 görüşme ${i}`, "auto", { now: new Date() });
+    });
+    const rows = () => document.body.querySelectorAll(".home-coming li").length;
+    expect(rows()).toBe(5);
+    await click("Tümünü göster (7)");
+    expect(rows()).toBe(7);
+    await click("Daha az göster");
+    expect(rows()).toBe(5);
+  });
+
+  it("sayfa menüsünde kısayollar yazar, sunum ve çalışma ikinci listededir", async () => {
+    const { commands } = await open();
+    await act(async () => void commands.createPage({ title: "Bir" }));
+    await click("Bir");
+    await act(async () => document.body.querySelector<HTMLElement>('main [aria-label="Sayfa menüsü"], .paper [aria-label="Sayfa menüsü"]')!.click());
+    const row = (text: string) => [...document.body.querySelectorAll<HTMLElement>("[role^=menuitem]")].find((each) => each.textContent!.startsWith(text));
+    expect(row("Odak kipi")!.textContent).toContain("⌘");
+    expect(row("Kartlarla çalış")).toBeUndefined();
+    await act(async () => row("Sunum ve çalışma")!.click());
+    expect(row("Sunumu başlat")!.textContent).toContain("⇧⌘P");
+    expect(row("Kartlarla çalış")).toBeDefined();
+  });
+
+  it("bütün pencere çökerse ileti çıkar ve yeniden denenince döner", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let broken = true;
+    const Part = () => {
+      if (broken) throw new Error("deneme");
+      return <p>açıldı</p>;
+    };
+    const changes = vi.fn();
+    await act(async () => root.render(<LanguageContext value="tr"><Section whole onChange={changes}><Part /></Section></LanguageContext>));
+    expect(box.textContent).toContain("Mindfern bir sorunla karşılaştı");
+    expect(changes).toHaveBeenLastCalledWith(true);
+    broken = false;
+    await click("Yeniden dene");
+    expect(box.textContent).toBe("açıldı");
+    expect(changes).toHaveBeenLastCalledWith(false);
+  });
+
   it("menüdeki her komut bir iş yapar", async () => {
     const { space, commands } = await open();
     await choose("newPage");
@@ -396,7 +473,7 @@ describe("kabuk", () => {
     });
     await press(search, { key: "Enter" });
     expect(space.page(a)?.parent).toBe(b);
-    await click("Geri Al");
+    await click("Geri al");
     expect(space.page(a)?.parent).toBeNull();
   });
 
@@ -405,7 +482,7 @@ describe("kabuk", () => {
     await click("Ayarlar");
     await click("Kısayollar");
     const saved = () => space.setting("shortcuts") as Record<string, unknown> | undefined;
-    await click("Yeni Sayfa kısayolunu değiştir, şu an ⌘N");
+    await click("Yeni sayfa kısayolunu değiştir, şu an ⌘N");
     const button = find("Tuşlara bas");
     expect(document.activeElement).toBe(button);
     const lastMenu = () => (fake.setMenu.mock.lastCall as unknown as [{ items: unknown[] }[]])[0];
@@ -420,13 +497,13 @@ describe("kabuk", () => {
     await press(button, { key: "i", code: "KeyI", metaKey: true, altKey: true });
     expect(saved()?.newPage).toMatchObject({ code: "KeyI", alt: true });
     expect(lastMenu().flatMap((m) => m.items)).not.toEqual([]);
-    await click("Yeni Sayfa kısayolunu değiştir, şu an ⌥⌘I");
+    await click("Yeni sayfa kısayolunu değiştir, şu an ⌥⌘I");
     await press(find("Tuşlara bas"), { key: "Backspace", code: "Backspace" });
     expect(saved()?.newPage).toBeNull();
     await click("Hepsini öntanımlıya döndür");
     await act(async () => document.body.querySelector<HTMLElement>("[role=alertdialog] .button-main")!.click());
     expect(saved()).toEqual({});
-    find("Yeni Sayfa kısayolunu değiştir, şu an ⌘N");
+    find("Yeni sayfa kısayolunu değiştir, şu an ⌘N");
   });
 
   it("uzun ağacın yalnız görünen satırları çizilir, klavye yine her satıra gider", async () => {

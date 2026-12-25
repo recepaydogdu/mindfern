@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Commands } from "./commands";
-import type { Language } from "./i18n";
+import { type Language, LanguageContext } from "./i18n";
 import { Recovery } from "./shell/Recovery";
 import { Shell } from "./shell/Shell";
 import { Skeleton } from "./shell/Skeleton";
@@ -8,6 +8,7 @@ import { backend } from "./store/backend";
 import { type ErrorKind, errorKind, type Snapshot } from "./store/types";
 import { Workspace } from "./store/workspace";
 import { system } from "./shell/system";
+import { Section } from "./ui/Section";
 
 type State =
   | { name: "opening" }
@@ -29,15 +30,18 @@ export function App({ language }: { language: Language }) {
   useEffect(() => void load(backend.open), [load]);
 
   // Notlar açılmadan da uygulamadan çıkılabilmeli; açılınca bu işi kabuk üstlenir.
-  const waiting = state.name !== "open";
+  // Kabuk çökerse de öyle: yazılanlar kaydedilir, sonra çıkılır.
+  const [broken, setBroken] = useState(false);
+  const space = state.name === "open" ? state.space : undefined;
+  const waiting = !space || broken;
   useEffect(() => {
     if (!waiting) return;
     const menu = system.onMenu((id) => {
-      if (id === "quit") void system.quit();
+      if (id === "quit") void Promise.resolve(space?.saver.flush()).finally(() => system.quit());
       if (id === "closeWindow") void system.hideWindow();
     });
     return () => void menu.then((stop) => stop());
-  }, [waiting]);
+  }, [waiting, space]);
 
   if (state.name === "opening") return <Skeleton />;
   if (state.name === "failed") {
@@ -50,5 +54,11 @@ export function App({ language }: { language: Language }) {
       />
     );
   }
-  return <Shell language={language} space={state.space} commands={state.commands} />;
+  return (
+    <LanguageContext value={language}>
+      <Section whole onChange={setBroken}>
+        <Shell language={language} space={state.space} commands={state.commands} />
+      </Section>
+    </LanguageContext>
+  );
 }

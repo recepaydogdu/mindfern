@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useVisible } from "../database/parts";
+import { useReveal, useVisible } from "../database/parts";
 import { type Language, useTranslate } from "../i18n";
 import { backend } from "../store/backend";
 import type { Page } from "../store/types";
@@ -39,6 +39,7 @@ export function NoteList({ space, openId, onOpen, onMenu, split, language, label
   const [focusId, setFocusId] = useState<string>();
   const [starts, setStarts] = useState<ReadonlyMap<string, { at: number; text: string }>>(new Map());
   const { from, to } = useVisible(list, pages.length, undefined, "[data-scroll]");
+  useReveal(list, pages.findIndex((page) => page.id === openId), pages.length, openId);
   const stop = [focusId, openId].find((id) => pages.some((page) => page.id === id)) ?? pages[0]?.id;
   const drawn = pages.flatMap((page, at) => ((at >= from && at < to) || page.id === stop ? [{ page, at }] : []));
 

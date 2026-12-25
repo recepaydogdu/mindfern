@@ -2,6 +2,7 @@ import { CalendarBlank, GearSix, Graph, GridNine, House, SquaresFour, Magnifying
 import { type ComponentProps, useState } from "react";
 import { useTranslate } from "../i18n";
 import { type Drag, PageTree } from "./PageTree";
+import { type Anchor, Menu } from "../ui/Menu";
 import { Mark } from "../ui/Mark";
 import type { Profile } from "../settings/profile";
 import { NoteList } from "./NoteList";
@@ -42,6 +43,7 @@ interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" |
 export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, profile, hidden, view, language, ...tree }: Props) {
   const t = useTranslate();
   const [drag, setDrag] = useState<Drag>();
+  const [adding, setAdding] = useState<Anchor>();
   const split = !hidden.has("pinned") && tree.space.pinned().length > 0;
   return (
     <>
@@ -103,7 +105,17 @@ export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, o
         )}
         <div className="sidebar-heading" data-tour="pages">
           <h2>{t("sidebar.pages")}</h2>
-          <button type="button" className="icon-button" aria-label={t("sidebar.new")} onClick={onNew}>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("sidebar.add")}
+            title={t("sidebar.add")}
+            aria-haspopup="menu"
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              setAdding({ x: box.left, y: box.bottom + 4 });
+            }}
+          >
             <Plus />
           </button>
         </div>
@@ -128,6 +140,8 @@ export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, o
         </button>
           </>
         )}
+      </div>
+      <footer className="sidebar-foot">
         {!hidden.has("trash") && (
         <button
           type="button"
@@ -139,8 +153,6 @@ export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, o
           {t("trash.title")}
         </button>
         )}
-      </div>
-      <footer className="sidebar-foot">
         {profile.name ? (
           <button type="button" className="sidebar-me" data-tour="settings" aria-label={`${profile.name}, ${t("settings.title")}`} title={t("settings.title")} onClick={onSettings}>
             {profile.photo ? <img src={profile.photo} alt="" /> : <span aria-hidden>{[...profile.name][0]!.toLocaleUpperCase()}</span>}
@@ -154,6 +166,19 @@ export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, o
           </button>
         )}
       </footer>
+      {adding && (
+        <Menu
+          label={t("sidebar.add")}
+          anchor={adding}
+          onClose={() => setAdding(undefined)}
+          items={[
+            { id: "page", icon: <NotePencil />, label: t("sidebar.new"), run: onNew },
+            { id: "database", icon: <Table />, label: t("action.newDatabase"), run: onNewDatabase },
+            { id: "board", icon: <Presentation />, label: t("action.newBoard"), run: onNewBoard },
+            { id: "sheet", icon: <GridNine />, label: t("action.newSheet"), run: onNewSheet },
+          ]}
+        />
+      )}
     </>
   );
 }

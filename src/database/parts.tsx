@@ -81,6 +81,22 @@ export function Chip({ option, dot, person }: { option: Option; dot?: boolean; p
   );
 }
 
+/** Açılan sayfanın satırı kenar çubuğunda görünmüyorsa oraya kaydırır. */
+export function useReveal(box: RefObject<HTMLElement | null>, at: number, count: number, id: string | null) {
+  const listed = at >= 0;
+  useEffect(() => {
+    const list = box.current;
+    const scroller = list?.closest<HTMLElement>("[data-scroll]");
+    if (!list || !scroller || !listed) return;
+    const [bounds, area] = [list.getBoundingClientRect(), scroller.getBoundingClientRect()];
+    const height = bounds.height / count;
+    const top = bounds.top + at * height;
+    if (top < area.top) scroller.scrollTop += top - area.top - height;
+    else if (top + height > area.bottom) scroller.scrollTop += top + height - area.bottom + height;
+    // Yalnız başka sayfa açılınca; liste sonradan değişince kullanıcının kaydırdığı yer bozulmaz.
+  }, [box, id, listed]);
+}
+
 /**
  * Kutunun, içinde bulunduğu kaydırılan alana göre görünen satırları. Geri kalanı çizilmez.
  * Satır yüksekliği verilmezse kutunun boyundan bulunur.

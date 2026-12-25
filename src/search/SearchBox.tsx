@@ -158,7 +158,10 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
     );
     return () => void (current = false);
   }, [chosenId, lines]);
-  useEffect(() => list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }), [at, chosenId]);
+  // Yeni tarayıcılarda kaydırma bir değer döndürür; effect onu temizlik işlevi sanmasın.
+  useEffect(() => {
+    list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  }, [at, chosenId]);
 
   const name = (page: Page) => page.title || t("page.untitled");
   const place = (page: Page) => {

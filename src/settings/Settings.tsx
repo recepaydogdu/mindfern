@@ -72,6 +72,8 @@ export function Settings({ first = "appearance", appearance, pages, backup, noti
   const tabs = TABS.map((each) => ({ ...each, found: wants ? each.contents.filter(has) : [] })).filter(({ label, found }) => !wants || has(label) || found.length);
   const shown = tabs.some(({ id }) => id === tab) ? tab : (tabs[0]?.id ?? tab);
   const active = TABS.find(({ id }) => id === shown)!;
+  // Yeni sekme baştan başlar; öncekinin kaydırıldığı yerde kalmaz.
+  useEffect(() => void (body.current!.scrollTop = 0), [shown]);
   useEffect(() => {
     if (!wanted) return;
     // Adı taşıyan en içteki öğe; satırıyla birlikte ortaya gelir.

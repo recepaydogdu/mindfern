@@ -206,11 +206,18 @@ export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
       pen.lineJoin = "round";
       pen.strokeStyle = colors.paper;
       pen.lineWidth = size / 3.2;
+      // Üst üste binen adlardan yalnız biri yazılır: önce üstünde durulan, sonra çok bağlı olan.
+      names.sort(([a], [b]) => Number(b === over) - Number(a === over) || layout.ties[b]! - layout.ties[a]!);
+      const taken: [left: number, top: number, right: number][] = [];
       for (const [i, name] of names) {
         const strong = layout.ties[i]! > 2 || i === over;
         const short = name.length > LONGEST_NAME ? `${name.slice(0, LONGEST_NAME - 1)}…` : name;
         const top = y[i]! + layout.radius(i) + 6 / Math.min(1, camera.z);
         pen.font = `${strong ? 600 : 460} ${size}px ${colors.font}`;
+        const half = pen.measureText(short).width / 2;
+        const [left, right] = [x[i]! - half, x[i]! + half];
+        if (taken.some((each) => left < each[2] && right > each[0] && Math.abs(top - each[1]) < size)) continue;
+        taken.push([left, top, right]);
         pen.strokeText(short, x[i]!, top);
         pen.fillStyle = strong ? colors.text : colors.quiet;
         pen.fillText(short, x[i]!, top);
@@ -423,7 +430,7 @@ export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
         </div>
       )}
       <p className="map-count" aria-live="polite">
-        {links && t("map.count", { pages: String(graph.ids.length), links: String(graph.links) })}
+        {links && t(graph.edges.length > graph.links ? "map.countInside" : "map.count", { pages: String(graph.ids.length), links: String(graph.links), inside: String(graph.edges.length - graph.links) })}
       </p>
       <div className="map-bar" role="toolbar" aria-label={t("map.title")}>
         <button type="button" aria-pressed={children} onClick={() => set({ children: !children })}>

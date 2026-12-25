@@ -1238,12 +1238,18 @@ dialog {
   flex-direction: column;
   gap: 6px;
   width: 236px;
-  max-height: min(700px, calc(100vh - 16px));
+  max-height: calc(100vh - 16px);
   padding: 6px;
 }
 
+/* Sığmayan listenin altında ve üstünde gölge belirir; uca gelince kâğıt gölgenin üstünü örter. */
 .menu-list {
   overflow-y: auto;
+  background:
+    linear-gradient(var(--raised) 40%, transparent) top / 100% 36px local no-repeat,
+    linear-gradient(transparent, var(--raised) 60%) bottom / 100% 36px local no-repeat,
+    linear-gradient(var(--shadow-soft), transparent) top / 100% 12px no-repeat,
+    linear-gradient(transparent, var(--shadow-soft)) bottom / 100% 12px no-repeat;
 }
 
 .menu-list hr {
@@ -1301,6 +1307,12 @@ dialog {
   font-size: var(--ui-size-small);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.menu-keys {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
 }
 
 .menu-row > .menu-check {
@@ -1782,6 +1794,16 @@ kbd {
   color: var(--ink);
 }
 
+.paper-preview[data-paper$="board"] .paper-sheet {
+  background: var(--board);
+  background-color: var(--paper);
+  background-size: 13px 13px;
+}
+
+.paper-preview[data-paper="chalkboard"] .paper-sheet {
+  background-size: auto;
+}
+
 /* Küçük kâğıtta çizgiler de küçülür; delikler sığmaz. */
 .paper-sheet[data-lines="ruled"] {
   --lines: linear-gradient(90deg, transparent 6px, var(--margin-line) 6px 7px, transparent 7px),
@@ -1968,6 +1990,13 @@ kbd {
   gap: 10px;
   justify-items: start;
   padding: 24px var(--sidebar-gap);
+}
+
+.failed[data-whole] {
+  place-content: center;
+  place-items: center;
+  height: 100vh;
+  text-align: center;
 }
 
 .failed p,

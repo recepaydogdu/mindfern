@@ -1,11 +1,13 @@
 import {
   ArrowDown, ArrowUp, Columns, Copy, Eraser, Function as FunctionIcon, Hash, Minus, PaintBucket, PencilSimple, Plus, Rows, SnowflakeIcon, SortAscending, SortDescending,
-  TextAlignCenter, TextAlignLeft, TextAlignRight, TextAUnderline, TextB, TextItalic, TextStrikethrough, Trash, X,
+  TextAlignCenter, TextAlignLeft, TextAlignRight, TextAUnderline, TextB, TextItalic, TextStrikethrough, Trash, X, Clipboard, Scissors,
 } from "@phosphor-icons/react";
 import {
   type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
+import { system } from "../shell/system";
 import { TAG_COLORS, type TagColor } from "../store/look";
 import type { Page } from "../store/types";
 import { Confirm } from "../ui/Confirm";
@@ -519,6 +521,17 @@ export function SheetView({ page, book, language, notify }: Props) {
     setPanel({ name, tab, anchor: { x: box.left, y: name === "tab" ? box.top - 130 : box.bottom + 6 } });
   };
   const item = (id: string, icon: ReactElement, label: string, run: () => void, more: Partial<Exclude<MenuItem, "-">> = {}): MenuItem => ({ id, icon, label, run, ...more });
+  const edit = (action: "cut" | "copy" | "paste") => {
+    // Menü önce kapanır; komut odaktaki hücreye gider.
+    flushSync(() => setPanel(undefined));
+    input.current?.focus({ preventScroll: true });
+    void system.edit(action);
+  };
+  const clipItems = (): MenuItem[] => [
+    ...(editable ? [item("cut", <Scissors />, t("sheet.cut"), () => edit("cut"), { keys: "⌘X" })] : []),
+    item("copy", <Copy />, t("sheet.copy"), () => edit("copy"), { keys: "⌘C" }),
+    ...(editable ? [item("paste", <Clipboard />, t("sheet.paste"), () => edit("paste"), { keys: "⌘V" })] : []),
+  ];
   const [high, wide] = [area.bottom - area.top + 1, area.right - area.left + 1];
   const lineItems = (): MenuItem[] => [
     ...(wholeCols && !wholeRows
@@ -865,9 +878,9 @@ export function SheetView({ page, book, language, notify }: Props) {
       {panel?.name === "rows" && <Menu label={t("sheet.lines")} anchor={panel.anchor} onClose={() => setPanel(undefined)} items={lineItems()} />}
       {panel?.name === "sort" && <Menu label={t("sheet.sort")} anchor={panel.anchor} onClose={() => setPanel(undefined)} items={sortItems()} />}
       {panel?.name === "tab" && <Menu label={sheet.name} anchor={panel.anchor} onClose={() => setPanel(undefined)} items={tabMenu(panel.tab!)} />}
-      {panel?.name === "cells" && editable && (
+      {panel?.name === "cells" && (
         <Menu label={areaName(area)} anchor={panel.anchor} onClose={() => setPanel(undefined)}
-          items={[...lineItems(), "-", ...sortItems(), item("down", <ArrowDown />, t("sheet.fillDown"), () => fillFrom("down"), { detail: "⌘D" }), item("right", <ArrowUp style={{ rotate: "90deg" }} />, t("sheet.fillRight"), () => fillFrom("right"), { detail: "⌘R" }), "-", item("clear", <Eraser />, t("sheet.clear"), clear)]} />
+          items={!editable ? clipItems() : [...clipItems(), "-", ...lineItems(), "-", ...sortItems(), item("down", <ArrowDown />, t("sheet.fillDown"), () => fillFrom("down"), { keys: "⌘D" }), item("right", <ArrowUp style={{ rotate: "90deg" }} />, t("sheet.fillRight"), () => fillFrom("right"), { keys: "⌘R" }), "-", item("clear", <Eraser />, t("sheet.clear"), clear)]} />
       )}
       {panel?.name === "functions" && (
         <Menu searchable wide label={t("sheet.functions")} anchor={panel.anchor} onClose={() => setPanel(undefined)}

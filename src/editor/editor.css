@@ -894,6 +894,10 @@
 }
 
 .suggest kbd {
+  flex: none;
+  min-width: 0;
+  height: auto;
+  padding: 0;
   color: var(--text-3);
   font: 12px / 1 var(--font-mono);
 }

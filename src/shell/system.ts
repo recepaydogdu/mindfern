@@ -29,6 +29,8 @@ export const system = {
   onCloseRequested: (run: () => void) => listen("tauri://close-requested", run),
   showWindow: () => invoke<void>("window_show"),
   hideWindow: () => invoke<void>("window_hide"),
+  /** Menüden kes, kopyala, yapıştır: klavyedeki tuşla aynı yoldan gider. */
+  edit: (action: "cut" | "copy" | "paste") => invoke<void>("edit_action", { action }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   /** Değer verilmezse yalnız şu anki hâli söyler. */
   fullscreen: (on?: boolean) => invoke<boolean>("window_fullscreen", { on: on ?? null }),
