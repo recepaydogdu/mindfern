@@ -107,6 +107,7 @@ export class Gate {
     const access = this.access();
     if (call.app === ASSISTANT) return say("This name is reserved.", true);
     if (!access.on) return say("Access to notes is turned off in Mindfern. The user can turn it on in Settings > Connected apps.", true);
+    if (access.apps[call.app]?.cut) return say("The user disconnected this app from Mindfern. They can reconnect it in Settings > Connected apps.", true);
     this.meet(call, access);
     return this.serve(call, access, PATIENCE);
   }

@@ -95,6 +95,15 @@ describe("izinler", () => {
     expect((await call("create_page", { title: "a" })).isError).toBe(true);
     expect((await call("create_page", { title: "a" }, "codex")).isError).toBeUndefined();
   });
+  it("bağlantısı kesilen uygulama ulaşamaz, öbürleri ulaşır", async () => {
+    const { space, call } = build();
+    writeAccess(space, { ...readAccess(space), apps: { "claude-code": { name: "Claude Code", cut: true, levels: { read: "always" } } } });
+    const answer = await call("list_pages");
+    expect(answer.isError).toBe(true);
+    expect(textOf(answer)).toContain("disconnected");
+    expect(readAccess(space).apps["claude-code"]!.seen).toBeUndefined();
+    expect((await call("list_pages", {}, "codex")).isError).toBeUndefined();
+  });
   it("bağlanan uygulama listeye yazılır", async () => {
     const { space, call } = build();
     await call("list_pages");

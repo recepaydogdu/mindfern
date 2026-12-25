@@ -1,16 +1,62 @@
 import "../mcp/mcp.css";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
-import { type Access, ASSISTANT, type Group, GROUPS, type Level, LEVELS, levelsOf, presetOf, PRESETS, type Preset } from "../mcp/access";
+import { type Access, ASSISTANT, changeApp, type Group, GROUPS, type Level, type Levels, LEVELS, levelsOf, presetOf, PRESETS, type Preset } from "../mcp/access";
 import type { Gate } from "../mcp/gate";
 import type { AppLink, system } from "../shell/system";
 import { Confirm } from "../ui/Confirm";
 import { Select, SettingRow, Switch } from "../ui/Controls";
 import { timeAgo } from "../ui/time";
 
-export const MCP_KEYS: MessageKey[] = ["mcp.on", "mcp.apps", "mcp.file", "mcp.copy", "mcp.rights", ...GROUPS.map((group): MessageKey => `mcp.group.${group}`), "mcp.work"];
+export const MCP_KEYS: MessageKey[] = ["mcp.on", "mcp.apps", "mcp.file", "mcp.copy", "mcp.everyApp", ...GROUPS.map((group): MessageKey => `mcp.group.${group}`), "mcp.work"];
 const PRESET_NAMES = Object.keys(PRESETS) as Preset[];
 const MOST_SHOWN = 30;
+
+interface RightsProps {
+  label: string;
+  levels: Levels;
+  /** Tek uygulamanın izinleriyse kendi seçtikleri ve genel ayar. */
+  own?: Partial<Levels>;
+  all?: Levels;
+  onChange: (levels: Partial<Levels>) => void;
+}
+
+/** Hazır izin düğmeleri ve her izin grubunun seçimi. */
+function Rights({ label, levels, own, all, onChange }: RightsProps) {
+  const t = useTranslate();
+  const [erasing, setErasing] = useState(false);
+  const preset = presetOf(levels);
+  const change = (group: Group, level: Level | "") => {
+    const { [group]: _, ...rest } = own ?? levels;
+    onChange(level ? { ...rest, [group]: level } : rest);
+  };
+  return (
+    <>
+      <div className="mcp-presets" role="group" aria-label={label}>
+        {PRESET_NAMES.map((name) => (
+          <button key={name} type="button" className="button" aria-pressed={preset === name} onClick={() => onChange(PRESETS[name])}>
+            {t(`mcp.preset.${name}`)}
+          </button>
+        ))}
+      </div>
+      <ul className="settings-list">
+        {GROUPS.map((group) => (
+          <SettingRow key={group} label={t(`mcp.group.${group}`)} help={t(`mcp.group.${group}.help`)}>
+            {(id) => (
+              <Select<Level | "">
+                labelId={id}
+                value={own ? (own[group] ?? "") : levels[group]}
+                options={[...(all ? [{ value: "" as const, label: t("mcp.level.same", { level: t(`mcp.level.${all[group]}`) }) }] : []), ...LEVELS.map((value) => ({ value, label: t(`mcp.level.${value}`) }))]}
+                onChange={(level) => (group === "erase" && level === "always" ? setErasing(true) : change(group, level))}
+              />
+            )}
+          </SettingRow>
+        ))}
+      </ul>
+      {erasing && <Confirm danger title={t("mcp.eraseAsk")} body={t("mcp.eraseBody")} action={t("mcp.eraseAllow")} onConfirm={() => change("erase", "always")} onClose={() => setErasing(false)} />}
+    </>
+  );
+}
 
 export interface ConnectedAppsProps {
   language: Language;
@@ -29,12 +75,11 @@ export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPag
   const [adding, setAdding] = useState<AppLink>();
   const [removing, setRemoving] = useState<AppLink>();
   const [undoing, setUndoing] = useState(false);
-  const [erasing, setErasing] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [told, setTold] = useState<string>();
   const [busy, setBusy] = useState(false);
-  /** İzinleri gösterilen uygulama; boşsa hepsi. */
-  const [scope, setScope] = useState("");
+  /** İzinleri satırının altında açık duran uygulama. */
+  const [open, setOpen] = useState<string>();
 
   const load = () =>
     mcp.apps().then(setLinks, (error) => {
@@ -70,53 +115,72 @@ export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPag
   };
   // İlk bağlantı ana anahtarı da açar; yoksa bağlanan uygulama hiçbir şey göremez.
   const turnOn = () => access.on || onAccess({ ...access, on: true });
+  const rejoin = (app: Pick<AppLink, "id" | "name">) => onAccess({ ...(access.apps[app.id]?.cut ? changeApp(access, app.id, app.name, { cut: false }) : access), on: true });
   const connect = (app: AppLink) =>
     work(async () => {
       await mcp.connect(app.id);
-      turnOn();
+      rejoin(app);
       return t(app.file === null ? "mcp.finishInClaude" : "mcp.connected", { app: app.name });
     });
 
-  const levels = scope ? levelsOf(access, scope) : access.all;
-  const own = access.apps[scope]?.levels ?? {};
-  const change = (next: Partial<Record<Group, Level | "">>) => {
-    if (!scope) return onAccess({ ...access, all: { ...access.all, ...(next as Partial<Record<Group, Level>>) } });
-    const kept = Object.fromEntries(Object.entries({ ...own, ...next }).filter(([, level]) => level)) as Partial<Record<Group, Level>>;
-    onAccess({ ...access, apps: { ...access.apps, [scope]: { ...access.apps[scope]!, levels: kept } } });
-  };
-  const preset = presetOf(levels);
-  const known = Object.entries(access.apps).filter(([id]) => id !== ASSISTANT);
   const near = links?.filter(({ installed, status }) => installed || status !== "off") ?? [];
   const far = links?.filter((link) => !near.includes(link)) ?? [];
+  // Bağlantı bilgisi elle yapıştırılan uygulama listede yoktur; o da izin alabilmeli ve kesilebilmeli.
+  const others = links ? Object.entries(access.apps).filter(([id]) => id !== ASSISTANT && !links.some((link) => link.id === id)) : [];
+
+  /** Bağlı uygulamanın düğmeleri: izinleri ve bağlantıyı kesme. */
+  const controls = (app: AppLink) => (
+    <>
+      <button type="button" className="button" aria-expanded={open === app.id} aria-label={t("mcp.rightsNamed", { app: app.name })} onClick={() => setOpen(open === app.id ? undefined : app.id)}>
+        {t("mcp.rights")}
+      </button>
+      <button type="button" className="button" disabled={busy} aria-label={t("mcp.disconnectNamed", { app: app.name })} onClick={() => setRemoving(app)}>
+        {t("mcp.disconnect")}
+      </button>
+    </>
+  );
 
   const row = (app: AppLink) => {
-    const seen = access.apps[app.id]?.seen;
-    const last = seen && t("mcp.seen", { time: timeAgo(seen, language) });
-    // Uzantıyı Claude'un kendisi kurar ve kaldırır; burada yalnız durumu görünür.
-    const inClaude = app.file === null;
-    const facts = [t(`mcp.status.${app.status}`), (inClaude || app.status !== "off") && last, inClaude && app.status === "on" && t("mcp.inClaude")].filter(Boolean);
+    const { seen, cut, levels: own = {} } = access.apps[app.id] ?? {};
+    const linked = app.status === "on" || app.status === "stale";
+    const joined = linked && !cut;
+    const levels = levelsOf(access, app.id);
+    const facts = !linked
+      ? [app.installed || app.status !== "off" ? t(`mcp.status.${app.status}`) : t("mcp.missing")]
+      : cut
+        ? [t("mcp.cut")]
+        : [t(`mcp.status.${app.status}`), access.on ? t(`mcp.sum.${presetOf(levels) ?? "own"}`) : t("mcp.paused"), seen && t("mcp.seen", { time: timeAgo(seen, language) })];
     return (
-      <SettingRow key={app.id} label={app.name} help={app.installed || app.status !== "off" ? facts.join(" · ") : t("mcp.missing")}>
-        {() => (
-          <>
-            {!inClaude && (app.status === "on" || app.status === "stale") && (
-              <button type="button" className="button" disabled={busy} aria-label={t("mcp.disconnectNamed", { app: app.name })} onClick={() => setRemoving(app)}>
-                {t("mcp.disconnect")}
-              </button>
-            )}
-            {app.installed && (app.status === "off" || app.status === "stale") && (
-              <button type="button" className="button" disabled={busy} aria-label={t("mcp.connectNamed", { app: app.name })} onClick={() => setAdding(app)}>
-                {t(app.status === "stale" ? "mcp.repair" : "mcp.connect")}
-              </button>
-            )}
-            {!app.installed && app.status === "off" && app.download && (
-              <button type="button" className="button" aria-label={t("mcp.getNamed", { app: app.name })} onClick={() => onUrl(app.download)}>
-                {t("mcp.get")}
-              </button>
-            )}
-          </>
+      <Fragment key={app.id}>
+        <SettingRow label={app.name} help={facts.filter(Boolean).join(" · ")}>
+          {() => (
+            <>
+              {joined && controls(app)}
+              {linked && cut && (
+                <button type="button" className="button" aria-label={t("mcp.connectNamed", { app: app.name })} onClick={() => rejoin(app)}>
+                  {t("mcp.rejoin")}
+                </button>
+              )}
+              {app.installed && (app.status === "off" || (app.status === "stale" && !cut)) && (
+                <button type="button" className="button" disabled={busy} aria-label={t("mcp.connectNamed", { app: app.name })} onClick={() => setAdding(app)}>
+                  {t(app.status === "stale" ? "mcp.repair" : "mcp.connect")}
+                </button>
+              )}
+              {!app.installed && app.status === "off" && app.download && (
+                <button type="button" className="button" aria-label={t("mcp.getNamed", { app: app.name })} onClick={() => onUrl(app.download)}>
+                  {t("mcp.get")}
+                </button>
+              )}
+            </>
+          )}
+        </SettingRow>
+        {joined && open === app.id && (
+          <li className="mcp-own">
+            <p className="calendar-note">{t("mcp.scope.one", { app: app.name })}</p>
+            <Rights label={t("mcp.rightsNamed", { app: app.name })} levels={levels} own={own} all={access.all} onChange={(next) => onAccess(changeApp(access, app.id, app.name, { levels: next }))} />
+          </li>
         )}
-      </SettingRow>
+      </Fragment>
     );
   };
 
@@ -139,6 +203,7 @@ export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPag
       )}
       <ul className="settings-list">
         {near.map(row)}
+        {others.map(([id, { name }]) => row({ id, name: name || id, file: null, installed: true, status: "on", download: "" }))}
         <SettingRow label={t("mcp.file")} help={t("mcp.file.help")}>
           {() => (
             <button
@@ -178,35 +243,9 @@ export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPag
         </details>
       )}
 
-      <h3 className="settings-group">{t("mcp.rights")}</h3>
-      <ul className="settings-list">
-        {known.length > 0 && (
-          <SettingRow label={t("mcp.scope")} help={scope ? t("mcp.scope.one") : t("mcp.scope.all")}>
-            {(id) => <Select labelId={id} value={scope} options={[{ value: "", label: t("mcp.everyApp") }, ...known.map(([value, { name }]) => ({ value, label: links?.find((link) => link.id === value)?.name ?? name }))]} onChange={setScope} />}
-          </SettingRow>
-        )}
-      </ul>
-      <div className="mcp-presets" role="group" aria-label={t("mcp.presets")}>
-        {PRESET_NAMES.map((name) => (
-          <button key={name} type="button" className="button" aria-pressed={preset === name} onClick={() => change(PRESETS[name])}>
-            {t(`mcp.preset.${name}`)}
-          </button>
-        ))}
-      </div>
-      <ul className="settings-list">
-        {GROUPS.map((group) => (
-          <SettingRow key={group} label={t(`mcp.group.${group}`)} help={t(`mcp.group.${group}.help`)}>
-            {(id) => (
-              <Select<Level | "">
-                labelId={id}
-                value={scope ? (own[group] ?? "") : levels[group]}
-                options={[...(scope ? [{ value: "" as const, label: t("mcp.level.same", { level: t(`mcp.level.${access.all[group]}`) }) }] : []), ...LEVELS.map((value) => ({ value, label: t(`mcp.level.${value}`) }))]}
-                onChange={(level) => (group === "erase" && level === "always" ? setErasing(true) : change({ [group]: level }))}
-              />
-            )}
-          </SettingRow>
-        ))}
-      </ul>
+      <h3 className="settings-group">{t("mcp.everyApp")}</h3>
+      <p className="calendar-note">{t("mcp.scope.all")}</p>
+      <Rights label={t("mcp.presets")} levels={access.all} onChange={(next) => onAccess({ ...access, all: { ...access.all, ...next } })} />
 
       <h3 className="settings-group">{t("mcp.work")}</h3>
       {gate.work.length === 0 ? (
@@ -243,18 +282,21 @@ export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPag
       {removing && (
         <Confirm
           title={t("mcp.removeAsk", { app: removing.name })}
-          body={t("mcp.removeBody", { app: removing.name })}
+          body={t(removing.file ? "mcp.removeBody" : "mcp.cutBody", { app: removing.name })}
           action={t("mcp.disconnect")}
           onConfirm={() =>
             void work(async () => {
-              await mcp.disconnect(removing.id);
+              // Önce erişim kapanır; kayıt silinemese ya da uygulama açık kalsa da notlara ulaşamaz.
+              onAccess(changeApp(access, removing.id, removing.name, { cut: true }));
+              gate.withdraw(removing.id);
+              setOpen(undefined);
+              if (removing.file) await mcp.disconnect(removing.id);
               return t("mcp.disconnected", { app: removing.name });
             })
           }
           onClose={() => setRemoving(undefined)}
         />
       )}
-      {erasing && <Confirm danger title={t("mcp.eraseAsk")} body={t("mcp.eraseBody")} action={t("mcp.eraseAllow")} onConfirm={() => change({ erase: "always" })} onClose={() => setErasing(false)} />}
       {undoing && (
         <Confirm
           title={t("mcp.undoAllAsk")}

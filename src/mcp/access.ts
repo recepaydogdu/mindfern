@@ -14,6 +14,8 @@ export interface AppAccess {
   name: string;
   /** Notlara en son ulaştığı an. */
   seen?: number;
+  /** Bağlantısı buradan kesildi: kaydı ya da uzantısı dursa da notlara ulaşamaz. */
+  cut?: boolean;
   levels: Partial<Levels>;
 }
 export interface Access {
@@ -49,8 +51,8 @@ export function readAccess(space: Workspace): Access {
     all: { ...PRESETS.ask, ...levelsIn(saved.all) },
     apps: Object.fromEntries(
       Object.entries(record(saved.apps)).map(([id, app]) => {
-        const { name, seen, levels } = record(app);
-        return [id, { name: typeof name === "string" ? name : "", ...(typeof seen === "number" && { seen }), levels: levelsIn(levels) }];
+        const { name, seen, cut, levels } = record(app);
+        return [id, { name: typeof name === "string" ? name : "", ...(typeof seen === "number" && { seen }), ...(cut === true && { cut }), levels: levelsIn(levels) }];
       }),
     ),
   };
@@ -58,6 +60,12 @@ export function readAccess(space: Workspace): Access {
 
 export const writeAccess = (space: Workspace, access: Access) => space.putSetting(ACCESS, access as unknown as NonNullable<Json>);
 
-export const levelsOf = (access: Access, app: string): Levels => ({ ...(app === ASSISTANT ? PRESETS.ask : access.all), ...access.apps[app]?.levels });
+export const levelsOf = (access: Access, app: string): Levels => (access.apps[app]?.cut ? each("off") : { ...(app === ASSISTANT ? PRESETS.ask : access.all), ...access.apps[app]?.levels });
+
+/** Uygulamanın kaydını değiştirir; hiç görülmemişse adıyla ekler. */
+export function changeApp(access: Access, id: string, name: string, change: Partial<AppAccess>): Access {
+  const { cut, ...app } = { name, levels: {}, ...access.apps[id], ...change };
+  return { ...access, apps: { ...access.apps, [id]: { ...app, ...(cut && { cut }) } } };
+}
 
 export const presetOf = (levels: Levels) => (Object.keys(PRESETS) as Preset[]).find((name) => GROUPS.every((group) => PRESETS[name][group] === levels[group]));

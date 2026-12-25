@@ -75,3 +75,12 @@
   background: var(--ink);
   color: var(--on-ink);
 }
+
+.settings-list > .mcp-own {
+  display: block;
+  padding-inline-start: 16px;
+}
+
+.mcp-own .settings-list > li:last-child {
+  border-bottom: 0;
+}

@@ -241,9 +241,36 @@ describe("kabukta", () => {
       links[0] = { ...links[0]!, status: "on" };
       await act(async () => void window.dispatchEvent(new Event("focus")));
       expect(list()).not.toContain("Install");
-      expect(list()).toContain("Bağlı · kaldırmak için");
-      // Uzantıyı yalnız Claude kaldırabilir; işe yaramayan düğme gösterilmez.
-      expect(document.querySelector('[aria-label*="Claude"].button')).toBeNull();
+      expect(list()).toContain("Bağlı · her değişiklikte sorar");
+    });
+    it("Claude'un bağlantısı kesilince erişimi biter, yeniden bağlanınca izinleri durur", async () => {
+      await openTab([link("claude", { name: "Claude", file: null, status: "on" })]);
+      await click("Notlara erişim");
+      await click("İzinler: Claude");
+      const own = [...document.querySelectorAll<HTMLButtonElement>(".mcp-own button")].find((button) => button.textContent === "Yalnız okusun")!;
+      await act(async () => own.click());
+      const list = () => document.querySelector(".settings")!.textContent!;
+      expect(list()).toContain("Bağlı · yalnız okur");
+      expect(readAccess(space).all.edit).toBe("ask");
+      expect(fake.mcp.publish.mock.lastCall![0]).toMatchObject({ apps: { claude: { read: "always", edit: "off" } } });
+
+      await click("Bağlantıyı kes: Claude");
+      expect(readAccess(space).apps.claude!.cut).toBeUndefined();
+      await click("Bağlantıyı kes");
+      expect(list()).toContain("Bağlantısını kestin");
+      // Uzantı Claude'da kalır; olmayan bir ayar dosyası silinmeye çalışılmaz.
+      expect(fake.mcp.disconnect).not.toHaveBeenCalled();
+      expect(Object.values((fake.mcp.publish.mock.lastCall![0] as { apps: Record<string, object> }).apps.claude!)).toEqual(Array(7).fill("off"));
+
+      await click("Bağla: Claude");
+      expect(list()).toContain("Bağlı · yalnız okur");
+    });
+    it("ayar dosyasıyla bağlanan uygulamanın kaydı da silinir", async () => {
+      await openTab([link("codex", { status: "on" })]);
+      await click("Bağlantıyı kes: codex");
+      await click("Bağlantıyı kes");
+      expect(fake.mcp.disconnect).toHaveBeenCalledWith("codex");
+      expect(readAccess(space).apps.codex!.cut).toBe(true);
     });
     it("bozuk ayar dosyası söylenir ve erişim açılmaz", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
