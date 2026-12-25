@@ -1,0 +1,256 @@
+/* Kartlarla çalışma, sınav ve odak sayacı */
+.study {
+  width: min(680px, calc(100vw - 48px));
+  height: min(600px, calc(100vh - 48px));
+  padding: 0;
+  border: 0;
+  border-radius: var(--box-radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+}
+
+.study::backdrop {
+  background: var(--backdrop);
+}
+
+.study-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  outline: none;
+}
+
+.study-body > header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 14px 14px 12px 22px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.study-body > header strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.study-line {
+  flex: none;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--wash-strong);
+}
+
+.study-line i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+  transition: width var(--time-panel) var(--ease-out);
+}
+
+.study-body > main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+  padding: 22px 28px 26px;
+  overflow-y: auto;
+}
+
+.study-start {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  margin: auto;
+  text-align: center;
+}
+
+.study-start :is(h2, p) {
+  margin: 0;
+}
+
+.study-start h2 {
+  font: 680 30px / 1.2 var(--font-display);
+  letter-spacing: -0.025em;
+}
+
+.study-start :is(p, small) {
+  color: var(--text-2);
+}
+
+.study-learned {
+  display: grid;
+  gap: 6px;
+  width: 260px;
+  margin: 8px 0;
+}
+
+.study-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+}
+
+.study-choices :is(.button, .button-main) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.study kbd {
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  opacity: 0.7;
+  font: 500 var(--ui-size-small) / 1 var(--font-text);
+}
+
+.study-card {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  border-radius: var(--card-radius);
+  background: var(--paper);
+  box-shadow: var(--shadow-small);
+  text-align: center;
+}
+
+.study-card p {
+  max-width: 100%;
+  margin: 0;
+  font: 640 24px / 1.35 var(--font-display);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.study-card .study-answer {
+  padding-top: 18px;
+  border-top: 1px solid var(--line-strong);
+  color: var(--text-2);
+  font: 450 18px / 1.5 var(--font-text);
+}
+
+.study-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-options button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--card-radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+}
+
+.study-options button:hover:enabled {
+  background: var(--wash);
+}
+
+.study-options button span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.study-options button[data-result="right"] {
+  border-color: var(--tag-green);
+  background: color-mix(in srgb, var(--tag-green-fill) 18%, transparent);
+}
+
+.study-options button[data-result="wrong"] {
+  border-color: var(--tag-red);
+  background: color-mix(in srgb, var(--tag-red-fill) 16%, transparent);
+}
+
+.study-options button[data-result="other"] {
+  opacity: 0.55;
+}
+
+.study-help dl {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 8px 0 0;
+}
+
+.study-help dl > div {
+  padding: 10px 14px;
+  border-radius: var(--card-radius);
+  background: var(--wash);
+  text-align: start;
+}
+
+.study-help dt {
+  font-weight: 600;
+}
+
+.study-help dd {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  white-space: pre-line;
+}
+
+.focus-timer {
+  position: fixed;
+  z-index: 4;
+  inset-block-end: 20px;
+  inset-inline-end: 20px;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  overflow: hidden;
+  padding: 6px 6px 8px 14px;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+}
+
+.focus-timer > i {
+  position: absolute;
+  inset: auto auto 0 0;
+  height: 3px;
+  background: var(--ink);
+}
+
+.focus-timer:not([data-phase="work"]) > i {
+  background: var(--tag-green-fill);
+}
+
+.focus-timer > span {
+  color: var(--text-2);
+}
+
+.focus-timer > strong {
+  min-width: 46px;
+  margin-inline-end: 4px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}

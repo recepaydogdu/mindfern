@@ -1,5 +1,5 @@
 import "./home.css";
-import { ArrowRight, CalendarCheck, Check, ChatCircleText, Sparkle } from "@phosphor-icons/react";
+import { ArrowRight, CalendarCheck, Cards as CardsIcon, Check, ChatCircleText, Sparkle } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { dateLabel, timeLabel } from "../database/values";
 import { dayDate, dayId, dayLabel } from "../editor/dates";
@@ -13,6 +13,7 @@ import type { OpenTask, Page, RecentNote } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { CoverArt } from "../ui/CoverArt";
 import { readIcon } from "../ui/icons";
+import { duePages } from "../study/cards";
 import { PageIcon } from "../ui/PageIcon";
 import { timeAgo } from "../ui/time";
 import { ACTIVITY, readActivity, readWeek } from "./activity";
@@ -95,11 +96,12 @@ interface Props {
   onNote: (page: string, note: string) => void;
   onPlan: (plan: Plan) => void;
   onWeek: () => void;
+  onStudy: (page: string) => void;
 }
 
 const greeting = (hour: number) => (hour < 5 ? "home.night" : hour < 12 ? "home.morning" : hour < 18 ? "home.day" : hour < 23 ? "home.evening" : "home.night");
 
-export function HomeView({ space, commands, documents, language, blocks, hidden, onCapture, onOpen, onNote, onPlan, onWeek }: Props) {
+export function HomeView({ space, commands, documents, language, blocks, hidden, onCapture, onOpen, onNote, onPlan, onWeek, onStudy }: Props) {
   const t = useTranslate();
   const now = useNow();
   const [all, setAll] = useState(false);
@@ -202,6 +204,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
               </Part>
             )}
           </div>
+          {shows("study") && <Review space={space} now={now} language={language} onStudy={onStudy} />}
           {shows("week") && weekend && (
             <button type="button" className="home-week" onClick={onWeek}>
               <CalendarCheck aria-hidden />
@@ -218,6 +221,28 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
         </>
       )}
     </div>
+  );
+}
+
+/** Bugün tekrar edilecek kartlar; yoksa hiç görünmez. */
+function Review({ space, now, language, onStudy }: { space: Workspace; now: Date; language: Language; onStudy: (page: string) => void }) {
+  const t = useTranslate();
+  const due = duePages(space, dayId(now));
+  if (!due.length) return null;
+  return (
+    <Part title={t("home.study", { count: due.reduce((sum, { count }) => sum + count, 0).toLocaleString(language) })}>
+      <ul className="home-notes">
+        {due.slice(0, SHOWN).map(({ page, count }) => (
+          <li key={page}>
+            <button type="button" className="row icon-row" onClick={() => onStudy(page)}>
+              <CardsIcon aria-hidden />
+              <span className="row-title">{space.page(page)!.title || t("page.untitled")}</span>
+              <small>{t("home.studyPage", { count: count.toLocaleString(language) })}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Part>
   );
 }
 

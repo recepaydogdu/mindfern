@@ -14,6 +14,8 @@ export const system = {
   showWindow: () => invoke<void>("window_show"),
   hideWindow: () => invoke<void>("window_hide"),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
+  /** Değer verilmezse yalnız şu anki hâli söyler. */
+  fullscreen: (on?: boolean) => invoke<boolean>("window_fullscreen", { on: on ?? null }),
   quit: () => invoke<void>("quit"),
   /** Her yerden çalışan hızlı not tuşu; `null` kaldırır. */
   quickKey: (shortcut: string | null) => invoke<void>("quick_key", { shortcut }),

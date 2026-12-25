@@ -1,0 +1,244 @@
+/* Sunum ve okuma ekranı */
+.present {
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--paper);
+  color: var(--text);
+}
+
+.present::backdrop {
+  background: none;
+}
+
+.present-body {
+  position: relative;
+  height: 100%;
+  outline: none;
+  user-select: none;
+}
+
+.present-body[data-idle] {
+  cursor: none;
+}
+
+.slide {
+  display: flex;
+  height: 100%;
+  overflow: auto;
+  padding: 56px 7vw 72px;
+  box-sizing: border-box;
+  scrollbar-width: none;
+}
+
+.slide-page {
+  --rule: 27px;
+
+  width: 100%;
+  margin: auto;
+}
+
+/* Slaytta defter çizgisi ve yazı alanının alt boşluğu yoktur. */
+.slide .slide-page .editor:not(.editor-inside) {
+  min-height: 0;
+  margin: 0;
+  padding-bottom: 0;
+  background: none;
+}
+
+.slide-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: flex-start;
+  justify-content: flex-end;
+  height: 100%;
+  padding: 0 9vw 14vh;
+  box-sizing: border-box;
+}
+
+.slide-cover[data-plain] {
+  justify-content: center;
+}
+
+.slide-cover > div {
+  position: absolute;
+  inset: 0 0 38%;
+  overflow: hidden;
+  mask-image: linear-gradient(black 70%, transparent);
+}
+
+.slide-cover > div > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.slide-cover > .page-icon {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: 20px;
+  font-size: 44px;
+}
+
+.slide-cover > .page-icon-emoji {
+  font-size: 68px;
+}
+
+.slide-cover h1 {
+  position: relative;
+  margin: 0;
+  font: 680 clamp(40px, 7vw, 92px) / 1.08 var(--font-display);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.present-line {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--wash-strong);
+}
+
+.present-line i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width var(--time-panel) var(--ease-out);
+}
+
+.present-bar {
+  position: absolute;
+  inset-block-end: 18px;
+  inset-inline-end: 18px;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+  font-size: var(--ui-size);
+  font-variant-numeric: tabular-nums;
+  transition: opacity var(--time-panel);
+}
+
+.present-body[data-idle] .present-bar:not(:focus-within:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Arkadaki sayfa koyu ekrandan sızmasın. */
+.prompter::backdrop {
+  background: var(--viewer);
+}
+
+.prompter-body {
+  outline: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* Yazı ekranın ortasında okunur; ilk ve son satır da oraya gelebilir. */
+.prompter-text {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 38vh 15vw 48vh;
+  font-family: var(--font-display);
+  font-weight: 560;
+  line-height: 1.35;
+  mask-image: linear-gradient(transparent, black 30%, black 60%, transparent);
+  scrollbar-width: none;
+}
+
+.prompter-text[data-mirror] {
+  transform: scaleX(-1);
+}
+
+.prompter-text p {
+  margin: 0 0 0.75em;
+  overflow-wrap: anywhere;
+}
+
+.prompter-text [data-heading] {
+  font-weight: 720;
+}
+
+.prompter-mark {
+  position: absolute;
+  inset-block-start: 40vh;
+  inset-inline-start: 0;
+  width: 5px;
+  height: 44px;
+  border-radius: 0 4px 4px 0;
+  background: var(--tag-amber-fill);
+}
+
+.prompter-count {
+  position: absolute;
+  inset: 0 0 60px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--viewer) 90%, transparent);
+  font: 700 180px / 1 var(--font-display);
+}
+
+.prompter .present-line {
+  position: static;
+  flex: none;
+  background: color-mix(in srgb, var(--on-viewer) 15%, transparent);
+}
+
+.prompter .present-line i {
+  background: var(--on-viewer);
+  transition: none;
+}
+
+.prompter footer {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  height: 60px;
+  padding: 0 16px 0 20px;
+  font-size: var(--ui-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.prompter footer .file-name {
+  margin-inline-end: auto;
+}
+
+.prompter .prompter-small {
+  font-size: 14px;
+}
+
+.prompter [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--on-viewer) 22%, transparent);
+}
+
+.prompter .prompter-main {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: auto;
+  margin-inline: 8px;
+  padding: 0 16px;
+  background: var(--on-viewer);
+  color: var(--viewer);
+  font-size: var(--ui-size);
+  font-weight: 600;
+}
+
+.prompter .prompter-main:hover:enabled {
+  background: color-mix(in srgb, var(--on-viewer) 88%, transparent);
+}

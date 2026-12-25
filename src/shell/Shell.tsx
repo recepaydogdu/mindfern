@@ -16,6 +16,10 @@ import {
   PushPin,
   PushPinSlash,
   Browsers,
+  Cards,
+  MonitorPlay,
+  PresentationChart,
+  Timer as TimerIcon,
   House,
   CheckSquare,
   SlidersHorizontal,
@@ -88,6 +92,11 @@ import { HomeView, listTasks, useNow, useOpenTasks } from "../home/HomeView";
 import { HOME_HIDDEN, HOME_PARTS, readHomeHidden } from "../home/parts";
 import { QUICK, type QuickEvents, readQuick } from "../home/quickLink";
 import { WeekReview } from "../home/WeekReview";
+import { Present } from "../present/Present";
+import { Prompter } from "../present/Prompter";
+import { FocusTimer } from "../study/FocusTimer";
+import { StudyView } from "../study/StudyView";
+import { startTimer, type Timer } from "../study/timer";
 import { Toast, type ToastMessage } from "../ui/Toast";
 import { Notes } from "../notes/notes";
 import { NotesPanel } from "../notes/NotesPanel";
@@ -125,6 +134,7 @@ type Overlay =
   | { name: "settings" }
   | { name: "menu" | "pageMenu" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
   | { name: "search" | "week" }
+  | { name: "present" | "prompter" | "study"; id: string }
   | { name: "home"; anchor: Anchor }
   | { name: "tab"; id: string; anchor: Anchor }
   | { name: "move"; id: string; anchor: Anchor }
@@ -211,6 +221,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const [peeked, setPeeked] = useState({ id: "", title: 0 });
   const peekEditor = useRef<Editor | null>(null);
   const setPeekEditor = useCallback((ready: Editor | null) => void (peekEditor.current = ready), []);
+  const [timer, setTimer] = useState<Timer>();
   const [recording, setRecording] = useState(false);
   const [keymap, setKeymap] = useState<Keymap>(US_KEYMAP);
 
@@ -484,7 +495,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
 
   /** Kendi görünümü olan, bütün kâğıdı kaplayan sayfalar. */
   const isWhole = (kind: string) => [BOARD, SHEET, INK].includes(kind);
+  /** Sunulan ve çalışılan sayfa: yazılan yer yandaysa oradaki. */
+  const written = () => (inSide() ? [side, page] : [page, side]).find((each) => each?.kind === "page");
   const enabled = (id: ActionId) => {
+    if (id === "present" || id === "prompter" || id === "study") return [page, side].some((each) => each?.kind === "page");
     if (id === "back") return !!back;
     if (id === "forward") return !!forward;
     if (id === "find") return [page, side].some((each) => each && !isWhole(each.kind));
@@ -500,6 +514,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     setTabs(next);
   };
   const shutTab = (id: string) => switchTab(closeTab(tabs, id));
+  const showWhole = (name: "present" | "prompter" | "study") => {
+    const wanted = written();
+    if (wanted) setOverlay({ name, id: wanted.id });
+  };
   const run: Record<ActionId, () => void> = {
     settings: () => setOverlay({ name: "settings" }),
     quit: () => void leave(system.quit),
@@ -541,6 +559,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       setOverlay(undefined);
       goTo(TEMPLATES);
     },
+    present: () => showWhole("present"),
+    prompter: () => showWhole("prompter"),
+    study: () => showWhole("study"),
+    timer: () => setTimer((now) => (now ? undefined : startTimer(Date.now()))),
     focusMode: () => {
       if (!page) return;
       if (!focused) setToast({ text: t("focus.on") });
@@ -974,6 +996,16 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       },
       ...(isOwn ? [] : [{ id: "move", icon: <ArrowsOutCardinal />, label: t("page.moveTo"), run: () => setOverlay({ name: "move", id, anchor }) }]),
       ...(isOwn ? [] : [{ id: "template", icon: <SquaresFour />, label: t("templates.make"), run: () => saveTemplate(id) }]),
+      ...(full && kind === "page"
+        ? [
+            "-" as const,
+            { id: "present", icon: <PresentationChart />, label: t("action.present"), run: () => setOverlay({ name: "present", id }) },
+            { id: "prompter", icon: <MonitorPlay />, label: t("action.prompter"), run: () => setOverlay({ name: "prompter", id }) },
+            { id: "study", icon: <Cards />, label: t("action.study"), run: () => setOverlay({ name: "study", id }) },
+            { id: "timer", icon: <TimerIcon />, label: t("action.timer"), checked: !!timer, run: run.timer },
+            "-" as const,
+          ]
+        : []),
       { id: "history", icon: <ClockCounterClockwise />, label: t("history.title"), run: () => showPanel(id, "history") },
       { id: "notes", icon: <ChatCircleText />, label: t("note.title"), run: () => showPanel(id, "notes") },
       ...(isWhole(kind) || locked
@@ -1367,6 +1399,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                   setToast({ text: t("home.planned", { count: String(plan.length) }), action: { label: t("action.undo"), run: undo } });
                 }}
                 onWeek={() => setOverlay({ name: "week" })}
+                onStudy={(id) => setOverlay({ name: "study", id })}
               />
             </Paper>
           ) : (
@@ -1449,6 +1482,18 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           onOpen={open}
           onCreate={(title) => open(commands.createPage({ title }), true)}
           onClose={() => setOverlay(undefined)}
+        />
+      )}
+      {overlay?.name === "present" && overlayPage && (
+        <Present space={space} page={overlayPage} host={host} language={language} onFullscreen={system.fullscreen} onClose={closeOverlay} />
+      )}
+      {overlay?.name === "prompter" && overlayPage && <Prompter space={space} page={overlayPage} onClose={closeOverlay} />}
+      {overlay?.name === "study" && overlayPage && <StudyView space={space} page={overlayPage} onClose={closeOverlay} />}
+      {timer && (
+        <FocusTimer
+          timer={timer}
+          onChange={setTimer}
+          onPhase={(phase) => setToast({ text: t(phase === "work" ? "timer.toWork" : phase === "long" ? "timer.toLong" : "timer.toRest") })}
         />
       )}
       {overlay?.name === "week" && <WeekReview space={space} language={language} onOpen={openPage} onClose={closeOverlay} />}

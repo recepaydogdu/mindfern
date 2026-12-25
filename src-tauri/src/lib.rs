@@ -69,6 +69,7 @@ pub fn run() {
             menu::set_menu,
             open_url,
             window_show,
+            window_fullscreen,
             window_hide,
             quit,
         ])
@@ -122,6 +123,16 @@ fn open_url(url: String) -> Result<(), String> {
 #[tauri::command]
 fn window_hide(window: tauri::Window) {
     hide(&window);
+}
+
+/// Sunumun tam ekran düğmesi. Değer verilmezse yalnız şu anki hâli söyler.
+#[tauri::command]
+fn window_fullscreen(window: tauri::Window, on: Option<bool>) -> Result<bool, String> {
+    if let Some(on) = on {
+        window.set_fullscreen(on).map_err(|error| error.to_string())?;
+        return Ok(on);
+    }
+    window.is_fullscreen().map_err(|error| error.to_string())
 }
 
 #[tauri::command]

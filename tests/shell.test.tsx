@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACTION_IDS, resolveShortcuts } from "../src/actions/actions";
+import { ACTION_IDS, ACTIONS, resolveShortcuts } from "../src/actions/actions";
 import { formatCombo, type Keymap, US_KEYMAP } from "../src/actions/keys";
 import { menuSpec } from "../src/actions/menu";
 import { Commands } from "../src/commands";
@@ -63,11 +63,13 @@ describe("kısayollar", () => {
 
   it.each([US_KEYMAP, TURKISH])("hiçbir tuş iki komuta düşmez ve menüdeki tuş listedekiyle aynıdır", (keymap) => {
     const shortcuts = resolveShortcuts(keymap, {});
-    const keys = ACTION_IDS.map((id) => JSON.stringify(shortcuts[id]));
+    // Bazı komutlar bilerek tuşsuzdur.
+    const withKeys = ACTION_IDS.filter((id) => ACTIONS[id].keys.length);
+    const keys = withKeys.map((id) => JSON.stringify(shortcuts[id]));
     expect(keys).not.toContain("null");
     expect(new Set(keys).size).toBe(keys.length);
     const items = menuSpec((key) => key, shortcuts, keymap, () => true).flatMap((menu) => menu.items);
-    for (const id of ACTION_IDS) {
+    for (const id of withKeys) {
       const item = items.find((i) => "id" in i && i.id === id) as { shortcut: { key: string } };
       expect(item.shortcut.key).toBe(keymap[shortcuts[id]!.code]!.toLowerCase());
     }
