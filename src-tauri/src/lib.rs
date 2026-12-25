@@ -7,6 +7,7 @@ pub mod files;
 pub mod images;
 mod keyboard;
 mod keys;
+mod leaving;
 mod links;
 mod login;
 pub mod mcp;
@@ -41,6 +42,7 @@ pub fn run() {
         .register_uri_scheme_protocol(print::SCHEME, print::serve)
         .setup(|app| {
             notices::listen(app.handle());
+            leaving::listen(app.handle());
             // Denemelerde asıl notlardan ayrı bir klasör kullanılabilir.
             let dir = match std::env::var_os("MINDFERN_DATA").filter(|_| cfg!(debug_assertions)) {
                 Some(dir) => dir.into(),
@@ -178,7 +180,8 @@ pub fn run() {
             window_show,
             window_fullscreen,
             window_hide,
-            quit,
+            leaving::quit,
+            leaving::quit_stay,
             menu::edit_action,
         ])
         .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
@@ -258,10 +261,4 @@ fn window_fullscreen(window: tauri::Window, on: Option<bool>) -> Result<bool, St
 fn window_show(app: tauri::AppHandle) {
     quick::leave(&app);
     menu::show_window(&app);
-}
-
-/// Arayüz bekleyen kaydı yazdıktan sonra çağırır.
-#[tauri::command]
-fn quit(app: tauri::AppHandle) {
-    app.exit(0);
 }

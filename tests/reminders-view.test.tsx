@@ -57,6 +57,7 @@ describe("hatırlatmalar ekranda", () => {
       openUrl: nothing,
       fullscreen: async () => false,
       quit: nothing,
+      stay: nothing,
       quickKey: nothing,
       quickToggle: nothing,
       quickHide: nothing,

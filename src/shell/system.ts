@@ -35,6 +35,8 @@ export const system = {
   /** Değer verilmezse yalnız şu anki hâli söyler. */
   fullscreen: (on?: boolean) => invoke<boolean>("window_fullscreen", { on: on ?? null }),
   quit: () => invoke<void>("quit"),
+  /** Kayıt yazılamadı: dışarıdan gelen çıkış isteği geri çevrilir. */
+  stay: () => invoke<void>("quit_stay"),
   /** Her yerden çalışan hızlı not tuşu; `null` kaldırır. */
   quickKey: (shortcut: string | null) => invoke<void>("quick_key", { shortcut }),
   quickToggle: () => invoke<void>("quick_toggle"),

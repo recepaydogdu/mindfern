@@ -83,7 +83,7 @@ describe("çalışma alanları", () => {
     const spaces = new Spaces(list, io as never);
     const notices = fakeNotices("granted");
     const machine = fakeMachine();
-    const fake = { keymap: async () => ({}), setMenu: nothing, onMenu: stop, onCloseRequested: stop, showWindow: vi.fn(nothing), hideWindow: nothing, openUrl: nothing, fullscreen: async () => false, quit: nothing, quickKey: nothing, quickToggle: nothing, quickHide: nothing, emit: nothing, listen: stop, ...machine, setZoom: nothing, notices } as unknown as typeof system;
+    const fake = { keymap: async () => ({}), setMenu: nothing, onMenu: stop, onCloseRequested: stop, showWindow: vi.fn(nothing), hideWindow: nothing, openUrl: nothing, fullscreen: async () => false, quit: nothing, stay: nothing, quickKey: nothing, quickToggle: nothing, quickHide: nothing, emit: nothing, listen: stop, ...machine, setZoom: nothing, notices } as unknown as typeof system;
     await act(async () => root.render(<Shell language="tr" space={here.space} commands={here.commands} spaces={spaces} system={fake} />));
     await pass(1000);
     return { here, there, io, spaces, notices, machine, written };

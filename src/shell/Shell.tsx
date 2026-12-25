@@ -816,6 +816,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     // Kayıt olmuyorsa ilk istekte uyarı görünsün; ikinci istek kullanıcının kararıdır.
     if ((await space.saver.flush()) || warned.current) return then();
     warned.current = true;
+    await system.stay();
     return system.showWindow();
   };
 

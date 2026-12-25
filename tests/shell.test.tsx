@@ -219,6 +219,7 @@ describe("kabuk", () => {
     showWindow: vi.fn(async () => {}),
     hideWindow: vi.fn(async () => {}),
     quit: vi.fn(async () => {}),
+    stay: vi.fn(async () => {}),
     ...fakeMachine(),
     setZoom: vi.fn(async () => {}),
     notices: fakeNotices(),
@@ -505,6 +506,7 @@ describe("kabuk", () => {
     await choose("newPage");
     await choose("quit");
     expect(fake.quit).not.toHaveBeenCalled();
+    expect(fake.stay).toHaveBeenCalledOnce();
     expect(fake.showWindow).toHaveBeenCalled();
     expect(box.textContent).toContain("Diskte yer kalmadığı için");
     await choose("quit");
