@@ -99,12 +99,15 @@ export function Connect({ service, trying, onUrl, onKey, children }: { service: 
               className="field settings-field"
               autoComplete="off"
               value={key}
-              disabled={trying}
+              // Kapatılan alan imleci kaybeder; anahtar geri çevrilince hemen yenisi yazılabilsin.
+              readOnly={trying}
               onChange={({ target }) => setKey(target.value)}
               onPaste={(event) => {
                 const pasted = event.clipboardData.getData("text").trim();
+                const { selectionStart, selectionEnd, value } = event.currentTarget;
                 // Yarısı yazılmış anahtarın içine yapıştırılan parça hemen denenmez.
-                if (key || !pasted) return;
+                const whole = !value || (selectionStart === 0 && selectionEnd === value.length);
+                if (trying || !whole || !pasted) return;
                 event.preventDefault();
                 setKey(pasted);
                 give(pasted);

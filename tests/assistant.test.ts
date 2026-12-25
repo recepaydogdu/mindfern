@@ -600,6 +600,9 @@ describe("dakikalık ve günlük sınır", () => {
       expect(kit.assistant.allowance).toMatchObject({ limit: 100, left: 40 });
       expect(readAllowance(kit.space, "groq", Date.now() + 3_700_000)!.left).toBe(100);
       expect(readAllowance(kit.space, "openai")).toBeUndefined();
+      // Anahtar silinince o hizmetin halkası da gider.
+      writeSettings(kit.space, { models: {} });
+      expect(kit.assistant.allowance).toBeUndefined();
     } finally {
       vi.useRealTimers();
     }

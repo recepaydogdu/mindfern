@@ -153,9 +153,9 @@ export class Assistant {
   get ready() {
     return isReady(this.settings);
   }
-  /** Seçili hizmetin günlük hakkı; bildirmeyen hizmette yoktur. */
+  /** Seçili hizmetin günlük hakkı; bildirmeyen ya da anahtarı silinmiş hizmette yoktur. */
   get allowance() {
-    return readAllowance(this.given().space, this.settings.kind);
+    return this.ready ? readAllowance(this.given().space, this.settings.kind) : undefined;
   }
   get chat(): Chat | undefined {
     return this.chats.find(({ id }) => id === this.openId);
