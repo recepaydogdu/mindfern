@@ -1,5 +1,5 @@
 import { type MessageKey, useTranslate } from "../i18n";
-import { CHOICES, type Choices, choosePaper, currentPaper, INKS, type Look, PAPERS, type PaperId } from "../theme/look";
+import { CHOICES, type Choices, choosePaper, currentPaper, INKS, isBoard, type Look, PAPERS, type PaperId } from "../theme/look";
 import type { Mode, ModeChoice } from "../theme/mode";
 import { Segments, Select, SettingRow, Switch } from "../ui/Controls";
 import { Papers } from "./Papers";
@@ -102,6 +102,7 @@ export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onI
         {t("look.paper")}
       </h3>
       <Papers value={paper} shownMode={shownMode} labelId="paper-label" onPick={pickPaper} />
+      {isBoard(paper) && <p className="calendar-note">{t("look.board.help")}</p>}
       <ul className="settings-list">
         <SettingRow label={t("look.darkPaper")} help={t("look.darkPaper.help")}>
           {(id) => (

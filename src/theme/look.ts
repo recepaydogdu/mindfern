@@ -4,9 +4,11 @@ import type { Mode } from "./mode";
 export const STYLES = ["herbarium", "canopy"] as const;
 export type Style = (typeof STYLES)[number];
 
-/** Renk takımları, ayarlardaki sırasıyla. Her birinin açığı ve koyusu vardır. */
-export const PAPERS = ["fern", "birch", "moss", "lake", "clay", "berry"] as const;
+/** Renk takımları, ayarlardaki sırasıyla. Tahtalar dışında her birinin açığı ve koyusu vardır. */
+export const PAPERS = ["fern", "birch", "moss", "lake", "clay", "berry", "blueboard", "chalkboard"] as const;
 export type PaperId = (typeof PAPERS)[number];
+/** Tahtaların açığı yoktur; açık temada da koyu dururlar. */
+export const isBoard = (paper: PaperId) => paper === "blueboard" || paper === "chalkboard";
 
 export const INKS = ["petrol", "navy", "forest", "wine", "plum", "tobacco", "graphite"] as const;
 export type InkId = (typeof INKS)[number];
@@ -111,10 +113,11 @@ export function gentleText(text: string, paper: string): string {
 
 /** Seçilen görünümü sayfanın köküne yazar. */
 export function applyLook(root: HTMLElement, look: Look, mode: Mode) {
+  const paper = currentPaper(look, mode);
   Object.assign(root.dataset, {
-    mode,
+    mode: isBoard(paper) ? "dark" : mode,
     style: look.style,
-    paper: currentPaper(look, mode),
+    paper,
     lines: look.plain ? "plain" : look.lines,
     texture: look.plain ? "smooth" : look.texture,
     size: look.size,

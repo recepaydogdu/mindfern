@@ -387,6 +387,53 @@
   --on-field: #fbf7fa;
 }
 
+/* Tahtalar: mavi tahtanın kareleri, kara tahtanın silinmiş tebeşir izleri vardır. */
+[data-mode="dark"][data-paper="blueboard"] {
+  color-scheme: dark;
+  --desk: #112a49;
+  --paper: #173558;
+  --raised: #1f4067;
+  --text: #f3f7fb;
+  --text-2: #c8d6e7;
+  --text-3: #c0d0e3;
+  --ink: #a9dcff;
+  --on-ink: #112a49;
+  --side: #0d2240;
+  --field: #a9dcff;
+  --on-field: #112a49;
+}
+
+[data-mode="dark"][data-paper="chalkboard"] {
+  color-scheme: dark;
+  --desk: #1b1e1d;
+  --paper: #262a29;
+  --raised: #333837;
+  --text: #f2f1ea;
+  --text-2: #ccced0;
+  --text-3: #c4c7bf;
+  --ink: #f7dc85;
+  --on-ink: #1b1e1d;
+  --side: #141716;
+  --field: #f7dc85;
+  --on-field: #2b2a1c;
+}
+
+[data-paper="blueboard"] {
+  --board: linear-gradient(#ffffff17 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, #ffffff17 1px, transparent 1px) 0 0 / 28px 28px;
+}
+
+[data-paper="chalkboard"] {
+  --board: radial-gradient(ellipse 46% 30% at 22% 18%, #ffffff12, transparent),
+    radial-gradient(ellipse 38% 22% at 78% 46%, #ffffff0e, transparent),
+    radial-gradient(ellipse 52% 26% at 40% 86%, #ffffff10, transparent);
+}
+
+/* Kullanıcı başka çizgi seçtiyse ya da sade kâğıt istediyse tahtanın izleri çekilir. */
+:root:is([data-paper="blueboard"], [data-paper="chalkboard"])[data-lines="plain"]:not([data-plain]) {
+  --lines: var(--board);
+}
+
 [data-mode="light"] {
   --chart-1: #257de0;
   --chart-2: #f47230;

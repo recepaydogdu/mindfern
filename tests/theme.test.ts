@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { choosePaper, contrast, currentPaper, gentleText, isEvening, PAPERS, readableInk, readLook } from "../src/theme/look";
+import { choosePaper, contrast, currentPaper, gentleText, isBoard, isEvening, PAPERS, readableInk, readLook } from "../src/theme/look";
 
 const css = readFileSync("src/theme/theme.css", "utf8");
 const papers = [...css.matchAll(/\[data-mode="(\w+)"\]\[data-paper="(\w+)"\] \{([^}]*)\}/g)].map((m) => ({
@@ -9,7 +9,7 @@ const papers = [...css.matchAll(/\[data-mode="(\w+)"\]\[data-paper="(\w+)"\] \{(
 }));
 
 describe("tema", () => {
-  it("her renk takımının açığı ve koyusu vardır", () => expect(papers.map((p) => p.name).sort()).toEqual(PAPERS.flatMap((id) => [`${id} dark`, `${id} light`]).sort()));
+  it("her renk takımının açığı ve koyusu vardır; tahtalar hep koyudur", () => expect(papers.map((p) => p.name).sort()).toEqual(PAPERS.flatMap((id) => (isBoard(id) ? [`${id} dark`] : [`${id} dark`, `${id} light`])).sort()));
 
   it.each(papers)("$name kâğıdında metin okunur (en az 4,5:1)", ({ colors }) => {
     for (const name of ["text", "text-2", "text-3", "ink"]) {
