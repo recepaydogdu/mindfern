@@ -231,6 +231,20 @@ describe("kabukta", () => {
       expect(fake.mcp.connect).toHaveBeenCalledWith("codex");
       expect(readAccess(space).on).toBe(true);
     });
+    it("Claude'da onaylanınca pencereye dönmek yeter", async () => {
+      const links = [link("claude", { name: "Claude", file: null })];
+      await openTab(links);
+      await click("Bağla: Claude");
+      await click("Bağla");
+      const list = () => document.querySelector(".settings")!.textContent!;
+      expect(list()).toContain("Install");
+      links[0] = { ...links[0]!, status: "on" };
+      await act(async () => void window.dispatchEvent(new Event("focus")));
+      expect(list()).not.toContain("Install");
+      expect(list()).toContain("Bağlı · kaldırmak için");
+      // Uzantıyı yalnız Claude kaldırabilir; işe yaramayan düğme gösterilmez.
+      expect(document.querySelector('[aria-label*="Claude"].button')).toBeNull();
+    });
     it("bozuk ayar dosyası söylenir ve erişim açılmaz", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       fake.mcp.connect.mockRejectedValue({ kind: "broken" });

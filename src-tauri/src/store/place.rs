@@ -159,7 +159,9 @@ pub fn sizes(dir: &Path) -> Result<Sizes> {
         // Son yazılanlar bir süre yandaki günlükte durur.
         database: ["", "-wal"]
             .iter()
-            .map(|end| fs::metadata(dir.join(format!("{DB_NAME}{end}"))).map_or(0, |data| data.len()))
+            .map(|end| {
+                fs::metadata(dir.join(format!("{DB_NAME}{end}"))).map_or(0, |data| data.len())
+            })
             .sum(),
         files,
         file_count,

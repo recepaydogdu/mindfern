@@ -42,7 +42,16 @@ export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPag
       setLinks([]);
       setProblem(t("mcp.problem.list"));
     });
-  useEffect(() => void load(), [mcp]);
+  // Claude'daki onay bu pencerenin dışında verilir; geri dönünce durum yenilenir.
+  useEffect(() => {
+    void load();
+    const again = () => {
+      setTold(undefined);
+      void load();
+    };
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, [mcp]);
 
   const work = async (job: () => Promise<string | undefined>) => {
     setBusy(true);
@@ -83,13 +92,14 @@ export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPag
   const row = (app: AppLink) => {
     const seen = access.apps[app.id]?.seen;
     const last = seen && t("mcp.seen", { time: timeAgo(seen, language) });
-    // Uzantıyı Claude'un kendisi kurar ve kaldırır; burada yalnız en son ne zaman bağlandığı bilinir.
-    const facts = (app.file === null && seen ? [last, t("mcp.inClaude")] : [t(`mcp.status.${app.status}`), app.status !== "off" && last]).filter(Boolean);
+    // Uzantıyı Claude'un kendisi kurar ve kaldırır; burada yalnız durumu görünür.
+    const inClaude = app.file === null;
+    const facts = [t(`mcp.status.${app.status}`), (inClaude || app.status !== "off") && last, inClaude && app.status === "on" && t("mcp.inClaude")].filter(Boolean);
     return (
       <SettingRow key={app.id} label={app.name} help={app.installed || app.status !== "off" ? facts.join(" · ") : t("mcp.missing")}>
         {() => (
           <>
-            {(app.status === "on" || app.status === "stale") && (
+            {!inClaude && (app.status === "on" || app.status === "stale") && (
               <button type="button" className="button" disabled={busy} aria-label={t("mcp.disconnectNamed", { app: app.name })} onClick={() => setRemoving(app)}>
                 {t("mcp.disconnect")}
               </button>

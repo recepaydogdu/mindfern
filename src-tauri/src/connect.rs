@@ -435,9 +435,11 @@ pub fn list(home: &Path, applications: &Path, program: &str) -> Vec<State> {
                 id: app.id.into(),
                 name: app.name.into(),
                 installed: app.installed(home, applications),
-                status: file.as_ref().map_or(Status::Off, |file| {
-                    status(&app.target(file.clone()), program)
-                }),
+                status: match &file {
+                    Some(file) => status(&app.target(file.clone()), program),
+                    None if app.id == CLAUDE => extension_status(home, program),
+                    None => Status::Off,
+                },
                 file: file.map(|file| shown(home, &file)),
                 download: app.download.into(),
             }
@@ -695,10 +697,50 @@ pub fn snippet(program: &str) -> String {
     text
 }
 
+/// Claude kurduğu uzantıyı kendi klasöründe tutar. Oraya yalnız bakılır; hiçbir şey değiştirilmez.
+fn extension_status(home: &Path, program: &str) -> Status {
+    let claude = home.join("Library/Application Support/Claude");
+    let Ok(all) = std::fs::read_dir(claude.join("Claude Extensions")) else {
+        return Status::Off;
+    };
+    // Adı Claude verir: "local.mcpb.<yapan>.<paket>".
+    let ours = format!(".{NAME}.{NAME}");
+    let Some(name) = all
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .find(|name| name.starts_with("local.") && name.ends_with(&ours))
+    else {
+        return Status::Off;
+    };
+    let enabled = std::fs::read(claude.join(format!("Claude Extensions Settings/{name}.json")))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|settings| settings.get("isEnabled")?.as_bool());
+    if enabled == Some(false) {
+        return Status::Off;
+    }
+    let script = claude.join("Claude Extensions").join(name).join(LAUNCHER);
+    match std::fs::read_to_string(script) {
+        Ok(text) if text == launcher(program) => Status::On,
+        _ => Status::Stale,
+    }
+}
+
+const LAUNCHER: &str = "server/mindfern";
+
+fn launcher(program: &str) -> String {
+    let quoted = program.replace('\'', r"'\''");
+    format!(
+        "#!/bin/sh\nprogram='{quoted}'\nif [ ! -x \"$program\" ]; then\n  \
+         echo \"Mindfern not found: $program\" >&2\n  exit 1\nfi\n\
+         exec \"$program\" {}\n",
+        args(CLAUDE).join(" ")
+    )
+}
+
 /// Claude'un masaüstü uygulamasına kurulan `.mcpb` paketi.
 /// İçinde yalnız kurulu Mindfern'i başlatan küçük bir betik var.
 pub fn extension(program: &str) -> Vec<u8> {
-    const LAUNCHER: &str = "server/mindfern";
     let manifest = json!({
         "manifest_version": "0.3",
         "name": NAME,
@@ -720,13 +762,7 @@ pub fn extension(program: &str) -> Vec<u8> {
         "tools_generated": true,
         "compatibility": { "platforms": ["darwin"] },
     });
-    let quoted = program.replace('\'', r"'\''");
-    let launcher = format!(
-        "#!/bin/sh\nprogram='{quoted}'\nif [ ! -x \"$program\" ]; then\n  \
-         echo \"Mindfern not found: $program\" >&2\n  exit 1\nfi\n\
-         exec \"$program\" {}\n",
-        args(CLAUDE).join(" ")
-    );
+    let launcher = launcher(program);
     let files: [(&str, u32, &[u8]); 3] = [
         (
             "manifest.json",

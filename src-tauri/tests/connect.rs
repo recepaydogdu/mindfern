@@ -761,3 +761,31 @@ fn claude_paketi_kurulu_programi_baslatir() {
     let done = run();
     assert!(!done.status.success() && done.stdout.is_empty());
 }
+
+#[test]
+fn claude_uzantisinin_durumu_gorunur() {
+    let room = Room::new();
+    let claude = room.home().join("Library/Application Support/Claude");
+    let status = |program: &str| json!(room.state("claude", program))["status"].clone();
+    assert_eq!(status(PROGRAM), "off");
+
+    // Claude'un kurduğu hâliyle: paket kendi klasörüne açılır, açık olduğu ayrı dosyada durur.
+    let name = "local.mcpb.mindfern.mindfern";
+    let folder = claude.join("Claude Extensions").join(name);
+    fs::create_dir_all(claude.join("Claude Extensions/local.mcpb.baska.baska")).unwrap();
+    assert_eq!(status(PROGRAM), "off");
+    zip::ZipArchive::new(Cursor::new(connect::extension(PROGRAM)))
+        .unwrap()
+        .extract(&folder)
+        .unwrap();
+    assert_eq!(status(PROGRAM), "on");
+    assert_eq!(status(MOVED), "stale");
+
+    let settings = claude.join("Claude Extensions Settings");
+    fs::create_dir_all(&settings).unwrap();
+    let file = settings.join(format!("{name}.json"));
+    fs::write(&file, r#"{ "isEnabled": false }"#).unwrap();
+    assert_eq!(status(PROGRAM), "off");
+    fs::write(&file, r#"{ "isEnabled": true }"#).unwrap();
+    assert_eq!(status(PROGRAM), "on");
+}
