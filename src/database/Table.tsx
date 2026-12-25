@@ -512,7 +512,7 @@ const TableRow = memo(function TableRow({ line, row, depth, all, done, open, ind
       data-moving={moving ? "" : undefined}
       style={{ transform: `translateY(${index * ROW}px)` }}
     >
-      <div role="gridcell" data-col={TITLE} tabIndex={stop === TITLE ? 0 : -1} className="cell-title" style={depth ? { paddingInlineStart: 26 + depth * 22 } : undefined}>
+      <div role="gridcell" data-col={TITLE} tabIndex={stop === TITLE ? 0 : -1} className="cell-title" aria-label={editing?.col === TITLE ? undefined : all === undefined ? name : `${name}, ${t("row.progress", { all: String(all), done: String(done) })}`} style={depth ? { paddingInlineStart: 26 + depth * 22 } : undefined}>
         {editable && (
           <button
             type="button"

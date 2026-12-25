@@ -37,7 +37,9 @@ function shapeOf({ type, options = [] }: Field, today: string): string {
     date: `one date as YYYY-MM-DD. Today is ${today}`,
     url: "one web address that starts with https://",
   };
-  return shapes[type] ? `\n\nFor this cell the reply must be ${shapes[type]}.` : "";
+  if (!shapes[type]) return "";
+  const missing = options.length ? "If none of them fits the item" : type === "check" ? "" : "If the item does not give it";
+  return `Reply with ${shapes[type]}.${missing && ` ${missing}, reply with a single hyphen. Do not make one up.`}`;
 }
 
 /** Asistanın yanıtını alanın değerine çevirir. Alana uymayan yanıt yazılmaz. */
@@ -227,7 +229,9 @@ export class Filler {
     const content = (await space.content(row.id)) as unknown as StoredContent | null;
     const page = content ? (await assistant.text(content.blocks)).slice(0, MOST_TEXT) : "";
     const details = [...lines, page && `Text of its page:\n"""\n${page}\n"""`].filter(Boolean).join("\n");
-    return assistant.write(FILL_SYSTEM + shapeOf(field, dayId(new Date())), `Task: ${field.ai}\n\nItem: ${row.title}\n${details}\n\nNow do the task for "${row.title}": ${field.ai}`, stopper, () => {});
+    const shape = shapeOf(field, dayId(new Date()));
+    // Küçük model kuralı en sonda da görmezse seçenek yerine kendi sözünü yazıyor.
+    return assistant.write(shape ? `${FILL_SYSTEM}\n\n${shape}` : FILL_SYSTEM, `Task: ${field.ai}\n\nItem: ${row.title}\n${details}\n\nNow do the task for "${row.title}": ${field.ai}${shape && `\n${shape}`}`, stopper, () => {});
   }
 
   /** Kendiliğinden dolan sütunlarda, adı yazılmış yeni satırları doldurur. */

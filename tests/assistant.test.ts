@@ -511,6 +511,8 @@ describe("asistanın yazdığı sütun", () => {
     kit.commands.setFields(database, () => [{ id: "en", name: "Önem", type: "select", ai: "önemini seç", options: [{ id: "a", name: "Acil", color: "red" }] }]);
     await filler.fill(database, "en", filler.blanks(database, "en"));
     expect(kit.bodies[0]!.messages[0]!.content).toContain("spelled the same: Acil");
+    // Küçük model kuralı en sonda da görmezse kendi sözünü yazıyor.
+    expect(kit.bodies[0]!.messages.at(-1)!.content).toMatch(/spelled the same: Acil\. If none of them fits the item, reply with a single hyphen\. Do not make one up\.$/);
     expect(rows.map(value)).toEqual(["a", undefined]);
     done.mock.calls[0]![1]();
     expect(rows.map(value)).toEqual([undefined, undefined]);

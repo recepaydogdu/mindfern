@@ -308,6 +308,13 @@ describe("kabuk", () => {
   const pane = (side: boolean) => document.body.querySelector<HTMLTextAreaElement>(side ? "[data-pane=side] textarea" : "main textarea")?.value;
   const tabNames = () => [...document.body.querySelectorAll("[role=tab]")].map((tab) => tab.getAttribute("title"));
 
+  it("ağaçtaki satırın adı yalnız sayfanın adıdır, düğmeleri karışmaz", async () => {
+    const { commands } = await open();
+    let id = "";
+    act(() => void commands.createPage({ title: "Alt", parent: (id = commands.createPage({ title: "Üst" })) }));
+    expect(row(id).getAttribute("aria-label")).toBe("Üst");
+  });
+
   it("⌘ ile tıklama yeni sekmede, ⌥ ile tıklama yanda açar; çöpe giden ikisinden de kalkar", async () => {
     const { space, commands } = await open();
     let [a, b, c] = ["", "", ""];

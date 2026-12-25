@@ -285,6 +285,8 @@ const TreeRow = memo(function TreeRow({ page, depth, open, hasChildren, place, s
       aria-setsize={siblings}
       aria-expanded={hasChildren ? open : undefined}
       aria-selected={selected}
+      // Yoksa ekran okuyucu satırın içindeki düğmeleri de adına katar.
+      aria-label={page.title || t("page.untitled")}
       data-drop={drop}
       onClick={() => actions.open(id)}
       onFocus={() => actions.focus(id)}
