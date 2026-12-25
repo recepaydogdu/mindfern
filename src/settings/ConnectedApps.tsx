@@ -193,9 +193,6 @@ export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPag
         </SettingRow>
       </ul>
       <h3 className="settings-group">{t("mcp.apps")}</h3>
-      <p role="status" className="calendar-note">
-        {told}
-      </p>
       {problem && (
         <p role="alert" className="problem">
           {problem}
@@ -236,6 +233,10 @@ export function ConnectedApps({ language, mcp, gate, access, onAccess, onOpenPag
           )}
         </SettingRow>
       </ul>
+      {/* Listenin altında durur: pencere öne gelince silinir, düğmeler tıklanırken kaymamalı. */}
+      <p role="status" className="calendar-note">
+        {told}
+      </p>
       {far.length > 0 && (
         <details className="mcp-more">
           <summary>{t("mcp.others", { count: String(far.length) })}</summary>
