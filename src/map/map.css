@@ -46,7 +46,7 @@
   height: 34px;
   padding: 0 11px 0 34px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--raised);
   box-shadow: var(--shadow-small);
   color: var(--text);
@@ -88,7 +88,7 @@
   gap: 3px;
   align-items: center;
   padding: 5px;
-  border-radius: 13px;
+  border-radius: var(--radius-large);
   background: var(--raised);
   box-shadow: var(--shadow-menu);
   translate: -50% 0;
@@ -97,7 +97,7 @@
 .map-bar button:not(.icon-button) {
   height: 32px;
   padding: 0 12px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: none;
   color: var(--text-2);
   font: 520 var(--ui-size) / 1 var(--font-text);

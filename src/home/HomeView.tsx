@@ -10,22 +10,23 @@ import type { Commands } from "../commands";
 import type { Anchor } from "../ui/Menu";
 import { type Language, useTranslate } from "../i18n";
 import { lastSeen } from "../shell/places";
-import { backend, fileUrl } from "../store/backend";
-import { readCover, TAG_COLORS, type TagColor } from "../store/look";
+import { backend } from "../store/backend";
+import type { TagColor } from "../store/look";
 import type { OpenTask, Page, RecentNote } from "../store/types";
 import { firstDayOfWeek } from "../i18n/region";
 import type { Workspace } from "../store/workspace";
-import { CoverArt } from "../ui/CoverArt";
 import { readIcon } from "../ui/icons";
 import { duePages } from "../study/cards";
 import { PageIcon } from "../ui/PageIcon";
 import { timeAgo } from "../ui/time";
 import { Buddy } from "../welcome/Buddy";
+import type { Style } from "../theme/look";
 import { PROFILE, readProfile } from "../settings/profile";
 import { ACTIVITY, pagesMade, readActivity, readWeek } from "./activity";
 import { isCounted, type Item, minuteId, nextExam, planDay, type Planned, readItems, unplanned, upcoming, waiting } from "./agenda";
 import { CaptureBox } from "./CaptureBox";
 import { homesOf } from "./capture";
+import { Frond } from "./Frond";
 import type { HomePart } from "./parts";
 import type { Kind } from "./understand";
 
@@ -99,10 +100,9 @@ interface Props {
   language: Language;
   blocks: OpenTask[];
   hidden: ReadonlySet<HomePart>;
-  /** Sade görünümde çizim gösterilmez. */
-  plain: boolean;
-  /** Filiz görünsün mü? */
-  buddy: boolean;
+  style: Style;
+  /** Herbaryum'da eğrelti, Gölgelik'te filiz görünsün mü? */
+  plant: boolean;
   onCapture: (text: string, kind: Kind | undefined) => Promise<boolean>;
   onOpen: (id: string, block?: string) => void;
   onNote: (page: string, note: string) => void;
@@ -112,16 +112,9 @@ interface Props {
   calendars: Calendars;
 }
 
-/** Ana sayfanın üstündeki çizim; her gün değişir. */
-function dayCover(now: Date) {
-  const day = Math.floor(dayDate(dayId(now)).getTime() / 86_400_000);
-  const colors = TAG_COLORS.slice(1);
-  return { seed: day * 7919, first: colors[day % colors.length]!, second: colors[(day + 3) % colors.length]! };
-}
-
 const greeting = (hour: number) => (hour < 5 ? "home.night" : hour < 12 ? "home.morning" : hour < 18 ? "home.day" : hour < 23 ? "home.evening" : "home.night");
 
-export function HomeView({ space, commands, documents, language, blocks, hidden, plain, buddy, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
+export function HomeView({ space, commands, documents, language, blocks, hidden, style, plant, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
   const t = useTranslate();
   const now = useNow();
   const [all, setAll] = useState(false);
@@ -163,26 +156,26 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const shows = (part: HomePart) => !hidden.has(part);
   const profile = readProfile(space.setting(PROFILE));
   const isNew = space.livePages().length === 0;
-  const thisWeek = readWeek(readActivity(space.setting(ACTIVITY)), now, 0, () => false, firstDayOfWeek(language));
+  const savedActivity = space.setting(ACTIVITY);
+  const activity = useMemo(() => readActivity(savedActivity), [savedActivity]);
+  const thisWeek = readWeek(activity, now, 0, () => false, firstDayOfWeek(language));
   const weekend = [0, 6].includes(now.getDay());
+  const book = style === "herbarium";
   const day = new Intl.DateTimeFormat(language, { weekday: "long", day: "numeric", month: "long" }).format(now);
+  const date = book && !language.startsWith("en") ? `${new Intl.DateTimeFormat(language, { day: "numeric", month: "long" }).format(now)}, ${new Intl.DateTimeFormat(language, { weekday: "long" }).format(now)}` : day;
+  const hello = profile.name ? t("home.hello", { greeting: t(greeting(now.getHours())), name: profile.name }) : t(greeting(now.getHours()));
+  const waitingText = left ? t("home.waiting", { count: left.toLocaleString(language) }) : t("home.clear");
 
   return (
-    <div className="home">
-      {!plain && (
-        <div className="home-scene" aria-hidden>
-          <CoverArt {...dayCover(now)} />
-        </div>
-      )}
-      <header>
+    <div className="home" data-plant={plant ? "" : undefined}>
+      {plant && book && <Frond activity={activity} today={today} language={language} />}
+      <header className="home-top">
         <div className="home-hello">
           {profile.photo && <img src={profile.photo} alt="" />}
-          <h1>{profile.name ? t("home.hello", { greeting: t(greeting(now.getHours())), name: profile.name }) : t(greeting(now.getHours()))}</h1>
-          {buddy && <Buddy />}
+          <h1>{book ? date : hello}</h1>
+          {plant && !book && <Buddy />}
         </div>
-        <p>
-          {day} · {left ? t("home.waiting", { count: left.toLocaleString(language) }) : t("home.clear")}
-        </p>
+        <p>{book ? `${hello}. ${waitingText}.` : `${day}, ${waitingText}`}</p>
         {exam && (
           <button type="button" className="home-exam" onClick={() => onOpen(exam.row.id)}>
             <CalendarCheck aria-hidden />
@@ -272,8 +265,8 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
               <ArrowRight aria-hidden />
             </button>
           )}
-          {shows("recent") && <Cards title={t("home.part.recent")} space={space} pages={lastSeen(space, RECENT)} onOpen={onOpen} />}
-          {shows("review") && <Cards title={t("home.part.review")} space={space} pages={toReview(space, now)} onOpen={onOpen} detail={({ edited_at }) => t("home.untouched", { time: timeAgo(edited_at, language) })} />}
+          {shows("recent") && <Cards title={t("home.part.recent")} language={language} space={space} pages={lastSeen(space, RECENT)} onOpen={onOpen} />}
+          {shows("review") && <Cards title={t("home.part.review")} language={language} space={space} pages={toReview(space, now)} onOpen={onOpen} detail={({ edited_at }) => t("home.untouched", { time: timeAgo(edited_at, language) })} />}
           {shows("notes") && <OpenNotes space={space} language={language} onNote={onNote} />}
         </>
       )}
@@ -374,7 +367,7 @@ function ComingRow({ item: { title, start, color, from, onOpen }, language, now 
   return (
     <li>
       <button type="button" onClick={({ currentTarget }) => onOpen(currentTarget)}>
-        <span className="home-leaf" style={{ borderColor: `var(--tag-${color}-fill)` }} aria-hidden>
+        <span className="home-leaf" style={{ "--tone": `var(--tag-${color}-fill)` } as React.CSSProperties} aria-hidden>
           <b>{date.getDate()}</b>
           {new Intl.DateTimeFormat(language, { month: "short" }).format(date)}
         </span>
@@ -400,7 +393,7 @@ function toReview(space: Workspace, now: Date): Page[] {
   return old.sort((a, b) => mix(a.id) - mix(b.id)).slice(0, REVIEWED);
 }
 
-function Cards({ title, space, pages, onOpen, detail }: { title: string; space: Workspace; pages: Page[]; onOpen: (id: string) => void; detail?: (page: Page) => string }) {
+function Cards({ title, language, space, pages, onOpen, detail }: { title: string; language: Language; space: Workspace; pages: Page[]; onOpen: (id: string) => void; detail?: (page: Page) => string }) {
   const t = useTranslate();
   const [starts, setStarts] = useState<Record<string, string>>({});
   const wanted = pages.map(({ id, edited_at }) => `${id}:${edited_at}`).join();
@@ -419,15 +412,15 @@ function Cards({ title, space, pages, onOpen, detail }: { title: string; space: 
     <Part title={title}>
       <ul className="home-cards">
         {pages.map((page) => {
-          const cover = readCover(page.cover);
           const rows = page.kind === "database" ? space.children(page.id).length : 0;
+          const about = detail?.(page);
           return (
             <li key={page.id}>
               <button type="button" onClick={() => onOpen(page.id)}>
-                {cover && <span className="home-cover" aria-hidden>{"seed" in cover ? <CoverArt {...cover} /> : <img src={fileUrl(cover.file)} alt="" loading="lazy" draggable={false} />}</span>}
                 <PageIcon value={page.icon} />
                 <strong>{page.title || t("page.untitled")}</strong>
-                <span>{detail?.(page) ?? (starts[page.id] || (rows ? t("home.rows", { count: String(rows) }) : ""))}</span>
+                <span>{starts[page.id] || (rows ? t("home.rows", { count: String(rows) }) : "")}</span>
+                <small>{about ?? timeAgo(page.edited_at, language)}</small>
               </button>
             </li>
           );

@@ -166,7 +166,7 @@ ${body}
 function styles(): string {
   const probe = Object.assign(document.createElement("div"), { hidden: true });
   probe.dataset.mode = "light";
-  probe.dataset.paper = "white";
+  probe.dataset.paper = "birch";
   document.body.append(probe);
   const look = getComputedStyle(probe);
   const color = (name: string) => look.getPropertyValue(`--${name}`).trim() || "currentColor";

@@ -83,7 +83,7 @@
   position: relative;
   width: 76px;
   height: 76px;
-  border-radius: 20px;
+  border-radius: var(--radius-large);
   font-size: 44px;
 }
 
@@ -121,7 +121,7 @@
   gap: 4px;
   align-items: center;
   padding: 5px;
-  border-radius: 14px;
+  border-radius: var(--radius-large);
   background: var(--raised);
   box-shadow: var(--shadow-menu);
   font-size: var(--ui-size);

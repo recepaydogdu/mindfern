@@ -26,7 +26,7 @@ export function PageIcon({ value }: { value: unknown }) {
   const { name, color } = "name" in icon ? icon : { name: "file", color: "gray" };
   const [Icon] = PAGE_ICONS[name]!;
   return (
-    <span className="page-icon page-icon-drawn" style={{ background: `var(--tag-${color}-fill)` }} aria-hidden>
+    <span className="page-icon page-icon-drawn" data-default={value === null ? "" : undefined} style={{ "--tone": `var(--tag-${color}-fill)`, "--tone-text": `var(--tag-${color})` } as React.CSSProperties} aria-hidden>
       <Icon weight="bold" />
     </span>
   );

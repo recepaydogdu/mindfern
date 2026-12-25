@@ -11,7 +11,7 @@
 }
 
 .templates[data-over] {
-  border-radius: 12px;
+  border-radius: var(--radius);
   outline: 2px dashed var(--ink);
   outline-offset: 14px;
 }
@@ -31,7 +31,7 @@
 .shelves button {
   height: 28px;
   padding: 0 11px;
-  border-radius: 14px;
+  border-radius: var(--radius-large);
   background: var(--wash);
 }
 
@@ -53,7 +53,7 @@
   align-items: flex-start;
   padding: 0 12px 13px;
   overflow: hidden;
-  border-radius: 13px;
+  border-radius: var(--radius-large);
   background: var(--raised);
   box-shadow: var(--shadow-small);
   text-align: start;
@@ -88,7 +88,7 @@
   position: relative;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-size: 18px;
 }
 
@@ -159,7 +159,7 @@
 .template-box aside > .page-icon {
   width: 42px;
   height: 42px;
-  border-radius: 11px;
+  border-radius: var(--radius);
   font-size: 24px;
 }
 

@@ -1,0 +1,555 @@
+/*
+ * Gölgelik görünümüne özel düzen. Temel kurallar Herbaryum'un kurallarıdır ve ekranların kendi
+ * dosyalarında durur; burada yalnız Gölgelik'te ayrılan yerler vardır.
+ */
+
+/* Kenar çubuğu */
+[data-style="canopy"] .sidebar {
+  --row-text: 15px;
+  --sidebar-gap: 28px;
+
+  border: 0;
+  background: var(--side);
+  color: var(--text);
+}
+
+[data-style="canopy"] .sidebar-brand {
+  font-size: 23px;
+  font-weight: 850;
+}
+
+[data-style="canopy"] .sidebar-find {
+  margin-inline: 16px;
+}
+
+[data-style="canopy"] .sidebar-search {
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 19px;
+  background: var(--wash-strong);
+}
+
+[data-style="canopy"] .sidebar-search:hover {
+  background: color-mix(in srgb, var(--text) 17%, transparent);
+}
+
+[data-style="canopy"] .sidebar-new {
+  width: 38px;
+  height: 38px;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--field-bright);
+  color: var(--side);
+}
+
+[data-style="canopy"] .sidebar-heading {
+  padding: 16px 16px 2px 0;
+}
+
+[data-style="canopy"] .sidebar h2 {
+  font-weight: 650;
+}
+
+[data-style="canopy"] .sidebar .row {
+  width: auto;
+  margin-inline-start: 14px;
+  padding-inline-start: 14px;
+  border-radius: 19px 0 0 19px;
+  font-weight: 700;
+}
+
+[data-style="canopy"] .sidebar button.row {
+  width: calc(100% - 14px);
+}
+
+[data-style="canopy"] .sidebar .icon-row > svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+}
+
+[data-style="canopy"] .sidebar .row:hover {
+  background: var(--wash-strong);
+}
+
+/* Açık olan yer sayfanın renginde bir dil olur, sayfaya bağlanır. */
+[data-style="canopy"] .sidebar .row:is([aria-current], [aria-selected="true"]) {
+  background: var(--paper);
+  color: var(--ground-text);
+  font-weight: 850;
+}
+
+[data-style="canopy"] .sidebar .row:is([aria-current], [aria-selected="true"]) :is(svg, .sidebar-count, .page-icon, .tree-caret, .tree-tools button) {
+  color: inherit;
+}
+
+[data-style="canopy"] .sidebar .row:is([aria-current], [aria-selected="true"])::after {
+  content: none;
+}
+
+[data-style="canopy"] .sidebar .tree-row {
+  padding-inline: calc(14px + var(--depth) * var(--tree-indent)) 12px;
+}
+
+[data-style="canopy"] .sidebar .tree-icon {
+  position: relative;
+  order: 0;
+}
+
+[data-style="canopy"] .sidebar .tree-icon .page-icon {
+  color: inherit;
+  font-size: 19px;
+}
+
+[data-style="canopy"] .sidebar .tree-icon [data-default] {
+  display: grid;
+}
+
+[data-style="canopy"] .sidebar .tree-caret {
+  inset: -4px;
+  width: auto;
+  border-radius: 8px;
+  background: var(--side);
+  opacity: 0;
+}
+
+[data-style="canopy"] .sidebar [aria-selected="true"] .tree-caret {
+  background: var(--paper);
+}
+
+[data-style="canopy"] .sidebar .tree-row:is(:hover, :focus-visible) .tree-caret {
+  opacity: 1;
+}
+
+[data-style="canopy"] :is(.box, .panel) h2 {
+  font-weight: 850;
+}
+
+/* Düğmeler ve seçimler */
+[data-style="canopy"] :is(.button, .button-main) {
+  font-weight: 750;
+}
+
+[data-style="canopy"] .button,
+[data-style="canopy"] .button:hover:enabled {
+  background: var(--wash-strong);
+  box-shadow: none;
+}
+
+[data-style="canopy"] .button:hover:enabled {
+  background: var(--ink-wash);
+}
+
+[data-style="canopy"] .segments {
+  background: var(--wash-strong);
+  box-shadow: none;
+}
+
+[data-style="canopy"] .panel {
+  border-color: var(--line);
+}
+
+[data-style="canopy"] .tab {
+  border: 0;
+  border-radius: 12px 12px 0 0;
+  font-weight: 650;
+}
+
+[data-style="canopy"] .tab[aria-selected="true"] {
+  background: var(--paper);
+  color: var(--text);
+  font-weight: 800;
+}
+
+[data-style="canopy"] .tabs {
+  align-items: flex-end;
+  padding-block-end: 0;
+  padding-inline-start: 12px;
+}
+
+[data-style="canopy"] .shell:not([data-sidebar]) .tabs {
+  padding-inline-start: var(--lights-width);
+}
+
+/* Ana sayfanın ve yazı sayfalarının üstündeki renkli yüzey. Sayfadan geniştir, taşanı kaydırılmaz. */
+[data-style="canopy"] .paper-scroll {
+  overflow-x: hidden;
+}
+
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .topbar:has(~ .page > :is(.page-head, .home)):not(:has(> [data-shown])) {
+  background: none;
+  color: var(--on-field);
+}
+
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .topbar:has(~ .page > :is(.page-head, .home)):not(:has(> [data-shown])) :is(.icon-button, .trail, .trail span) {
+  color: inherit;
+}
+
+[data-style="canopy"] .home-top,
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .page > header.page-head {
+  position: relative;
+  color: var(--on-field);
+}
+
+[data-style="canopy"] .home-top::before,
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .page > header.page-head::before {
+  position: absolute;
+  inset: -400px -100vw 0;
+  background: var(--field);
+  content: "";
+}
+
+[data-style="canopy"] .home-top > *,
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .page > header.page-head > * {
+  position: relative;
+}
+
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .page > header.page-head {
+  min-height: 150px;
+  padding-bottom: 26px;
+}
+
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .page > header.page-head .page-adds {
+  position: relative;
+}
+
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .page > header.page-head:has(> .page-icon-button) .page-adds {
+  position: absolute;
+}
+
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .page > header.page-head :is(.page-icon, .page-info, .page-info button, .page-adds button, .page-home, .page-title::placeholder) {
+  color: inherit;
+}
+
+/* Logonun kıvrımı */
+[data-style="canopy"] .home-top::after,
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .page > header.page-head::after {
+  position: absolute;
+  inset-block: -36px 0;
+  inset-inline-end: 0;
+  width: 210px;
+  background: var(--curl);
+  content: "";
+  mask: var(--curl-shape) right 0 top 0 / 210px 347px no-repeat;
+  pointer-events: none;
+}
+
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .page > header.page-head::after {
+  inset-block-start: -42px;
+  inset-inline-end: -60px;
+  width: 140px;
+  mask-size: 140px 231px;
+}
+
+/* Başlık kıvrımın üstüne yürümez; dar yerde kıvrım çizilmez. */
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .page > header.page-head .page-title {
+  padding-inline-end: 118px;
+}
+
+[data-style="canopy"] :is(.side, .shell[data-panel] .paper) .page > header.page-head::after {
+  content: none !important;
+}
+
+[data-style="canopy"] :is(.side, .shell[data-panel] .paper) .page > header.page-head .page-title {
+  padding-inline-end: 0 !important;
+}
+
+@media (max-width: 1000px) {
+  [data-style="canopy"] .page > header.page-head::after {
+    content: none !important;
+  }
+}
+
+@container (max-width: 640px) {
+  [data-style="canopy"] .home-top::after {
+    content: none;
+  }
+}
+
+[data-style="canopy"] .page:has(> .page-head) > .editor {
+  margin-top: 26px;
+}
+
+/* Ana sayfa */
+[data-style="canopy"] .page:has(> .home) {
+  padding-top: 34px;
+}
+
+[data-style="canopy"] .home {
+  gap: 30px;
+}
+
+[data-style="canopy"] .home-top {
+  min-height: 128px;
+}
+
+[data-style="canopy"] .home-hello .buddy {
+  margin-inline-start: 6px;
+}
+
+[data-style="canopy"] .home h1 {
+  color: inherit;
+  font-size: 52px;
+  font-weight: 900;
+}
+
+[data-style="canopy"] .home-top p {
+  margin-top: 8px;
+  color: inherit;
+  font-weight: 700;
+}
+
+/* Yazma kutusu renkli yüzeyin üstünde durur. */
+[data-style="canopy"] .home:has(> .capture) .home-top::before {
+  inset-block-end: -122px;
+}
+
+[data-style="canopy"] .home:has(> .capture) .home-top::after {
+  inset-block-end: -122px;
+}
+
+[data-style="canopy"] .capture,
+[data-style="canopy"] .capture:focus-within {
+  position: relative;
+  z-index: 1;
+  min-height: 60px;
+  width: min(100%, 590px);
+  margin: -8px 0 30px;
+  padding: 0 8px 0 26px;
+  border: 0;
+  border-radius: 30px;
+  background: var(--raised);
+}
+
+[data-style="canopy"] .capture:focus-within {
+  outline: 3px solid var(--on-field);
+}
+
+[data-style="canopy"] .capture input {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+[data-style="canopy"] .capture > .icon-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+[data-style="canopy"] .capture > .icon-button:disabled {
+  background: var(--wash-strong);
+  color: var(--text-2);
+  opacity: 1;
+}
+
+[data-style="canopy"] :is(.home-head, .home-new) h2 {
+  font-size: 20px;
+  font-weight: 850;
+}
+
+[data-style="canopy"] .home-tasks li {
+  min-height: 43px;
+  border: 0;
+  font-weight: 700;
+}
+
+[data-style="canopy"] .home-check svg {
+  width: 23px;
+  height: 23px;
+  box-shadow: inset 0 0 0 2.5px var(--ink);
+}
+
+[data-style="canopy"] .home-coming button {
+  min-height: 57px;
+  border: 0;
+}
+
+[data-style="canopy"] .home-coming button > span:last-child {
+  display: grid;
+  gap: 0;
+}
+
+[data-style="canopy"] .home-coming strong {
+  font-weight: 750;
+}
+
+[data-style="canopy"] .home-leaf {
+  display: grid;
+  place-content: center;
+  width: 47px;
+  height: 47px;
+  border-radius: 16px;
+  background: var(--wash-strong);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+}
+
+[data-style="canopy"] .home-leaf b {
+  font-weight: 900;
+}
+
+[data-style="canopy"] .home-week {
+  padding: 16px 20px;
+  border: 0;
+  border-radius: var(--radius-large);
+  background: var(--wash-strong);
+}
+
+[data-style="canopy"] .home-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 14px;
+  margin-top: 8px;
+  border: 0;
+}
+
+[data-style="canopy"] .home-cards li {
+  border: 0;
+}
+
+[data-style="canopy"] .home-cards button {
+  grid-template-rows: 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+  height: 148px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: var(--tile);
+  color: var(--on-tile);
+  transition: transform var(--time-fast) var(--ease-out);
+}
+
+[data-style="canopy"] .home-cards button:hover {
+  transform: translateY(-3px);
+}
+
+[data-style="canopy"] .home-cards li:nth-child(4n + 1) {
+  --tile: var(--side);
+  --on-tile: var(--on-side);
+}
+
+[data-style="canopy"] .home-cards li:nth-child(4n + 2) {
+  --tile: var(--field-bright);
+  --on-tile: var(--on-bright);
+}
+
+[data-style="canopy"] .home-cards li:nth-child(4n + 3) {
+  --tile: var(--sand);
+  --on-tile: var(--on-sand);
+}
+
+[data-style="canopy"] .home-cards li:nth-child(4n) {
+  --tile: var(--sprig);
+  --on-tile: var(--on-sprig);
+}
+
+[data-style="canopy"] .home-cards :is(strong, small, .page-icon),
+[data-style="canopy"] .home-cards button:hover strong {
+  color: inherit;
+}
+
+[data-style="canopy"] .home-cards .page-icon {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  font-size: 29px;
+}
+
+[data-style="canopy"] .home-cards strong {
+  font-size: 17px;
+  font-weight: 850;
+}
+
+[data-style="canopy"] .home-cards button > span:not(.page-icon) {
+  display: none;
+}
+
+/* Yazı */
+[data-style="canopy"] .editor [data-content-type="quote"] blockquote {
+  padding: 14px 20px;
+  border-radius: var(--radius-large);
+  background: var(--wash-strong);
+  font-size: 1.05em;
+  font-weight: 650;
+}
+
+[data-style="canopy"] .callout {
+  border-radius: var(--radius-large);
+}
+
+[data-style="canopy"] .editor strong {
+  font-weight: 800;
+}
+
+/* Veritabanı: satırlar arası boşluklu ayrı yüzeyler */
+[data-style="canopy"] .view-tabs {
+  gap: 4px;
+  min-height: 38px;
+}
+
+[data-style="canopy"] .view-tabs [role="tab"] {
+  height: 36px;
+  margin: 0;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-weight: 750;
+}
+
+[data-style="canopy"] .view-tabs [role="tab"] svg {
+  display: block;
+}
+
+[data-style="canopy"] .view-tabs [aria-selected="true"] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+[data-style="canopy"] .view-tabs [aria-selected="true"]::after {
+  content: none;
+}
+
+[data-style="canopy"] .table-head {
+  border: 0;
+}
+
+[data-style="canopy"] .table-row {
+  border: 0;
+  border-block: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--raised) padding-box;
+}
+
+[data-style="canopy"] .table-row:hover {
+  background: color-mix(in srgb, var(--ink) 9%, var(--raised)) padding-box;
+}
+
+[data-style="canopy"] .table-row > .cell-title {
+  font-weight: 800;
+}
+
+[data-style="canopy"] .chip {
+  padding: 0 11px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--chip, var(--text-3)) 17%, transparent);
+  font-size: var(--ui-size-small);
+  font-weight: 750;
+}
+
+[data-style="canopy"] .chip i {
+  display: none;
+}
+
+[data-style="canopy"] .chips {
+  gap: 5px;
+}
+
+[data-style="canopy"] :is(.card-name, .template-name) {
+  font-weight: 800;
+}

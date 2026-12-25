@@ -4,9 +4,9 @@
 
 body {
   margin: 0;
-  background: var(--desk);
+  background: var(--ground);
   color: var(--text);
-  font: var(--ui-size) / 1.4 var(--font-text);
+  font: var(--text-weight) var(--ui-size) / 1.4 var(--font-text);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -30,7 +30,12 @@ body {
 
 body,
 .paper {
-  transition: background-color var(--time-theme) var(--ease-out);
+  position: relative;
+  min-height: 0;
+  margin: var(--paper-gap);
+  overflow: hidden;
+  border-radius: var(--paper-radius);
+  background: var(--paper);
 }
 
 .shell {
@@ -47,7 +52,10 @@ body,
 }
 
 .sidebar {
+  --row-text: 14.5px;
+
   position: relative;
+  border-inline-end: 1px solid var(--line-strong);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -62,24 +70,46 @@ body,
   padding-inline-end: var(--sidebar-gap);
 }
 
+.sidebar-brand {
+  display: flex;
+  flex: none;
+  gap: 9px;
+  align-items: center;
+  padding: 6px var(--sidebar-gap) 16px;
+  color: var(--ink);
+  font: 600 21px / 1.2 var(--font-display);
+  letter-spacing: -0.012em;
+}
+
+.mark {
+  width: 22px;
+  height: 23px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 22;
+}
+
 .sidebar-find {
   display: flex;
   flex: none;
-  gap: 7px;
-  margin: 0 var(--sidebar-gap) 12px;
+  gap: 10px;
+  align-items: center;
+  margin: 0 16px 14px var(--sidebar-gap);
 }
 
 .sidebar-new {
   display: grid;
   flex: none;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
+  margin-inline-end: -6px;
   padding: 0;
-  border-radius: 10px;
-  background: var(--ink);
-  color: var(--on-ink);
-  box-shadow: var(--shadow-small);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
   transition: transform var(--time-press) var(--ease-out);
 }
 
@@ -95,19 +125,20 @@ body,
 .sidebar-search {
   display: flex;
   flex: 1;
-  gap: 10px;
+  gap: 9px;
   align-items: center;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--wash);
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border-bottom: 1px solid var(--line-strong);
+  background: none;
   color: var(--text-2);
   text-align: start;
 }
 
 .sidebar-search:hover {
-  background: var(--wash-strong);
+  border-color: var(--ink);
+  color: var(--text);
 }
 
 .sidebar-search span:first-of-type {
@@ -122,13 +153,12 @@ body,
 .sidebar-scroll {
   flex: 1;
   min-height: 0;
-  padding: 0 var(--sidebar-gap);
   overflow-y: auto;
 }
 
 .sidebar-foot {
   flex: none;
-  padding: var(--sidebar-gap);
+  padding: 8px 0 12px;
 }
 
 .sidebar-me {
@@ -136,8 +166,7 @@ body,
   gap: 10px;
   align-items: center;
   width: 100%;
-  padding: 8px;
-  border-radius: 10px;
+  padding: 8px var(--sidebar-gap);
   background: none;
   text-align: start;
 }
@@ -180,7 +209,7 @@ body,
   align-items: center;
   justify-content: space-between;
   min-height: 22px;
-  padding: 18px 0 5px;
+  padding: 20px 12px 4px 0;
 }
 
 .sidebar-heading .icon-button {
@@ -193,13 +222,15 @@ body,
 .sidebar p {
   margin: 0;
   padding: 0 var(--sidebar-gap);
+  font-style: var(--aside-style);
   line-height: var(--row-height);
   color: var(--text-3);
 }
 
 .sidebar h2 {
-  font-size: 12px;
-  font-weight: 560;
+  font-size: var(--ui-size);
+  font-style: var(--aside-style);
+  font-weight: 400;
   line-height: 1.4;
 }
 
@@ -294,7 +325,7 @@ body,
   align-items: center;
   min-height: 46px;
   padding: 5px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   cursor: default;
 }
 
@@ -402,9 +433,9 @@ body,
   min-height: 0;
   margin: var(--paper-gap) var(--paper-gap) var(--paper-gap) 0;
   overflow: hidden;
+  border-inline-start: 1px solid var(--line-strong);
   border-radius: var(--paper-radius);
   background: var(--paper);
-  box-shadow: var(--shadow-paper);
 }
 
 .panel header {
@@ -460,7 +491,7 @@ body,
 
 .slider::-webkit-slider-runnable-track {
   height: 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   background: linear-gradient(to right, var(--ink) var(--filled, 0%), var(--line-strong) var(--filled, 0%));
 }
 
@@ -477,7 +508,7 @@ body,
 .slider:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
 }
 
 .history-ends {
@@ -528,7 +559,7 @@ body,
 }
 
 .history-change ins {
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   background: var(--wash-strong);
   text-decoration: none;
 }
@@ -620,7 +651,7 @@ body,
   max-width: 190px;
   padding: 4px 6px;
   overflow: hidden;
-  border-radius: 7px;
+  border-radius: var(--radius-small);
   background: none;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -656,7 +687,7 @@ body,
   max-width: calc(var(--page-width) + 2 * var(--page-side));
   margin: 0 auto;
   padding: var(--page-top) var(--page-side) var(--page-bottom);
-  font: calc(var(--text-size) * var(--font-page-scale)) / var(--text-line) var(--font-page);
+  font: var(--text-weight) calc(var(--text-size) * var(--font-page-scale)) / var(--text-line) var(--font-page);
   letter-spacing: var(--text-spacing);
 }
 
@@ -669,7 +700,7 @@ body,
   overflow: hidden;
   outline: 0;
   background: none;
-  color: var(--text);
+  color: var(--title-color);
   resize: none;
   font: var(--title-weight) calc(var(--title-size) * var(--font-page-scale)) / var(--title-line) var(--font-page-title);
   letter-spacing: var(--title-spacing);
@@ -698,7 +729,7 @@ button {
   overflow: hidden;
   border-radius: var(--row-radius);
   background: none;
-  font-weight: 520;
+  font-weight: inherit;
   text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -713,11 +744,34 @@ button {
   background: var(--wash-strong);
 }
 
-/* Kenar çubuğunda açık olan yer, masanın üstüne konmuş bir kâğıt gibi durur. */
+.sidebar .row {
+  position: relative;
+  border-radius: 0;
+  font-size: var(--row-text);
+}
+
+.sidebar .icon-row > svg {
+  display: none;
+}
+
+.sidebar .row:hover {
+  color: var(--ink);
+}
+
+/* Kenar çubuğunda açık olan yer, kenardaki çizginin kalınlaşmasıyla belli olur. */
 .sidebar .row:is([aria-current], [aria-selected="true"]) {
-  background: var(--paper);
-  box-shadow: var(--shadow-small);
-  font-weight: 620;
+  background: none;
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.sidebar .row:is([aria-current], [aria-selected="true"])::after {
+  position: absolute;
+  inset-block: 5px;
+  inset-inline-end: 0;
+  width: 3px;
+  background: var(--ink);
+  content: "";
 }
 
 .button,
@@ -725,12 +779,20 @@ button {
   flex: none;
   height: var(--button-height);
   padding: 0 14px;
-  border-radius: var(--row-radius);
-  background: var(--wash-strong);
+  border-radius: var(--radius);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
-.button-main {
+.button:hover:enabled {
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.button-main,
+.button-main:hover:enabled {
   background: var(--ink);
+  box-shadow: none;
+  font-weight: 600;
   color: var(--on-ink);
 }
 
@@ -820,19 +882,16 @@ button {
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
-  clip-path: polygon(0 0, 72% 0, 100% 28%, 100% 100%, 0 100%);
-  color: var(--on-tag);
-  font-size: 11px;
+  border-radius: var(--radius-small);
+  color: var(--tone-text, var(--text-2));
+  font-size: 17px;
 }
 
 img.page-icon {
-  clip-path: none;
   object-fit: cover;
 }
 
 .page-icon-emoji {
-  clip-path: none;
   font-size: 15px;
   line-height: 1;
 }
@@ -840,15 +899,15 @@ img.page-icon {
 .page-icon-button {
   margin-bottom: 14px;
   padding: 0;
-  border-radius: 13px;
+  border-radius: var(--radius-large);
   background: none;
 }
 
 .page-icon-button .page-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 11px;
-  font-size: 24px;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius);
+  font-size: 40px;
 }
 
 .page-icon-button .page-icon-emoji {
@@ -1029,8 +1088,26 @@ img.page-icon {
 
 .tree-row {
   display: flex;
-  gap: 9px;
+  gap: 8px;
   align-items: center;
+  padding-inline: calc(var(--sidebar-gap) + var(--depth) * var(--tree-indent)) 12px;
+}
+
+.tree-row[aria-level]:not([aria-level="1"]) {
+  color: var(--text-2);
+}
+
+/* Adlar alt alta aynı yerden başlasın diye seçilen simge satırın sonunda durur. */
+.tree-icon {
+  order: 1;
+}
+
+.tree-icon .page-icon {
+  font-size: 15px;
+}
+
+.tree-icon [data-default] {
+  display: none;
 }
 
 .tree-row:focus-visible {
@@ -1039,19 +1116,20 @@ img.page-icon {
 }
 
 .tree-icon {
-  position: relative;
   flex: none;
 }
 
 .tree-caret {
   position: absolute;
-  inset: -3px;
+  inset-block: 0;
+  inset-inline-start: calc(var(--sidebar-gap) + var(--depth) * var(--tree-indent) - 17px);
   display: grid;
   place-items: center;
+  width: 16px;
   padding: 0;
-  border-radius: 6px;
-  background: var(--raised);
-  opacity: 0;
+  background: none;
+  color: var(--text-3);
+  opacity: 0.75;
 }
 
 .tree-caret svg {
@@ -1062,10 +1140,6 @@ img.page-icon {
 
 .tree-row[aria-expanded="true"] .tree-caret svg {
   transform: rotate(90deg);
-}
-
-.tree-row:is(:hover, :focus-visible) .tree-caret {
-  opacity: 1;
 }
 
 .tree-row:is(:hover, :focus-visible) .tree-tools {
@@ -1089,7 +1163,7 @@ img.page-icon {
   width: 22px;
   height: 22px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   background: none;
   color: var(--text-2);
 }
@@ -1249,7 +1323,7 @@ dialog {
   height: 38px;
   padding: 0 12px;
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--paper);
   color: inherit;
   font: inherit;
@@ -1444,7 +1518,7 @@ dialog {
   align-items: center;
   height: 34px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--wash-strong);
 }
 
@@ -1554,6 +1628,97 @@ kbd {
   font-weight: 620;
 }
 
+.styles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin: 18px 0 22px;
+}
+
+.styles label {
+  display: grid;
+  gap: 2px;
+}
+
+.styles input {
+  position: absolute;
+  appearance: none;
+  margin: 0;
+}
+
+.styles strong {
+  font-weight: 640;
+}
+
+.styles small {
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+}
+
+.style-preview {
+  display: grid;
+  grid-template-columns: 27% 1fr;
+  height: 132px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.styles input:checked + .style-preview {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.styles input:focus-visible + .style-preview {
+  outline: 2px dashed var(--ink);
+  outline-offset: 3px;
+}
+
+.style-preview > span {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 18px 12px;
+}
+
+.style-preview > span:first-child {
+  border-inline-end: 1px solid var(--line-strong);
+}
+
+.style-preview i {
+  height: 2px;
+  background: var(--line-strong);
+}
+
+.style-preview b {
+  color: var(--ink);
+  font: 400 38px / 1 var(--font-book);
+}
+
+.style-preview[data-look="canopy"] > span:first-child {
+  background: var(--side);
+}
+
+.style-preview[data-look="canopy"] i {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--wash-strong);
+}
+
+.style-preview[data-look="canopy"] > span:first-child i {
+  background: color-mix(in srgb, var(--field) 55%, var(--side));
+}
+
+.style-preview[data-look="canopy"] b {
+  margin: -18px -12px 3px;
+  padding: 16px 12px 12px;
+  background: var(--field);
+  color: var(--on-field);
+  font: 900 36px / 1 var(--font-round);
+}
+
 .papers {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
@@ -1582,7 +1747,7 @@ kbd {
   height: 78px;
   margin-bottom: 6px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--desk);
   box-shadow: 0 0 0 1px var(--line-strong);
   transition: transform var(--time-press) var(--ease-out);
@@ -1593,8 +1758,8 @@ kbd {
 }
 
 .papers input:checked + .paper-preview {
-  outline: 2.5px solid var(--ink);
-  outline-offset: 2.5px;
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
 }
 
 .papers input:focus-visible + .paper-preview {
@@ -1709,7 +1874,7 @@ kbd {
   max-width: 220px;
   padding: 0 28px 0 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius);
   appearance: none;
   background: var(--wash-strong);
   color: inherit;
@@ -1741,7 +1906,7 @@ kbd {
   width: 38px;
   height: 23px;
   margin: 0;
-  border-radius: 12px;
+  border-radius: 99px;
   appearance: none;
   background: color-mix(in srgb, var(--text) 38%, var(--raised));
   transition: background-color var(--time-fast) var(--ease-out);
@@ -1769,9 +1934,10 @@ kbd {
 
 .segments {
   display: flex;
+  gap: 2px;
   padding: 2px;
-  border-radius: 10px;
-  background: var(--wash-strong);
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 .segments input {
@@ -1782,14 +1948,14 @@ kbd {
 .segments span {
   display: block;
   padding: 0 13px;
-  border-radius: 7.5px;
+  border-radius: var(--radius);
   line-height: 27px;
 }
 
 .segments input:checked + span {
-  background: var(--raised);
-  box-shadow: var(--shadow-small);
-  font-weight: 560;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
 }
 
 .segments input:focus-visible + span {
@@ -1915,7 +2081,7 @@ kbd {
   display: block;
   height: 14px;
   margin-bottom: 17px;
-  border-radius: 7px;
+  border-radius: var(--radius-small);
   background: var(--wash-strong);
 }
 
@@ -1927,7 +2093,7 @@ kbd {
   width: 46%;
   height: 34px;
   margin: 60px 0 30px;
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 /* Kısa açılışta görünüp kaybolan bir şey olmasın. */
@@ -2026,7 +2192,7 @@ kbd {
   min-width: 74px;
   height: 31px;
   padding: 0 4px 0 10px;
-  border-radius: 9px;
+  border-bottom: 2px solid transparent;
   color: var(--text-2);
   cursor: default;
 }
@@ -2049,9 +2215,9 @@ kbd {
 }
 
 .tab[aria-selected="true"] {
-  background: var(--paper);
-  box-shadow: var(--shadow-small);
-  color: var(--text);
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .tab:focus-visible {
@@ -2180,7 +2346,7 @@ kbd {
   margin-inline-start: 8px;
   padding: 5px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-small);
   background: none;
   color: var(--text);
   font: 600 15px/1.3 var(--font-text);
@@ -2352,7 +2518,7 @@ kbd {
   min-width: 14px;
   height: 14px;
   padding: 0 3px;
-  border-radius: 7px;
+  border-radius: var(--radius-small);
   background: var(--ink);
   color: var(--on-ink);
   font: 650 9.5px / 14px var(--font-text);

@@ -74,7 +74,7 @@ export const originOf = ({ type, origin }: Pick<Field, "type" | "origin">) => or
 export function Chip({ option, dot, person }: { option: Option; dot?: boolean; person?: boolean }) {
   return (
     <span className="chip" style={{ "--chip": `var(--tag-${option.color})` } as React.CSSProperties}>
-      {dot && <i />}
+      {dot && <i data-state={option.done ? "done" : option.color === "gray" ? "new" : "going"} />}
       {person && <b aria-hidden>{[...option.name][0]?.toLocaleUpperCase()}</b>}
       {option.name}
     </span>

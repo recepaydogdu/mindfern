@@ -323,9 +323,9 @@ describe("öbür araçlar", () => {
   });
   it("görünüm değişir ve geri alınır", async () => {
     const { say, gate, space } = build();
-    await say("change_look", { mode: "dark", paper: "sage", accent: "wine" });
+    await say("change_look", { mode: "dark", design: "canopy", paper: "lake", accent: "wine" });
     expect(space.setting("mode")).toBe("dark");
-    expect(space.setting("look")).toMatchObject({ paper: "sage", ink: "wine" });
+    expect(space.setting("look")).toMatchObject({ style: "canopy", paper: "lake", ink: "wine" });
     await gate.undo(gate.work[0]!.id);
     expect(space.setting("mode")).toBe("system");
   });

@@ -38,6 +38,7 @@ import {
   Trash,
   TreeStructure,
   ArrowBendUpLeft,
+  IconContext,
 } from "@phosphor-icons/react";
 import { readFields, underOf } from "../database/model";
 import { type ComponentProps, Fragment, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -241,6 +242,9 @@ const CLOCK = "clock";
 const WEEK = "week";
 /** İlk açılış bitti ya da atlandı. */
 const WELCOMED = "welcomed";
+/** Kenar çubuğundaki simgeler Gölgelik'te dolu çizilir. */
+const LINED = { color: "currentColor", size: "1em", weight: "regular", mirrored: false } as const;
+const FILLED = { ...LINED, weight: "fill" } as const;
 
 const TABS = "tabs";
 /** Açılışta ana sayfa mı, son sayfa mı gelsin? */
@@ -1601,6 +1605,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     <div className="shell" data-sidebar={sidebar && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showAssistant || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined}>
       <Water on={look.motion} />
       {sidebar && !bare && (
+        <IconContext value={look.style === "canopy" ? FILLED : LINED}>
         <aside className="sidebar" aria-label={t("sidebar.label")}>
           <div className="sidebar-top" data-tauri-drag-region>
             {sidebarButton}
@@ -1640,6 +1645,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             />
           </Section>
         </aside>
+        </IconContext>
       )}
       {showTabs && (
         <TabBar
@@ -1703,8 +1709,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                 blocks={openTasks}
                 calendars={calendars}
                 hidden={homeHidden}
-                plain={look.plain}
-                buddy={look.buddy}
+                style={look.style}
+                plant={look.buddy}
                 onCapture={(text, kind) => captureNote(text, { kind })}
                 onOpen={openPage}
                 onNote={(id, note) => showPanel(id, "notes", note)}

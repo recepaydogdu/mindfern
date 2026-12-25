@@ -2,6 +2,7 @@ import { CalendarBlank, GearSix, Graph, GridNine, House, SquaresFour, Magnifying
 import { type ComponentProps, useState } from "react";
 import { useTranslate } from "../i18n";
 import { type Drag, PageTree } from "./PageTree";
+import { Mark } from "../ui/Mark";
 import type { Profile } from "../settings/profile";
 import type { SidebarPart } from "./sidebarParts";
 
@@ -40,6 +41,10 @@ export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, o
   const split = !hidden.has("pinned") && tree.space.pinned().length > 0;
   return (
     <>
+      <div className="sidebar-brand" aria-hidden>
+        <Mark />
+        Mindfern
+      </div>
       <div className="sidebar-find">
         <button type="button" className="sidebar-search" data-tour="search" onClick={onSearch}>
           <MagnifyingGlass aria-hidden />

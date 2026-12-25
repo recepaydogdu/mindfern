@@ -1,25 +1,131 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { US_KEYMAP } from "../src/actions/keys";
 
-const page = (id: string, title: string, parent: string | null, position: string, icon: unknown = null) => ({
-  id, title, parent, position, icon, kind: "page", cover: null, props: null, fields: null, views: null, style: null,
-  pinned: false, locked: false, template: false, created_at: 0, edited_at: 0, trashed_at: null,
-});
-const pages = [
-  page("a", "Örnek projeler", null, "a0", { name: "rocket", color: "purple" }),
-  page("a1", "Işıklı bahçe", "a", "a0", { name: "plant", color: "green" }),
-  page("a2", "Çok uzun adı olduğu için kenar çubuğuna sığmayan örnek sayfa", "a", "a1"),
-  page("b", "Örnek ders notları", null, "a1", { name: "school", color: "blue" }),
-  page("c", "", null, "a2"),
+/*
+ * Arayüzü örnek notlarla tarayıcıda gösterir. Adrese yazılabilenler:
+ * mode=light|dark, look={"style":"canopy"}, open=<sayfanın adı>, set={"ayar":değer}, empty (hiç not yok), welcome
+ */
+const query = new URLSearchParams(location.search);
+const DAY = 86_400_000;
+const now = Date.now();
+const dayOf = (away: number) => {
+  const date = new Date(now + away * DAY);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+
+let made = 0;
+const page = (id: string, title: string, parent: string | null, more: object = {}) => {
+  made++;
+  return {
+    id, title, parent, position: `a${String.fromCharCode(47 + made)}`, icon: null as unknown, kind: "page", cover: null, props: null, fields: null, views: null, style: null,
+    pinned: false, locked: false, template: false, created_at: now - made * DAY, edited_at: now - made * 0.9 * DAY, trashed_at: null, ...more,
+  };
+};
+const icon = (name: string, color: string) => ({ name, color });
+
+const status = [
+  { id: "s0", name: "Başlamadı", color: "gray" },
+  { id: "s1", name: "Sürüyor", color: "amber" },
+  { id: "s2", name: "Bitti", color: "green", done: true },
+];
+const rooms = ["Salon", "Mutfak", "Yatak odası", "Çalışma odası", "Balkon"].map((name, i) => ({ id: `r${i}`, name, color: ["teal", "orange", "purple", "blue", "green"][i] }));
+const view = (id: string, type: string, more: object = {}) => ({ id, type, name: "", filters: [], match: "all", sorts: [], hidden: [], widths: {}, sums: {}, ...more });
+const row = (id: string, title: string, state: number, room: number, day: number, cost: number) =>
+  page(id, title, "move", { props: { status: `s${state}`, room: `r${room}`, date: { start: dayOf(day) }, cost } });
+
+const pages = query.has("empty") || query.has("welcome") ? [] : [
+  page("walk", "Likya yürüyüşü", null, { icon: icon("mountains", "green") }),
+  page("gear", "Malzeme", "walk"),
+  page("people", "Yol arkadaşları", "walk"),
+  page("move", "Taşınma", null, {
+    kind: "database",
+    icon: icon("package", "orange"),
+    fields: [
+      { id: "status", name: "Durum", type: "status", options: status },
+      { id: "room", name: "Oda", type: "select", options: rooms },
+      { id: "date", name: "Gün", type: "date" },
+      { id: "cost", name: "Tutar", type: "number", format: "try" },
+    ],
+    views: [view("v1", "table", { sums: { cost: "sum" } }), view("v2", "board", { by: "status" }), view("v3", "calendar", { by: "date" }), view("v4", "list"), view("v5", "gallery"), view("v6", "timeline", { by: "date" }), view("v7", "chart", { by: "status", chart: "bar" })],
+  }),
+  row("m1", "Nakliye firması", 1, 0, 3, 14500),
+  row("m2", "Mutfak kolileri", 2, 1, -3, 640),
+  row("m3", "Perde ölçüsü", 0, 2, 8, 3200),
+  row("m4", "İnternet nakli", 1, 0, 4, 350),
+  row("m5", "Kitaplık montajı", 0, 3, 10, 1100),
+  row("m6", "Balkon boyası", 0, 4, 15, 900),
+  page("books", "Okuma listesi", null, { icon: { emoji: "📚" } }),
+  page("food", "Tarifler", null),
+  page("garden", "Balkon bahçesi", null, { icon: icon("plant", "teal"), pinned: true }),
+  page("talk", "Toplantı notları", null),
+  page("long", "Adı uzun olduğu için kenar çubuğuna sığmayan örnek sayfa", null),
+  page("plan", "Hafta planı", null, { kind: "sheet" }),
+  page("draw", "Ev krokisi", null, { kind: "board" }),
 ];
 
-mockWindows("main");
+const text = (words: string, more: object = {}) => ({ text: words, ...more });
+const WALK = {
+  v: 1,
+  blocks: [
+    { id: "b1", type: "heading", props: { level: 2 }, content: [text("Birinci gün")] },
+    { id: "b2", type: "text", content: [text("İlk gün kısa tutulacak. Sabah minibüsle Kaş’a iniyor, öğleden sonra sahil yolundan Limanağzı’na yürüyoruz. "), text("Su yalnız iki yerde var", { background: "green" }), text(", ikisi de haritada işaretli.")] },
+    { id: "b3", type: "quote", content: [text("Yavaş gidelim, yol zaten güzel.")] },
+    { id: "b4", type: "callout", props: {}, children: [{ id: "b5", type: "text", content: [text("Pansiyon akşam yediden sonra kapıyı kilitliyor.")] }] },
+    { id: "b6", type: "heading", props: { level: 3 }, content: [text("Çantaya")] },
+    { id: "b7", type: "todo", props: { done: true }, content: [text("Uyku tulumu")] },
+    { id: "b8", type: "todo", content: [text("Kafa lambası ve pil")] },
+    { id: "b9", type: "bullet", content: [text("Kâğıt harita")] },
+    { id: "b10", type: "number", content: [text("Kaş")] },
+    { id: "b11", type: "number", content: [text("Limanağzı")] },
+    { id: "b12", type: "divider" },
+    { id: "b13", type: "text", content: [text("Asıl tırmanış ikinci gün. Erken çıkarsak öğle sıcağına kalmadan sırtı geçeriz.")] },
+  ],
+};
+const STARTS: Record<string, string[]> = {
+  walk: ["Kaş’tan başlayıp dört günde Kekova’ya iniyoruz"],
+  books: ["Yarım kalanlar önce bitecek"],
+  food: ["Mercimek köftesi, fırında pırasa"],
+  garden: ["Nane budandı, fesleğen içeri alındı"],
+  talk: ["Ocak planı ve açık kalan üç konu"],
+  gear: ["Uyku tulumu, ocak, iki matara"],
+};
+const task = (host: string, block: string, words: string) => ({ host, page: host, block, text: words });
+const activity = Object.fromEntries(Array.from({ length: 350 }, (_, i) => [dayOf(-i), { done: (i * 7) % 4, pages: { walk: (i * 13 + (i >> 3) * 5) % 23 } }]));
+
+mockWindows(query.get("window") ?? "main");
 mockIPC(
-  (command) => {
-    if (command === "store_open") return { pages, settings: { expanded: ["a"] } };
+  (command, args) => {
+    const { id } = (args ?? {}) as { id?: string };
+    if (command === "store_open")
+      return {
+        pages,
+        settings: {
+          ...(query.has("welcome") ? {} : { welcomed: true }),
+          expanded: ["walk"],
+          activity,
+          mode: query.get("mode") ?? "light",
+          look: { intro: false, ...JSON.parse(query.get("look") ?? "{}") },
+          ...JSON.parse(query.get("set") ?? "{}"),
+        },
+      };
     if (command === "keymap") return US_KEYMAP;
+    if (command === "page_content") return id === "walk" ? WALK : null;
+    if (command === "page_start") return STARTS[id!] ?? [];
+    if (command === "open_tasks") return pages.length ? [task("walk", "b8", "Pansiyonu ara"), task("garden", "x", "Fesleğeni büyük saksıya al"), task("books", "y", "Kütüphane kitabını uzat")] : [];
+    if (["page_search", "page_links", "page_mentions", "page_graph", "recent_notes", "page_records", "backup_days", "chat_list"].includes(command)) return [];
     return null;
   },
   { shouldMockEvents: true },
 );
 await import("../src/main");
+
+/** Sırayla basılacak yerler: ağaçtaki sayfa, düğme ya da sekme adları, aralarında `>`. */
+for (const name of (query.get("open") ?? "").split(">").filter(Boolean)) {
+  for (let tries = 0; tries < 40; tries++) {
+    await new Promise((done) => setTimeout(done, 100));
+    const found = [...document.querySelectorAll<HTMLElement>("[role=treeitem], [role=tab], [role=gridcell], button")].find((each) => (each.ariaLabel ?? each.textContent)?.trim().startsWith(name));
+    if (!found) continue;
+    found.click();
+    break;
+  }
+}

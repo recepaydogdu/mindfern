@@ -7,7 +7,7 @@
   max-height: min(420px, calc(100vh - 120px));
   padding: 10px 14px 12px;
   overflow-y: auto;
-  border-radius: 14px;
+  border-radius: var(--radius-large);
   background: var(--raised);
   box-shadow: var(--shadow-menu);
 }

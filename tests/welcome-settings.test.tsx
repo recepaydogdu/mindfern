@@ -98,8 +98,8 @@ describe("çeviri", () => {
       };
       visit(parseAst(readFileSync(`src/${file}`, "utf8"), { lang: "tsx" }));
     }
-    // Adres ve formül örnekleri her dilde aynıdır.
-    expect(found.filter((text) => !/: (https:|\\)/.test(text))).toEqual([]);
+    // Adres ve formül örnekleri, uygulamanın adı ve harf örneği her dilde aynıdır.
+    expect(found.filter((text) => !/: (https:|\\|Mindfern$|Aa$)/.test(text))).toEqual([]);
   });
 });
 

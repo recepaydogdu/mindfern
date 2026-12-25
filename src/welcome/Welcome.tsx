@@ -3,6 +3,7 @@ import { HardDrives } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { type Language, useTranslate } from "../i18n";
 import { Papers } from "../settings/Papers";
+import { Styles } from "../settings/Styles";
 import { SHELVES, type Shelf } from "../templates/library";
 import { CHOICES, choosePaper, currentPaper, type Look } from "../theme/look";
 import type { Mode, ModeChoice } from "../theme/mode";
@@ -90,6 +91,7 @@ export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDon
           )}
           {step === "look" && (
             <>
+              <Styles value={look.style} onPick={(style) => onLook({ style })} />
               <div className="welcome-pair">
                 <span id="welcome-mode">{t("settings.mode")}</span>
                 <Segments labelId="welcome-mode" value={mode} options={MODES.map((value) => ({ value, label: t(`settings.mode.${value}`) }))} onChange={onMode} />
@@ -102,11 +104,7 @@ export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDon
                 labelId="welcome-title"
                 value={currentPaper(look, shownMode)}
                 shownMode={shownMode}
-                onPick={(id) => {
-                  const chosen = choosePaper(look, mode, shownMode, id);
-                  onLook(chosen.look);
-                  if (chosen.mode !== mode) onMode(chosen.mode);
-                }}
+                onPick={(id) => onLook(choosePaper(look, shownMode, id))}
               />
             </>
           )}

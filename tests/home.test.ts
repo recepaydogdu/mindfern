@@ -6,7 +6,8 @@ import { newField } from "../src/database/menus";
 import { Documents } from "../src/editor/documents";
 import type { StoredContent } from "../src/editor/format";
 import { lastSeen } from "../src/shell/places";
-import { ACTIVITY, logActivity, pagesMade, readActivity, readWeek, weekDays } from "../src/home/activity";
+import { drawFrond } from "../src/home/Frond";
+import { ACTIVITY, logActivity, pagesMade, readActivity, readWeek, weekDays, yearWeeks } from "../src/home/activity";
 import { nextExam, planDay, readItems, unplanned, upcoming, waiting } from "../src/home/agenda";
 import { Capture, DAILY_PARENT, homesOf } from "../src/home/capture";
 import { PlannedTodos } from "../src/home/planned";
@@ -215,12 +216,27 @@ describe("haftalık özet", () => {
   it("hafta pazartesi başlar; eski günler atılır", () => {
     expect(weekDays(NOW)).toEqual(["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"]);
     expect(weekDays(new Date(2026, 11, 27))[0]).toBe("2026-12-21");
-    let all = logActivity({ "2026-01-01": { done: 9, pages: {} }, "2026-12-16": { done: 2, pages: {} } }, { done: 1, page: "a" }, NOW);
+    let all = logActivity({ "2025-12-01": { done: 9, pages: {} }, "2026-12-16": { done: 2, pages: {} } }, { done: 1, page: "a" }, NOW);
     all = logActivity(all, { page: "b" }, NOW);
     all = logActivity(all, { page: "b" }, NOW);
     expect(Object.keys(all)).toEqual(["2026-12-16", "2026-12-25"]);
     expect(readWeek(all, NOW, 0, () => true)).toMatchObject({ done: 1, before: 2, busiest: "b" });
     expect(readWeek(all, NOW, 0, (id) => id === "a").busiest).toBe("a");
+  });
+
+  it("yılın eğreltisi haftaları sayar; eski günler toplam olarak kalır", () => {
+    const all = logActivity({ "2025-12-30": { done: 0, pages: { a: 5 } }, "2026-01-01": { done: 1, pages: { a: 2, b: 3 } }, "2026-01-08": { done: 0, pages: { a: 4 } } }, { page: "a" }, NOW);
+    expect(all["2026-01-01"]).toEqual({ done: 1, pages: { "*": 5 } });
+    expect(logActivity(all, {}, NOW)["2026-01-01"]).toEqual({ done: 1, pages: { "*": 5 } });
+    const weeks = yearWeeks(all, "2026-12-25");
+    expect(weeks).toHaveLength(52);
+    expect([weeks[0], weeks[1], weeks[2], weeks.at(-1)]).toEqual([5, 4, 0, 1]);
+    expect(yearWeeks({}, "2027-01-01")).toEqual([0]);
+    for (const some of [weeks, [0], [], Array(53).fill(0)]) {
+      const drawn = drawFrond(some);
+      expect(drawn.leaves).toHaveLength(some.length);
+      expect(JSON.stringify(drawn)).not.toMatch(/NaN|Infinity|null/);
+    }
   });
 
   it("işaretlenen yapılacak bir kez sayılır, işareti kalkınca düşer", () => {

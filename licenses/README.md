@@ -4,8 +4,6 @@ Uygulamayla birlikte dağıtılan parçalar ve lisans dosyaları.
 
 | Parça | Lisans | Dosya |
 |---|---|---|
-| Wix Madefor Text | SIL OFL 1.1 | `wix-madefor-text.txt` |
-| Wix Madefor Display | SIL OFL 1.1 | `wix-madefor-display.txt` |
 | Literata | SIL OFL 1.1 | `literata.txt` |
 | Nunito | SIL OFL 1.1 | `nunito.txt` |
 | Caveat | SIL OFL 1.1 | `caveat.txt` |

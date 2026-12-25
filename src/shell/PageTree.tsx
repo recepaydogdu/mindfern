@@ -1,5 +1,5 @@
 import { CaretRight, DotsThree, Plus } from "@phosphor-icons/react";
-import { type KeyboardEvent, memo, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, memo, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useVisible } from "../database/parts";
 import { useTranslate } from "../i18n";
@@ -278,7 +278,7 @@ const TreeRow = memo(function TreeRow({ page, depth, open, hasChildren, place, s
       role="treeitem"
       data-id={id}
       className="row tree-row"
-      style={{ paddingInlineStart: `calc(var(--sidebar-gap) + ${Math.min(depth, DEEPEST_INDENT)} * var(--tree-indent))`, ...(away !== undefined && { position: "absolute", top: `calc(${away} * var(--row-height))` }) }}
+      style={{ "--depth": Math.min(depth, DEEPEST_INDENT), ...(away !== undefined && { position: "absolute", top: `calc(${away} * var(--row-height))` }) } as CSSProperties}
       tabIndex={stop ? 0 : -1}
       aria-level={depth + 1}
       aria-posinset={place}

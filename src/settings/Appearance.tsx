@@ -3,8 +3,10 @@ import { CHOICES, type Choices, choosePaper, currentPaper, INKS, type Look, PAPE
 import type { Mode, ModeChoice } from "../theme/mode";
 import { Segments, Select, SettingRow, Switch } from "../ui/Controls";
 import { Papers } from "./Papers";
+import { Styles } from "./Styles";
 
 export const APPEARANCE_KEYS: MessageKey[] = [
+  "look.style",
   "settings.mode",
   "look.size",
   "look.plain",
@@ -23,7 +25,7 @@ export const APPEARANCE_KEYS: MessageKey[] = [
   "look.intro",
   "look.buddy",
   "look.reset",
-  ...PAPERS.map(({ id }) => `paper.${id}` as const),
+  ...PAPERS.map((id) => `paper.${id}` as const),
 ];
 
 const MODES: ModeChoice[] = ["system", "light", "dark"];
@@ -47,14 +49,12 @@ export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onI
   const paper = currentPaper(look, shownMode);
   const ownInk = look.ink?.startsWith("#") ? look.ink : undefined;
 
-  const pickPaper = (id: PaperId) => {
-    const next = choosePaper(look, mode, shownMode, id);
-    onLook(next.look);
-    if (next.mode !== mode) onMode(next.mode);
-  };
+  const pickPaper = (id: PaperId) => onLook(choosePaper(look, shownMode, id));
 
   return (
     <>
+      <h3 className="settings-group">{t("look.style")}</h3>
+      <Styles value={look.style} onPick={(style) => onLook({ style })} />
       <ul className="settings-list">
         <SettingRow label={t("settings.mode")}>
           {(id) => (
@@ -110,7 +110,7 @@ export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onI
               value={look.darkPaper ?? SAME}
               options={[
                 { value: SAME, label: t("look.darkPaper.same") },
-                ...PAPERS.map((item) => ({ value: item.id, label: t(`paper.${item.id}`) })),
+                ...PAPERS.map((item) => ({ value: item, label: t(`paper.${item}`) })),
               ]}
               onChange={(value) => onLook({ darkPaper: value === SAME ? null : (value as PaperId) })}
             />
@@ -124,8 +124,8 @@ export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onI
                   key={ink ?? "paper"}
                   type="radio"
                   name="ink"
-                  aria-label={t(ink ? `ink.${ink}` : "look.lines.paper")}
-                  title={t(ink ? `ink.${ink}` : "look.lines.paper")}
+                  aria-label={t(ink ? `ink.${ink}` : "look.ink.own")}
+                  title={t(ink ? `ink.${ink}` : "look.ink.own")}
                   className={ink ? undefined : "ink-auto"}
                   style={ink ? { background: `var(--ink-${ink})` } : undefined}
                   checked={look.ink === ink}

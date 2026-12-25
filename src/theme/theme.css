@@ -4,8 +4,8 @@
  */
 
 :root {
-  --font-text: "Wix Madefor Text Variable", system-ui, sans-serif;
-  --font-display: "Wix Madefor Display Variable", system-ui, sans-serif;
+  --font-book: "Literata Variable", Georgia, serif;
+  --font-round: "Nunito Variable", system-ui, sans-serif;
   --font-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
 
   --font-page: var(--font-text);
@@ -26,21 +26,12 @@
   --text-size: 16px;
   --text-line: 1.66;
   --text-spacing: -0.003em;
-  --title-size: 38px;
-  --title-line: 1.14;
-  --title-weight: 690;
-  --title-spacing: -0.031em;
   --ui-size: 13.5px;
   --ui-size-small: 12.5px;
 
-  --sidebar-width: 250px;
   --sidebar-top: 50px;
-  --sidebar-gap: 10px;
-  --row-height: 33px;
-  --row-radius: 9px;
+  --sidebar-gap: 26px;
   --button-height: 31px;
-  --paper-gap: 10px;
-  --paper-radius: 14px;
   --topbar-height: 52px;
   --page-width: 688px;
   --page-side: 76px;
@@ -52,9 +43,6 @@
   --focus-width: 880px;
   --peek-width: clamp(380px, 46vw, 660px);
   --cell: 38px;
-  --card-radius: 11px;
-  --home-width: 868px;
-  --home-side: 56px;
   --card-cover: 118px;
   --board-column: 214px;
   --board-gap: 18px;
@@ -67,20 +55,15 @@
   --cover-overlap: 52px;
 
   --shadow: #00000059;
-  --shadow-paper: 0 0 0 0.5px var(--line-strong), 0 18px 40px -26px var(--shadow);
 
   --shadow-menu: 0 0 0 0.5px var(--line-strong), 0 3px 8px -3px var(--shadow-soft), 0 24px 46px -18px var(--shadow);
-  --shadow-small: 0 0 0 0.5px var(--line), 0 1px 2px var(--shadow-soft);
   --shadow-soft: #0000002e;
   --backdrop: #00000047;
   --viewer: #141613f2;
   --on-viewer: #f3f1e8;
   --menu-row: 33px;
-  --menu-radius: 13px;
-  --box-radius: 18px;
-  --tree-indent: 17px;
+  --tree-indent: 16px;
   --lights-width: 78px;
-  --on-tag: #ffffff;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -97,7 +80,8 @@
 
 /* Türetilen renkler, ayarlardaki küçük kâğıtlarda da kendi kâğıdından hesaplanır. */
 :root,
-[data-paper] {
+[data-paper],
+:root[data-style="canopy"] .sidebar {
   --line: color-mix(in srgb, var(--text) 11%, transparent);
   --line-strong: color-mix(in srgb, var(--text) 21%, transparent);
   --line-faint: color-mix(in srgb, var(--text) 6%, transparent);
@@ -120,6 +104,96 @@
   --ink-paper-line: color-mix(in srgb, var(--text) 13%, transparent);
 }
 
+/*
+ * Görünümler. Herbaryum bitki defteri gibidir: kitap yazısı, ince çizgiler, kutu ve gölge yok.
+ * Gölgelik büyük renk yüzeyleri, yuvarlak ve kalın yazı kullanır; ona özel düzen canopy.css'te.
+ */
+:root {
+  --font-text: var(--font-book);
+  --font-display: var(--font-book);
+  --text-weight: 400;
+  --title-size: 48px;
+  --title-line: 1.08;
+  --title-weight: 400;
+  --title-spacing: -0.032em;
+  --title-color: var(--ink);
+  --heading-weight: 570;
+  --heading-color: var(--ink);
+  --aside-style: italic;
+  --sidebar-width: 236px;
+  --row-height: 31px;
+  --row-radius: 3px;
+  --radius-small: 2px;
+  --radius: 4px;
+  --radius-large: 8px;
+  --card-radius: 3px;
+  --menu-radius: 6px;
+  --box-radius: 8px;
+  --paper-gap: 0px;
+  --paper-radius: 0px;
+  --tick-radius: 50%;
+  --home-width: 960px;
+  --home-side: 60px;
+  --shadow-small: 0 0 0 1px var(--line-strong);
+  --shadow-paper: none;
+  --ground: var(--paper);
+}
+
+/* Gölgelik'in yüzey renkleri, renk takımından çıkar. */
+:root {
+  --on-side: #f7f5ec;
+  --sand: #e8dfb9;
+  --on-sand: #2c2a12;
+  --sprig: #c9e6b0;
+  --on-sprig: #1f3a12;
+  --field-bright: var(--field);
+  --on-bright: var(--on-field);
+  --curl: var(--side);
+  --ground-text: var(--text);
+  --curl-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 118 195'%3E%3Cpath d='M106 200V64A52 52 0 0 0 54 12H52A40 40 0 0 0 52 92A16 16 0 0 0 68 76' fill='none' stroke='%23000' stroke-width='23' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+:root[data-mode="dark"] {
+  --field-bright: var(--ink);
+  --on-bright: var(--on-ink);
+  --curl: var(--ink);
+}
+
+:root[data-style="canopy"] {
+  --font-text: var(--font-round);
+  --font-display: var(--font-round);
+  --text-weight: 550;
+  --title-size: 46px;
+  --title-line: 1.05;
+  --title-weight: 900;
+  --title-color: inherit;
+  --heading-weight: 860;
+  --heading-color: inherit;
+  --aside-style: normal;
+  --sidebar-width: 252px;
+  --row-height: 38px;
+  --row-radius: 12px;
+  --radius-small: 7px;
+  --radius: 14px;
+  --radius-large: 20px;
+  --card-radius: 18px;
+  --menu-radius: 18px;
+  --box-radius: 24px;
+  --tick-radius: 7px;
+  --home-side: 48px;
+  --shadow-small: none;
+  --ground: var(--desk);
+}
+
+/* Koyu renkli kenar çubuğunun içi kendi yazı renklerini taşır. */
+:root[data-style="canopy"] .sidebar {
+  --text: #f7f5ec;
+  --text-2: color-mix(in srgb, #f7f5ec 86%, var(--side));
+  --text-3: color-mix(in srgb, #f7f5ec 80%, var(--side));
+  --ink: #f7f5ec;
+  --on-ink: var(--side);
+}
+
 /* Filizin ve açılış çiziminin marka renkleri; kâğıda göre değişmez. */
 :root {
   --leaf: #14532d;
@@ -133,348 +207,184 @@
   --leaf-light: #4f9a66;
 }
 
-:root[data-mode="light"],
-[data-mode="light"][data-paper="soft"] {
-  color-scheme: light;
-  --desk: #dfe1dd;
-  --paper: #eff0ec;
-  --raised: #f6f7f3;
-  --text: #2c302e;
-  --text-2: #4f5551;
-  --text-3: #545a56;
-  --ink: #2b646a;
-  --on-ink: #f6f7f3;
-}
-
 [data-mode="light"][data-paper="fern"] {
   color-scheme: light;
-  --desk: #dfe6d3;
+  --desk: #ecebdd;
   --paper: #f7f5ec;
   --raised: #fdfcf6;
   --text: #1f2a21;
-  --text-2: #435247;
-  --text-3: #505e4c;
+  --text-2: #47564a;
+  --text-3: #4f5c51;
   --ink: #14532d;
   --on-ink: #f7f5ec;
+  --side: #14532d;
+  --field: #86d39a;
+  --on-field: #0f3d21;
 }
 
-[data-mode="light"][data-paper="notebook"] {
+[data-mode="light"][data-paper="birch"] {
   color-scheme: light;
-  --desk: #e0d5c1;
-  --paper: #f3ead9;
-  --raised: #f8f1e3;
-  --text: #35291c;
-  --text-2: #5a4b3a;
-  --text-3: #60513c;
-  --ink: #8a4219;
-  --on-ink: #fdf7ea;
-}
-
-[data-mode="light"][data-paper="cream"] {
-  color-scheme: light;
-  --desk: #e9e1d2;
-  --paper: #f8f3e9;
-  --raised: #fcf8f0;
-  --text: #2f2a22;
-  --text-2: #574f43;
-  --text-3: #61594c;
-  --ink: #7a4a22;
-  --on-ink: #fcf8f0;
-}
-
-[data-mode="light"][data-paper="kraft"] {
-  color-scheme: light;
-  --desk: #b8976c;
-  --paper: #cfb18a;
-  --raised: #d9bf9b;
-  --text: #2a1c0d;
-  --text-2: #382714;
-  --text-3: #382713;
-  --ink: #5a2a10;
-  --on-ink: #f3e4cd;
-  --tag-gray: #43484b;
-  --tag-red: #7a2c29;
-  --tag-orange: #72370b;
-  --tag-amber: #5d4300;
-  --tag-green: #244e29;
-  --tag-teal: #114f54;
-  --tag-blue: #25477a;
-  --tag-purple: #4f3a7f;
-  --tag-pink: #752c57;
-}
-
-[data-mode="light"][data-paper="sketch"] {
-  color-scheme: light;
-  --desk: #d9d8d3;
-  --paper: #f1efe8;
-  --raised: #f8f6f0;
-  --text: #262626;
-  --text-2: #4b4b48;
-  --text-3: #54534f;
-  --ink: #3a3a3a;
-  --on-ink: #f8f6f0;
-}
-
-[data-mode="light"][data-paper="rice"] {
-  color-scheme: light;
-  --desk: #dcdfd0;
-  --paper: #f4f4e8;
-  --raised: #faf9f0;
-  --text: #2c3023;
-  --text-2: #4f5542;
-  --text-3: #545947;
-  --ink: #58652a;
-  --on-ink: #faf9f0;
-}
-
-[data-mode="light"][data-paper="mist"] {
-  color-scheme: light;
-  --desk: #d5dce4;
-  --paper: #edf1f5;
-  --raised: #f6f8fb;
-  --text: #232b35;
-  --text-2: #475260;
-  --text-3: #4c5764;
-  --ink: #2f5b8c;
-  --on-ink: #f6f8fb;
-}
-
-[data-mode="light"][data-paper="sage"] {
-  color-scheme: light;
-  --desk: #d2dccf;
-  --paper: #eaf0e7;
-  --raised: #f4f8f2;
-  --text: #232d24;
-  --text-2: #46533f;
-  --text-3: #4c5847;
-  --ink: #2f6844;
-  --on-ink: #f4f8f2;
-}
-
-[data-mode="light"][data-paper="rose"] {
-  color-scheme: light;
-  --desk: #e6d5d0;
-  --paper: #f6ebe7;
-  --raised: #fbf4f1;
-  --text: #34262a;
-  --text-2: #5b474a;
-  --text-3: #634e52;
-  --ink: #943f4c;
-  --on-ink: #fbf4f1;
-}
-
-[data-mode="light"][data-paper="lilac"] {
-  color-scheme: light;
-  --desk: #dad6e4;
-  --paper: #efecf5;
-  --raised: #f7f5fb;
-  --text: #2b2735;
-  --text-2: #504a60;
-  --text-3: #575066;
-  --ink: #604a92;
-  --on-ink: #f7f5fb;
-}
-
-[data-mode="light"][data-paper="white"] {
-  color-scheme: light;
-  --desk: #e7e8e8;
-  --paper: #fcfcfb;
+  --desk: #eff0eb;
+  --paper: #fdfdfb;
   --raised: #ffffff;
-  --text: #1f2223;
-  --text-2: #4c5153;
-  --text-3: #585d5f;
-  --ink: #2b646a;
-  --on-ink: #ffffff;
+  --text: #1c211d;
+  --text-2: #4a514b;
+  --text-3: #555c56;
+  --ink: #14532d;
+  --on-ink: #fdfdfb;
+  --side: #14532d;
+  --field: #86d39a;
+  --on-field: #0f3d21;
 }
 
-:root[data-mode="dark"],
-[data-mode="dark"][data-paper="soft"] {
-  color-scheme: dark;
-  --desk: #1a1b1d;
-  --paper: #242628;
-  --raised: #2d3033;
-  --text: #d6d5cf;
-  --text-2: #aeb0ab;
-  --text-3: #a9aaa4;
-  --ink: #8fbcae;
-  --on-ink: #16211e;
+[data-mode="light"][data-paper="moss"] {
+  color-scheme: light;
+  --desk: #e0e5cd;
+  --paper: #eef1e0;
+  --raised: #f7f9ee;
+  --text: #22291a;
+  --text-2: #475036;
+  --text-3: #4c553b;
+  --ink: #3f5a14;
+  --on-ink: #f7f9ee;
+  --side: #3a5212;
+  --field: #b9d36f;
+  --on-field: #26380a;
+}
+
+[data-mode="light"][data-paper="lake"] {
+  color-scheme: light;
+  --desk: #d8e5e4;
+  --paper: #e9f1f0;
+  --raised: #f5faf9;
+  --text: #17292b;
+  --text-2: #3f5456;
+  --text-3: #435759;
+  --ink: #0f5560;
+  --on-ink: #f5faf9;
+  --side: #0f4f59;
+  --field: #7fcfd2;
+  --on-field: #0a3a42;
+}
+
+[data-mode="light"][data-paper="clay"] {
+  color-scheme: light;
+  --desk: #e7dcd3;
+  --paper: #f3ece6;
+  --raised: #fbf6f2;
+  --text: #2f2420;
+  --text-2: #5a4a43;
+  --text-3: #5c4c45;
+  --ink: #7c3a1e;
+  --on-ink: #fbf6f2;
+  --side: #6e331a;
+  --field: #e8a47c;
+  --on-field: #4a1f0d;
+}
+
+[data-mode="light"][data-paper="berry"] {
+  color-scheme: light;
+  --desk: #e8dde5;
+  --paper: #f4eef2;
+  --raised: #fbf7fa;
+  --text: #2c2029;
+  --text-2: #574652;
+  --text-3: #5a4955;
+  --ink: #7a2555;
+  --on-ink: #fbf7fa;
+  --side: #6f214d;
+  --field: #e59cc6;
+  --on-field: #4a1232;
 }
 
 [data-mode="dark"][data-paper="fern"] {
   color-scheme: dark;
-  --desk: #0c1c13;
-  --paper: #14291c;
-  --raised: #1d3626;
-  --text: #e3ead9;
-  --text-2: #b3c4b0;
-  --text-3: #9eb29d;
+  --desk: #0b1510;
+  --paper: #111d15;
+  --raised: #1b2b20;
+  --text: #ece8d9;
+  --text-2: #adbbab;
+  --text-3: #a3b2a2;
   --ink: #86d39a;
-  --on-ink: #0c1c13;
+  --on-ink: #0b1510;
+  --side: #14532d;
+  --field: #1c6a3b;
+  --on-field: #f7f5ec;
 }
 
-[data-mode="dark"][data-paper="night"] {
+[data-mode="dark"][data-paper="birch"] {
   color-scheme: dark;
-  --desk: #1a1b1d;
-  --paper: #242628;
-  --raised: #2d3033;
-  --text: #d6d5cf;
-  --text-2: #aeb0ab;
-  --text-3: #a9aaa4;
-  --ink: #8fbcae;
-  --on-ink: #16211e;
+  --desk: #0e100e;
+  --paper: #161816;
+  --raised: #222522;
+  --text: #e6e9e4;
+  --text-2: #aeb4ad;
+  --text-3: #a4aaa3;
+  --ink: #86d39a;
+  --on-ink: #0e100e;
+  --side: #1d2b21;
+  --field: #1c6a3b;
+  --on-field: #f7f5ec;
 }
 
-[data-mode="dark"][data-paper="notebook"] {
+[data-mode="dark"][data-paper="moss"] {
   color-scheme: dark;
-  --desk: #1b1713;
-  --paper: #28221c;
-  --raised: #322b24;
-  --text: #ddd2c0;
-  --text-2: #b7a994;
-  --text-3: #b1a491;
-  --ink: #dba177;
-  --on-ink: #1b1713;
+  --desk: #11140b;
+  --paper: #181c10;
+  --raised: #23291a;
+  --text: #e8ead6;
+  --text-2: #b2b899;
+  --text-3: #a9af91;
+  --ink: #b9d36f;
+  --on-ink: #11140b;
+  --side: #34490f;
+  --field: #4d6a1c;
+  --on-field: #f7f9ee;
 }
 
-[data-mode="dark"][data-paper="cream"] {
+[data-mode="dark"][data-paper="lake"] {
   color-scheme: dark;
-  --desk: #1a1815;
-  --paper: #25221e;
-  --raised: #2f2b26;
-  --text: #dcd5c8;
-  --text-2: #b3aa9b;
-  --text-3: #aba496;
-  --ink: #d5a877;
-  --on-ink: #1a1815;
+  --desk: #091416;
+  --paper: #0e1c1f;
+  --raised: #182a2e;
+  --text: #dfebea;
+  --text-2: #a3bbbc;
+  --text-3: #9bb3b4;
+  --ink: #7fcfd2;
+  --on-ink: #091416;
+  --side: #0f4f59;
+  --field: #17656f;
+  --on-field: #f5faf9;
 }
 
-[data-mode="dark"][data-paper="kraft"] {
+[data-mode="dark"][data-paper="clay"] {
   color-scheme: dark;
-  --desk: #1c140c;
-  --paper: #2f2316;
-  --raised: #3a2c1d;
-  --text: #e2cfb3;
-  --text-2: #c0a888;
-  --text-3: #bca585;
-  --ink: #e0a878;
-  --on-ink: #1c140c;
+  --desk: #18110e;
+  --paper: #211814;
+  --raised: #2e231e;
+  --text: #ebdfd6;
+  --text-2: #bfaca1;
+  --text-3: #b6a398;
+  --ink: #e8a47c;
+  --on-ink: #18110e;
+  --side: #6e331a;
+  --field: #8a4526;
+  --on-field: #fbf6f2;
 }
 
-[data-mode="dark"][data-paper="sketch"] {
+[data-mode="dark"][data-paper="berry"] {
   color-scheme: dark;
-  --desk: #18181a;
-  --paper: #232324;
-  --raised: #2d2d2e;
-  --text: #dad8d2;
-  --text-2: #b0aea8;
-  --text-3: #a9a7a1;
-  --ink: #cfcdc6;
-  --on-ink: #18181a;
-}
-
-[data-mode="dark"][data-paper="rice"] {
-  color-scheme: dark;
-  --desk: #181a14;
-  --paper: #23261d;
-  --raised: #2d3126;
-  --text: #d6d8c6;
-  --text-2: #abb09a;
-  --text-3: #a8ac98;
-  --ink: #b5c37e;
-  --on-ink: #181a14;
-}
-
-[data-mode="dark"][data-paper="mist"] {
-  color-scheme: dark;
-  --desk: #141920;
-  --paper: #1e242d;
-  --raised: #272f39;
-  --text: #d2d9e2;
-  --text-2: #a3adb9;
-  --text-3: #a0a9b5;
-  --ink: #93b8e2;
-  --on-ink: #141920;
-}
-
-[data-mode="dark"][data-paper="sage"] {
-  color-scheme: dark;
-  --desk: #151a15;
-  --paper: #1f261f;
-  --raised: #283028;
-  --text: #d0d9ce;
-  --text-2: #a1ae9e;
-  --text-3: #9fab9d;
-  --ink: #8fc79c;
-  --on-ink: #151a15;
-}
-
-[data-mode="dark"][data-paper="rose"] {
-  color-scheme: dark;
-  --desk: #1c1617;
-  --paper: #282021;
-  --raised: #33292a;
-  --text: #dfd1d0;
-  --text-2: #b6a4a4;
-  --text-3: #b2a1a1;
-  --ink: #e2a0a5;
-  --on-ink: #1c1617;
-}
-
-[data-mode="dark"][data-paper="lilac"] {
-  color-scheme: dark;
-  --desk: #18161e;
-  --paper: #221f2b;
-  --raised: #2c2836;
-  --text: #d7d3e0;
-  --text-2: #aba4b9;
-  --text-3: #a7a1b4;
-  --ink: #bba8e6;
-  --on-ink: #18161e;
-}
-
-[data-mode="dark"][data-paper="white"] {
-  color-scheme: dark;
-  --desk: #0e0f10;
-  --paper: #17191a;
-  --raised: #212425;
-  --text: #dfe1e1;
-  --text-2: #a9adae;
-  --text-3: #999e9f;
-  --ink: #83bfc0;
-  --on-ink: #0e0f10;
-}
-
-[data-mode="dark"][data-paper="blueprint"] {
-  color-scheme: dark;
-  --desk: #12304f;
-  --paper: #1b426b;
-  --raised: #24507d;
-  --text: #e3edf6;
-  --text-2: #c3d6e8;
-  --text-3: #c4d6e7;
-  --ink: #f0d58a;
-  --on-ink: #12304f;
-  --tag-gray: #d5d8d8;
-  --tag-red: #f5cdcb;
-  --tag-orange: #f3d0b9;
-  --tag-amber: #e9d5a9;
-  --tag-green: #c1dec1;
-  --tag-teal: #b7dee1;
-  --tag-blue: #c6d8f4;
-  --tag-purple: #dcd2f3;
-  --tag-pink: #f2cce1;
-}
-
-[data-mode="dark"][data-paper="board"] {
-  color-scheme: dark;
-  --desk: #1c2622;
-  --paper: #28352f;
-  --raised: #324139;
-  --text: #e1e8dd;
-  --text-2: #c0cbbe;
-  --text-3: #b5c1b4;
-  --ink: #f0cf85;
-  --on-ink: #1c2622;
+  --desk: #160e14;
+  --paper: #1f151c;
+  --raised: #2d2029;
+  --text: #ecdfe7;
+  --text-2: #bda9b5;
+  --text-3: #b4a0ac;
+  --ink: #e59cc6;
+  --on-ink: #160e14;
+  --side: #6f214d;
+  --field: #8a3063;
+  --on-field: #fbf7fa;
 }
 
 [data-mode="light"] {
@@ -580,12 +490,12 @@
   --font-page-title: system-ui, sans-serif;
 }
 [data-page-font="book"] {
-  --font-page: "Literata Variable", Georgia, serif;
-  --font-page-title: "Literata Variable", Georgia, serif;
+  --font-page: var(--font-book);
+  --font-page-title: var(--font-book);
 }
 [data-page-font="round"] {
-  --font-page: "Nunito Variable", system-ui, sans-serif;
-  --font-page-title: "Nunito Variable", system-ui, sans-serif;
+  --font-page: var(--font-round);
+  --font-page-title: var(--font-round);
 }
 /* Bu yazı tipinin harfleri küçüktür; aynı boyda görünmesi için büyütülür. */
 [data-page-font="hand"] {

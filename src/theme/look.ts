@@ -1,24 +1,12 @@
-import type { Mode, ModeChoice } from "./mode";
+import type { Mode } from "./mode";
 
-/** Kâğıtlar, ayarlardaki sırasıyla. `dark` olanlar yalnız koyu görünümde vardır. */
-export const PAPERS = [
-  { id: "soft" },
-  { id: "fern" },
-  { id: "notebook", lines: "ruled" },
-  { id: "night", dark: true },
-  { id: "cream", texture: "rough" },
-  { id: "kraft", texture: "fibre" },
-  { id: "sketch", texture: "rough" },
-  { id: "rice", texture: "fibre" },
-  { id: "blueprint", dark: true, lines: "graph" },
-  { id: "board", dark: true, texture: "rough" },
-  { id: "mist", lines: "grid" },
-  { id: "sage", lines: "dots" },
-  { id: "rose" },
-  { id: "lilac", lines: "dots" },
-  { id: "white" },
-] as const satisfies { id: string; dark?: true; lines?: string; texture?: string }[];
-export type PaperId = (typeof PAPERS)[number]["id"];
+/** Uygulamanın görünümleri; ilki ilk açılışta gelir. */
+export const STYLES = ["herbarium", "canopy"] as const;
+export type Style = (typeof STYLES)[number];
+
+/** Renk takımları, ayarlardaki sırasıyla. Her birinin açığı ve koyusu vardır. */
+export const PAPERS = ["fern", "birch", "moss", "lake", "clay", "berry"] as const;
+export type PaperId = (typeof PAPERS)[number];
 
 export const INKS = ["petrol", "navy", "forest", "wine", "plum", "tobacco", "graphite"] as const;
 export type InkId = (typeof INKS)[number];
@@ -29,18 +17,19 @@ export const CHOICES = {
   spacing: ["normal", "tight", "loose"],
   width: ["normal", "narrow", "wide"],
   font: ["app", "system", "book", "round", "hand"],
-  lines: ["paper", "plain", "ruled", "grid", "dots", "graph"],
-  texture: ["paper", "smooth", "rough", "fibre"],
+  lines: ["plain", "ruled", "grid", "dots", "graph"],
+  texture: ["smooth", "rough", "fibre"],
   warm: ["off", "evening", "always"],
 } as const;
 export type Choices = { [K in keyof typeof CHOICES]: (typeof CHOICES)[K][number] };
 
 export interface Look extends Choices {
-  /** Açık görünümün kâğıdı. */
+  style: Style;
+  /** Açık temanın renkleri. */
   paper: PaperId;
-  /** Koyu görünümde başka bir kâğıt; yoksa aynı kâğıdın koyusu. */
+  /** Koyu temada başka bir takım; yoksa aynı takımın koyusu. */
   darkPaper: PaperId | null;
-  /** Hazır mürekkep, `#rrggbb` biçiminde kendi rengin veya kâğıdın kendi mürekkebi. */
+  /** Hazır mürekkep, `#rrggbb` biçiminde kendi rengin veya takımın kendi rengi. */
   ink: InkId | `#${string}` | null;
   compact: boolean;
   plain: boolean;
@@ -48,13 +37,12 @@ export interface Look extends Choices {
   motion: boolean;
   /** Uygulama açılırken logonun çizilmesi. */
   intro: boolean;
-  /** Ana sayfadaki filiz. */
+  /** Ana sayfadaki bitki: Herbaryum'da eğrelti, Gölgelik'te filiz. */
   buddy: boolean;
 }
 
 const isColor = (value: unknown): value is `#${string}` => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
-const paperOf = (id: unknown) => PAPERS.find((paper) => paper.id === id);
-const isDarkOnly = (id: PaperId) => "dark" in paperOf(id)!;
+const paperOf = (id: unknown) => PAPERS.find((paper) => paper === id);
 
 export function readLook(value: unknown): Look {
   const saved = (typeof value === "object" && value ? value : {}) as Record<string, unknown>;
@@ -64,11 +52,11 @@ export function readLook(value: unknown): Look {
       (options as readonly unknown[]).includes(saved[key]) ? saved[key] : options[0],
     ]),
   ) as unknown as Choices;
-  const paper = paperOf(saved.paper);
   return {
     ...choices,
-    paper: paper && !("dark" in paper) ? paper.id : "soft",
-    darkPaper: paperOf(saved.darkPaper)?.id ?? null,
+    style: STYLES.find((style) => style === saved.style) ?? STYLES[0],
+    paper: paperOf(saved.paper) ?? PAPERS[0],
+    darkPaper: paperOf(saved.darkPaper) ?? null,
     ink: INKS.find((ink) => ink === saved.ink) ?? (isColor(saved.ink) ? saved.ink : null),
     compact: saved.compact === true,
     plain: saved.plain === true,
@@ -82,16 +70,8 @@ export function readLook(value: unknown): Look {
 export const currentPaper = (look: Look, mode: Mode): PaperId =>
   mode === "dark" ? (look.darkPaper ?? look.paper) : look.paper;
 
-/** Kâğıt seçilince ekranda hemen o kâğıt görünür; yalnız koyu olan kâğıt koyu görünüme geçirir. */
-export function choosePaper(
-  look: Look,
-  mode: ModeChoice,
-  now: Mode,
-  id: PaperId,
-): { look: Partial<Look>; mode: ModeChoice } {
-  if (isDarkOnly(id)) return { look: { darkPaper: id }, mode: now === "dark" ? mode : "dark" };
-  return { look: { paper: id, darkPaper: now === "dark" ? null : look.darkPaper }, mode };
-}
+/** Seçilen renkler ekranda hemen görünür: koyudayken ayrı bir koyu takım varsa o bırakılır. */
+export const choosePaper = (look: Look, now: Mode, id: PaperId): Partial<Look> => ({ paper: id, darkPaper: now === "dark" ? null : look.darkPaper });
 
 type Rgb = [number, number, number];
 const parse = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as Rgb;
@@ -131,15 +111,12 @@ export function gentleText(text: string, paper: string): string {
 
 /** Seçilen görünümü sayfanın köküne yazar. */
 export function applyLook(root: HTMLElement, look: Look, mode: Mode) {
-  const id = currentPaper(look, mode);
-  const paper = paperOf(id)!;
-  const own = <K extends "lines" | "texture">(key: K, fallback: string) =>
-    look.plain ? fallback : look[key] === "paper" ? ((paper as Record<string, unknown>)[key] ?? fallback) : look[key];
   Object.assign(root.dataset, {
     mode,
-    paper: id,
-    lines: own("lines", "plain"),
-    texture: own("texture", "smooth"),
+    style: look.style,
+    paper: currentPaper(look, mode),
+    lines: look.plain ? "plain" : look.lines,
+    texture: look.plain ? "smooth" : look.texture,
     size: look.size,
     spacing: look.spacing,
     width: look.width,

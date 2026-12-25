@@ -228,7 +228,7 @@
   align-items: center;
   overflow: hidden;
   padding: 6px 6px 8px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-large);
   background: var(--raised);
   box-shadow: var(--shadow-menu);
 }
@@ -277,6 +277,6 @@
   max-height: 40vh;
   padding: 14px 18px;
   overflow-y: auto;
-  border-radius: 14px;
+  border-radius: var(--radius-large);
   background: var(--wash);
 }

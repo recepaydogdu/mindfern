@@ -88,7 +88,12 @@ export function TitleField({ page, commands, focus, onEnter }: { page: Page; com
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(field.parentElement!);
-    return () => watch.disconnect();
+    // Yazı tipi sonradan yüklenirse satırın boyu değişir.
+    document.fonts?.addEventListener("loadingdone", fit);
+    return () => {
+      watch.disconnect();
+      document.fonts?.removeEventListener("loadingdone", fit);
+    };
   }, [page.title, style.font]);
   return (
     <textarea

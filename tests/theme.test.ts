@@ -9,7 +9,7 @@ const papers = [...css.matchAll(/\[data-mode="(\w+)"\]\[data-paper="(\w+)"\] \{(
 }));
 
 describe("tema", () => {
-  it("bütün kâğıtları içerir", () => expect(papers).toHaveLength(27));
+  it("her renk takımının açığı ve koyusu vardır", () => expect(papers.map((p) => p.name).sort()).toEqual(PAPERS.flatMap((id) => [`${id} dark`, `${id} light`]).sort()));
 
   it.each(papers)("$name kâğıdında metin okunur (en az 4,5:1)", ({ colors }) => {
     for (const name of ["text", "text-2", "text-3", "ink"]) {
@@ -19,6 +19,13 @@ describe("tema", () => {
       expect(contrast(colors[name]!, colors.desk!), `${name} / desk`).toBeGreaterThanOrEqual(4.5);
     }
     expect(contrast(colors["on-ink"]!, colors.ink!), "on-ink / ink").toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors["on-field"]!, colors.field!), "on-field / field").toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(papers)("$name: Gölgelik'in kenar çubuğu okunur", ({ colors }) => {
+    const text = css.match(/--on-side: (#\w{6});/)![1]!;
+    // Kenar çubuğundaki soluk yazı ve üstüne gelinen satır theme.css'teki karışımlardır.
+    expect(contrast(over(text, colors.side!, 0.8), over(text, colors.side!, 0.09))).toBeGreaterThanOrEqual(4.5);
   });
 
   const tagsOf = (mode: string) => {
@@ -91,27 +98,16 @@ describe("görünüm", () => {
 
   it("bozuk kayıt öntanımlıya döner", () => {
     const plain = readLook(null);
-    expect(plain).toMatchObject({ paper: "soft", darkPaper: null, ink: null, size: "normal", motion: true });
-    expect(readLook({ paper: "blueprint", ink: "#zzz", size: 3, warm: "x" })).toEqual(plain);
+    expect(plain).toMatchObject({ style: "herbarium", paper: "fern", darkPaper: null, ink: null, size: "normal", motion: true });
+    expect(readLook({ style: "x", paper: "blueprint", lines: "paper", ink: "#zzz", size: 3, warm: "x" })).toEqual(plain);
   });
 
-  it("seçilen kâğıt hemen görünür", () => {
+  it("seçilen renkler hemen görünür", () => {
+    const look = readLook({ paper: "clay", darkPaper: "lake" });
     for (const mode of ["light", "dark"] as const) {
-      for (const { id } of PAPERS) {
-        const look = readLook({ paper: "rose", darkPaper: "board" });
-        const next = choosePaper(look, "system", mode, id);
-        const shown = next.mode === "system" ? mode : (next.mode as "light" | "dark");
-        expect(currentPaper({ ...look, ...next.look }, shown), `${mode} ${id}`).toBe(id);
-      }
+      for (const id of PAPERS) expect(currentPaper({ ...look, ...choosePaper(look, mode, id) }, mode), `${mode} ${id}`).toBe(id);
     }
-  });
-
-  it("her kâğıdın renkleri tanımlıdır", () => {
-    for (const paper of PAPERS) {
-      const names = papers.map((p) => p.name);
-      expect(names).toContain(`${paper.id} dark`);
-      if (!("dark" in paper)) expect(names).toContain(`${paper.id} light`);
-    }
+    expect(choosePaper(look, "light", "moss").darkPaper).toBe("lake");
   });
 
   it("akşam 19.00'da başlar, 07.00'de biter", () => {

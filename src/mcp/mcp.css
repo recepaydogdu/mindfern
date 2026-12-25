@@ -5,7 +5,7 @@
   margin: 0;
   padding: 14px 16px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-large);
   background: var(--raised);
   color: inherit;
   box-shadow: var(--shadow-menu);
@@ -38,7 +38,7 @@
   padding: 8px 10px;
   overflow-y: auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   font: inherit;
   font-size: var(--ui-size-small);
   overflow-wrap: anywhere;

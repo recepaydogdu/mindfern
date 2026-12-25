@@ -9,7 +9,7 @@ import { SHEET } from "../../sheet/model";
 import type { Json } from "../../store/types";
 import { buildTemplate, LIBRARY } from "../../templates/library";
 import { seedOf } from "../../templates/seed";
-import { CHOICES, choosePaper, currentPaper, type InkId, INKS, type PaperId, PAPERS, readLook } from "../../theme/look";
+import { CHOICES, choosePaper, currentPaper, type InkId, INKS, type PaperId, PAPERS, readLook, type Style, STYLES } from "../../theme/look";
 import { type ModeChoice, readMode } from "../../theme/mode";
 import { ToolError } from "../schema";
 import { lineOf } from "../text";
@@ -286,23 +286,23 @@ export const moreTools = [
     },
   }),
 
-  tool<{ mode?: ModeChoice; paper?: PaperId; accent?: InkId; text_size?: (typeof CHOICES)["size"][number] }>({
+  tool<{ mode?: ModeChoice; design?: Style; paper?: PaperId; accent?: InkId; text_size?: (typeof CHOICES)["size"][number] }>({
     name: "change_look",
     group: "edit",
-    description: "Change how Mindfern looks: light or dark, paper theme, accent color and text size. Only when the user asks for it.",
-    input: { type: "object", properties: { mode: { type: "string", enum: ["light", "dark", "system"] }, paper: { type: "string", enum: PAPERS.map(({ id }) => id) }, accent: { type: "string", enum: INKS }, text_size: { type: "string", enum: CHOICES.size } } },
-    about: ({ mode, paper, accent, text_size }, tools) => ({ title: tools.t("did.look"), detail: [mode, paper, accent, text_size].filter(Boolean).join(", ") || undefined }),
-    run: ({ mode, paper, accent, text_size }, { space }) => {
-      if (!mode && !paper && !accent && !text_size) throw new ToolError("Nothing to change. Give mode, paper, accent or text_size.");
+    description: "Change how Mindfern looks: light or dark, design (herbarium: book-like and quiet; canopy: bold green), color set, accent color and text size. Only when the user asks for it.",
+    input: { type: "object", properties: { mode: { type: "string", enum: ["light", "dark", "system"] }, design: { type: "string", enum: [...STYLES] }, paper: { type: "string", enum: [...PAPERS] }, accent: { type: "string", enum: INKS }, text_size: { type: "string", enum: CHOICES.size } } },
+    about: ({ mode, design, paper, accent, text_size }, tools) => ({ title: tools.t("did.look"), detail: [mode, design, paper, accent, text_size].filter(Boolean).join(", ") || undefined }),
+    run: ({ mode, design, paper, accent, text_size }, { space }) => {
+      if (!mode && !design && !paper && !accent && !text_size) throw new ToolError("Nothing to change. Give mode, design, paper, accent or text_size.");
       const before = { mode: readMode(space.setting("mode")), look: readLook(space.setting("look")) };
       const now = document.documentElement.dataset.mode === "dark" ? "dark" : "light";
-      const chosen = paper ? choosePaper(before.look, mode ?? before.mode, now, paper) : { look: before.look, mode: mode ?? before.mode };
       const put = (next: typeof before) => {
         space.putSetting("mode", next.mode);
         space.putSetting("look", next.look as unknown as NonNullable<Json>);
       };
-      put({ mode: chosen.mode, look: { ...before.look, ...chosen.look, ...(accent && { ink: accent }), ...(text_size && { size: text_size }) } });
-      const said = ({ mode: one, look }: typeof before) => `mode ${one}, paper ${currentPaper(look, one === "system" ? now : one)}, accent ${look.ink ?? "default"}, text size ${look.size}`;
+      const next = mode ?? before.mode;
+      put({ mode: next, look: { ...before.look, ...(design && { style: design }), ...(paper && choosePaper(before.look, next === "system" ? now : next, paper)), ...(accent && { ink: accent }), ...(text_size && { size: text_size }) } });
+      const said = ({ mode: one, look }: typeof before) => `mode ${one}, design ${look.style}, paper ${currentPaper(look, one === "system" ? now : one)}, accent ${look.ink ?? "default"}, text size ${look.size}`;
       return { text: `Changed. Now: ${said({ mode: readMode(space.setting("mode")), look: readLook(space.setting("look")) })}. Before: ${said(before)}.`, undo: () => put(before) };
     },
   }),
