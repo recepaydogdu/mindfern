@@ -288,8 +288,21 @@
   gap: 30px;
 }
 
+/* Selam kıvrımın altına girmez: sığmazsa alt satıra geçer. */
 [data-style="canopy"] .home-top {
   min-height: 128px;
+  padding-inline-end: 226px;
+}
+
+@container (max-width: 640px) {
+  [data-style="canopy"] .home-top {
+    padding-inline-end: 0;
+  }
+}
+
+[data-style="canopy"] .home-hello h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 [data-style="canopy"] .home-hello .buddy {
@@ -315,6 +328,13 @@
 
 [data-style="canopy"] .home:has(> .capture) .home-top::after {
   inset-block-end: -122px;
+}
+
+/* Selam birkaç satıra çıkınca filizin sapı da yüzeyin dibine kadar uzar. */
+[data-style="canopy"] .home-top::after {
+  mask:
+    var(--curl-shape) right 0 top 0 / 210px 347px no-repeat,
+    linear-gradient(var(--curl), var(--curl)) right 0.9px top 200px / 41px 100% no-repeat;
 }
 
 [data-style="canopy"] .capture,

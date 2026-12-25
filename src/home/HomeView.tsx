@@ -160,14 +160,15 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const thisWeek = readWeek(activity, now, 0, () => false, firstDayOfWeek(language));
   const weekend = [0, 6].includes(now.getDay());
   const book = style === "herbarium";
+  const frond = plant && style !== "canopy";
   const day = new Intl.DateTimeFormat(language, { weekday: "long", day: "numeric", month: "long" }).format(now);
   const date = book && !language.startsWith("en") ? `${new Intl.DateTimeFormat(language, { day: "numeric", month: "long" }).format(now)}, ${new Intl.DateTimeFormat(language, { weekday: "long" }).format(now)}` : day;
   const hello = profile.name ? t("home.hello", { greeting: t(greeting(now.getHours())), name: profile.name }) : t(greeting(now.getHours()));
   const waitingText = left ? t("home.waiting", { count: left.toLocaleString(language) }) : t("home.clear");
 
   return (
-    <div className="home" data-plant={plant ? "" : undefined}>
-      {plant && style !== "canopy" && <Frond activity={activity} today={today} language={language} />}
+    <div className="home" data-frond={frond ? "" : undefined}>
+      {frond && <Frond activity={activity} today={today} language={language} />}
       <header className="home-top">
         <div className="home-hello">
           {profile.photo && <img src={profile.photo} alt="" />}

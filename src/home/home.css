@@ -695,7 +695,7 @@
     display: block;
   }
 
-  .home[data-plant] > :not(.frond) {
+  .home[data-frond] > :not(.frond) {
     margin-inline-end: 272px;
   }
 }
