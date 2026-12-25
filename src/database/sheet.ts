@@ -50,7 +50,7 @@ function separator(text: string): string {
   return (Object.entries(counts) as [string, number][]).reduce((best, next) => (next[1] > best[1] ? next : best))[0];
 }
 
-const quote = (cell: string) => (/[",;\t\r\n]|^\s|\s$/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell);
+export const quote = (cell: string) => (/[",;\t\r\n]|^\s|\s$/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell);
 
 /** Excel'in Türkçe harfleri tanıması için dosyanın başına işaret konur. */
 export function toCsv(rows: readonly Page[], fields: Field[], title: string, language: string): string {
@@ -125,7 +125,7 @@ function guess(values: string[], language: string): FieldType {
   return different <= MOST_OPTIONS && different <= values.length / 2 && values.every((value) => value.length <= 40) ? "select" : "text";
 }
 
-const xml = (text: string) =>
+export const xml = (text: string) =>
   text
     // XML'de bulunamayan denetim karakterleri dosyayı bozardı.
     .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "")
@@ -133,12 +133,12 @@ const xml = (text: string) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-const OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const PACKAGE = "http://schemas.openxmlformats.org/package/2006";
+export const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+export const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+export const OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+export const PACKAGE = "http://schemas.openxmlformats.org/package/2006";
 /** Excel'in bir hücreye alabildiği en uzun yazı. */
-const LONGEST = 32_767;
+export const LONGEST = 32_767;
 
 /** Excel günleri 1899'un son gününden sayar. */
 function serialDate(moment: string): number {

@@ -4,6 +4,7 @@
 pub mod backup;
 mod error;
 mod fold;
+pub mod mirror;
 pub mod place;
 mod search;
 

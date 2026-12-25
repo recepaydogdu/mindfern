@@ -1,0 +1,123 @@
+.transfer {
+  width: min(560px, calc(100vw - 40px));
+  max-height: calc(100vh - 60px);
+  padding: 24px;
+  overflow: auto;
+}
+
+.transfer h3 {
+  margin: 18px 0 8px;
+  font: 600 14px / 1.4 var(--font-text);
+}
+
+.transfer .actions {
+  gap: 8px;
+}
+
+.transfer footer {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.transfer-drop {
+  display: grid;
+  gap: 10px;
+  place-items: center;
+  min-height: 128px;
+  margin: 18px 0;
+  padding: 20px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 12px;
+  text-align: center;
+  align-content: center;
+}
+
+.transfer-drop[data-over] {
+  border-color: var(--ink);
+  background: var(--wash);
+}
+
+.transfer-drop p {
+  margin: 0;
+}
+
+.transfer-drop button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.transfer-guides {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.transfer-guides dt {
+  font-weight: 600;
+}
+
+.transfer-guides dd {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.transfer-result {
+  margin: 12px 0 0;
+}
+
+.transfer-skipped {
+  max-height: 260px;
+  margin: 0;
+  padding: 4px 12px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--wash);
+  list-style: none;
+}
+
+.transfer-skipped li {
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+}
+
+.transfer-skipped small,
+.transfer-kinds small {
+  display: block;
+  color: var(--text-2);
+}
+
+.transfer-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.transfer-kinds button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--wash);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.transfer-kinds button:hover {
+  background: var(--wash-strong);
+}
+
+.transfer-kinds svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--text-2);
+}

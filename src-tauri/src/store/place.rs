@@ -137,6 +137,7 @@ fn owned(dir: &Path) -> Result<Vec<PathBuf>> {
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.starts_with(DB_NAME)
             || name.starts_with("mindfern-okunamayan-")
+            || name == super::mirror::STATE
             || KEPT.contains(&name.as_str())
         {
             found.push(entry.path());

@@ -69,6 +69,12 @@ it("yeni sayfanın görünüşü ve profil bozuk kayıtta öntanımlıya döner"
 it("her konunun önerdiği bir şablon vardır", () => expect(buildSuggested(SHELVES, true)).toHaveLength(SHELVES.length));
 
 describe("çeviri", () => {
+  it("aynı anahtar bir dosyada iki kez geçmez; sonraki öncekini sessizce ezerdi", () => {
+    for (const language of ["tr", "en"]) {
+      const keys = readFileSync(`src/i18n/${language}.json`, "utf8").match(/^ {2}"[^"]+":/gm)!;
+      expect(keys.filter((key, i) => keys.indexOf(key) !== i)).toEqual([]);
+    }
+  });
   it("iki dilde aynı anahtarlar ve aynı boşluklar vardır", () => {
     expect(Object.keys(messages.en)).toEqual(Object.keys(messages.tr));
     const holes = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((found) => found[1]).sort();
@@ -166,10 +172,14 @@ describe("kabukta", () => {
     await click("Okul");
     expect(dialog()!.textContent).toContain("Hazırlanacaklar");
     await click("Devam");
+    expect(dialog()!.textContent).toContain("Notlarımı getireceğim");
+    await click("Devam");
     await click("Büyük");
     expect(document.documentElement.dataset.size).toBe("large");
     await click("Geri");
+    await click("Geri");
     expect((find("İş") as HTMLInputElement).checked).toBe(true);
+    await click("Devam");
     await click("Devam");
     await click("Devam");
     expect(dialog()!.textContent).toContain("Bu bilgisayarda");
@@ -182,6 +192,17 @@ describe("kabukta", () => {
     await click("Bitti");
     expect(dialog()).toBeNull();
     expect(document.querySelector<HTMLTextAreaElement>("main textarea")?.value).toBe("Buradan başla");
+  });
+
+  it("notlarını getirecek olana tanıtımdan önce içe aktarma açılır", async () => {
+    await open({ look: { intro: false } });
+    for (let i = 0; i < 2; i++) await click("Devam");
+    await click("Notlarımı getireceğim");
+    for (let i = 0; i < 2; i++) await click("Devam");
+    await click("Başla");
+    expect(dialog()!.textContent).toContain("Obsidian");
+    await click("Kapat");
+    expect(dialog()?.textContent).toContain("Devam");
   });
 
   it("ilk açılış atlanınca bir şey kurulmaz ve bir daha sorulmaz", async () => {

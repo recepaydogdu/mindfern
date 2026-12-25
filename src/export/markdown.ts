@@ -193,7 +193,7 @@ export function fileName(name: string, fallback: string): string {
 }
 
 /** Aynı klasörde ikinci kez geçen ada sayı ekler; büyük küçük harf ayrımına güvenilmez. */
-function unique(used: Set<string>, folder: string, name: string, end = ""): string {
+export function unique(used: Set<string>, folder: string, name: string, end = ""): string {
   for (let n = 1; ; n++) {
     const path = `${folder}${name}${n > 1 ? ` ${n}` : ""}`;
     const key = (path + end).toLowerCase();
@@ -221,7 +221,7 @@ interface Names {
 }
 
 /** Yazı rengi, resmi gösteren programda siyahtır; koyu temadaki açık renk beyaz kâğıtta görünmezdi. */
-const printed = (color: InkColor, pen: Pen) => (color === "text" ? "currentColor" : color.startsWith("#") ? color : getComputedStyle(document.documentElement).getPropertyValue(pen === "highlighter" ? `--marker-${color}` : `--tag-${color}-fill`).trim() || "currentColor");
+export const printed = (color: InkColor, pen: Pen) => (color === "text" ? "currentColor" : color.startsWith("#") ? color : getComputedStyle(document.documentElement).getPropertyValue(pen === "highlighter" ? `--marker-${color}` : `--tag-${color}-fill`).trim() || "currentColor");
 
 /** Her sekme bir tablo olur; formüllerin sonuçları yazılır. */
 function sheetsText(sheets: Sheet[], language: string): string {
@@ -237,14 +237,25 @@ function sheetsText(sheets: Sheet[], language: string): string {
     .join("\n\n");
 }
 
+/** Klasör aynasının her seferinde aynı kalması gereken adları. */
+export interface Fixed {
+  /** Bütün sayfaların uzantısız yeri. */
+  paths: ReadonlyMap<string, string>;
+  /** Eklerin yeri; yeni ekler buna eklenir. */
+  files: Map<string, string>;
+  /** Yazılan her sayfanın blok blok Markdown'ı. */
+  parts: Map<string, string[]>;
+}
+
 /** Verilen sayfaları, aralarındaki bağlantıları koruyarak Markdown dosyalarına çevirir. */
 export async function toMarkdown(
   space: Workspace,
   pages: readonly Page[],
   names: Names,
+  fixed?: Fixed,
 ): Promise<{ texts: TextFile[]; attachments: Attachment[] }> {
-  const used = new Set<string>([names.files.toLowerCase()]);
-  const paths = new Map<string, string>();
+  const used = new Set<string>([names.files.toLowerCase(), ...(fixed ? [...fixed.files.values()].map((path) => path.toLowerCase()) : [])]);
+  const paths = new Map<string, string>(fixed?.paths);
   const wanted = new Set(pages.map(({ id }) => id));
   const place = (page: Page): string => {
     const known = paths.get(page.id);
@@ -257,7 +268,7 @@ export async function toMarkdown(
   };
   pages.forEach(place);
 
-  const files = new Map<string, string>();
+  const files = fixed?.files ?? new Map<string, string>();
   const synced = new Map<string, StoredBlock[]>();
   const boards = new Map<string, Item[]>();
   const books = new Map<string, Sheet[]>();
@@ -313,7 +324,8 @@ export async function toMarkdown(
     const parent = space.parentOf(page);
     const home = parent === null ? undefined : space.page(parent);
     const about =
-      home?.kind === DATABASE
+      // Aynada satırın değerleri yalnız veritabanının dosyasında durur; yazısına karışmaz.
+      home?.kind === DATABASE && !fixed
         ? resolveFields(space, home, names.language)
             .map((field) => ({ name: escape(field.name), text: value(page, field, names.language, places) }))
             .filter(({ text }) => text)
@@ -321,6 +333,7 @@ export async function toMarkdown(
             .join("\n")
         : "";
     const rows = page.kind === DATABASE ? rowsTable(rowsOf(space, page.id), resolveFields(space, page, names.language), names.name, names.language, places) : "";
+    fixed?.parts.set(page.id, blocks.map((block) => write([block], places)));
     const drawing = drawings.get(page.id);
     const picture = drawing && `${unique(used, `${names.files}/`, fileName(page.title, "drawing"), ".svg")}.svg`;
     if (drawing && picture) texts.push({ path: picture, text: drawing });

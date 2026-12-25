@@ -5,9 +5,11 @@ pub mod images;
 mod keyboard;
 mod login;
 mod menu;
+mod mirror;
 mod notices;
 mod place;
 pub mod player;
+mod print;
 mod quick;
 pub mod store;
 
@@ -20,7 +22,9 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(quick::Before::default())
         .manage(notices::Answers::default())
+        .manage(print::Papers::default())
         .register_asynchronous_uri_scheme_protocol(files::SCHEME, files::serve)
+        .register_uri_scheme_protocol(print::SCHEME, print::serve)
         .setup(|app| {
             notices::listen(app.handle());
             // Denemelerde asıl notlardan ayrı bir klasör kullanılabilir.
@@ -67,6 +71,17 @@ pub fn run() {
             commands::backup_upload,
             commands::export_text,
             commands::export_zip,
+            commands::paper_print,
+            mirror::mirror_load,
+            mirror::mirror_save,
+            mirror::mirror_target,
+            mirror::mirror_list,
+            mirror::mirror_read,
+            mirror::mirror_file,
+            mirror::mirror_write,
+            mirror::mirror_attach,
+            mirror::mirror_remove,
+            mirror::mirror_reveal,
             calendars::calendar_fetch,
             calendars::calendar_read,
             calendars::calendar_forget,
@@ -96,6 +111,10 @@ pub fn run() {
         .on_window_event(|window, event| {
             if window.label() == quick::LABEL {
                 quick::on_window(window, event);
+                return;
+            }
+            // Yazdırma pencereleri görünmez; işleri bitince kapatılır.
+            if window.label() != "main" {
                 return;
             }
             // Pencere kapanınca uygulama çalışmayı sürdürür; Dock'tan geri açılır.

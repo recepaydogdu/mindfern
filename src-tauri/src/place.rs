@@ -24,14 +24,14 @@ pub struct Check {
     fit: Fit,
 }
 
-fn other(error: impl std::fmt::Display) -> StoreError {
+pub fn other(error: impl std::fmt::Display) -> StoreError {
     StoreError {
         kind: ErrorKind::Other,
         message: error.to_string(),
     }
 }
 
-async fn run<T: Send + 'static>(
+pub async fn run<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(&AppHandle, &Data) -> Result<T> + Send + 'static,
 ) -> Result<T> {
@@ -143,7 +143,7 @@ pub async fn place_move(app: AppHandle, chosen: Option<String>) -> Result<bool> 
 }
 
 #[cfg(target_os = "macos")]
-fn discard(path: &Path) -> bool {
+pub fn discard(path: &Path) -> bool {
     use objc2_foundation::{NSFileManager, NSString, NSURL};
     let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
     NSFileManager::defaultManager()
@@ -152,6 +152,6 @@ fn discard(path: &Path) -> bool {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn discard(_: &Path) -> bool {
+pub fn discard(_: &Path) -> bool {
     false
 }

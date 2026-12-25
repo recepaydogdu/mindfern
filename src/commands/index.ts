@@ -3,11 +3,11 @@ import { resolveFields, rowsOf } from "../database/compute";
 import { DATABASE, type Field, hasOptions, isDone, newId, readFields, readViews, UNDER, type Value, valueOf, type View } from "../database/model";
 import { nextTurn, uncheck } from "../database/repeat";
 import { parseValue, textOf } from "../database/values";
-import { generateKeyBetween } from "fractional-indexing";
+import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import type { Json, Page } from "../store/types";
 import { type PageStyle, readStyle } from "../store/look";
 import { SYNCED, type Workspace } from "../store/workspace";
-import { type Seed, swapIds } from "../templates/seed";
+import { type Seed, type SeedPage, swapIds } from "../templates/seed";
 
 type Changes = Parameters<Workspace["putPages"]>[0];
 type Step = { undo: Changes; redo: Changes; key?: string; time: number };
@@ -308,8 +308,8 @@ export class Commands {
           fields: swapIds(page.fields, ids),
           views: swapIds(page.views, ids),
           parent: page.parent && ids.get(page.parent)!,
-          created_at: now,
-          edited_at: now,
+          created_at: page.created_at ?? now,
+          edited_at: page.edited_at ?? now,
           trashed_at: null,
           ...(id === root.id && { parent, template, title: title ?? page.title, position: this.space.positionAt(parent, index ?? this.space.children(parent).length), ...set }),
         },
@@ -317,6 +317,34 @@ export class Commands {
     );
     for (const { id, content } of pages) if (content) this.space.putContent(ids.get(id)!, swapIds(content, ids));
     return ids.get(root.id)!;
+  }
+
+  /** Başka uygulamadan gelen sayfaları kenar çubuğunun sonuna, tek adımda geri alınacak biçimde ekler. */
+  bring(pages: readonly SeedPage[]): { roots: string[]; undo: Revert } {
+    const ids = new Map(pages.map((page) => [page.id, crypto.randomUUID() as string]));
+    const now = Date.now();
+    const roots = pages.filter(({ parent }) => parent === null).map(({ id }) => ids.get(id)!);
+    const last = this.space.children(null).at(-1)?.position ?? null;
+    const places = generateNKeysBetween(last, null, roots.length);
+    let at = 0;
+    const undo = this.run(
+      pages.map(({ id, content: _, ...page }) => ({
+        id: ids.get(id)!,
+        set: {
+          ...page,
+          props: swapIds(page.props, ids),
+          fields: swapIds(page.fields, ids),
+          views: swapIds(page.views, ids),
+          parent: page.parent && ids.get(page.parent)!,
+          created_at: page.created_at ?? now,
+          edited_at: page.edited_at ?? now,
+          trashed_at: null,
+          ...(page.parent === null && { position: places[at++]! }),
+        },
+      })),
+    );
+    for (const { id, content } of pages) if (content) this.space.putContent(ids.get(id)!, swapIds(content, ids));
+    return { roots, undo };
   }
 
   /** Sayfayı alt sayfalarıyla kopyalar; aralarındaki bağlantılar kopyaları gösterir. */

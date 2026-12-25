@@ -60,7 +60,15 @@ import { DATABASE } from "../database/model";
 import type { ButtonProps } from "../editor/host";
 import { databaseOf, RowFields } from "../database/Row";
 import { addFiles, followTimeLink } from "../editor/media";
+import { type ExportKind, exportPage, kindsFor, mailFor, pageText } from "../export/save";
 import { fileName, toMarkdown } from "../export/markdown";
+import { bring } from "../import/bring";
+import { saveHaul } from "../import/save";
+import type { Source } from "../import/zip";
+import { longDate } from "../export/gather";
+import { useMirror } from "../mirror/useMirror";
+import { ExportBox } from "../transfer/ExportBox";
+import { ImportBox } from "../transfer/ImportBox";
 import { MissedCard } from "../reminders/MissedCard";
 import { DIGEST_SETTING, readDigests } from "../reminders/plan";
 import { useReminders } from "../reminders/useReminders";
@@ -147,6 +155,8 @@ interface Props {
 type Overlay =
   | { name: "settings"; first?: Tab }
   | { name: "welcome" | "tour" }
+  | { name: "import"; tour?: boolean }
+  | { name: "export"; id: string }
   | { name: "menu" | "pageMenu" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
   | { name: "search" | "week" }
   | { name: "present" | "prompter" | "study"; id: string }
@@ -372,7 +382,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       },
     );
   };
-  const finishWelcome = ({ name, topics, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
+  const finishWelcome = ({ name, topics, bringing, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
     space.putSetting(WELCOMED, true);
     if (name) space.putSetting(PROFILE, { ...readProfile(space.setting(PROFILE)), name });
     closeOverlay();
@@ -380,7 +390,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     const start = commands.plant(buildStart(language === "tr", shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined));
     for (const seed of buildSuggested(topics, language === "tr")) commands.plant(seed);
     openPage(start);
-    setOverlay({ name: "tour" });
+    setOverlay(bringing ? { name: "import", tour: true } : { name: "tour" });
   };
   const useTemplate = (seed: Seed, parent: string | null = null) => openPage(commands.plant(seed, { parent }));
   const templateSeed = useCallback((id: string) => seedOf(space, id), [space]);
@@ -566,7 +576,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     if (id === "find") return [page, side].some((each) => each && !isWhole(each.kind));
     if (id === "nextTab" || id === "previousTab") return tabs.list.length > 1;
     if (id === "openBeside") return !!page || !!side;
-    if (id === "focusMode") return !!page;
+    if (id === "focusMode" || id === "export" || id === "print") return !!page;
     return true;
   };
   /** Yazılan yer yandaki sayfa mı? */
@@ -611,6 +621,15 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     openBeside: () => {
       if (side) setBeside(undefined);
       else if (page) openBeside(page.id);
+    },
+    import: () => setOverlay({ name: "import" }),
+    export: () => page && setOverlay({ name: "export", id: (inSide() ? side ?? page : page).id }),
+    print: () => {
+      const wanted = inSide() ? side ?? page : page;
+      if (wanted) void exportAs(wanted.id, "print").catch((error) => {
+        console.error("Yazdırılamadı", error);
+        setToast({ text: t("export.printFailed") });
+      });
     },
     map: () => {
       setOverlay(undefined);
@@ -939,17 +958,23 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       text: t("file.saved", { name: path.split(/[/\\]/).at(-1)! }),
       action: { label: t("file.reveal"), run: () => void backend.revealFile(path) },
     });
-  const exportNames = { untitled: t("page.untitled"), files: t("export.files"), name: t("field.title"), language };
-  const exportPage = async (id: string) => {
+  const exportNames = { untitled: t("page.untitled"), files: t("export.files"), name: t("field.title"), language, date: (value: string) => longDate(value, language) };
+  const exportAs = async (id: string, kind: ExportKind) => {
+    await space.saver.flush();
     const page = space.page(id)!;
-    const { texts, attachments } = await toMarkdown(space, [page], exportNames);
-    const name = fileName(page.title, t("page.untitled"));
-    saved(
-      attachments.length
-        ? await backend.exportZip(`${name}.zip`, texts, attachments, false)
-        : await backend.exportText(`${name}.md`, texts[0]!.text),
-    );
+    if (kind === "mail") {
+      const mail = readMail(space.setting(MAIL));
+      // Gmail ve Outlook yazıyı adresin içinde alır; uzun adresi reddederler.
+      const { href, cut } = mailFor(page.title || t("page.untitled"), await pageText(space, page, exportNames), mail.app === "system" ? 30_000 : 6000);
+      await system.openUrl(mailAddress(href, mail));
+      if (cut) setToast({ text: t("export.mailCut") });
+      return;
+    }
+    const path = await exportPage(space, page, kind, exportNames);
+    if (path) saved(path);
   };
+  const importFiles = async (sources: Source[], onProgress: (done: number, all: number) => void) =>
+    saveHaul(await bring(sources, { language, words: { tags: t("import.tags"), from: t("import.from"), untitled: t("page.untitled") }, onProgress }), commands, onProgress);
   const exportAll = async () => {
     await space.saver.flush();
     const { texts, attachments } = await toMarkdown(space, space.livePages(), exportNames);
@@ -972,6 +997,13 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     await put(content);
     setToast({ text: t("history.restored"), action: { label: t("action.undo"), run: () => void put(before) } });
   };
+  const mirror = useMirror(
+    space,
+    commands,
+    (id, content) => documents.replace(id, content),
+    () => ({ ...exportNames, conflict: (title) => t("mirror.conflictName", { title }) }),
+    ({ conflicts }) => conflicts.length && setToast({ text: t("mirror.conflicts", { count: String(conflicts.length) }), action: { label: t("dialog.close"), run: () => {} } }),
+  );
   const trashDays = readTrashDays(space);
   const eraseExpired = useRef(() => {});
   eraseExpired.current = () => commands.eraseExpired(trashDays);
@@ -1102,8 +1134,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       {
         id: "export",
         icon: <DownloadSimple />,
-        label: t("export.markdown"),
-        run: () => void exportPage(id).catch(() => setToast({ text: t("export.failed") })),
+        label: t("export.open"),
+        run: () => setOverlay({ name: "export", id }),
       },
       { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) },
       "-",
@@ -1577,6 +1609,20 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           onPhase={(phase) => setToast({ text: t(phase === "work" ? "timer.toWork" : phase === "long" ? "timer.toLong" : "timer.toRest") })}
         />
       )}
+      {overlay?.name === "import" && (
+        <ImportBox
+          language={language}
+          onBring={importFiles}
+          onOpen={(id) => {
+            closeOverlay();
+            openPage(id);
+          }}
+          onClose={() => (overlay.tour ? setOverlay({ name: "tour" }) : closeOverlay())}
+        />
+      )}
+      {overlay?.name === "export" && space.page(overlay.id) && (
+        <ExportBox title={space.page(overlay.id)!.title || t("page.untitled")} kinds={kindsFor(space.page(overlay.id)!)} onPick={(kind) => exportAs(overlay.id, kind)} onClose={closeOverlay} />
+      )}
       {overlay?.name === "week" && <WeekReview space={space} language={language} onOpen={openPage} onClose={closeOverlay} />}
       {overlay?.name === "home" && (
         <Menu
@@ -1643,6 +1689,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             onDaily: (on) => space.putSetting(BACKUP, on),
             onRestore: restoreBackup,
             onExport: exportAll,
+            onImport: run.import,
           }}
           shortcuts={shortcuts}
           overrides={overrides}
@@ -1704,6 +1751,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             language,
             place: system.place,
             counts: countPages(space),
+            mirror,
             onMove: async (chosen) => {
               if (!(await space.saver.flush())) throw new Error("bekleyen kayıt yazılamadı");
               return system.place.move(chosen);

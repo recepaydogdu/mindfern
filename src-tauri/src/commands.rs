@@ -430,3 +430,53 @@ pub async fn export_zip(
     })
     .await
 }
+
+/// Gövdede gelen hazır sayfayı yazdırır. Başlıkta ad verilirse yazdırma penceresi açılmadan
+/// İndirilenler'e PDF olarak kaydedilir ve yeri döner.
+#[tauri::command]
+pub async fn paper_print(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Option<PathBuf>> {
+    let tauri::ipc::InvokeBody::Raw(html) = request.body() else {
+        return Err(StoreError::invalid("sayfa verisi yok"));
+    };
+    let html = html.clone();
+    let name = request
+        .headers()
+        .get("x-name")
+        .and_then(|value| value.to_str().ok())
+        .map(percent_decode);
+    let dir = downloads(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(name) = name else {
+            crate::print::run(&app, html, None)?;
+            return Ok(None);
+        };
+        // Yarım kalan PDF İndirilenler'de görünmesin diye önce geçici yere yazılır.
+        let temp = tempfile_path(&app)?;
+        let made = crate::print::run(&app, html, Some(temp.clone()))
+            .and_then(|_| Ok(std::fs::read(&temp)?))
+            .and_then(|bytes| files::save_to(&dir, &name, &bytes));
+        let _ = std::fs::remove_file(&temp);
+        made.map(Some)
+    })
+    .await
+    .map_err(|error| StoreError {
+        kind: ErrorKind::Other,
+        message: error.to_string(),
+    })?
+}
+
+fn tempfile_path(app: &AppHandle) -> Result<PathBuf> {
+    let dir = app.path().app_cache_dir().map_err(|error| StoreError {
+        kind: ErrorKind::Other,
+        message: error.to_string(),
+    })?;
+    std::fs::create_dir_all(&dir)?;
+    let moment = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|time| time.as_nanos())
+        .unwrap_or_default();
+    Ok(dir.join(format!("{moment}.pdf")))
+}

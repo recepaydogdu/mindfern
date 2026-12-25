@@ -838,6 +838,7 @@ fn yedekten_bos_uygulamaya_donulur() {
     let texts = [TextFile {
         path: "Işıklı.md".into(),
         text: "# Işıklı".into(),
+        base64: false,
     }];
     store
         .export_all(
@@ -1240,4 +1241,51 @@ fn a_missing_folder_is_not_replaced_by_an_empty_one() {
     place::forget(&base).unwrap();
     place::forget(&base).unwrap();
     assert_eq!(place::find(&base), base);
+}
+
+#[test]
+fn klasor_aynasi_yalniz_kendi_klasorunde_calisir() {
+    use mindfern_lib::store::mirror;
+    let (data, chosen) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let folder = chosen.path();
+    assert!(mirror::fits(data.path(), folder));
+    assert!(!mirror::fits(data.path(), data.path()));
+    std::fs::create_dir(folder.join("notlar")).unwrap();
+    assert!(!mirror::fits(&folder.join("notlar"), folder));
+    std::fs::remove_dir(folder.join("notlar")).unwrap();
+    assert_eq!(mirror::target(folder).unwrap(), folder);
+
+    let entry = mirror::write(folder, "Işık/Alt.md", "# Alt").unwrap();
+    mirror::write(folder, "Işık.md", "# Işık").unwrap();
+    std::fs::write(folder.join(".gizli.md"), "x").unwrap();
+    std::fs::write(folder.join("resim.png"), "x").unwrap();
+    // macOS'in ayrık yazdığı Türkçe harfler tek biçime döner.
+    std::fs::write(folder.join("Gu\u{308}n.md"), "x").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("/etc", folder.join("dis")).unwrap();
+    let found = mirror::list(folder).unwrap();
+    let paths: Vec<&str> = found.iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(paths, ["Gün.md", "Işık.md", "Işık/Alt.md"]);
+    assert!(found.contains(&entry));
+    assert_eq!(mirror::read_text(folder, "Işık/Alt.md").unwrap(), "# Alt");
+    for bad in ["../x.md", "/etc/hosts", "", "a/../../x.md", "dis/x.md"] {
+        assert!(mirror::write(folder, bad, "x").is_err(), "{bad}");
+    }
+    // Dolu klasör seçilirse içindekilere karışılmaz.
+    assert_eq!(mirror::target(folder).unwrap(), folder.join("Mindfern"));
+
+    let trash = |path: &std::path::Path| std::fs::remove_file(path).is_ok();
+    assert!(mirror::remove(folder, "Işık/Alt.md", &trash).unwrap());
+    assert!(!folder.join("Işık").exists() && folder.join("Işık.md").exists());
+
+    let missing = folder.join("yok");
+    assert!(mirror::list(&missing).is_err());
+    assert!(mirror::write(&missing, "a.md", "x").is_err() && !missing.exists());
+
+    assert_eq!(mirror::load(data.path()).unwrap(), None);
+    let state = serde_json::json!({ "folder": "x" });
+    mirror::save(data.path(), Some(&state)).unwrap();
+    assert_eq!(mirror::load(data.path()).unwrap(), Some(state));
+    mirror::save(data.path(), None).unwrap();
+    assert_eq!(mirror::load(data.path()).unwrap(), None);
 }

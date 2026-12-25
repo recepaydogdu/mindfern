@@ -1,7 +1,8 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, Version } from "./types";
 
-export type TextFile = { path: string; text: string };
+/** `base64` verilirse parça yazı değil, onun açılmış hâlidir. */
+export type TextFile = { path: string; text: string; base64?: boolean };
 export type Attachment = { path: string; id: string };
 /** Geri gelen sayfalar, eski hâli geçmişine eklenenler ve bulunamayan ekler. */
 export type Restored = { pages: number; kept: number; missing_files: number };
@@ -63,6 +64,24 @@ export const backend = {
   exportText: (name: string, text: string) => invoke<string>("export_text", { name, text }),
   exportZip: (name: string, texts: TextFile[], attachments: Attachment[], all: boolean) =>
     invoke<string>("export_zip", { name, texts, attachments, all }),
+  /** Hazır HTML'i yazdırır. Ad verilirse yazdırma penceresi açılmadan İndirilenler'e PDF olarak kaydeder. */
+  print: (html: string, name?: string) =>
+    invoke<string | null>("paper_print", new TextEncoder().encode(html), { headers: name ? { "x-name": encodeURIComponent(name) } : {} }),
+  /** Klasör aynasının diskteki işleri. */
+  mirror: {
+    load: () => invoke<Json>("mirror_load"),
+    save: (state: Json) => invoke<void>("mirror_save", { state }),
+    choose: (action: string) => invoke<string | null>("place_choose", { action }),
+    target: (chosen: string) => invoke<string | null>("mirror_target", { chosen }),
+    list: (folder: string) => invoke<{ path: string; changed: number; size: number }[]>("mirror_list", { folder }),
+    read: (folder: string, path: string) => invoke<string>("mirror_read", { folder, path }),
+    file: async (folder: string, path: string) => new Uint8Array(await invoke<ArrayBuffer>("mirror_file", { folder, path })),
+    write: (folder: string, path: string, text: string) => invoke<{ path: string; changed: number; size: number }>("mirror_write", { folder, path, text }),
+    attach: (folder: string, path: string, id: string) => invoke<void>("mirror_attach", { folder, path, id }),
+    remove: (folder: string, path: string) => invoke<boolean>("mirror_remove", { folder, path }),
+    reveal: (folder: string) => invoke<void>("mirror_reveal", { folder }),
+    addFile: (file: File): Promise<FileInfo> => backend.addFile(file),
+  },
   readSite: async (url: string) => {
     const answer = new Uint8Array(await invoke<ArrayBuffer>("site_read", { url }));
     const line = answer.indexOf(10);

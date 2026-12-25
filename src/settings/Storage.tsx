@@ -3,11 +3,13 @@ import { type Language, type MessageKey, useTranslate } from "../i18n";
 import type { system as realSystem } from "../shell/system";
 import type { PlaceFit, PlaceInfo } from "../store/backend";
 import { errorKind } from "../store/types";
+import type { MirrorControl } from "../mirror/useMirror";
+import { MIRROR_KEYS, MirrorRow } from "./MirrorRow";
 import { Confirm } from "../ui/Confirm";
 import { SettingRow } from "../ui/Controls";
 import { formatSize } from "../editor/media";
 
-export const STORAGE_KEYS: MessageKey[] = ["storage.place", "storage.move", "storage.counts", "storage.size"];
+export const STORAGE_KEYS: MessageKey[] = ["storage.place", "storage.move", "storage.counts", "storage.size", ...MIRROR_KEYS];
 
 export interface StorageProps {
   language: Language;
@@ -15,12 +17,13 @@ export interface StorageProps {
   /** Sayfa, veritabanı ve çöpteki sayfa sayısı. */
   counts: { pages: number; databases: number; trash: number };
   /** Bekleyen kaydı yazar, sonra taşır. Eskiler Çöp Sepeti'ne gidemediyse `false` döner. */
+  mirror: MirrorControl;
   onMove: (chosen: string | null) => Promise<boolean>;
 }
 
 const REFUSED: Record<Exclude<PlaceFit, "good">, MessageKey> = { same: "storage.same", used: "storage.used", cloud: "storage.cloud", closed: "storage.closed" };
 
-export function Storage({ language, place, counts, onMove }: StorageProps) {
+export function Storage({ language, place, counts, mirror, onMove }: StorageProps) {
   const t = useTranslate();
   const [info, setInfo] = useState<PlaceInfo>();
   const [asking, setAsking] = useState<{ chosen: string | null; path: string }>();
@@ -100,6 +103,7 @@ export function Storage({ language, place, counts, onMove }: StorageProps) {
           {t(said.key)}
         </p>
       )}
+      <MirrorRow mirror={mirror} language={language} />
       {asking && (
         <Confirm title={t("storage.ask")} body={t("storage.askBody", { path: asking.path })} action={t("storage.moveNow")} onConfirm={() => void move(asking.chosen)} onClose={() => setAsking(undefined)} />
       )}

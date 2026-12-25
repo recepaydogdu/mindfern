@@ -6,6 +6,7 @@
 //! yedekteki hâli geçmişlerine eklenir.
 
 use super::*;
+use base64::Engine;
 use rusqlite::OpenFlags;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -80,6 +81,21 @@ pub struct Restored {
 pub struct TextFile {
     pub path: String,
     pub text: String,
+    /// Yazı, base64 ile taşınan ikili bir parçadır.
+    #[serde(default)]
+    pub base64: bool,
+}
+
+impl TextFile {
+    fn bytes(&self) -> Result<std::borrow::Cow<'_, [u8]>> {
+        if !self.base64 {
+            return Ok(self.text.as_bytes().into());
+        }
+        base64::engine::general_purpose::STANDARD
+            .decode(&self.text)
+            .map(Into::into)
+            .map_err(|_| StoreError::invalid("parça okunamadı"))
+    }
 }
 
 /// Metinlerin yanına konacak ek.
@@ -256,7 +272,7 @@ impl Store {
             for text in texts {
                 zip.start_file(text.path.as_str(), squeezed(at))
                     .map_err(broken)?;
-                zip.write_all(text.text.as_bytes())?;
+                zip.write_all(&text.bytes()?)?;
             }
             for file in &backup.files {
                 if let Some(place) = &file.path {
@@ -279,7 +295,7 @@ impl Store {
             for text in texts {
                 zip.start_file(text.path.as_str(), squeezed(at))
                     .map_err(broken)?;
-                zip.write_all(text.text.as_bytes())?;
+                zip.write_all(&text.bytes()?)?;
             }
             for file in attachments {
                 if self.file_path(&file.id)?.exists() {

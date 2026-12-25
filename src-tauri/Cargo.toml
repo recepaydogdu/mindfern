@@ -21,6 +21,7 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 unicode-normalization = "0.1.26"
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+base64 = "0.23.1"
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 tauri-plugin-global-shortcut = "2.4.1"
 
@@ -33,7 +34,7 @@ strip = true
 tempfile = "3.27.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSMenu", "NSMenuItem", "NSEvent", "NSWindow", "NSButton", "NSControl", "NSView", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWorkspace", "NSRunningApplication", "libc"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSMenu", "NSMenuItem", "NSEvent", "NSWindow", "NSButton", "NSControl", "NSView", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWorkspace", "NSRunningApplication", "NSPrintInfo", "NSPrintOperation", "libc"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSCalendar", "NSError", "NSFileManager", "NSSet", "NSString", "NSThread", "NSURL"] }
 objc2 = "0.6.5"
 block2 = "0.6.2"

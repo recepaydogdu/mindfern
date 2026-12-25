@@ -7,7 +7,7 @@ import { Confirm } from "../ui/Confirm";
 import { Select, SettingRow, Switch } from "../ui/Controls";
 
 export const BACKUP = "backup";
-export const BACKUP_KEYS: MessageKey[] = ["backup.daily", "backup.day", "backup.file", "backup.export"];
+export const BACKUP_KEYS: MessageKey[] = ["backup.daily", "backup.day", "backup.file", "backup.export", "import.title"];
 
 export interface BackupProps {
   language: Language;
@@ -16,9 +16,10 @@ export interface BackupProps {
   /** Bekleyen kayıtları yazıp yedeği uygular, sonra uygulamayı yeniden açar. */
   onRestore: (restore: () => Promise<Restored>) => Promise<void>;
   onExport: () => Promise<void>;
+  onImport: () => void;
 }
 
-export function Backup({ language, daily, onDaily, onRestore, onExport }: BackupProps) {
+export function Backup({ language, daily, onDaily, onRestore, onExport, onImport }: BackupProps) {
   const t = useTranslate();
   const [days, setDays] = useState<string[]>();
   const [day, setDay] = useState("");
@@ -94,6 +95,13 @@ export function Backup({ language, daily, onDaily, onRestore, onExport }: Backup
           {() => (
             <button type="button" className="button" disabled={busy} onClick={() => void work(onExport, "backup.exportFailed")}>
               {t("backup.save")}
+            </button>
+          )}
+        </SettingRow>
+        <SettingRow label={t("import.title")} help={t("import.setting.help")}>
+          {() => (
+            <button type="button" className="button" disabled={busy} onClick={onImport}>
+              {t("import.choose")}
             </button>
           )}
         </SettingRow>

@@ -17,6 +17,9 @@ export type ActionId =
   | "focusMode"
   | "map"
   | "templates"
+  | "import"
+  | "export"
+  | "print"
   | "present"
   | "prompter"
   | "study"
@@ -60,8 +63,11 @@ export const ACTIONS: Record<ActionId, Action> = {
   openBeside: { label: "action.openBeside", keys: [{ char: "\\", shift: true }, { code: "Backslash", shift: true }] },
   map: { label: "action.map", keys: [{ char: "g", shift: true }] },
   templates: { label: "action.templates", keys: [{ char: "n", shift: true }] },
+  print: { label: "action.print", keys: [{ char: "p" }] },
   present: { label: "action.present", keys: [{ char: "p", shift: true }] },
   // Tuşu yok; isteyen ayarlardan verir.
+  import: { label: "action.import", keys: [] },
+  export: { label: "action.export", keys: [] },
   prompter: { label: "action.prompter", keys: [] },
   study: { label: "action.study", keys: [] },
   timer: { label: "action.timer", keys: [] },
