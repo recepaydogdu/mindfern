@@ -3,6 +3,9 @@ import type { Cover, TagColor } from "../store/look";
 import type { Json } from "../store/types";
 import { Kit } from "./kit";
 import type { Seed } from "./seed";
+import { LIFE } from "./shelves/life";
+import { MAKING } from "./shelves/making";
+import { WORKING } from "./shelves/work";
 
 export const SHELVES = ["personal", "work", "team", "school", "money", "health", "creative", "software"] as const;
 export type Shelf = (typeof SHELVES)[number];
@@ -26,7 +29,7 @@ export interface Template {
 
 const DONE = (k: Kit): [string, TagColor, true?][] => [[k.say("Yapılacak", "To do"), "gray"], [k.say("Yapılıyor", "In progress"), "blue"], [k.say("Bitti", "Done"), "green", true]];
 
-export const LIBRARY: Template[] = [
+const FIRST: Template[] = [
   {
     id: "week", shelf: "personal", icon: "calendar", color: "green", second: "teal", star: true, words: "hafta plan ajanda week planner",
     name: ["Haftalık plan", "Weekly plan"], about: ["Haftanın üç önemli işi ve gün gün yapılacaklar", "Three things that matter and a list for each day"],
@@ -326,6 +329,8 @@ export const LIBRARY: Template[] = [
     ],
   },
 ];
+
+export const LIBRARY: Template[] = [...FIRST, ...LIFE, ...WORKING, ...MAKING];
 
 /** Kapak çizimi; aynı şablonda hep aynıdır. */
 export const coverOf = ({ id, color, second }: Pick<Template, "id" | "color" | "second">): Extract<Cover, { seed: number }> => ({ seed: [...id].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) >>> 0, 7), first: color, second });

@@ -78,7 +78,10 @@ export function TemplatesView({ space, language, preview, standard, seedOf, onUs
     );
   };
   const card = shown && cards.find(({ id }) => id === shown.id);
-  const similar = card ? cards.filter((other) => other.id !== card.id && other.shelf === card.shelf).slice(0, SIMILAR) : [];
+  const shelfOf = card ? cards.filter((other) => other.shelf === card.shelf) : [];
+  // Raftaki sıradakiler; sona gelince baştan. Böylece gezen kişi hep aynı üçünü görmez.
+  const place = shelfOf.findIndex((other) => other.id === card?.id);
+  const similar = [...shelfOf.slice(place + 1), ...shelfOf.slice(0, Math.max(place, 0))].slice(0, SIMILAR);
   const close = () => setShown(undefined);
   const leaving = (job: () => void) => () => {
     close();

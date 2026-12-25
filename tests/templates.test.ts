@@ -6,6 +6,7 @@ import { fromStored, type StoredBlock, UNKNOWN, type EditorBlock } from "../src/
 import type { Json } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 import { buildTemplate, LIBRARY } from "../src/templates/library";
+import { readIcon } from "../src/ui/icons";
 import { readSeed, seedOf, writeSeed } from "../src/templates/seed";
 
 const makeSpace = () => {
@@ -35,6 +36,24 @@ describe("hazır şablonlar", () => {
       for (const row of space.children(base.id)) {
         for (const field of fields) if (field.compute) expect(typeof field.compute(row) === "number" ? Number.isFinite(field.compute(row)) : true).toBe(true);
         if (await space.content(row.id)) expect(allBlocks(fromStored(await space.content(row.id))).some(({ type }) => type === UNKNOWN)).toBe(false);
+      }
+    }
+  });
+  it("yüz şablonun iki dili de tamdır, simgeleri ve tabloları düzgündür", () => {
+    expect(LIBRARY).toHaveLength(100);
+    for (const template of LIBRARY) {
+      expect(readIcon({ name: template.icon, color: template.color }), template.id).toMatchObject({ name: template.icon });
+      for (const turkish of [true, false]) {
+        const { pages } = buildTemplate(template, turkish);
+        const text = JSON.stringify(pages);
+        expect(text.includes(" ~ "), template.id).toBe(false);
+        // İngilizcesinde Türkçe harf kalmışsa çevirisi unutulmuştur.
+        if (!turkish) expect(text.match(/[^"]*[ğışĞİŞçÇ][^"]*/)?.[0], template.id).toBeUndefined();
+        for (const { content } of pages) {
+          for (const { table } of allBlocks(fromStored(content)) as { table?: { columns: unknown[]; rows: unknown[][] } }[]) {
+            if (table) expect(table.rows.map((row) => row.length), template.id).toEqual(table.rows.map(() => table.columns.length));
+          }
+        }
       }
     }
   });
