@@ -644,6 +644,50 @@ fn file_kinds_ranges_and_names_are_safe() {
 }
 
 #[test]
+fn connected_apps_read_only_open_places() {
+    use mindfern_lib::files::read_shared;
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("ev");
+    for folder in ["Belgeler", ".ssh", "Library/Mail"] {
+        fs::create_dir_all(home.join(folder)).unwrap();
+    }
+    let put = |path: &str| fs::write(home.join(path), "veri").unwrap();
+    for path in [
+        "Belgeler/not.md",
+        "Belgeler/anahtar.pem",
+        ".ssh/not.md",
+        "Library/Mail/not.md",
+        "Belgeler/.env.txt",
+    ] {
+        put(path);
+    }
+    fs::write(dir.path().join("dışarı.md"), "veri").unwrap();
+    std::os::unix::fs::symlink(home.join(".ssh/not.md"), home.join("Belgeler/kısayol.md")).unwrap();
+
+    assert_eq!(
+        read_shared(&home, &home.join("Belgeler/not.md")).unwrap(),
+        b"veri"
+    );
+    assert_eq!(
+        read_shared(&home, "~/Belgeler/not.md".as_ref()).unwrap(),
+        b"veri"
+    );
+    for bad in [
+        "Belgeler/anahtar.pem",
+        ".ssh/not.md",
+        "Library/Mail/not.md",
+        "Belgeler/.env.txt",
+        "Belgeler/kısayol.md",
+        "Belgeler/../../dışarı.md",
+        "Belgeler",
+        "Belgeler/yok.md",
+    ] {
+        assert!(read_shared(&home, &home.join(bad)).is_err(), "{bad}");
+    }
+    assert!(read_shared(&home, "Belgeler/not.md".as_ref()).is_err());
+}
+
+#[test]
 fn a_site_is_read_for_its_bookmark() {
     use mindfern_lib::files::read_site;
     use std::io::{Read, Write};

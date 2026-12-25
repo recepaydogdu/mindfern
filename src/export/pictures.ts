@@ -18,7 +18,6 @@ export interface Package {
   attachments: Attachment[];
 }
 
-const MOST_SIDE = 2000;
 
 const load = (src: string) =>
   new Promise<HTMLImageElement | undefined>((done) => {
@@ -45,7 +44,7 @@ export function* imagesIn(blocks: readonly StoredBlock[]): Generator<{ file: str
 }
 
 /** Sayfadaki resimleri okur. Okunamayan resim atlanır. */
-export async function loadPictures({ blocks, drawings }: Paper): Promise<Map<string, Picture>> {
+export async function loadPictures({ blocks, drawings }: Pick<Paper, "blocks" | "drawings">, mostSide = 2000): Promise<Map<string, Picture>> {
   const pictures = new Map<string, Picture>();
   for (const { file, name } of imagesIn(blocks)) {
     if (pictures.has(file)) continue;
@@ -55,7 +54,7 @@ export async function loadPictures({ blocks, drawings }: Paper): Promise<Map<str
     const { naturalWidth: width = 0, naturalHeight: height = 0 } = image ?? {};
     if (image && width && height) {
       // Çizgiler büyütülünce de keskin kalsın diye çizim iki kat ayrıntıyla alınır.
-      const scale = Math.min(svg === undefined ? 1 : 2, MOST_SIDE / Math.max(width, height));
+      const scale = Math.min(svg === undefined ? 1 : 2, mostSide / Math.max(width, height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(width * scale));
       canvas.height = Math.max(1, Math.round(height * scale));

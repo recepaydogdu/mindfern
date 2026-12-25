@@ -1,7 +1,7 @@
 import { DATABASE } from "../database/model";
-import { readPageLink, type StoredBlock } from "../editor/format";
-import { toMarkdown } from "../export/markdown";
-import { readMarkdown } from "../import/markdown";
+import { readPageLink, type StoredBlock, type StoredInline } from "../editor/format";
+import { inline, toMarkdown } from "../export/markdown";
+import { type MarkdownLinks, readInline, readMarkdown } from "../import/markdown";
 import type { Page } from "../store/types";
 import { nameOf, type Tools } from "./tool";
 
@@ -22,19 +22,21 @@ export async function readText({ space, language, t }: Tools, page: Page): Promi
 }
 
 /** Markdown'ı bloklara çevirir; `mindfern://` adresleri sayfaya ve saklanan dosyaya bağlanır. */
-export function blocksFrom({ space, t }: Tools, markdown: string): StoredBlock[] {
-  const { blocks } = readMarkdown(markdown, {
-    to: (href) => {
-      const linked = readPageLink(href);
-      const page = linked && space.page(linked.page);
-      if (page) return { page: page.id, title: nameOf({ t }, page) };
-      const [, file, name] = FILE.exec(href) ?? [];
-      return file ? { file, name: decode(name) || "file", size: 0 } : undefined;
-    },
-    lost: () => {},
-  });
-  return blocks;
-}
+export const blocksFrom = (tools: Tools, markdown: string): StoredBlock[] => readMarkdown(markdown, linksOf(tools)).blocks;
+export const inlineFrom = (tools: Tools, text: string): StoredInline[] => readInline(text, linksOf(tools));
+export const inlineText = (tools: Tools, items: StoredInline[] | undefined) =>
+  inline(items, { title: (id) => nameOf(tools, tools.space.page(id)), page: (id) => (tools.space.isLive(id) ? pageAddress(id) : undefined) });
+
+const linksOf = ({ space, t }: Tools): MarkdownLinks => ({
+  to: (href) => {
+    const linked = readPageLink(href);
+    const page = linked && space.page(linked.page);
+    if (page) return { page: page.id, title: nameOf({ t }, page) };
+    const [, file, name] = FILE.exec(href) ?? [];
+    return file ? { file, name: decode(name) || "file", size: 0 } : undefined;
+  },
+  lost: () => {},
+});
 
 const decode = (text = "") => {
   try {

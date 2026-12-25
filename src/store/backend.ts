@@ -27,6 +27,8 @@ export const backend = {
     const headers = { "x-name": encodeURIComponent(file.name) };
     return invoke<FileInfo>("file_add", new Uint8Array(await file.arrayBuffer()), { headers });
   },
+  /** Bağlı uygulamanın verdiği yoldaki dosya. */
+  readPath: async (path: string) => new File([await invoke<ArrayBuffer>("path_read", { path })], path.split("/").at(-1)!),
   fileExists: (id: string) => invoke<boolean>("file_exists", { id }),
   openFile: (id: string, name: string) => invoke<void>("file_open", { id, name }),
   /** Dosyayı İndirilenler'e kopyalar; yeni yerini döndürür. */

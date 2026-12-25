@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Boards } from "../src/board/board";
 import type { Calendars } from "../src/calendar/calendars";
 import { Commands } from "../src/commands";
@@ -33,7 +33,7 @@ function open(language: Language = "tr") {
     language,
     t: (key, values) => translate(language, key, values),
     newLook: () => ({}),
-    shell: { open: () => {}, present: () => {} },
+    shell: { open: () => {}, present: () => {}, save: async () => "", read: vi.fn(), bring: vi.fn(), pictures: vi.fn() },
   };
   const gate = new Gate(TOOLS, () => tools);
   let id = 0;
@@ -408,14 +408,18 @@ describe("onay kartı", () => {
   it("kullanıcının dilinde ne yazılacağını gösterir ve uzunsa kısalır", async () => {
     const { gate, space, db, bir } = filled();
     space.putSetting("access", { on: true });
-    const ask = (name: string, args: object) => void gate.handle({ id: 1, app: "a", client: "D", name, args });
-    ask("update_row", { row_id: bir, values: { Tutar: 1500, Durum: "Bitti" } });
+    const ask = async (name: string, args: object) => {
+      const before = gate.asked.length;
+      void gate.handle({ id: 1, app: "a", client: "D", name, args });
+      await vi.waitFor(() => expect(gate.asked).toHaveLength(before + 1));
+    };
+    await ask("update_row", { row_id: bir, values: { Tutar: 1500, Durum: "Bitti" } });
     expect(gate.asked.at(-1)!.about).toEqual({ title: "“İşler” veritabanında satır değiştirme: Bir", detail: "Tutar: ₺10 → ₺1.500\nDurum: Yapılacak → Bitti" });
-    ask("add_rows", { database_id: db, rows: Array.from({ length: 30 }, (_, i) => ({ title: `s${i}`, values: { Etiketler: ["Yeni"] } })), add_options: true });
+    await ask("add_rows", { database_id: db, rows: Array.from({ length: 30 }, (_, i) => ({ title: `s${i}`, values: { Etiketler: ["Yeni"] } })), add_options: true });
     const lines = gate.asked.at(-1)!.about.detail!.split("\n");
     expect(lines).toHaveLength(21);
     expect([lines[0], lines[20]]).toEqual(["s0 · Etiketler: Yeni", "… ve 10 satır daha"]);
-    ask("create_database", { title: "Y", fields: [{ name: "A", type: "relation", related_database: "self" }, { name: "B", type: "number" }, { name: "C", type: "formula", formula: "[B]*2" }], rows: [{ title: "z", values: { B: 2 } }] });
+    await ask("create_database", { title: "Y", fields: [{ name: "A", type: "relation", related_database: "self" }, { name: "B", type: "number" }, { name: "C", type: "formula", formula: "[B]*2" }], rows: [{ title: "z", values: { B: 2 } }] });
     expect(gate.asked.at(-1)!.about.detail).toContain("C: Formül ([B]*2)");
     expect(gate.asked).toHaveLength(3);
     // Olmayacak bir iş için sorulmaz.

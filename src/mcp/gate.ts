@@ -102,28 +102,29 @@ export class Gate {
     this.meet(call, access);
     const found = this.tools.get(call.name);
     if (!found) return say(`Unknown tool: ${call.name}`, true);
-    const level = levelsOf(access, call.app)[found.group];
-    if (level === "off") return say(`The user has not allowed this kind of change ("${found.group}") in Mindfern. They can change it in Settings > Connected apps.`, true);
+    const group = (typeof call.args === "object" && call.args && found.groupFor?.(call.args as never)) || found.group;
+    const level = levelsOf(access, call.app)[group];
+    if (level === "off") return say(`The user has not allowed this kind of change ("${group}") in Mindfern. They can change it in Settings > Connected apps.`, true);
     const args = call.args ?? {};
     let about: About | undefined;
     try {
       check(args, found.input);
       // Var olmayan ya da kilitli bir sayfa için kullanıcıya boşuna sorulmaz.
-      about = found.about?.(args as never, this.given());
+      about = await found.about?.(args as never, this.given());
     } catch (error) {
       return this.failed(call.name, error);
     }
     if (level === "always") return this.perform(found, args, call, about);
-    return this.ask(found, args, call, about ?? { title: call.name });
+    return this.ask(found, group, args, call, about ?? { title: call.name });
   }
 
-  private ask(found: Tool, args: unknown, call: Call, about: About): Promise<Answer> {
+  private ask(found: Tool, group: Group, args: unknown, call: Call, about: About): Promise<Answer> {
     // Onay beklerken aynı istek yeniden gelirse ikinci kart açılmaz; ilkinin sonucu verilir.
     const key = JSON.stringify([call.app, call.name, args]);
     let waiting = this.pending.get(key);
     if (!waiting) {
       if (this.asked.length >= MOST_ASKED) return Promise.resolve(say("Too many requests are already waiting for the user's approval in Mindfern.", true));
-      const asked: Asked = { id: crypto.randomUUID(), app: call.app, client: call.client, group: found.group, about };
+      const asked: Asked = { id: crypto.randomUUID(), app: call.app, client: call.client, group, about };
       let decide: Pending["decide"] = () => {};
       const outcome = new Promise<boolean>((resolve) => (decide = resolve)).then((yes) => {
         this.asked = this.asked.filter(({ id }) => id !== asked.id);

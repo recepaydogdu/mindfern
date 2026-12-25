@@ -42,7 +42,8 @@ function code(text: string) {
   return fence + pad + text + pad + fence;
 }
 
-function inline(items: StoredInline[] = [], places: Places): string {
+/** Bir bloğun yazısı, satır içi Markdown olarak. */
+export function inline(items: StoredInline[] = [], places: Pick<Places, "title" | "page">): string {
   return items
     .map((item) => {
       if ("date" in item) return item.date;

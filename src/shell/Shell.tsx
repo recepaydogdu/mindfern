@@ -63,9 +63,10 @@ import { addFiles, followTimeLink, formatSize } from "../editor/media";
 import { type ExportKind, exportPage, kindsFor, mailFor, pageText } from "../export/save";
 import { fileName, toMarkdown } from "../export/markdown";
 import { bring } from "../import/bring";
-import { saveHaul } from "../import/save";
+import { saveHaul, sourceOf } from "../import/save";
 import type { Source } from "../import/zip";
-import { longDate } from "../export/gather";
+import { gather, longDate } from "../export/gather";
+import { imagesIn, loadPictures } from "../export/pictures";
 import { useMirror } from "../mirror/useMirror";
 import { ExportBox } from "../transfer/ExportBox";
 import { ImportBox } from "../transfer/ImportBox";
@@ -433,6 +434,22 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       present: (id) => {
         setOverlay({ name: "present", id });
         void system.showWindow();
+      },
+      save: async (id, kind) => {
+        await space.saver.flush();
+        const path = await exportPage(space, space.page(id)!, kind as Exclude<ExportKind, "mail">, exportNames);
+        saved(path!);
+        return path!;
+      },
+      read: backend.readPath,
+      bring: (file) => importFiles([sourceOf(file)], () => {}),
+      pictures: async (id, from, count) => {
+        await space.saver.flush();
+        const { blocks, drawings } = await gather(space, space.page(id)!, exportNames);
+        const all = [...new Map([...imagesIn(blocks)].map((image) => [image.file, image])).values()];
+        const chosen = all.slice(from, from + count).map(({ file, name }) => ({ id: file, type: "image", props: { file, name } }));
+        const pictures = await loadPictures({ blocks: chosen, drawings }, 1500);
+        return { all: all.map(({ name }) => name), shown: [...pictures.values()].flatMap(({ from: at, type }) => ("base64" in at ? [{ data: at.base64, mimeType: `image/${type}` }] : [])) };
       },
     },
     mcp: system.mcp,

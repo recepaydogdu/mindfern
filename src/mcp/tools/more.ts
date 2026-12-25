@@ -3,7 +3,7 @@ import { type DateValue, DATABASE, readFields, type Value } from "../../database
 import { nextDate } from "../../database/repeat";
 import { textOf } from "../../database/values";
 import { addDays, dayDate, dayId } from "../../editor/dates";
-import type { StoredBlock } from "../../editor/format";
+import { type StoredBlock, type StoredContent, summarize } from "../../editor/format";
 import { isCounted, readItems } from "../../home/agenda";
 import { SHEET } from "../../sheet/model";
 import type { Json } from "../../store/types";
@@ -20,6 +20,17 @@ const DAY = { type: "string", description: "Local date, 2026-12-25." } as const;
 const isDay = (text: string) => /^\d{4}-\d\d-\d\d$/.test(text) && dayId(dayDate(text)) === text;
 const MOST = 200;
 const when = (time: number) => new Date(time).toISOString().slice(0, 16).replace("T", " ");
+
+/** Sürümleri birbirinden ayırmaya yetecek kadarı. */
+function glance(content: Json): string {
+  try {
+    const { text } = summarize(content as unknown as StoredContent);
+    const line = text.replace(/\s+/g, " ").trim();
+    return ` · ${text.length} characters${line && `, starts "${line.slice(0, 80)}${line.length > 80 ? "…" : ""}"`}`;
+  } catch {
+    return "";
+  }
+}
 
 /** `sayfa#blok` yazıdaki yapılacak, yalnız `sayfa` veritabanı satırıdır. */
 const TASK_ID = { type: "string", description: "Task id from list_tasks." } as const;
@@ -182,13 +193,13 @@ export const moreTools = [
   tool<{ page_id: string }>({
     name: "page_history",
     group: "read",
-    description: "List the saved older versions of a page, newest first.",
+    description: "List the saved older versions of a page, newest first, with how long each one is and how it starts.",
     input: { type: "object", properties: { page_id: PAGE_ID }, required: ["page_id"] },
     run: async ({ page_id }, tools) => {
       const page = livePage(tools, page_id);
       await tools.space.saver.flush();
       const versions = (await tools.backend.versions(page.id)).sort((a, b) => b.created_at - a.created_at);
-      return { text: versions.map(({ id, created_at, title }) => `- ${when(created_at)} UTC · ${title} (version id: ${id})`).join("\n") || "No older versions yet." };
+      return { text: versions.map(({ id, created_at, title, content }) => `- ${new Date(created_at).toISOString().slice(0, 19).replace("T", " ")} UTC · ${title}${glance(content)} (version id: ${id})`).join("\n") || "No older versions yet." };
     },
   }),
 
@@ -275,8 +286,8 @@ export const moreTools = [
         space.putSetting("look", next.look as unknown as NonNullable<Json>);
       };
       put({ mode: chosen.mode, look: { ...before.look, ...chosen.look, ...(accent && { ink: accent }) } });
-      const after = readLook(space.setting("look"));
-      return { text: `Changed. Paper: ${currentPaper(after, readMode(space.setting("mode")) === "dark" ? "dark" : "light")}.`, undo: () => put(before) };
+      const said = ({ mode: one, look }: typeof before) => `mode ${one}, paper ${currentPaper(look, one === "system" ? now : one)}, accent ${look.ink ?? "default"}`;
+      return { text: `Changed. Now: ${said({ mode: readMode(space.setting("mode")), look: readLook(space.setting("look")) })}. Before: ${said(before)}.`, undo: () => put(before) };
     },
   }),
 ];

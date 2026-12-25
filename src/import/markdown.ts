@@ -1,7 +1,7 @@
 import type { StoredBlock, StoredInline } from "../editor/format";
 import { languageId, languageName } from "../editor/languages";
 import type { TagColor } from "../store/look";
-import { block, type Marks, plain, tableBlock, trimInline } from "./haul";
+import { block, joinInline, type Marks, plain, tableBlock, trimInline } from "./haul";
 import { calloutOf, type Links, linkTo, mediaBlock, outside, readHtml } from "./html";
 
 export interface MarkdownLinks extends Links {
@@ -293,6 +293,9 @@ function splitRow(line: string): string[] {
 }
 
 /** Markdown yazısını bloklara çevirir. */
+/** Yalnız satır içi işaretler; satır başındaki `-` ya da `#` liste ve başlık sayılmaz. */
+export const readInline = (text: string, links: MarkdownLinks): StoredInline[] => joinInline(new Line(links, new Map()).read(text).flatMap(({ item }) => (item ? [item] : [])));
+
 export function readMarkdown(source: string, links: MarkdownLinks): { blocks: StoredBlock[]; front: [string, string][] } {
   const lines = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
   const front: [string, string][] = [];

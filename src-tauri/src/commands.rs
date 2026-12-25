@@ -274,6 +274,27 @@ fn downloads(app: &AppHandle) -> Result<PathBuf> {
     })
 }
 
+/// Bağlı uygulamanın verdiği yoldaki dosyayı okur.
+#[tauri::command]
+pub async fn path_read(app: AppHandle, path: PathBuf) -> Result<tauri::ipc::Response> {
+    // Denemelerde asıl ev klasörü okunmaz.
+    let trial = std::env::var_os("MINDFERN_HOME").filter(|_| cfg!(debug_assertions));
+    let home = match trial {
+        Some(home) => PathBuf::from(home),
+        None => app.path().home_dir().map_err(|e| StoreError {
+            kind: ErrorKind::Other,
+            message: e.to_string(),
+        })?,
+    };
+    let bytes = spawn_blocking(move || files::read_shared(&home, &path))
+        .await
+        .map_err(|e| StoreError {
+            kind: ErrorKind::Other,
+            message: e.to_string(),
+        })??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// Dosyayı İndirilenler'e kopyalar ve yerini döndürür.
 #[tauri::command]
 pub async fn file_save(app: AppHandle, id: String, name: String) -> Result<PathBuf> {

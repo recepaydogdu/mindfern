@@ -241,6 +241,47 @@ pub fn save_to(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf> {
     Err(StoreError::invalid("bu adda çok fazla dosya var"))
 }
 
+/// Bağlı uygulamalar bilgisayardan yalnız bu türleri okutabilir.
+const SHARED: [&str; 24] = [
+    "md", "markdown", "txt", "zip", "enex", "docx", "xlsx", "xlsm", "pptx", "html", "htm", "csv",
+    "tsv", "json", "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp", "tiff",
+];
+const SHARED_LIMIT: u64 = 200 * 1024 * 1024;
+
+/// Bağlı uygulamanın verdiği yoldaki dosya. Kısayollar çözüldükten sonra ev klasöründe olmalı;
+/// gizli klasörler (anahtarlar, ayarlar) ve Kitaplık (uygulamaların verileri) kapalıdır.
+pub fn read_shared(home: &Path, path: &Path) -> Result<Vec<u8>> {
+    let closed = || StoreError::invalid("this place is not open to connected apps");
+    let path = match path.strip_prefix("~") {
+        Ok(rest) => home.join(rest),
+        Err(_) => path.to_path_buf(),
+    };
+    if !path.is_absolute() {
+        return Err(StoreError::invalid("a full path is needed"));
+    }
+    let real = path
+        .canonicalize()
+        .map_err(|_| StoreError::invalid("no such file"))?;
+    let home = home.canonicalize()?;
+    let inside = real.strip_prefix(&home).map_err(|_| closed())?;
+    let mut parts = inside.iter().map(|part| part.to_string_lossy());
+    if parts.any(|part| part.starts_with('.')) || inside
+            .iter()
+            .next()
+            .is_some_and(|first| first.eq_ignore_ascii_case("library")) {
+        return Err(closed());
+    }
+    let name = real.file_name().unwrap_or_default().to_string_lossy();
+    if !SHARED.contains(&extension(&name).as_str()) {
+        return Err(StoreError::invalid("this kind of file is not supported"));
+    }
+    let about = fs::metadata(&real)?;
+    if !about.is_file() || about.len() > SHARED_LIMIT {
+        return Err(StoreError::invalid("not a file, or larger than 200 MB"));
+    }
+    Ok(fs::read(real)?)
+}
+
 const PAGE_LIMIT: u64 = 1024 * 1024;
 
 /// Yer imi için sitenin başını okur: son adresi, içerik türü ve en çok 1 MB'ı.

@@ -35,7 +35,7 @@ export function iconFrom(given: string): Json {
 }
 const ICON = { type: "string", description: 'An emoji, or an icon name with an optional color such as "book:blue". "" removes the icon.' } as const;
 
-const isEmpty = (block: StoredBlock | undefined) => block?.type === "text" && !block.content?.length && !block.children?.length;
+export const isEmpty = (block: StoredBlock | undefined) => block?.type === "text" && !block.content?.length && !block.children?.length;
 
 export const pageTools = [
   tool<{ query: string; limit?: number }>({
@@ -137,7 +137,7 @@ export const pageTools = [
     name: "rewrite_page",
     group: "edit",
     description:
-      "Replace the whole content of a text page. Colors, columns, synced blocks, buttons and embedded databases that Markdown cannot hold are lost, so prefer append_to_page, replace_text or edit_blocks for small changes. The old version stays in the page history.",
+      "Replace the whole content of a text page. Colors, columns, synced blocks, buttons and embedded databases that Markdown cannot hold are lost, so prefer append_to_page, replace_text or edit_blocks for small changes. To keep pictures and files, keep their mindfern://file/ links from read_page. The old version stays in the page history.",
     input: { type: "object", properties: { page_id: PAGE_ID, markdown: MARKDOWN }, required: ["page_id", "markdown"] },
     about: ({ page_id, markdown }, tools) => ({ title: tools.t("did.rewrite", { page: nameOf(tools, textPage(tools, page_id)) }), detail: markdown }),
     run: async ({ page_id, markdown }, tools) => {

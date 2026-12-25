@@ -4,13 +4,14 @@ import { Boards } from "../src/board/board";
 import { Calendars } from "../src/calendar/calendars";
 import { Commands } from "../src/commands";
 import { Documents } from "../src/editor/documents";
-import type { StoredContent } from "../src/editor/format";
+import { fromStored, type StoredContent } from "../src/editor/format";
 import { translate } from "../src/i18n";
 import { type Group, type Level, readAccess, writeAccess } from "../src/mcp/access";
 import { type Answer, Gate } from "../src/mcp/gate";
 import { check } from "../src/mcp/schema";
 import type { Tools } from "../src/mcp/tool";
 import { TOOLS } from "../src/mcp/tools";
+import { carry } from "../src/mcp/tools/blocks";
 import { iconFrom, replaceIn } from "../src/mcp/tools/pages";
 import { Notes } from "../src/notes/notes";
 import { Books } from "../src/sheet/book";
@@ -33,7 +34,7 @@ function build(levels: Partial<Record<Group, Level>> | "off" = {}) {
     },
   );
   const commands = new Commands(space);
-  const shell = { open: vi.fn(), present: vi.fn() };
+  const shell = { open: vi.fn(), present: vi.fn(), save: vi.fn(), read: vi.fn(), bring: vi.fn(), pictures: vi.fn() };
   const tools: Tools = {
     space,
     commands,
@@ -62,7 +63,7 @@ function build(levels: Partial<Record<Group, Level>> | "off" = {}) {
   return { space, commands, gate, call, say, tools, blocks, shell };
 }
 const textOf = ({ content }: Answer) => content.map((part) => ("text" in part ? part.text : "[image]")).join("\n");
-const idIn = (text: string) => /\(id: ([^,)]+)/.exec(text)![1]!;
+const idIn = (text: string) => /\bid: ([^,)]+)/.exec(text)![1]!;
 
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => {
@@ -326,6 +327,188 @@ describe("öbür araçlar", () => {
     const id = idIn(await say("create_page", { title: "S" }));
     await say("open_page", { page_id: `mindfern://page/${id}` });
     expect(shell.open).toHaveBeenCalledWith(id, undefined);
+  });
+});
+
+describe("blok araçları", () => {
+  const page = async (markdown: string) => {
+    const kit = build();
+    const id = idIn(await kit.say("create_page", { title: "Sayfa", markdown }));
+    const lines = async () => (await kit.say("read_blocks", { page_id: id })).split("\n").map((line) => JSON.parse(line) as Record<string, unknown> & { id: string; type: string; text?: string });
+    return { ...kit, id, lines };
+  };
+
+  it("her tür eklenir, okunur ve düzenleyicide tanınır; geri alınınca ilk hâl kalır", async () => {
+    const { id, say, lines, gate, blocks, space } = await page("Giriş");
+    const database = idIn(await say("create_database", { title: "Kitaplar" }));
+    const before = await blocks(id);
+    await say("add_blocks", {
+      page_id: id,
+      blocks: [
+        { type: "heading", text: "Bölüm", level: 2, color: "green" },
+        { type: "callout", text: "**Önemli** not", icon: "💡", background: "amber", children: [{ type: "bullet", text: "içte" }] },
+        { type: "toggle", text: "Aç", children: [{ type: "todo", text: "iş", done: true }] },
+        { type: "code", text: "a * b * c", language: "js" },
+        { type: "math", tex: "x^2" },
+        { type: "table", rows: [["Ad", "Yaş"], ["Ayşe", "**30**"]], header_row: true },
+        { type: "columns", columns: [[{ type: "text", text: "sol" }], []] },
+        { type: "database", page_id: database },
+        { type: "bookmark", url: "https://example.com/a", title: "Örnek" },
+        { type: "button", label: "Git", action: "web", url: "https://example.com" },
+        { type: "number", text: "beş", start: 5 },
+        { type: "divider" },
+        { type: "contents" },
+      ],
+    });
+    const read = await lines();
+    expect(read.map(({ type }) => type)).toEqual(["text", "heading", "callout", "bullet", "toggle", "todo", "code", "math", "table", "columns", "column", "text", "column", "text", "database", "bookmark", "button", "number", "divider", "contents"].map((type) => expect.stringMatching(type)));
+    expect(read[2]).toMatchObject({ text: "**Önemli** not", icon: "💡", background: "amber" });
+    expect(read[6]).toMatchObject({ text: "a * b * c" });
+    expect(read[8]).toMatchObject({ header_row: true, rows: [["Ad", "Yaş"], ["Ayşe", "**30**"]] });
+    expect(read[14]).toMatchObject({ page_id: database, page_title: "Kitaplar" });
+    expect(JSON.stringify(fromStored(await space.content(id)))).not.toContain('"unknown"');
+    expect(await gate.undo(gate.work[0]!.id)).toBe(true);
+    expect(await blocks(id)).toEqual(before);
+  });
+
+  it("değiştirme yalnız verilenleri değiştirir; biri olmazsa hiçbiri olmaz", async () => {
+    const { id, say, call, lines, blocks, gate } = await page("- bir\n- iki\n- üç\n\nson");
+    const [one, two, three, last] = await lines();
+    const before = await blocks(id);
+    const answer = await call("edit_blocks", { page_id: id, edits: [{ action: "delete", id: one!.id }, { action: "update", id: "yok", set: { text: "x" } }] });
+    expect(answer.isError).toBe(true);
+    expect(textOf(answer)).toContain("edits[1]");
+    expect(await blocks(id)).toEqual(before);
+
+    await say("edit_blocks", {
+      page_id: id,
+      edits: [
+        { action: "update", id: one!.id, set: { type: "todo", done: true } },
+        { action: "update", id: two!.id, set: { color: "red" } },
+        { action: "move", id: three!.id, inside: two!.id },
+        { action: "insert", before: last!.id, blocks: [{ type: "quote", text: "araya" }] },
+        { action: "delete", id: last!.id },
+      ],
+    });
+    expect((await lines()).map(({ type, text, color, done }) => [type, text, color, done])).toEqual([
+      ["todo", "bir", undefined, true],
+      ["bullet", "iki", "red", undefined],
+      ["bullet", "üç", undefined, undefined],
+      ["quote", "araya", undefined, undefined],
+    ]);
+    expect(await gate.undo(gate.work[0]!.id)).toBe(true);
+    expect(await blocks(id)).toEqual(before);
+  });
+
+  it("onay kartı neyin değişeceğini gösterir, olmayacak iş sorulmaz", async () => {
+    const { id, space, gate, call, lines } = await page("eski söz");
+    const [one] = await lines();
+    writeAccess(space, { ...readAccess(space), all: { ...readAccess(space).all, edit: "ask" } });
+    expect((await call("edit_blocks", { page_id: id, edits: [{ action: "delete", id: "yok" }] })).isError).toBe(true);
+    expect(gate.asked).toHaveLength(0);
+    void call("edit_blocks", { page_id: id, edits: [{ action: "update", id: one!.id, set: { text: "yeni söz" } }] });
+    await vi.waitFor(() => expect(gate.asked).toHaveLength(1));
+    expect(gate.asked[0]!.about.detail).toBe("eski söz\n→ yeni söz");
+  });
+
+  it("sütun içine sütun, kendi içine taşıma ve bilinmeyen özellik olmaz; boşalan sütunda yazılacak yer kalır", async () => {
+    const { id, say, call, lines } = await page("a");
+    await say("add_blocks", { page_id: id, blocks: [{ type: "columns", columns: [[{ type: "toggle", text: "sol", children: [{ type: "text", text: "iç" }] }], [{ type: "text", text: "sağ" }]] }] });
+    const all = await lines();
+    const of = (text: string) => all.find((line) => line.text === text)!.id;
+    const pair = { type: "columns", columns: [[], []] };
+    for (const edit of [
+      { action: "insert", inside: of("iç"), blocks: [pair] },
+      { action: "insert", after: of("sol"), blocks: [pair] },
+      { action: "move", id: of("sol"), inside: of("iç") },
+      { action: "delete", id: all.find(({ type }) => type === "column")!.id },
+      { action: "update", id: of("sol"), set: { boyut: 3 } },
+      { action: "insert", blocks: [{ type: "image" }] },
+      { action: "insert", blocks: [{ type: "bookmark", url: "javascript:alert(1)" }] },
+    ])
+      expect((await call("edit_blocks", { page_id: id, edits: [edit] })).isError, JSON.stringify(edit)).toBe(true);
+    await say("edit_blocks", { page_id: id, edits: [{ action: "move", id: of("sağ"), after: of("a") }] });
+    expect((await lines()).map(({ type, text }) => [type, text])).toEqual([["text", "a"], ["text", "sağ"], ["columns", undefined], ["column", undefined], ["toggle", "sol"], ["text", "iç"], ["column", undefined], ["text", undefined]]);
+  });
+
+  it("en çok 600 blok eklenir, içtekiler de sayılır", async () => {
+    const { id, say, call } = await page("a");
+    const many = (count: number) => [{ type: "toggle", text: "kök", children: Array.from({ length: count }, (_, i) => ({ type: "text", text: String(i) })) }];
+    expect((await call("add_blocks", { page_id: id, blocks: many(600) })).isError).toBe(true);
+    await say("add_blocks", { page_id: id, blocks: many(599) });
+  });
+
+  it("yazı değişince renk ve kenar notu bağı aynı kalan sözde durur", () => {
+    const before = [{ text: "bugün " }, { text: "süt", color: "red" as const, note: "n1" }, { text: " al" }];
+    expect(carry(before, [{ text: "yarın süt ve ekmek al" }])).toEqual([{ text: "yarın " }, { text: "süt", color: "red", note: "n1" }, { text: " ve ekmek al" }]);
+    expect(carry(before, [{ text: "yarın" }])).toEqual([{ text: "yarın" }]);
+  });
+
+  it("birleşik ve renkli hücreler, aynı biçimdeki yeni satırlarla durur", async () => {
+    const { id, say, lines, space, blocks } = await page("| a | b |\n|---|---|\n| c | d |");
+    const content = (await space.content(id)) as unknown as StoredContent;
+    const next = structuredClone(content);
+    next.blocks[0]!.table!.rows[1]![0]!.props = { background: "red" };
+    next.blocks[0]!.table!.columns = [200, null];
+    space.putContent(id, next as unknown as Json);
+    const [table] = await lines();
+    await say("edit_blocks", { page_id: id, edits: [{ action: "update", id: table!.id, set: { rows: [["a", "b"], ["C", "d"]] } }] });
+    const { table: after } = (await blocks(id))[0]!;
+    expect(after!.columns).toEqual([200, null]);
+    expect(after!.rows[1]![0]).toMatchObject({ content: [{ text: "C" }], props: { background: "red" } });
+  });
+});
+
+describe("dosya araçları", () => {
+  const PNG = "iVBORw0KGgo=";
+  it("resim yoldan ve veriden eklenir; yer yanlışsa saklanmaz", async () => {
+    const { say, call, tools, shell, blocks, gate } = build();
+    const id = idIn(await say("create_page", { title: "Resimli", markdown: "a" }));
+    vi.mocked(tools.backend.addImage).mockResolvedValue({ id: "f".repeat(64) } as never);
+    shell.read.mockResolvedValue(new File(["x"], "kedi.png"));
+    expect((await call("add_image", { page_id: id, data: PNG, after: "yok" })).isError).toBe(true);
+    expect((await call("add_image", { page_id: id })).isError).toBe(true);
+    expect((await call("add_image", { page_id: id, data: "%%%" })).isError).toBe(true);
+    expect(tools.backend.addImage).not.toHaveBeenCalled();
+    await say("add_image", { page_id: id, path: "~/kedi.png", caption: "Kedi" });
+    expect((await blocks(id)).at(-1)).toMatchObject({ type: "image", props: { file: "f".repeat(64), name: "kedi.png", caption: "Kedi" } });
+    await say("add_image", { page_id: id, data: `data:image/png;base64,${PNG}`, name: "uzantısız" });
+    expect((await blocks(id)).at(-1)).toMatchObject({ type: "image" });
+    await gate.undoAll();
+    expect(await call("read_page", { page_id: id })).toMatchObject({ isError: true });
+  });
+
+  it("resimler dörder okunur", async () => {
+    const { say, call, shell } = build();
+    const id = idIn(await say("create_page", { title: "Resimli" }));
+    shell.pictures.mockImplementation(async (_: string, from: number, count: number) => ({ all: ["a", "b", "c", "d", "e"], shown: ["a", "b", "c", "d", "e"].slice(from, from + count).map((data) => ({ data, mimeType: "image/png" })) }));
+    const first = await call("read_images", { page_id: id });
+    expect(first.content.filter(({ type }) => type === "image")).toHaveLength(4);
+    expect(textOf(first)).toContain("offset: 4");
+    expect((await call("read_images", { page_id: id, offset: 4 })).content.filter(({ type }) => type === "image")).toHaveLength(1);
+    expect(await say("read_images", { page_id: id, offset: 9 })).toContain("only 5");
+  });
+
+  it("sayfa yalnız olabileceği türde kaydedilir", async () => {
+    const { say, call, shell } = build();
+    const id = idIn(await say("create_page", { title: "Rapor" }));
+    shell.save.mockResolvedValue("/indir/Rapor.pdf");
+    expect(await say("export_page", { page_id: id, format: "pdf" })).toContain("/indir/Rapor.pdf");
+    expect((await call("export_page", { page_id: id, format: "xlsx" })).isError).toBe(true);
+    expect(shell.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("dosyadan gelen sayfa istenen yere konur ve geri alınır", async () => {
+    const { say, call, shell, commands, space, gate } = build();
+    const home = idIn(await say("create_page", { title: "Ev" }));
+    shell.read.mockResolvedValue(new File(["# Not"], "not.md"));
+    shell.bring.mockImplementation(async () => ({ roots: [commands.createPage({ title: "Not" })], pages: 1, files: 0, notes: 0, skipped: [], undo: () => {} }));
+    const id = idIn(await say("import_file", { path: "~/not.md", parent_id: home }));
+    expect(space.page(id)).toMatchObject({ parent: home });
+    expect(await gate.undo(gate.work[0]!.id)).toBe(true);
+    expect(space.isLive(id)).toBe(false);
+    shell.read.mockRejectedValue({ kind: "invalid", message: "no such file" });
+    expect(textOf(await call("import_file", { path: "~/yok.md" }))).toContain("no such file");
   });
 });
 

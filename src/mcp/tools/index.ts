@@ -1,10 +1,13 @@
 import type { Tool } from "../tool";
+import { blockTools } from "./blocks";
+import { boardTools } from "./boards";
 import { databaseTools } from "./databases";
+import { fileTools } from "./files";
 import { moreTools } from "./more";
 import { pageTools } from "./pages";
 import { sheetTools } from "./sheets";
 
-export const TOOLS: readonly Tool[] = [...pageTools, ...moreTools, ...databaseTools, ...sheetTools];
+export const TOOLS: readonly Tool[] = [...pageTools, ...blockTools, ...fileTools, ...moreTools, ...databaseTools, ...sheetTools, ...boardTools];
 
 /** Bağlanan yapay zekâya bir kez verilen kullanım bilgisi. */
 export const INSTRUCTIONS = [

@@ -5,7 +5,7 @@ import type { Json } from "../store/types";
 export const BOARD = "board";
 
 export const SHAPES = ["note", "rect", "oval"] as const;
-const BOXES = [...SHAPES, "text", "image", "page", "draw"] as const;
+export const BOXES = [...SHAPES, "text", "image", "page", "draw"] as const;
 export type BoxType = (typeof BOXES)[number];
 export const SIZES = ["s", "m", "l"] as const;
 export type Size = (typeof SIZES)[number];

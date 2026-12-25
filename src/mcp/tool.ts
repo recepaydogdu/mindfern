@@ -3,7 +3,9 @@ import type { Calendars } from "../calendar/calendars";
 import type { Commands } from "../commands";
 import type { Documents } from "../editor/documents";
 import type { StoredContent } from "../editor/format";
+import type { ExportKind } from "../export/save";
 import type { Language, Translate } from "../i18n";
+import type { Brought } from "../import/save";
 import type { Notes } from "../notes/notes";
 import type { Books } from "../sheet/book";
 import type { backend } from "../store/backend";
@@ -30,6 +32,13 @@ export interface Tools {
   shell: {
     open: (page: string, block?: string) => void;
     present: (page: string) => void;
+    /** Dosyayı İndirilenler'e yazar ve yerini döndürür. */
+    save: (page: string, kind: ExportKind) => Promise<string>;
+    /** Bilgisayardaki dosyayı okur; gizli ve sistem klasörleri kapalıdır. */
+    read: (path: string) => Promise<File>;
+    bring: (file: File) => Promise<Brought>;
+    /** Sayfadaki resimler, çizimler ve tahtanın kendisi. */
+    pictures: (page: string, from: number, count: number) => Promise<{ all: string[]; shown: { data: string; mimeType: string }[] }>;
   };
 }
 
@@ -53,16 +62,18 @@ export interface About {
 export interface Tool {
   name: string;
   group: Group;
+  /** Girdiye göre başka izin gerekiyorsa. */
+  groupFor?: (args: never) => Group;
   /** Yapay zekânın okuduğu açıklama, İngilizce. */
   description: string;
   input: Schema & { type: "object" };
   /** Okuyan araçlarda yoktur; onlar iş listesine yazılmaz. */
-  about?: (args: never, tools: Tools) => About;
+  about?: (args: never, tools: Tools) => About | Promise<About>;
   run: (args: never, tools: Tools) => Outcome | Promise<Outcome>;
 }
 
 /** Girdisinin türü belli olan araç tanımı. */
-export const tool = <Args>(definition: Omit<Tool, "about" | "run"> & { about?: (args: Args, tools: Tools) => About; run: (args: Args, tools: Tools) => Outcome | Promise<Outcome> }) =>
+export const tool = <Args>(definition: Omit<Tool, "about" | "run" | "groupFor"> & { groupFor?: (args: Args) => Group; about?: (args: Args, tools: Tools) => About | Promise<About>; run: (args: Args, tools: Tools) => Outcome | Promise<Outcome> }) =>
   definition as unknown as Tool;
 
 export const PAGE_ID = { type: "string", description: "Page id, from search_notes, list_pages or a mindfern://page/<id> link." } as const;

@@ -71,6 +71,7 @@ pub fn run() {
             commands::file_add,
             commands::file_exists,
             commands::file_open,
+            commands::path_read,
             commands::file_save,
             commands::file_reveal,
             commands::site_read,
