@@ -75,7 +75,7 @@ export class Layout {
   private readonly vx: Float64Array;
   private readonly vy: Float64Array;
   private heat = 1;
-  /** Elle taşınanlar bırakıldıkları yerde kalır. */
+  /** O an elle taşınan nokta itilip çekilmez. */
   readonly pinned = new Set<number>();
 
   constructor(

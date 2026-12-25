@@ -43,7 +43,7 @@ describe("hesap tablosu formülleri", () => {
     ["SUM(A1:A5)", "15"], ["SUM(A1:A5,10)", "25"], ["SUM(A:A)", "15"], ["SUM(B1:B5)", "0"], ["SUM(C1:C5)", "₺150,00"],
     ["AVERAGE(A1:A5)", "3"], ["AVERAGE(B1:B5)", "#DIV/0!"], ["MIN(A1:A5)", "1"], ["MAX(A1:A5)", "5"], ["MIN(E1:E5)", "0"],
     ["COUNT(A1:B5)", "5"], ["COUNTA(A1:B5)", "10"], ["COUNTBLANK(A1:E5)", "8"],
-    ['COUNTIF(A1:A5,">2")', "3"], ['COUNTIF(B1:B5,"elma")', "2"], ['COUNTIF(B1:B5,"<>elma")', "3"], ['COUNTIF(B1:B5,"*ma*")', "2"], ['COUNTIF(B1:B5,"????")', "2"], ["COUNTIF(A1:A5,3)", "1"],
+    ["IF(“a”=“a”,“evet”,1)", "evet"], ['COUNTIF(A1:A5,">2")', "3"], ['COUNTIF(B1:B5,"elma")', "2"], ['COUNTIF(B1:B5,"<>elma")', "3"], ['COUNTIF(B1:B5,"*ma*")', "2"], ['COUNTIF(B1:B5,"????")', "2"], ["COUNTIF(A1:A5,3)", "1"],
     ['COUNTIFS(A1:A5,">1",C1:C5,"<50")', "3"], ['COUNTIFS(A1:A5,">1",C1:C4,"<50")', "#VALUE!"],
     ['SUMIF(B1:B5,"elma",C1:C5)', "₺40,00"], ['SUMIF(A1:A5,">=4")', "9"], ['SUMIFS(C1:C5,A1:A5,">1",B1:B5,"elma")', "₺40,00"],
     ['AVERAGEIF(B1:B5,"elma",A1:A5)', "2,5"], ['AVERAGEIFS(A1:A5,C1:C5,">20")', "3,6666666667"],

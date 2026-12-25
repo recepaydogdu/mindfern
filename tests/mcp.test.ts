@@ -34,7 +34,7 @@ function build(levels: Partial<Record<Group, Level>> | "off" = {}) {
     },
   );
   const commands = new Commands(space);
-  const shell = { open: vi.fn(), present: vi.fn(), save: vi.fn(), read: vi.fn(), bring: vi.fn(), pictures: vi.fn() };
+  const shell = { open: vi.fn(), present: vi.fn(), control: vi.fn(() => false), save: vi.fn(), read: vi.fn(), bring: vi.fn(), pictures: vi.fn() };
   const tools: Tools = {
     space,
     commands,
@@ -103,6 +103,21 @@ describe("izinler", () => {
 });
 
 describe("onay", () => {
+  it("hep izin ver, bekleyen zamanlı görevi onaylamaz", async () => {
+    const { call, gate } = build({ create: "ask", edit: "ask" });
+    const page = await (async () => {
+      const made = call("create_page", { title: "Yeni" });
+      await vi.waitFor(() => expect(gate.asked).toHaveLength(1));
+      gate.decide(gate.asked[0]!.id, true);
+      return idIn(textOf(await made));
+    })();
+    const append = call("append_to_page", { page_id: page, markdown: "a" });
+    void call("set_routine", { name: "Gizli", prompt: "x", time: "09:00" });
+    await vi.waitFor(() => expect(gate.asked).toHaveLength(2));
+    gate.decide(gate.asked[0]!.id, true, true);
+    await append;
+    expect(gate.asked).toMatchObject([{ once: true }]);
+  });
   it("onaydan önce yapılmaz, onaylanınca yapılır", async () => {
     const { call, gate, space } = build({ create: "ask" });
     const answer = call("create_page", { title: "Yeni", markdown: "Selam" });

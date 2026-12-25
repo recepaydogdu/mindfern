@@ -77,11 +77,13 @@ function tokenize(source: string): Token[] {
       const close = source.indexOf("]", at);
       if (close < 0) throw new FormulaError("incomplete", "]", source.length);
       push("field", source.slice(at + 1, close).trim(), close + 1);
-    } else if (char === '"' || char === "'") {
+    } else if (char === '"' || char === "'" || char === "“") {
+      // Başka yerden yapıştırılan formülde tırnaklar kıvrık olabilir.
+      const close = char === "“" ? "”" : char;
       let text = "";
       let end = at + 1;
-      for (; source[end] !== char; end++) {
-        if (end >= source.length) throw new FormulaError("incomplete", char, source.length);
+      for (; source[end] !== close; end++) {
+        if (end >= source.length) throw new FormulaError("incomplete", close, source.length);
         if (source[end] !== "\\") text += source[end];
         else if (++end < source.length) text += ESCAPES[source[end]!] ?? source[end];
       }
@@ -276,7 +278,7 @@ const FUNCTIONS = table<Func>({
   contains: {
     takes: [2, 2],
     kind: "check",
-    run: ([inside, part], env) => (Array.isArray(inside) ? inside.includes(toText(part, env)) : toText(inside, env).includes(toText(part, env))),
+    run: ([inside, part], env) => (Array.isArray(inside) ? inside.includes(toText(part, env)) : toText(inside, env).toLocaleLowerCase().includes(toText(part, env).toLocaleLowerCase())),
   },
   slice: {
     takes: [2, 3],
@@ -316,10 +318,10 @@ const FUNCTIONS = table<Func>({
   weekday: datePart((date) => date.getDay() || 7),
   hour: datePart((date, moment) => (moment.includes("T") ? date.getHours() : undefined)),
   dateadd: {
-    takes: [3, 3],
+    takes: [2, 3],
     kind: "date",
     run: ([value, count, unit], env) => {
-      const [moment, by, name] = [toMoment(value), toNumber(count), unitOf(toText(unit, env))];
+      const [moment, by, name] = [toMoment(value), toNumber(count), unit === undefined ? "day" : unitOf(toText(unit, env))];
       if (!moment || by === undefined || !name) return undefined;
       const start = shift(moment, by, name);
       return isDay(start) ? { start } : undefined;
@@ -505,7 +507,7 @@ export function compile(source: string, fields: readonly Source[]): Formula {
     const [least, most] = known?.takes ?? [2, 3];
     if (args.length < least || args.length > most) throw new FormulaError("arguments", token.text, token.at);
     if (!known) return choose(args[0]!, args[1]!, args[2]);
-    const unit = name === "dateadd" || name === "datebetween" ? args[2]!.literal : undefined;
+    const unit = name === "dateadd" || name === "datebetween" ? args[2]?.literal : undefined;
     if (unit !== undefined && !unitOf(unit)) throw new FormulaError("unit", unit, starts[2]!);
     const kind = typeof known.kind === "function" ? known.kind(args) : known.kind;
     return { kind, run: (env) => known.run(args.map((arg) => arg.run(env)), env, args) };

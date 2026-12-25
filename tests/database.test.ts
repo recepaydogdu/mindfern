@@ -84,6 +84,8 @@ describe("süzgeç", () => {
     ["d", "until", "2026-12-24", ["Işık", "Elma"]],
     ["d", "since", "2026-12-25", ["Elma", "Armut", "Bugün"]],
     ["d", "today", undefined, ["Elma", "Bugün"]],
+    ["d", "past", undefined, ["Işık"]],
+    ["d", "future", undefined, ["Armut"]],
     ["d", "thisWeek", undefined, ["Işık", "Elma", "Bugün"]],
     ["d", "thisMonth", undefined, ["Işık", "Elma", "Bugün"]],
     // Saati geçmiş iş de gecikmiştir; bitmiş iş gecikmez.
@@ -92,9 +94,9 @@ describe("süzgeç", () => {
   ];
   it.each(CASES)("%s %s %j", (field, op, value, found) => expect(find(field, op, value)).toEqual(found));
 
-  it("yirmi işlecin hepsi sınanır", () => {
+  it("işleçlerin hepsi sınanır", () => {
     const all = new Set(Object.values(OPERATORS).flat());
-    expect(all.size).toBe(20);
+    expect(all.size).toBe(22);
     expect(new Set(CASES.map(([, op]) => op))).toEqual(all);
   });
 
@@ -125,6 +127,8 @@ describe("süzgeç", () => {
     ];
     expect(valuesForNew(view({ filters }), FIELDS)).toEqual({ s: "done", m: ["x"], d: { start: "2026-12-25" } });
     expect(valuesForNew(view({ filters, match: "any" }), FIELDS)).toEqual({});
+    const more = [{ id: "1", field: "d", op: "today" }, { id: "2", field: "t", op: "is", value: "yazı" }];
+    expect(valuesForNew(view({ filters: more }), FIELDS, new Date(2026, 11, 25))).toEqual({ d: { start: "2026-12-25" }, t: "yazı" });
   });
 });
 
@@ -190,6 +194,19 @@ describe("değerler", () => {
 });
 
 describe("komutlar", () => {
+  it("duruma çevrilen alan, bitti sayılan bir seçenekle gelir", () => {
+    const { commands, id, row, fieldsNow } = setUp([["a", { t: "Bitti" }], ["b", { t: "Bekliyor" }]]);
+    const states = [{ id: "o1", name: "Yapılacak", color: "gray" as const }, { id: "o2", name: "Bitti", color: "green" as const, done: true as const }];
+    const names = () => fieldsNow().find((each) => each.id === "t")!.options!.map(({ name, done }) => (done ? `${name}*` : name));
+    commands.changeType(id, "t", "status", "tr", states);
+    expect(names()).toEqual(["Yapılacak", "Bitti*", "Bekliyor"]);
+    expect((row("a").props as Record<string, unknown>).t).toBe("o2");
+    commands.undo();
+    commands.changeType(id, "t", "select", "tr");
+    commands.changeType(id, "t", "status", "tr", states);
+    expect(names()).toEqual(["Bitti*", "Bekliyor"]);
+  });
+
   it("tür değişince değerler çevrilir, çevrilemeyen sayılır, tek adımda geri alınır", () => {
     const all = setUp([
       ["a", { t: "5,5" }],

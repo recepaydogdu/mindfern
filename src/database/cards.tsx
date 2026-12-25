@@ -1,5 +1,5 @@
 import { Plus } from "@phosphor-icons/react";
-import { memo, type ReactNode, useRef, useState } from "react";
+import { memo, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import { fileUrl } from "../store/backend";
 import { type Cover, readCover, TAG_COLORS } from "../store/look";
@@ -10,8 +10,9 @@ import { useDatabase } from "./host";
 import { anchorOf, groundOf } from "./menus";
 import { GroupHead } from "./GroupHead";
 import { groupFields, useFolded, useLines } from "./lines";
-import { canPlace, type Field, type Value, valueOf } from "./model";
-import { canGroup, groupRows } from "./query";
+import { rowsOf } from "./compute";
+import { canPlace, type Field, isDone, isMulti, optionOf, type Value, valueOf } from "./model";
+import { branches, canGroup, groupRows } from "./query";
 import { Chip, Ghost, useDrag, useVisible } from "./parts";
 import { placeBefore, ROW, type ViewProps } from "./Table";
 import { ValueView } from "./cells";
@@ -54,12 +55,29 @@ interface CardProps {
   before?: ReactNode;
   /** Alt görevler içeriden başlar. */
   depth?: number;
+  /** Alt görev sayısı ve bitenleri. */
+  all?: number;
+  done?: number;
+  /** Listede satır, adının yanındaki kutuyla bitirilir. */
+  tick?: boolean;
+}
+
+const UNFOLDED: ReadonlySet<string> = new Set();
+/** Alt görevi olan satırların sayaçları. */
+function useCounts(database: string, fields: Field[]) {
+  const { space } = useDatabase();
+  const { version } = space;
+  return useMemo(() => {
+    const all = rowsOf(space, database);
+    return new Map(branches(all, all, fields, UNFOLDED).flatMap(({ row, under }) => (under ? [[row.id, under]] : [])));
+  }, [space, version, database, fields]);
 }
 
 /** Tıklanınca satırı yanda açan kart ya da liste satırı. */
-export function RowCard({ row, fields, shown, className = "card", moving, onGrab, before, depth }: CardProps) {
+export function RowCard({ row, fields, shown, className = "card", moving, onGrab, before, depth, all, done, tick }: CardProps) {
   const t = useTranslate();
-  const { peek, rowMenu } = useDatabase();
+  const { commands, peek, rowMenu } = useDatabase();
+  const ticked = tick ? isDone(row, fields) : undefined;
   const values = shown.filter((field) => filled(row, field)).slice(0, FIELDS_ON_CARD);
   return (
     <div
@@ -85,9 +103,25 @@ export function RowCard({ row, fields, shown, className = "card", moving, onGrab
       }}
     >
       {before}
+      {ticked !== undefined && (
+        <input
+          type="checkbox"
+          className="tick"
+          aria-label={t("row.done", { name: row.title || t("page.untitled") })}
+          checked={ticked}
+          disabled={row.locked}
+          onClick={(event) => event.stopPropagation()}
+          onChange={(event) => commands.setDone(row.id, event.target.checked)}
+        />
+      )}
       <span className="card-name">
         {row.icon !== null && <PageIcon value={row.icon} />}
         <span className={row.title ? undefined : "quiet"}>{row.title || t("page.untitled")}</span>
+        {all !== undefined && (
+          <small className="chip" title={t("row.progress", { all: String(all), done: String(done) })}>
+            {done}/{all}
+          </small>
+        )}
       </span>
       {values.map((field) => (
         <span key={field.id} className="card-value" title={field.name}>
@@ -142,8 +176,24 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
   const board = useRef<HTMLDivElement>(null);
   const [limits, setLimits] = useState<Record<string, number>>({});
   const by = groundOf(view, fields)!;
-  const groups = new Map<string, Page[]>([["", []], ...by.options!.map(({ id }): [string, Page[]] => [id, []])]);
-  for (const row of rows) groups.get((valueOf(row, by) as string | undefined) ?? "")!.push(row);
+  const counts = useCounts(database.id, fields);
+  const check = by.type === "check";
+  const options = check ? [] : by.options!;
+  const groups = new Map<string, Page[]>((check ? ["false", "true"] : ["", ...options.map(({ id }) => id)]).map((id) => [id, []]));
+  for (const row of rows) {
+    const value = valueOf(row, by);
+    // Birden çok etiketi olan satır, her birinin sütununda durur.
+    const homes = check ? [String(value === true)] : isMulti(by) ? (value as string[] | undefined) : value === undefined ? undefined : [value as string];
+    for (const id of homes?.length ? homes : [""]) groups.get(id)!.push(row);
+  }
+  /** Sütunun satıra yazdığı değer; çoklu seçimde bırakılan sütunun etiketi kalkanın yerini alır. */
+  const valueIn = (column: string, row?: Page, from?: string): Value | undefined => {
+    if (check) return column === "true";
+    if (!isMulti(by)) return column || undefined;
+    const others = ((row && (valueOf(row, by) as string[] | undefined)) ?? []).filter((id) => id !== from && id !== column);
+    return column ? [...others, column] : others.length ? others : undefined;
+  };
+  const grabbed = useRef("");
   const others = shown.filter(({ id }) => id !== by.id);
 
   const { drag, start } = useDrag<Drop>(
@@ -165,17 +215,17 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
       const last = group.at(-1)?.id;
       // Sıralama açıkken kartın yeri değil yalnız değeri değişir; boş sütunda da yeri aynı kalır.
       const index = view.sorts.length || !(before || last) ? undefined : placeBefore(space.children(database.id), id, before, last);
-      commands.setValue(id, by.id, column || undefined, index);
+      commands.setValue(id, by.id, valueIn(column, space.page(id), grabbed.current), index);
     },
   );
 
   return (
     <div ref={board} className="board" data-scroll-x>
       {[...groups].map(([id, group]) => {
-        const option = by.options!.find((each) => each.id === id);
-        if (!option && !group.length && by.options!.length) return null;
+        const option = check ? undefined : optionOf(by, id);
+        if (!check && !option && !group.length && options.length) return null;
         const limit = limits[id] ?? STEP;
-        const name = option?.name ?? t("board.none", { name: by.name });
+        const name = check ? t(id === "true" ? "board.checked" : "board.unchecked", { name: by.name }) : (option?.name ?? t("board.none", { name: by.name }));
         return (
           <section key={id} className="board-column" data-column={id} data-over={drag?.target?.column === id ? "" : undefined} aria-label={name}>
             <h3>
@@ -187,7 +237,7 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
                   className="icon-button"
                   aria-label={t("board.add", { name })}
                   title={t("row.new")}
-                  onClick={() => peek(onAdd(id ? { [by.id]: id } : undefined), true)}
+                  onClick={() => peek(onAdd(id && id !== "false" ? { [by.id]: valueIn(id)! } : undefined), true)}
                 >
                   <Plus />
                 </button>
@@ -200,8 +250,16 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
                   fields={fields}
                   shown={others}
                   moving={drag?.id === row.id}
-                  onGrab={editable && !row.locked ? start : undefined}
-                  before={readCover(row.cover) && <CardCover row={row} />}
+                  {...counts.get(row.id)}
+                  onGrab={
+                    editable && !row.locked && canPlace(by)
+                      ? (event, grabbedRow) => {
+                          grabbed.current = id;
+                          start(event, grabbedRow);
+                        }
+                      : undefined
+                  }
+                  before={view.covers !== false && readCover(row.cover) && <CardCover row={row} />}
                 />
               </div>
             ))}
@@ -214,12 +272,13 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
   );
 }
 
-export function GalleryView({ view, fields, shown, rows, editable, onAdd }: ViewProps) {
+export function GalleryView({ database, view, fields, shown, rows, editable, onAdd }: ViewProps) {
   const { language } = useDatabase();
   const [folded, toggle] = useFolded(view.id);
   const [first, second] = groupFields(view, fields);
+  const counts = useCounts(database.id, fields);
   const cards = (list: Page[], values?: Record<string, Value>, canAdd = true) => (
-    <Cards rows={list} fields={fields} shown={shown} onAdd={editable && canAdd ? () => onAdd(values) : undefined} />
+    <Cards counts={counts} covers={view.covers !== false} rows={list} fields={fields} shown={shown} onAdd={editable && canAdd ? () => onAdd(values) : undefined} />
   );
   if (!first) return cards(rows);
   const sections = (list: Page[], field: Field, depth: number, above: string, values: Record<string, Value>): ReactNode =>
@@ -240,7 +299,7 @@ export function GalleryView({ view, fields, shown, rows, editable, onAdd }: View
   return sections(rows, first, 0, "", {});
 }
 
-function Cards({ rows, fields, shown, onAdd }: { rows: Page[]; fields: Field[]; shown: Field[]; onAdd?: () => string }) {
+function Cards({ counts, covers, rows, fields, shown, onAdd }: { counts: ReturnType<typeof useCounts>; covers: boolean; rows: Page[]; fields: Field[]; shown: Field[]; onAdd?: () => string }) {
   const t = useTranslate();
   const { peek } = useDatabase();
   const [limit, setLimit] = useState(STEP);
@@ -248,7 +307,7 @@ function Cards({ rows, fields, shown, onAdd }: { rows: Page[]; fields: Field[]; 
     <>
       <div className="gallery">
         {rows.slice(0, limit).map((row) => (
-          <Card key={row.id} row={row} fields={fields} shown={shown} before={<CardCover row={row} />} />
+          <Card key={row.id} row={row} fields={fields} shown={shown} {...counts.get(row.id)} before={covers && <CardCover row={row} />} />
         ))}
         {onAdd && (
           <button type="button" className="card card-new" onClick={() => peek(onAdd(), true)}>
@@ -283,7 +342,7 @@ export function ListView({ database, view, fields, shown, rows, editable, onAdd 
               onAdd={editable && line.settable ? () => peek(onAdd(line.values), true) : undefined}
             />
           ) : (
-            <Card key={line.key} row={line.row} depth={line.depth} fields={fields} shown={shown} className="list-row" />
+            <Card key={line.key} row={line.row} depth={line.depth} fields={fields} shown={shown} all={line.under?.all} done={line.under?.done} tick={editable} className="list-row" />
           ),
         )}
       </div>

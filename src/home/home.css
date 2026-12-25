@@ -499,6 +499,12 @@
   font-size: var(--ui-size-small);
 }
 
+.week-new {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .week-empty {
   padding: 32px 0;
 }

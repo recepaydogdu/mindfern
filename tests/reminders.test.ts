@@ -4,7 +4,7 @@ import { Commands } from "../src/commands";
 import { type DateValue, newView, readFields, type Value, valueOf } from "../src/database/model";
 import { newField } from "../src/database/menus";
 import { translate, type Translate } from "../src/i18n";
-import { dueBetween, planNotices, remindAt } from "../src/reminders/plan";
+import { dueBetween, planNotices, readNotices, remindAt, writeNotices } from "../src/reminders/plan";
 import { Workspace } from "../src/store/workspace";
 
 const t: Translate = (key, values) => translate("tr", key, values);
@@ -18,9 +18,33 @@ function open(kinds: ("status" | "date" | "check")[] = ["status", "date"]) {
   const home = commands.createDatabase({ title: "İşler", fields, views: [newView("table")] });
   const date = fields.find(({ type }) => type === "date")!.id;
   const add = (title: string, value: DateValue, values: Record<string, Value> = {}) => commands.addRow(home, { title, values: { [date]: value, ...values } });
-  const plan = (now = NOW, events: Partial<CalendarEvent>[] = []) => planNotices({ space, t, language: "tr", now, calendars: { between: () => events as CalendarEvent[] } });
+  const plan = (now = NOW, events: Partial<CalendarEvent>[] = [], todos: string[] = []) => planNotices({ space, t, language: "tr", now, todos, calendars: { between: () => events as CalendarEvent[] } });
   return { space, commands, home, fields, date, add, plan };
 }
+
+describe("bildirim seçenekleri", () => {
+  const event = { uid: "e", title: "Ders", start: "2026-12-26T15:00", calendar: { id: "k", name: "Okul" } } as Partial<CalendarEvent>;
+  it("etkinlikten önce haber verir; bütün gün süren için vermez, başta kapalıdır", () => {
+    const { space, plan } = open();
+    expect(plan(NOW, [event])).toEqual([]);
+    writeNotices(space, { ...readNotices(undefined), event: 10 });
+    expect(plan(NOW, [event, { ...event, start: "2026-12-27" }])).toMatchObject([{ at: "2026-12-26T14:50", title: "Ders", body: "15:00 · Okul" }]);
+  });
+  it("özet saati değişir, açık yapılacaklar sabah özetinde sayılır", () => {
+    const { space, plan } = open();
+    space.putSetting("digests", { morning: true });
+    const { clocks, on } = readNotices(undefined);
+    writeNotices(space, { on, clocks: { ...clocks, morning: "07:30" } });
+    expect(plan(NOW, [], ["süt al"])[0]).toMatchObject({ at: "2026-12-26T07:30", title: "Bugün 1 kayıt var", body: "süt al" });
+  });
+  it("hepsi kapatılınca hiçbiri kurulmaz, ayar durur", () => {
+    const { space, add, plan } = open();
+    add("Diş", { start: "2026-12-26T15:00", remind: 60 });
+    writeNotices(space, { ...readNotices(undefined), on: false, event: 5 });
+    expect(plan(NOW, [event])).toEqual([]);
+    expect(readNotices(space.setting("notices"))).toMatchObject({ on: false, event: 5 });
+  });
+});
 
 describe("hatırlatma", () => {
   it("zamanı doğru hesaplanır", () => {

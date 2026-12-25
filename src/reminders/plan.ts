@@ -7,6 +7,7 @@ import { addDays, dayDate, dayId } from "../editor/dates";
 import { type Item, minuteId, readItems } from "../home/agenda";
 import type { Language, Translate } from "../i18n";
 import type { Json, Page } from "../store/types";
+import { isClock } from "../assistant/schedule";
 import type { Workspace } from "../store/workspace";
 
 export type Allowed = "granted" | "denied" | "undecided" | "unsupported";
@@ -32,13 +33,34 @@ const NAMED = 3;
 
 export const DIGESTS = ["morning", "evening", "habits"] as const;
 export type Digest = (typeof DIGESTS)[number];
-export const DIGEST_CLOCKS: Record<Digest, string> = { morning: "09:00", evening: "20:00", habits: "21:00" };
+const DIGEST_CLOCKS: Record<Digest, string> = { morning: "09:00", evening: "20:00", habits: "21:00" };
 export const DIGEST_SETTING = "digests";
 /** Bildirimden "bir saat sonra" denen satırlar ve yeni zamanları. */
 export const SNOOZED = "snoozed";
 
+export const NOTICE_SETTING = "notices";
+/** Etkinlikten kaç dakika önce haber verilebileceği; 0 başlarken. */
+export const EVENT_LEADS = [0, 5, 10, 30, 60];
+export interface NoticeChoices {
+  /** Kapalıysa hiçbir bildirim kurulmaz. */
+  on: boolean;
+  clocks: Record<Digest, string>;
+  /** Abone olunan takvimlerin etkinlikleri için; boşsa haber verilmez. */
+  event?: number;
+}
+
 const record = (value: Json | undefined) => (typeof value === "object" && value && !Array.isArray(value) ? value : {});
 export const readDigests = (value: Json | undefined): ReadonlySet<Digest> => new Set(DIGESTS.filter((name) => record(value)[name] === true));
+export function readNotices(value: Json | undefined): NoticeChoices {
+  const { off, clocks, event } = record(value) as Record<string, Json>;
+  const saved = record(clocks) as Record<string, Json>;
+  return {
+    on: off !== true,
+    clocks: Object.fromEntries(DIGESTS.map((name) => [name, isClock(saved[name]) ? saved[name] : DIGEST_CLOCKS[name]])) as Record<Digest, string>,
+    ...(EVENT_LEADS.includes(event as number) && { event: event as number }),
+  };
+}
+export const writeNotices = (space: Workspace, { on, clocks, event }: NoticeChoices) => space.putSetting(NOTICE_SETTING, { ...(!on && { off: true }), clocks, ...(event !== undefined && { event }) });
 export const readSnoozed = (value: Json | undefined): Record<string, string> =>
   Object.fromEntries(Object.entries(record(value)).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
 
@@ -99,10 +121,14 @@ interface Setup {
   t: Translate;
   language: Language;
   now: Date;
+  /** Sayfalarda işaretlenmemiş yapılacaklar; sabah özetinde sayılır. */
+  todos?: readonly string[];
 }
 
 /** Bundan sonra gelecek bildirimler, en yakını başta. */
-export function planNotices({ space, calendars, t, language, now }: Setup): Notice[] {
+export function planNotices({ space, calendars, t, language, now, todos = [] }: Setup): Notice[] {
+  const { on, clocks, event: lead } = readNotices(space.setting(NOTICE_SETTING));
+  if (!on) return [];
   const from = minuteId(now);
   const list: Notice[] = [];
   const rows = reminded(space);
@@ -121,15 +147,22 @@ export function planNotices({ space, calendars, t, language, now }: Setup): Noti
     const found = byRow.get(id);
     if (found && at > from) list.push(notice(id, at, name(found.row), t("notice.again"), found.done === undefined ? "event" : "task"));
   }
+  if (lead !== undefined && calendars) {
+    for (const event of calendars.between(dayId(now), dayId(addDays(now, DIGEST_DAYS)))) {
+      if (event.start.length <= 10) continue;
+      const at = remindAt(event.start, lead);
+      if (at > from) list.push(notice("", at, event.title || t("event.untitled"), [timeLabel(event.start.slice(11), language), event.calendar.name].filter(Boolean).join(" · "), "digest"));
+    }
+  }
   const digests = readDigests(space.setting(DIGEST_SETTING));
   if (digests.size) {
     const items = readItems(space);
     for (let i = 0; i < DIGEST_DAYS; i++) {
       const day = dayId(addDays(now, i));
       for (const which of digests) {
-        const at = `${day}T${DIGEST_CLOCKS[which]}`;
+        const at = `${day}T${clocks[which]}`;
         if (at <= from) continue;
-        const digest = which === "habits" ? habitDigest(items, day, t) : dayDigest(items, calendars, which === "morning" ? day : dayId(addDays(dayDate(day), 1)), which, t, language);
+        const digest = which === "habits" ? habitDigest(items, day, t) : dayDigest(items, calendars, which === "morning" ? day : dayId(addDays(dayDate(day), 1)), which, t, language, which === "morning" ? todos : []);
         if (digest) list.push(notice("", at, digest.title, digest.body, "digest"));
       }
     }
@@ -158,7 +191,7 @@ function onDay({ value }: Item, day: string): string | undefined {
 const some = (names: string[], t: Translate) =>
   names.length > NAMED ? t("notice.more", { names: names.slice(0, NAMED).join(", "), count: String(names.length - NAMED) }) : names.join(", ");
 
-function dayDigest(items: Item[], calendars: Setup["calendars"], day: string, which: "morning" | "evening", t: Translate, language: Language) {
+function dayDigest(items: Item[], calendars: Setup["calendars"], day: string, which: "morning" | "evening", t: Translate, language: Language, todos: readonly string[]) {
   const clockOf = (event: CalendarEvent) => (event.start.startsWith(day) ? event.start.slice(11) : "");
   const found = [
     ...items.filter(({ done }) => done !== true).flatMap((item) => {
@@ -167,6 +200,7 @@ function dayDigest(items: Item[], calendars: Setup["calendars"], day: string, wh
     }),
     ...(calendars?.between(day, day) ?? []).filter((event) => lastDay(event) >= day).map((event) => ({ clock: clockOf(event), title: event.title || t("event.untitled") })),
   ].sort((a, b) => a.clock.localeCompare(b.clock));
+  found.push(...todos.map((title) => ({ clock: "", title })));
   if (!found.length) return undefined;
   const names = found.map(({ clock, title }) => (clock ? `${timeLabel(clock, language)} ${title}` : title));
   return { title: t(which === "morning" ? "notice.today" : "notice.tomorrow", { count: String(found.length) }), body: some(names, t) };

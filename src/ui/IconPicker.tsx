@@ -40,6 +40,9 @@ export function IconPicker({ value, onPick, onClose }: Props) {
 
   const items = useMemo((): GridItem[] => {
     const wanted = fold(query.trim());
+    // Yapıştırılan emoji listede olmasa da seçilir.
+    const pasted = query.trim();
+    if (/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})/u.test(pasted) && [...new Intl.Segmenter().segment(pasted)].length === 1) return [{ id: pasted, label: pasted, content: pasted }];
     if (tab === "emoji") {
       return emojis
         .filter(([, tr, en]) => !wanted || fold(`${tr} ${en}`).includes(wanted))
@@ -54,7 +57,7 @@ export function IconPicker({ value, onPick, onClose }: Props) {
       }));
   }, [tab, query, emojis, language]);
 
-  const choose = (id: string) => pick(tab === "emoji" ? { emoji: id } : { name: id, color });
+  const choose = (id: string) => pick(tab === "emoji" || !(id in PAGE_ICONS) ? { emoji: id } : { name: id, color });
   const loading = tab === "emoji" && !emojis.length;
 
   return (

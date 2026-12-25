@@ -83,10 +83,10 @@ export function PageInfo({ page, facts, language, counts }: { page: Page; facts:
           {t("info.links", { count: number(from.length) })}
         </button>
       )}
-      {counts && words >= LONG && (
+      {counts && words > 0 && (
         <>
           <span>{t("info.words", { count: number(words) })}</span>
-          <span>{t("info.reading", { count: number(Math.ceil(words / WORDS_A_MINUTE)) })}</span>
+          {words >= LONG && <span>{t("info.reading", { count: number(Math.ceil(words / WORDS_A_MINUTE)) })}</span>}
         </>
       )}
     </p>

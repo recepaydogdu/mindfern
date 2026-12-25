@@ -33,7 +33,7 @@ function open(language: Language = "tr") {
     language,
     t: (key, values) => translate(language, key, values),
     newLook: () => ({}),
-    shell: { open: () => {}, present: () => {}, save: async () => "", read: vi.fn(), bring: vi.fn(), pictures: vi.fn() },
+    shell: { open: () => {}, present: () => {}, control: () => false, save: async () => "", read: vi.fn(), bring: vi.fn(), pictures: vi.fn() },
   };
   const gate = new Gate(TOOLS, () => tools);
   let id = 0;
@@ -398,7 +398,7 @@ describe("görünümler", () => {
     await roundTrip(base, "set_view", { database_id: base.db, action: "change", view: "Tablo", type: "chart", measure: "sum", of: "Tutar", by: "Durum" }, () => expect(views()[0]).toMatchObject({ type: "chart", by: "s", of: "n", measure: "sum" }));
     await roundTrip(base, "set_view", { database_id: base.db, action: "remove", view: "Tablo" }, () => expect(views()).toEqual([]));
     expect(await base.fail("set_view", { database_id: base.db, action: "add", type: "calendar", by: "Tutar" })).toContain('Fields: "Gün"');
-    expect(await base.fail("set_view", { database_id: base.people, action: "add", type: "board" })).toContain("status or select");
+    expect(await base.fail("set_view", { database_id: base.people, action: "add", type: "board" })).toContain("status, select, multi, person or check");
     expect(await base.fail("set_view", { database_id: base.db, action: "add" })).toContain("needs type");
     expect(await base.fail("set_view", { database_id: base.db, action: "change", view: "Tablo", sums: { Not: "sum" } })).toContain("count");
   });

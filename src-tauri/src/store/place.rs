@@ -156,7 +156,11 @@ pub fn sizes(dir: &Path) -> Result<Sizes> {
     };
     let (files, file_count) = measure("files")?;
     Ok(Sizes {
-        database: fs::metadata(dir.join(DB_NAME)).map_or(0, |data| data.len()),
+        // Son yazılanlar bir süre yandaki günlükte durur.
+        database: ["", "-wal"]
+            .iter()
+            .map(|end| fs::metadata(dir.join(format!("{DB_NAME}{end}"))).map_or(0, |data| data.len()))
+            .sum(),
         files,
         file_count,
         backups: measure("backups")?.0,

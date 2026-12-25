@@ -40,6 +40,9 @@ const NAMES: Record<string, MessageKey> = {
   button: "block.button",
 };
 
+/** Satırların sırası ve iç içeliği. */
+const order = (blocks: StoredContent["blocks"]): string => blocks.map(({ id, children }) => `${id}(${children?.length ? order(children) : ""})`).join();
+
 const sheetRows = ({ id, cells }: Sheet, language: Language) =>
   [...cells]
     .sort(([a], [b]) => a - b)
@@ -154,7 +157,7 @@ export function HistoryPanel({ space, page, language, onRestore, onClose, resize
     return date.toLocaleString(today ? clockTag(language) : language, today ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short" });
   };
   const different = changes.some(({ kind }) => kind !== "same");
-  const moved = readable && now && !different && JSON.stringify(old!.blocks) !== JSON.stringify(now.blocks);
+  const moved = readable && now && !different && order(old!.blocks) !== order(now.blocks);
 
   return (
     <aside className="panel" aria-label={t("history.title")}>

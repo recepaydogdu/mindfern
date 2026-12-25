@@ -20,7 +20,7 @@ export function useRecorder(recorder: Recorder | undefined) {
 }
 
 /** Kayıt sürerken görünen ses düzeyi, süre ve düğmeler. */
-export function RecordingTools({ recorder }: { recorder: Recorder }) {
+export function RecordingTools({ recorder, onNote }: { recorder: Recorder; onNote?: () => void }) {
   const t = useTranslate();
   const { phase, seconds, levels } = recorder;
   const paused = phase === "paused";
@@ -36,6 +36,11 @@ export function RecordingTools({ recorder }: { recorder: Recorder }) {
           <i key={i} style={{ "--level": levels.at(i - SHOWN) ?? 0 } as CSSProperties} />
         ))}
       </span>
+      {onNote && (
+        <button type="button" className="icon-button" disabled={waiting} aria-label={t("voice.noteAt", { time: clock(seconds) })} title={t("voice.noteAt", { time: clock(seconds) })} onClick={onNote}>
+          <Timer />
+        </button>
+      )}
       <button type="button" className="icon-button" disabled={waiting} aria-label={t(paused ? "voice.resume" : "voice.pause")} title={t(paused ? "voice.resume" : "voice.pause")} onClick={() => (paused ? recorder.resume() : recorder.pause())}>
         {paused ? <Microphone weight="fill" /> : <Pause weight="fill" />}
       </button>
@@ -47,7 +52,8 @@ export function RecordingTools({ recorder }: { recorder: Recorder }) {
   );
 }
 
-function EmptyVoice({ block, editable }: { block: string; editable: boolean }) {
+function EmptyVoice({ block, editor }: { block: string; editor: Editor }) {
+  const editable = editor.isEditable;
   const t = useTranslate();
   const voice = use(VoiceContext);
   const host = use(HostContext);
@@ -58,7 +64,7 @@ function EmptyVoice({ block, editable }: { block: string; editable: boolean }) {
   if (mine) {
     return (
       <div className="voice" role="group" aria-label={t("voice.recording")} contentEditable={false}>
-        <RecordingTools recorder={recorder!} />
+        <RecordingTools recorder={recorder!} onNote={editable ? () => addTimeNote(editor, block, recorder!.seconds) : undefined} />
       </div>
     );
   }
@@ -244,6 +250,6 @@ function transcript(editor: Editor, voice: string) {
 
 /** Dosyası yoksa kaydedici, varsa oynatıcı. */
 export function VoiceBlock({ block, editor }: Props) {
-  if (!block.props.file) return <EmptyVoice block={block.id} editable={editor.isEditable} />;
+  if (!block.props.file) return <EmptyVoice block={block.id} editor={editor} />;
   return <Player key={block.props.file} block={block} editor={editor} />;
 }

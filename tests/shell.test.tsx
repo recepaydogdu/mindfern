@@ -311,6 +311,9 @@ describe("kabuk", () => {
     await choose("previousTab");
     expect(pane(false)).toBe("A");
     await act(async () => void commands.trashPage(b));
+    // Önce yandaki kapanır, sonra sekme.
+    await choose("closeTab");
+    expect(pane(true)).toBeUndefined();
     await choose("closeTab");
     expect(document.body.querySelector("[role=tablist]")).toBeNull();
   });

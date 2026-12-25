@@ -1,5 +1,6 @@
 import { addDays, dayDate, dayId } from "../editor/dates";
-import type { Json } from "../store/types";
+import type { Json, Page } from "../store/types";
+import type { Workspace } from "../store/workspace";
 
 /** Bir günde bitirilen iş sayısı ve sayfaların kaç kez kaydedildiği. */
 export interface Day {
@@ -64,3 +65,14 @@ export function readWeek(all: Activity, now: Date, ago: number, exists: (page: s
     busiest: [...pages].sort((a, b) => b[1] - a[1])[0]?.[0],
   };
 }
+
+/** O günler arasında açılan sayfalar, yenisi önde; veritabanı satırları sayılmaz. */
+export const pagesMade = (space: Workspace, first: string, last: string): Page[] =>
+  space
+    .livePages()
+    .filter(({ created_at, parent, template }) => {
+      if (template || !created_at || (parent !== null && space.page(parent)?.kind === "database")) return false;
+      const day = dayId(new Date(created_at));
+      return day >= first && day <= last;
+    })
+    .sort((a, b) => b.created_at - a.created_at);

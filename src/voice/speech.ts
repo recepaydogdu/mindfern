@@ -128,7 +128,7 @@ export class Speech {
       if (!sound) return this.onProblem("unreadable");
       if (this.stopped) return;
       step("writing");
-      const parts = await this.machine.write(toPcm(sound), this.language);
+      const parts = withoutEchoes(await this.machine.write(toPcm(sound), this.language));
       // Durdurulsa da o ana kadar yazılan boşa gitmez.
       if (parts.length) this.onDone(place, parts);
       else if (!this.stopped) this.onProblem("noSpeech");
@@ -141,6 +141,9 @@ export class Speech {
     }
   }
 }
+
+/** Model sessizlikte aynı cümleyi yineleyebilir; arka arkaya aynı olanların ilki kalır. */
+export const withoutEchoes = (parts: SpeechPart[]) => parts.filter(({ text }, i) => !i || text.trim().toLowerCase() !== parts[i - 1]!.text.trim().toLowerCase());
 
 /** Yazılan parçalar, başında sesin o anına giden bağlantıyla. */
 export const partBlocks = (block: string, parts: SpeechPart[], clock: (seconds: number) => string): StoredBlock[] =>

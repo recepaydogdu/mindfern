@@ -11,6 +11,14 @@ export function readRecent(space: Workspace): Page[] {
   return ids.filter((id) => typeof id === "string" && space.isLive(id) && !space.inTemplate(id)).map((id) => space.page(id as string)!);
 }
 
+/** Son açılanlar; yetmezse en son düzenlenenlerle tamamlanır. */
+export function lastSeen(space: Workspace, count: number): Page[] {
+  const recent = readRecent(space);
+  if (recent.length >= count) return recent.slice(0, count);
+  const more = space.livePages().filter((page) => !recent.includes(page) && !page.template && !space.inTemplate(page.id) && !(page.parent !== null && space.page(page.parent)?.kind === "database"));
+  return [...recent, ...more.sort((a, b) => b.edited_at - a.edited_at)].slice(0, count);
+}
+
 export function rememberPage(space: Workspace, id: string) {
   const before = readRecent(space).map((page) => page.id);
   if (before[0] === id) return;

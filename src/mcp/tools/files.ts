@@ -2,7 +2,7 @@ import { type ExportKind, kindsFor } from "../../export/save";
 import { fileBlock } from "../../import/haul";
 import { ToolError } from "../schema";
 import { lineOf } from "../text";
-import { contentOf, livePage, nameOf, PAGE_ID, putText, textPage, tool } from "../tool";
+import { contentOf, livePage, nameOf, openPage, PAGE_ID, putText, textPage, tool, tracked } from "../tool";
 import { put, WHERE, type Where } from "./blocks";
 import { parentFor } from "./pages";
 
@@ -26,10 +26,10 @@ function imageFrom(data: string, name: string): File {
 }
 
 export const fileTools = [
-  tool<{ page_id: string; path?: string; data?: string; name?: string; caption?: string } & Where>({
+  tool<{ page_id: string; path?: string; data?: string; name?: string; caption?: string; width?: number; as?: "picture" | "cover" | "icon" } & Where>({
     name: "add_image",
     group: "edit",
-    description: "Add a picture to a text page, from a file path or from base64 data. Give one of path and data. Without after, before or inside it goes to the end. Web addresses are not accepted.",
+    description: "Add a picture to a text page, from a file path or from base64 data. Give one of path and data. Without after, before or inside it goes to the end. It can also become the page's cover or icon. Web addresses are not accepted.",
     input: {
       type: "object",
       properties: {
@@ -38,22 +38,30 @@ export const fileTools = [
         data: { type: "string", maxLength: MOST_BASE64, description: "The picture as base64 (PNG, JPEG, GIF or WebP)." },
         name: { type: "string", maxLength: 200, description: "File name, for data." },
         caption: { type: "string", maxLength: 1000 },
+        width: { type: "integer", minimum: 60, maximum: 2000, description: "Width on the page in pixels. Default: the picture's own." },
+        as: { type: "string", enum: ["picture", "cover", "icon"], description: "Default: picture, inside the text. cover and icon work on every kind of page." },
         ...WHERE,
       },
       required: ["page_id"],
     },
-    about: ({ page_id, path, data, name, caption }, tools) => {
+    about: ({ page_id, path, data, name, caption, as }, tools) => {
       if ((path === undefined) === (data === undefined)) throw new ToolError("Give either path or data.");
-      return { title: tools.t("did.addImage", { page: nameOf(tools, textPage(tools, page_id)) }), detail: [path ?? name, caption].filter(Boolean).join("\n") || undefined };
+      return { title: tools.t("did.addImage", { page: nameOf(tools, as && as !== "picture" ? livePage(tools, page_id) : textPage(tools, page_id)) }), detail: [path ?? name, caption].filter(Boolean).join("\n") || undefined };
     },
-    run: async ({ page_id, path, data, name = "image.png", caption, ...where }, tools) => {
+    run: async ({ page_id, path, data, name = "image.png", caption, width, as = "picture", ...where }, tools) => {
+      if (as !== "picture") {
+        const page = openPage(tools, page_id);
+        const { id } = await tools.backend.addImage(path === undefined ? imageFrom(data!, name) : await tools.shell.read(path).catch(fail)).catch(fail);
+        const { undo } = tracked(tools, () => tools.commands.change(page.id, { [as]: { file: id } }));
+        return { text: `The picture is now the ${as} of "${page.title}".`, page: page.id, undo };
+      }
       const page = textPage(tools, page_id);
       const { blocks } = await contentOf(tools, page.id);
       // Yer yanlışsa resim boşuna saklanmasın.
       put(structuredClone(blocks), [], where);
       const file = path === undefined ? imageFrom(data!, name) : await tools.shell.read(path).catch(fail);
       const { id } = await tools.backend.addImage(file).catch(fail);
-      const added = { ...fileBlock(id, file.name, { caption }), type: "image" };
+      const added = { ...fileBlock(id, file.name, { caption, width }), type: "image" };
       put(blocks, [added], where);
       const undo = await putText(tools, page.id, { v: 1, blocks });
       return { text: `Added the picture to "${page.title}" (block id: ${added.id}).`, page: page.id, undo };

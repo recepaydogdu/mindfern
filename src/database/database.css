@@ -721,6 +721,73 @@
   white-space: nowrap;
 }
 
+.tick {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* Satır sayfasındaki alt görevler */
+.subtasks {
+  margin-top: 10px;
+}
+
+.subtasks h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: var(--text-2);
+  font: 560 var(--ui-size-small) / 26px var(--font-text);
+}
+
+.subtasks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.subtasks :is(li, label, .subtask-above) {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 30px;
+}
+
+.subtasks button {
+  overflow: hidden;
+  background: none;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subtasks button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.subtasks [data-done] {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.subtasks label {
+  color: var(--text-3);
+}
+
+.subtasks label input {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
 /* Takvim */
 .month-bar {
   display: flex;

@@ -39,10 +39,10 @@ const withoutNotes = (value: Json): Json => {
 };
 
 /** Sayfayı içindekilerle birlikte şablona çevirir. Eşzamanlı bloklar da kopyalanır; şablon aslına bağlı kalmaz. */
-export async function seedOf(space: Workspace, id: string): Promise<Seed> {
+export async function seedOf(space: Workspace, id: string, below = space.below(id)): Promise<Seed> {
   const root = space.page(id);
   if (!root) throw new Error("Sayfa bulunamadı");
-  const pages = [root, ...space.below(id)];
+  const pages = [root, ...below];
   const known = new Set(pages.map((page) => page.id));
   const made: SeedPage[] = [];
   for (let i = 0; i < pages.length; i++) {

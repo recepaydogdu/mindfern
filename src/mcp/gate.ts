@@ -182,7 +182,7 @@ export class Gate {
     if (yes && always) this.setLevel(app, group, "always");
     waiting.decide(yes);
     if (!yes || !always) return;
-    for (const { asked, decide } of this.pending.values()) if (asked.app === app && asked.group === group) decide(true);
+    for (const { asked, decide } of this.pending.values()) if (asked.app === app && asked.group === group && !asked.once) decide(true);
   }
 
   /** Sahibi vazgeçince bekleyen onayları kapatır. */

@@ -253,14 +253,14 @@ export function Suggestions({ editor, host, onWrite }: { editor: Editor; host: H
   const linkItems = (query: string): Suggestion[] => {
     const title = query.replace(/\]+$/, "").trim();
     const found = pageItems(title, PAGES_IN_LINKS);
-    if (!title) return found;
+    if (!title || found.some(({ label }) => fold(label) === fold(title))) return found;
     return [
       ...found,
       {
         id: "new",
         label: t("editor.createPage", { title }),
         icon: <Plus />,
-        run: () => insert("pageLink", { page: host.createPage(title) }),
+        run: () => insert("pageLink", { page: host.createPage(title, true) }),
       },
     ];
   };

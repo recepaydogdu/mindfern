@@ -49,6 +49,14 @@ export function InkView({ page, ink, space, inline }: Props) {
   const saved = space.setting(INK_TOOLS);
   const tools = readTools(saved);
   const setTools = (change: Partial<Tools>) => space.putSetting(INK_TOOLS, storeTools({ ...tools, ...change }));
+  const latest = useRef(tools);
+  latest.current = tools;
+  const keeping = useRef<number>(undefined);
+  /** Renk seçicide gezinirken her ara renk değil, yalnız durulan renk saklanır. */
+  const keepColor = (color: InkColor) => {
+    clearTimeout(keeping.current);
+    keeping.current = window.setTimeout(() => space.putSetting(INK_TOOLS, storeTools({ ...latest.current, colors: withColor(latest.current.colors, color) })), 500);
+  };
   const { tool } = tools;
   const editable = !page.locked;
   const active = editable && (!inline || inline.active);
@@ -250,7 +258,20 @@ export function InkView({ page, ink, space, inline }: Props) {
     } else {
       ink.choose([]);
       const look = { pen: tool, ...tools.pens[tool] };
-      const straight = tools.ruler || event.shiftKey;
+      let straight = tools.ruler || event.shiftKey;
+      let resting = 0;
+      /** Kalem basılıyken bekleyince çizgi düzleşir. */
+      const rest = () => {
+        clearTimeout(resting);
+        if (straight) return;
+        resting = window.setTimeout(() => {
+          const line = sketch.current;
+          if (!line || Math.hypot(last.x - start.x, last.y - start.y) * scale < 24) return;
+          straight = line.straight = true;
+          line.points = [...line.points.slice(0, 3), last.x, last.y, line.points.at(-1)!];
+          askPaint();
+        }, 620);
+      };
       const press = (event: { pressure: number; pointerType: string }) => (event.pointerType === "pen" && event.pressure ? event.pressure : 0.5);
       sketch.current = { look, points: [start.x, start.y, press(event)], straight };
       askPaint();
@@ -266,14 +287,21 @@ export function InkView({ page, ink, space, inline }: Props) {
           } else if (Math.hypot(at.x - last.x, at.y - last.y) * scale > 0.7) {
             line.points.push(at.x, at.y, press(each));
             last = at;
+            rest();
           }
         }
         askPaint();
       };
       onEnd = (done) => {
+        clearTimeout(resting);
         const line = sketch.current;
         sketch.current = undefined;
-        if (done && line) ink.change({ strokes: [...ink.now.strokes, newStroke(line.look, line.points)] });
+        if (done && line) {
+          const strokes = [...ink.now.strokes, newStroke(line.look, line.points)];
+          // Yazının içindeki alan, çizim alta yaklaştıkça uzar.
+          const wanted = inline ? Math.min(MOST_HEIGHT, Math.ceil(bottomOf(strokes) + 60)) : 0;
+          ink.change({ strokes, ...(wanted > ink.now.height && { height: wanted }) });
+        }
         askPaint();
       };
     }
@@ -377,7 +405,7 @@ export function InkView({ page, ink, space, inline }: Props) {
       ))}
       <label className="ink-own" title={t("ink.ownColor")}>
         <Plus aria-hidden />
-        <input type="color" aria-label={t("ink.ownColor")} onChange={(event) => onPick(event.target.value as InkColor)} />
+        <input type="color" aria-label={t("ink.ownColor")} onChange={(event) => (onPick(event.target.value as InkColor), keepColor(event.target.value as InkColor))} />
       </label>
     </div>
   );
@@ -385,7 +413,7 @@ export function InkView({ page, ink, space, inline }: Props) {
     <input type="range" className="slider" aria-label={t("ink.size")} min={least} max={most} step={0.5} value={value} style={{ "--filled": `${((value - least) / (most - least)) * 100}%` } as React.CSSProperties} onChange={(event) => onChange(Number(event.target.value))} />
   );
   const penOf = tool === "eraser" || tool === "lasso" ? undefined : tool;
-  const setPen = (change: Partial<Tools["pens"][Pen]>) => penOf && setTools({ pens: { ...tools.pens, [penOf]: { ...tools.pens[penOf], ...change } }, ...(change.color && { colors: withColor(tools.colors, change.color) }) });
+  const setPen = (change: Partial<Tools["pens"][Pen]>) => penOf && setTools({ pens: { ...tools.pens, [penOf]: { ...tools.pens[penOf], ...change } } });
   const papers = (): MenuItem[] => PAPERS.map((paper) => ({ id: paper, icon: PAPER_ICONS[paper], label: t(`ink.paper.${paper}`), checked: paper === now.paper, run: () => ink.change({ paper }) }));
   const clear: MenuItem = { id: "clear", icon: <Trash />, label: t("ink.clear"), danger: true, run: () => now.strokes.length && ink.change({ strokes: [] }) };
 
@@ -487,7 +515,7 @@ export function InkView({ page, ink, space, inline }: Props) {
       )}
       {panel?.name === "color" && (
         <Popover label={t("ink.color")} anchor={panel.anchor} onClose={() => setPanel(undefined)}>
-          <div className="ink-panel">{choices(picked[0]?.color, picked[0]?.pen, (color) => (replace((stroke) => ({ ...stroke, color }), "color"), setTools({ colors: withColor(tools.colors, color) })))}</div>
+          <div className="ink-panel">{choices(picked[0]?.color, picked[0]?.pen, (color) => replace((stroke) => ({ ...stroke, color }), "color"))}</div>
         </Popover>
       )}
       {panel?.name === "more" && (

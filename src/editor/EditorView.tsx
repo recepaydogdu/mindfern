@@ -86,6 +86,7 @@ export function EditorView(props: EditorViewProps) {
 }
 
 function OpenEditor({ editor, page, editable, host, target, find, onFindClose, notesInPanel = false }: EditorViewProps & { editor: Editor }) {
+  const t = useTranslate();
   // Çizgili kâğıtta ilk satır bir çizgiye oturur; başlık büyüyünce yeniden hesaplanır.
   useEffect(() => {
     const body = editor.domElement?.closest<HTMLElement>(".editor");
@@ -119,6 +120,8 @@ function OpenEditor({ editor, page, editable, host, target, find, onFindClose, n
           editor={editor}
           request={find}
           canReplace={editable}
+          title={page.title}
+          onReplaced={(count) => host.notify(t("find.replaced", { count: String(count) }))}
           onClose={() => {
             onFindClose();
             editor.focus();

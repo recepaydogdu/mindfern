@@ -30,11 +30,16 @@ function textOf(block: StoredBlock, titles: Titles): string {
   return [lineOf(block.content, titles), tex, ...rows, ...(block.children ?? []).map((child) => textOf(child, titles))].filter(Boolean).join("\n");
 }
 
+/** Ayırıcının iki yanı boşlukludur; "e-posta" ya da "3-4" kart sayılmaz. */
+const ONE_LINE = /^([^:\n?？]+?)(?::\s+|\s+(?:[-–—=→]|[-=]>)\s+)(\S[\s\S]*)$/;
+const QUESTION = /^([^\n?？]+[?？])\s+(\S[\s\S]*)$/;
+
 const asks = (text: string) => /[?？]$/.test(text);
 
 /**
  * Sayfadaki kartlar: soru ile altındaki cevap, "kavram: anlam" satırı, açılır blok
- * ve iki sütunlu tablo.
+ * ve iki sütunlu tablo. Aynı satırdaki "Soru? Cevap", "kavram - anlam", "kavram = anlam" ve
+ * "kavram → anlam" da karttır.
  */
 export function cardsOf(blocks: StoredBlock[], titles: Titles): Card[] {
   const cards: Card[] = [];
@@ -85,8 +90,8 @@ export function cardsOf(blocks: StoredBlock[], titles: Titles): Card[] {
         }
         continue;
       }
-      const [, term, meaning] = TEXTS.has(block.type) && block.type !== "todo" ? (/^([^:\n]+):\s+(\S[\s\S]*)$/.exec(text) ?? []) : [];
-      if (term && meaning && term.length <= MOST_TERM) {
+      const [, term, meaning] = TEXTS.has(block.type) && block.type !== "todo" ? (ONE_LINE.exec(text) ?? QUESTION.exec(text) ?? []) : [];
+      if (term && meaning && (term.length <= MOST_TERM || asks(term))) {
         add(block.id, term.trim(), [meaning.trim(), inside].filter(Boolean).join("\n"));
         continue;
       }

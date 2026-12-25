@@ -161,11 +161,22 @@ function QuickBody({ language, onLanguage }: { language: Language; onLanguage: (
         )}
       </p>
       <footer>
-        <div role="radiogroup" aria-label={t("quick.target")}>
+        <div
+          role="radiogroup"
+          aria-label={t("quick.target")}
+          onKeyDown={(event) => {
+            const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+            if (!by || event.metaKey) return;
+            event.preventDefault();
+            const next = (TARGETS.indexOf(target) + by + TARGETS.length) % TARGETS.length;
+            setTarget(TARGETS[next]!);
+            event.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")[next]!.focus();
+          }}
+        >
           {TARGETS.map((each, index) => {
             const Icon = ICONS[each];
             return (
-              <button key={each} type="button" role="radio" aria-checked={each === target} title={`⌘${index + 1}`} onClick={() => (setTarget(each), field.current?.focus())}>
+              <button key={each} type="button" role="radio" aria-checked={each === target} tabIndex={each === target ? 0 : -1} title={`⌘${index + 1}`} onClick={() => (setTarget(each), field.current?.focus())}>
                 <Icon aria-hidden />
                 {t(`quick.${each}`)}
               </button>

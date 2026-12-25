@@ -22,16 +22,20 @@ export interface AssistantSettingsProps {
   models: LocalModels;
   access: Access;
   onAccess: (access: Access) => void;
+  /** Saklanan sohbet sayısı. */
+  chats: number;
+  onForget: () => void;
   /** Kendiliğinden çalışanlar ve eklentiler. */
   children?: ReactNode;
 }
 
-export function AssistantSettings({ language, settings, onSettings, machine, models, access, onAccess, children }: AssistantSettingsProps) {
+export function AssistantSettings({ language, settings, onSettings, machine, models, access, onAccess, chats, onForget, children }: AssistantSettingsProps) {
   const t = useTranslate();
   const { kind } = settings;
   const levels = levelsOf(access, ASSISTANT);
   const change = (next: Partial<Record<Group, Level>>) => onAccess({ ...access, apps: { ...access.apps, [ASSISTANT]: { name: "", levels: { ...access.apps[ASSISTANT]?.levels, ...next } } } });
   const preset = presetOf(levels);
+  const [asking, setAsking] = useState(false);
   return (
     <>
       <p className="calendar-note">{t("assistant.about")}</p>
@@ -55,7 +59,15 @@ export function AssistantSettings({ language, settings, onSettings, machine, mod
         <SettingRow label={t("assistant.notes")} help={t("assistant.notes.help")}>
           {(id) => <Switch labelId={id} on={settings.notes} onChange={(notes) => onSettings({ notes })} />}
         </SettingRow>
+        <SettingRow label={t("assistant.chats")} help={t("assistant.chats.help", { count: chats.toLocaleString(language) })}>
+          {() => (
+            <button type="button" className="button danger" disabled={!chats} onClick={() => setAsking(true)}>
+              {t("assistant.chats.remove")}
+            </button>
+          )}
+        </SettingRow>
       </ul>
+      {asking && <Confirm danger title={t("assistant.chats.ask")} body={t("assistant.chats.body", { count: chats.toLocaleString(language) })} action={t("assistant.chats.remove")} onConfirm={onForget} onClose={() => setAsking(false)} />}
       {settings.notes && (
         <>
           <h3 className="settings-group">{t("assistant.rights")}</h3>

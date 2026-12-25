@@ -18,6 +18,7 @@ interface Props {
   /** Çevresiyle birlikte öne çıkarılacak sayfa. */
   chosen?: string;
   onOpen: (id: string) => void;
+  onBeside: (id: string) => void;
 }
 
 const SETTING = "map";
@@ -60,7 +61,7 @@ function readColors(canvas: HTMLElement) {
   return { ...colors, tag };
 }
 
-export function MapView({ space, tools, chosen, onOpen }: Props) {
+export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
   const t = useTranslate();
   const [links, setLinks] = useState<[string, string][]>();
   const [failed, setFailed] = useState(false);
@@ -302,6 +303,8 @@ export function MapView({ space, tools, chosen, onOpen }: Props) {
       wake.current();
     };
     const stop = () => {
+      // Bırakılan nokta yine komşularıyla birlikte yer bulur.
+      if (node !== undefined && layout.pinned.delete(node)) (layout.warm(), wake.current());
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", stop);
       removeEventListener("pointercancel", stop);
@@ -310,12 +313,13 @@ export function MapView({ space, tools, chosen, onOpen }: Props) {
     addEventListener("pointerup", stop);
     addEventListener("pointercancel", stop);
   };
-  const openAt = (id: string) => {
+  const openAt = (id: string, beside = false) => {
     const page = space.page(id);
-    if (page?.kind !== SYNCED) return onOpen(id);
+    const show = beside ? onBeside : onOpen;
+    if (page?.kind !== SYNCED) return show(id);
     // Eşzamanlı içerik kendi başına açılmaz; onu gösteren ilk sayfaya gidilir.
     const host = links?.find(([source, target]) => target === id && space.page(source)?.kind !== SYNCED)?.[0];
-    if (host) onOpen(host);
+    if (host) show(host);
   };
 
   const results = found ? [...found].slice(0, MOST_FOUND).map((i) => space.page(graph.ids[i]!)!) : [];
@@ -373,7 +377,7 @@ export function MapView({ space, tools, chosen, onOpen }: Props) {
           const at = place(event);
           const node = layout.at(at.x, at.y);
           if (node === undefined) setPicked(undefined);
-          else openAt(graph.ids[node]!);
+          else openAt(graph.ids[node]!, event.altKey);
         }}
       />
       {(empty || failed) && (

@@ -52,15 +52,15 @@
 .board-item[data-size="s"] { --text-now: 12px; }
 .board-item[data-size="l"] { --text-now: 23px; }
 
-:is(.board-item, .board-arrow)[data-fill="gray"] { --fill-now: var(--tag-gray-fill); }
-:is(.board-item, .board-arrow)[data-fill="red"] { --fill-now: var(--tag-red-fill); }
-:is(.board-item, .board-arrow)[data-fill="orange"] { --fill-now: var(--tag-orange-fill); }
-:is(.board-item, .board-arrow)[data-fill="amber"] { --fill-now: var(--tag-amber-fill); }
-:is(.board-item, .board-arrow)[data-fill="green"] { --fill-now: var(--tag-green-fill); }
-:is(.board-item, .board-arrow)[data-fill="teal"] { --fill-now: var(--tag-teal-fill); }
-:is(.board-item, .board-arrow)[data-fill="blue"] { --fill-now: var(--tag-blue-fill); }
-:is(.board-item, .board-arrow)[data-fill="purple"] { --fill-now: var(--tag-purple-fill); }
-:is(.board-item, .board-arrow)[data-fill="pink"] { --fill-now: var(--tag-pink-fill); }
+:is(.board-item, .board-arrow, .board-pen)[data-fill="gray"] { --fill-now: var(--tag-gray-fill); }
+:is(.board-item, .board-arrow, .board-pen)[data-fill="red"] { --fill-now: var(--tag-red-fill); }
+:is(.board-item, .board-arrow, .board-pen)[data-fill="orange"] { --fill-now: var(--tag-orange-fill); }
+:is(.board-item, .board-arrow, .board-pen)[data-fill="amber"] { --fill-now: var(--tag-amber-fill); }
+:is(.board-item, .board-arrow, .board-pen)[data-fill="green"] { --fill-now: var(--tag-green-fill); }
+:is(.board-item, .board-arrow, .board-pen)[data-fill="teal"] { --fill-now: var(--tag-teal-fill); }
+:is(.board-item, .board-arrow, .board-pen)[data-fill="blue"] { --fill-now: var(--tag-blue-fill); }
+:is(.board-item, .board-arrow, .board-pen)[data-fill="purple"] { --fill-now: var(--tag-purple-fill); }
+:is(.board-item, .board-arrow, .board-pen)[data-fill="pink"] { --fill-now: var(--tag-pink-fill); }
 
 .board-item[data-type="note"] {
   border-radius: 3px 14px 3px 3px;
@@ -195,6 +195,14 @@ textarea.board-text,
 .board-item .stroke {
   stroke: color-mix(in srgb, var(--fill-now) 80%, var(--text));
   stroke-width: 3;
+}
+
+.board-item[data-size="s"] .stroke {
+  stroke-width: 1.5;
+}
+
+.board-item[data-size="l"] .stroke {
+  stroke-width: 6;
 }
 
 .whiteboard .stroke-hit {
@@ -372,6 +380,45 @@ textarea.board-text,
 
 .board-feet > * {
   pointer-events: auto;
+}
+
+.board-pens {
+  position: absolute;
+  bottom: 100%;
+  margin-bottom: 10px;
+}
+
+.board-pen {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--raised);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.board-pen[data-fill] {
+  background: var(--fill-now);
+}
+
+.board-pen[aria-pressed="true"]:is(*, :hover) {
+  background: var(--fill-now, var(--text));
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.board-thick {
+  width: 16px;
+  height: 3px;
+  border-radius: 9px;
+  background: currentcolor;
+}
+
+.board-thick[data-size="s"] {
+  height: 1.5px;
+}
+
+.board-thick[data-size="l"] {
+  height: 6px;
 }
 
 /* Yer varsa görünüm çubuğu sağ köşede durur, araçlar ortada kalır. */

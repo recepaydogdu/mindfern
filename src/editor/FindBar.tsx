@@ -2,6 +2,7 @@ import { useExtension, useExtensionState } from "@blocknote/react";
 import { ArrowDown, ArrowUp, ArrowsLeftRight, X } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
+import { fold } from "../ui/Menu";
 import { PLAIN_TYPING } from "../ui/plain";
 import { FindExtension } from "./find";
 import type { Editor } from "./schema";
@@ -11,10 +12,14 @@ interface Props {
   /** Her ⌘F'de artar; kutuya yeniden odaklanılır. */
   request: number;
   canReplace: boolean;
+  /** Kaç yerde değiştiğini söyler. */
+  onReplaced: (count: number) => void;
+  /** Yazının dışında kalan sayfa adı. */
+  title: string;
   onClose: () => void;
 }
 
-export function FindBar({ editor, request, canReplace, onClose }: Props) {
+export function FindBar({ editor, request, canReplace, title, onReplaced, onClose }: Props) {
   const t = useTranslate();
   const find = useExtension(FindExtension, { editor });
   const { count, at } = useExtensionState(FindExtension, { editor });
@@ -62,7 +67,7 @@ export function FindBar({ editor, request, canReplace, onClose }: Props) {
           onKeyDown={(event) => event.key === "Enter" && find.step(event.shiftKey ? -1 : 1)}
         />
         <span className="find-count" role="status">
-          {query && (count ? `${at + 1}/${count}` : t("find.none"))}
+          {query && (count ? `${at + 1}/${count}` : t(fold(title).includes(fold(query)) ? "find.inTitle" : "find.none"))}
         </span>
         <button type="button" className="icon-button" aria-label={t("find.previous")} title={t("find.previous")} disabled={!count} onClick={() => find.step(-1)}>
           <ArrowUp />
@@ -101,7 +106,7 @@ export function FindBar({ editor, request, canReplace, onClose }: Props) {
           <button type="button" className="button" disabled={!count} onClick={() => find.replace(text)}>
             {t("find.replace")}
           </button>
-          <button type="button" className="button" disabled={!count} onClick={() => find.replaceAll(text)}>
+          <button type="button" className="button" disabled={!count} onClick={() => onReplaced(find.replaceAll(text))}>
             {t("find.replaceAll")}
           </button>
         </div>

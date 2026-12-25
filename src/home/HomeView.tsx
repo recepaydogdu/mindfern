@@ -9,7 +9,7 @@ import { EventCard } from "../calendar/EventCard";
 import type { Commands } from "../commands";
 import type { Anchor } from "../ui/Menu";
 import { type Language, useTranslate } from "../i18n";
-import { readRecent } from "../shell/places";
+import { lastSeen } from "../shell/places";
 import { backend, fileUrl } from "../store/backend";
 import { readCover, TAG_COLORS, type TagColor } from "../store/look";
 import type { OpenTask, Page, RecentNote } from "../store/types";
@@ -22,7 +22,7 @@ import { PageIcon } from "../ui/PageIcon";
 import { timeAgo } from "../ui/time";
 import { Buddy } from "../welcome/Buddy";
 import { PROFILE, readProfile } from "../settings/profile";
-import { ACTIVITY, readActivity, readWeek } from "./activity";
+import { ACTIVITY, pagesMade, readActivity, readWeek } from "./activity";
 import { isCounted, type Item, minuteId, nextExam, planDay, type Plan, readItems, upcoming, waiting } from "./agenda";
 import { CaptureBox } from "./CaptureBox";
 import { homesOf } from "./capture";
@@ -163,6 +163,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const shows = (part: HomePart) => !hidden.has(part);
   const profile = readProfile(space.setting(PROFILE));
   const isNew = space.livePages().length === 0;
+  const thisWeek = readWeek(readActivity(space.setting(ACTIVITY)), now, 0, () => false, firstDayOfWeek(language));
   const weekend = [0, 6].includes(now.getDay());
   const day = new Intl.DateTimeFormat(language, { weekday: "long", day: "numeric", month: "long" }).format(now);
 
@@ -261,17 +262,17 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
           </div>
           {event && <EventCard {...event} language={language} onClose={() => setEvent(undefined)} />}
           {shows("study") && <Review space={space} now={now} language={language} onStudy={onStudy} />}
-          {shows("week") && weekend && (
+          {shows("week") && weekend && (thisWeek.done > 0 || pagesMade(space, thisWeek.days[0]!.day, thisWeek.days[6]!.day).length > 0) && (
             <button type="button" className="home-week" onClick={onWeek}>
               <CalendarCheck aria-hidden />
               <span>
                 <strong>{t("home.week")}</strong>
-                {t("home.weekBody", { count: readWeek(readActivity(space.setting(ACTIVITY)), now, 0, () => false, firstDayOfWeek(language)).done.toLocaleString(language) })}
+                {t("home.weekBody", { count: thisWeek.done.toLocaleString(language) })}
               </span>
               <ArrowRight aria-hidden />
             </button>
           )}
-          {shows("recent") && <Cards title={t("home.part.recent")} space={space} pages={readRecent(space).slice(0, RECENT)} onOpen={onOpen} />}
+          {shows("recent") && <Cards title={t("home.part.recent")} space={space} pages={lastSeen(space, RECENT)} onOpen={onOpen} />}
           {shows("review") && <Cards title={t("home.part.review")} space={space} pages={toReview(space, now)} onOpen={onOpen} detail={({ edited_at }) => t("home.untouched", { time: timeAgo(edited_at, language) })} />}
           {shows("notes") && <OpenNotes space={space} language={language} onNote={onNote} />}
         </>

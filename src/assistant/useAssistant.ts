@@ -23,6 +23,8 @@ interface Needs extends Tools {
   settings: () => void;
   openUrl: (url: string) => Promise<void>;
   openPage: (id: string) => void;
+  /** Günün sayfası; yoksa oluşturulur. */
+  today: () => Promise<string>;
 }
 
 const MINUTE = 60_000;

@@ -3,7 +3,7 @@ import { Documents } from "../src/editor/documents";
 import { Workspace } from "../src/store/workspace";
 import { problemOf, type Recorded, Recorder } from "../src/voice/recorder";
 import { BARS, packPeaks, readPeaks, toPcm } from "../src/voice/sound";
-import { partBlocks, Speech, type SpeechProblem } from "../src/voice/speech";
+import { partBlocks, Speech, type SpeechProblem, withoutEchoes } from "../src/voice/speech";
 
 const place = { page: "p", block: "b" };
 
@@ -186,4 +186,9 @@ describe("sayfaya yerleştirme", () => {
       ]);
     }
   });
+});
+
+it("sessizlikte yinelenen cümlenin ilki kalır", () => {
+  const parts = ["Merhaba.", "Teşekkürler.", " teşekkürler.", "Teşekkürler.", "Merhaba."].map((text, at) => ({ at, text }));
+  expect(withoutEchoes(parts).map(({ at }) => at)).toEqual([0, 1, 4]);
 });

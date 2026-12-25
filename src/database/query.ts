@@ -23,7 +23,7 @@ import { momentId, textOf } from "./values";
 
 const EMPTINESS = ["empty", "notEmpty"];
 const TEXT = ["contains", "notContains", "is", "isNot", "starts", "ends", ...EMPTINESS];
-const DATE = ["is", "before", "after", "until", "since", "today", "thisWeek", "thisMonth", "late", ...EMPTINESS];
+const DATE = ["is", "before", "after", "until", "since", "today", "past", "future", "thisWeek", "thisMonth", "late", ...EMPTINESS];
 
 const MULTI = ["contains", "notContains", ...EMPTINESS];
 
@@ -48,7 +48,7 @@ export const OPERATORS: Record<string, readonly string[]> = {
 };
 
 /** Yanına bir değer yazılması gerekmeyen işleçler. */
-export const needsValue = (op: string) => !["today", "thisWeek", "thisMonth", "late", ...EMPTINESS].includes(op);
+export const needsValue = (op: string) => !["today", "past", "future", "thisWeek", "thisMonth", "late", ...EMPTINESS].includes(op);
 
 export interface Context {
   fields: Field[];
@@ -66,6 +66,8 @@ function matchesDate(op: string, wanted: Json | undefined, value: DateValue, { n
   // Birkaç gün süren iş, o günlerin hepsinde sayılır.
   const within = (from: string, to: string) => start <= to && end >= from;
   if (op === "today") return within(dayId(now), dayId(now));
+  if (op === "past") return end < dayId(now);
+  if (op === "future") return start > dayId(now);
   if (op === "thisWeek") {
     const first = weekStart(now, language);
     return within(dayId(first), dayId(addDays(first, 6)));
@@ -206,7 +208,7 @@ export function selectRows(rows: readonly Page[], view: View, context: Context, 
 }
 
 /** Eşitlik süzgeçli görünüme eklenen yeni satır, hemen gözden kaybolmasın diye o değerleri alır. */
-export function valuesForNew(view: View, fields: Field[]): Record<string, Value> {
+export function valuesForNew(view: View, fields: Field[], now = new Date()): Record<string, Value> {
   const values: Record<string, Value> = {};
   if (view.match === "any" && view.filters.length > 1) return values;
   for (const filter of view.filters.filter(isComplete)) {
@@ -215,9 +217,10 @@ export function valuesForNew(view: View, fields: Field[]): Record<string, Value>
     const { type } = field;
     const first = Array.isArray(filter.value) ? filter.value[0] : filter.value;
     if (isMulti(field) && filter.op === "contains") values[filter.field] = [filter.value].flat().slice(0, 1) as string[];
+    else if (type === "date" && ["today", "thisWeek", "thisMonth"].includes(filter.op)) values[filter.field] = { start: dayId(now) };
     else if (filter.op !== "is") continue;
     else if (type === "date") values[filter.field] = { start: first as string };
-    else if (type && ["select", "status", "check", "number"].includes(type)) values[filter.field] = first as Value;
+    else if (type && ["select", "status", "check", "number", "text", "url", "email", "phone"].includes(type)) values[filter.field] = first as Value;
   }
   return values;
 }

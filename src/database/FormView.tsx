@@ -35,6 +35,11 @@ export function FormView({ database, view, fields, shown, editable }: ViewProps)
       return value === undefined || value === false ? others : { ...others, [field.id]: value };
     });
   const send = () => {
+    if (!title.trim()) {
+      notify(t("form.needsTitle"));
+      first.current?.focus();
+      return;
+    }
     const all = { ...values };
     const mirrored: [string, Value][] = [];
     for (const field of asked) {

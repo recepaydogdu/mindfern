@@ -37,6 +37,7 @@ import {
   isDay,
   newId,
   NUMBER_FORMATS,
+  type Option,
   readFields,
   TITLE,
   type View,
@@ -62,7 +63,7 @@ export const newField = (type: FieldType, t: Translate, more: Partial<Field> = {
   ...more,
 });
 
-const statusOptions = (t: Translate): Field["options"] => [
+export const statusOptions = (t: Translate): Option[] => [
   { id: newId(), name: t("status.todo"), color: "gray" },
   { id: newId(), name: t("status.doing"), color: "blue" },
   { id: newId(), name: t("status.done"), color: "green", done: true },
@@ -196,7 +197,7 @@ export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: 
       label: t(`field.${type}`),
       checked: type === field.type,
       run: () => {
-        const { lost, revert } = commands.changeType(id, field.id, type, language);
+        const { lost, revert } = commands.changeType(id, field.id, type, language, statusOptions(t));
         if (lost) notify(t("field.lost", { count: String(lost) }), revert);
       },
     }));
@@ -256,6 +257,7 @@ export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: 
             {filler.progress(key)
               ? row("aiStop", <Plant />, t("ai.stop"), () => filler.stop(key))
               : row("aiFill", <Plant />, t("ai.fill"), () => void filler.fill(id, key, filler.blanks(id, key)))}
+            {!filler.progress(key) && row("aiEvery", <Plant />, t("ai.every"), () => void filler.fill(id, key, filler.every(id, key)))}
             {row("aiChange", <Wrench />, t("ai.change"), () => setPart("ai"), { stay: true })}
             <label className="menu-row">
               <Plus aria-hidden />
@@ -586,6 +588,14 @@ export function ViewPanel({ database, view, fields, anchor, onClose, onSheet }: 
             <Switch labelId={`${ids}-events`} on={view.events !== false} onChange={(on) => commands.setView(database.id, view.id, { events: on ? undefined : false })} />
           </div>
         )}
+        {(view.type === "board" || view.type === "gallery") && (
+          <div className="rule">
+            <span className="rule-name" id={`${ids}-covers`}>
+              {t("view.covers")}
+            </span>
+            <Switch labelId={`${ids}-covers`} on={view.covers !== false} onChange={(on) => commands.setView(database.id, view.id, { covers: on ? undefined : false })} />
+          </div>
+        )}
         {["table", "list", "gallery"].includes(view.type) && groupChoice("group", t("view.group"))}
         {(view.type === "board" || (view.group && ["table", "list", "gallery"].includes(view.type))) &&
           groupChoice("split", t("view.split"), view.type === "board" ? groundOf(view, fields)?.id : view.group)}
@@ -667,9 +677,13 @@ function ChartRules({ database, view, fields }: Pick<PanelProps, "database" | "v
 
 /** Panoyu ya da takvimi kurabilecek alanlar; öbür görünümlerde gerekmez. */
 export function groundsOf(type: string, fields: Field[]): Field[] | undefined {
-  if (type === "board") return fields.filter((field) => field.type === "status" || field.type === "select");
+  if (type === "board") {
+    // Durum ve tek seçim önde durur; alanı seçilmemiş pano onlarla kurulur.
+    const first = fields.filter((field) => field.type === "status" || field.type === "select");
+    return [...first, ...fields.filter((field) => !field.compute && ["multi", "person", "check"].includes(field.type))];
+  }
   if (type === "chart") return fields.filter(canGroup);
-  if (type === "calendar" || type === "timeline") return fields.filter((field) => field.type === "date");
+  if (type === "calendar" || type === "timeline") return fields.filter(({ type: kind }) => kind === "date" || (type === "calendar" && kind === "created"));
   return undefined;
 }
 export const groundOf = (view: View, fields: Field[]) => {

@@ -135,6 +135,38 @@ export function flow(items: readonly Item[], chosen: ReadonlySet<string>, direct
   return put(items, places);
 }
 
+/** En çok dalı olan kutuyu ortada tutar; dallarının yarısını sağa, yarısını sola dizer. */
+export function outward(items: readonly Item[]): Item[] {
+  const next = new Map<string, string[]>();
+  const aimed = new Set<string>();
+  for (const item of items) {
+    if (!isArrow(item) || !("item" in item.from) || !("item" in item.to) || item.from.item === item.to.item) continue;
+    next.set(item.from.item, [...(next.get(item.from.item) ?? []), item.to.item]);
+    aimed.add(item.to.item);
+  }
+  const roots = [...next.keys()].filter((id) => !aimed.has(id));
+  const root = (roots.length ? roots : [...next.keys()]).sort((a, b) => next.get(b)!.length - next.get(a)!.length)[0];
+  if (root === undefined) return grid(items, new Set(items.map(({ id }) => id)));
+  const seen = new Set([root]);
+  const sides = [new Set([root]), new Set([root])] as const;
+  // Her yeni dal, o an az kutusu olan yana gider.
+  for (const branch of next.get(root)!) {
+    if (seen.has(branch)) continue;
+    const side = sides[0].size <= sides[1].size ? sides[0] : sides[1];
+    seen.add(branch);
+    const queue = [branch];
+    for (const id of queue) {
+      side.add(id);
+      for (const other of next.get(id) ?? []) if (!seen.has(other)) (seen.add(other), queue.push(other));
+    }
+  }
+  const find = (list: readonly Item[]) => list.find(({ id }) => id === root) as Box;
+  const right = flow(items, sides[0], "right");
+  const left = flow(right, sides[1], "left");
+  const [to, from] = [find(right), find(left)];
+  return left.map((item) => (isBox(item) && sides[1].has(item.id) ? { ...item, x: item.x + to.x - from.x, y: item.y + to.y - from.y } : item));
+}
+
 /** Haritaya dökülen en çok madde. */
 const MOST = 300;
 const LISTS = new Set(["bullet", "number", "todo", "toggle"]);

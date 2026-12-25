@@ -32,7 +32,8 @@ const LOOK_EVERY = 100;
 export const SHOWN = 40;
 /** Kulağın duyduğuna yakın ölçek; fısıltı da çizgide görünür. */
 const heard = (level: number) => Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-6) + 60) / 48));
-const BITS = 64_000;
+/** Konuşmaya yeter; dosya sınırına yaklaşık 100 dakika sığar. */
+const BITS = 32_000;
 /** Son parça da sığsın diye sınırdan önce durulur. */
 const FULL = MAX_FILE_SIZE - 400_000;
 
@@ -48,8 +49,9 @@ export function problemOf(error: unknown): VoiceProblem {
   return typeof MediaRecorder === "undefined" ? "unsupported" : "failed";
 }
 
+/** Yankı giderme kapalıdır; hoparlörden gelen ders ya da toplantı sesi de kayda girsin. */
 export const openMicrophone = () =>
-  navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
 
 /** Uygulamanın tek ses kaydedicisi. */
 export class Recorder {

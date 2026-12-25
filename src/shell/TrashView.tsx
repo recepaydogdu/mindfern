@@ -10,12 +10,14 @@ interface Props {
   space: Workspace;
   commands: Commands;
   onRestored: (id: string) => void;
+  /** Geri getirmeden önce içine bakar. */
+  onLook: (item: TrashItem) => void;
 }
 
 /** Binlerce sayfalık çöpte ekranı bekletmemek için parça parça gösterilir. */
 const STEP = 200;
 
-export function TrashView({ space, commands, onRestored }: Props) {
+export function TrashView({ space, commands, onRestored, onLook }: Props) {
   const t = useTranslate();
   const language = useContext(LanguageContext);
   const [asking, setAsking] = useState<TrashItem | "all">();
@@ -50,13 +52,13 @@ export function TrashView({ space, commands, onRestored }: Props) {
             return (
               <li key={page.id}>
                 <PageIcon value={page.icon} />
-                <span className="trash-name">
+                <button type="button" className="trash-name" title={t("trash.look")} onClick={() => onLook(item)}>
                   <span>{nameOf(item)}</span>
                   <small>
                     {day.format(page.trashed_at!)}
                     {inside.length > 0 && ` · ${t("trash.inside", { count: String(inside.length) })}`}
                   </small>
-                </span>
+                </button>
                 <button
                   type="button"
                   className="button"

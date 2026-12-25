@@ -25,10 +25,11 @@ interface Setup {
   /** Boş kimlik ana sayfadır. */
   onOpen: (page: string) => void;
   notify: (text: string) => void;
+  todos: readonly string[];
 }
 
 /** Hatırlatmaları sisteme kurar, bildirimdeki düğmeleri uygular ve kaçanları toplar. */
-export function useReminders({ space, commands, calendars, language, notices, onOpen, notify }: Setup) {
+export function useReminders({ space, commands, calendars, language, notices, onOpen, notify, todos }: Setup) {
   const t = useTranslate();
   const [allowed, setAllowed] = useState<Allowed>();
   const [asking, setAsking] = useState(false);
@@ -66,7 +67,7 @@ export function useReminders({ space, commands, calendars, language, notices, on
     const now = new Date();
     if (allowed === "undecided" && !asking && reminded(space).length) return ask();
     if (allowed !== "granted") return void (sent.current = "");
-    const list = planNotices({ space, calendars, t, language, now });
+    const list = planNotices({ space, calendars, t, language, now, todos });
     const text = JSON.stringify(list);
     if (text === sent.current) return;
     sent.current = text;
@@ -81,7 +82,7 @@ export function useReminders({ space, commands, calendars, language, notices, on
   useEffect(() => {
     const timer = setTimeout(() => latest.current.sync(), 800);
     return () => clearTimeout(timer);
-  }, [version, feeds, language, allowed, tick]);
+  }, [version, feeds, language, allowed, tick, todos.length]);
 
   const last = useRef<Date>(undefined);
   const look = () => {

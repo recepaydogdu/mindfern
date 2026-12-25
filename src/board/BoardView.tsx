@@ -25,6 +25,8 @@ import {
   MagicWand,
   Minus,
   Note,
+  ArrowsOutLineHorizontal,
+  LineSegment,
   Palette,
   PencilSimple,
   Pencil,
@@ -52,7 +54,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { StoredContent } from "../editor/format";
+import { readPageLink, type StoredContent } from "../editor/format";
 import type { EditorHost } from "../editor/host";
 import { Popover } from "../editor/Popover";
 import { type MessageKey, useTranslate } from "../i18n";
@@ -65,8 +67,10 @@ import { chooseFiles } from "../ui/files";
 import { saveImage } from "../ui/images";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
-import { type Align, ALIGNS, align, type Direction, DIRECTIONS, flow, grid, outline } from "./arrange";
+import { type Align, ALIGNS, align, type Direction, DIRECTIONS, flow, outward, grid, outline } from "./arrange";
 import type { Board } from "./board";
+import { DATABASE } from "../database/model";
+import { rowsOf } from "../database/compute";
 import { type Camera, fit, GRID, readCamera, toScreen, toWorld, zoomAt } from "./camera";
 import { ArrowView, BoxView, curve } from "./ItemView";
 import {
@@ -175,6 +179,8 @@ export function BoardView({ page, board, space, host }: Props) {
   const [camera, setCamera] = useState<Camera>();
   const [screen, setScreen] = useState({ w: 0, h: 0 });
   const [tool, setTool] = useState<Tool>("select");
+  /** Bundan sonra çizilecek çizginin rengi ve kalınlığı. */
+  const [pen, setPen] = useState<Pick<Box, "color" | "size">>({});
   const [holding, setHolding] = useState(false);
   const [grabbing, setGrabbing] = useState(false);
   const [editing, setEditing] = useState<string>();
@@ -276,6 +282,16 @@ export function BoardView({ page, board, space, host }: Props) {
       box.removeEventListener("wheel", onWheel);
       for (const name of ["gesturestart", "gesturechange", "gestureend"]) box.removeEventListener(name, onPinch);
     };
+  }, []);
+
+  // Tahta odaktayken menüdeki yakınlaştırma uygulamayı değil tahtayı büyütür.
+  const zooms = useRef<(way: string) => void>(undefined);
+  zooms.current = (way) => (way === "actualSize" ? showAll() : zoomBy(way === "zoomIn" ? 1.25 : 0.8));
+  useEffect(() => {
+    const box = view.current!;
+    const zoom = (event: Event) => (event.preventDefault(), zooms.current!((event as CustomEvent<string>).detail));
+    box.addEventListener("board-zoom", zoom);
+    return () => box.removeEventListener("board-zoom", zoom);
   }, []);
 
   const local = (event: { clientX: number; clientY: number }): Point => {
@@ -496,7 +512,7 @@ export function BoardView({ page, board, space, host }: Props) {
         },
         end: () => {
           done();
-          const made = stroke(line);
+          const made = stroke(line, pen);
           if (made) board.change([...board.items, made]);
         },
         cancel: done,
@@ -626,8 +642,10 @@ export function BoardView({ page, board, space, host }: Props) {
     host.saveFile(id, name);
   };
   const fromPage = async (id: string) => {
-    const content = await space.content(id);
     const title = (other: string) => space.page(other)?.title || t("page.untitled");
+    // Veritabanının satırları maddeler gibi dallanır.
+    const rows = space.page(id)?.kind === DATABASE ? rowsOf(space, id) : undefined;
+    const content = rows ? { v: 1, blocks: rows.map((row) => ({ id: row.id, type: "bullet", content: [{ text: title(row.id) }] })) } : await space.content(id);
     const made = outline(title(id), isBoard(content) ? null : (content as unknown as StoredContent | null), title);
     const now = everything();
     const next = now ? copies(made, { x: now.x + now.w + 120, y: now.y }) : made;
@@ -635,8 +653,9 @@ export function BoardView({ page, board, space, host }: Props) {
     board.change(all, { choose: [] });
     showAll(all);
   };
-  const arrangeAll = (direction: Direction) => {
-    const next = flow(items, new Set(items.map(({ id }) => id)), direction);
+  const arrangeAll = (way: Direction | "outward" | "grid") => {
+    const every = new Set(items.map(({ id }) => id));
+    const next = way === "outward" ? outward(items) : way === "grid" ? grid(items, every) : flow(items, every, way);
     board.change(next);
     showAll(next);
   };
@@ -708,6 +727,7 @@ export function BoardView({ page, board, space, host }: Props) {
       const own = data.getData(CLIPBOARD);
       const files = [...data.files].filter(({ type }) => type.startsWith("image/"));
       const text = data.getData("text/plain").trim();
+      const linked = /\s/.test(text) ? undefined : readPageLink(text)?.page;
       if (own) {
         let list: Item[] = [];
         try {
@@ -726,6 +746,7 @@ export function BoardView({ page, board, space, host }: Props) {
         const shown = hidden && now ? copies(made, { x: to.x - now.x, y: to.y - now.y }) : made;
         if (shown.length) board.change([...board.items, ...shown], { choose: shown.map(({ id }) => id) });
       } else if (files.length) void addImages(files, middle());
+      else if (linked && linked !== page.id && host.linkable().some(({ id }) => id === linked)) add(newBox("page", boxAround("page", middle()), { page: linked }));
       else if (text) {
         const note = newBox("note", boxAround("note", middle()), { text });
         add(note);
@@ -787,7 +808,7 @@ export function BoardView({ page, board, space, host }: Props) {
   const setSize = (size: Size) => {
     swap((box) => {
       const { size: _, ...rest } = box;
-      return isWritten(box) ? { ...rest, ...(size !== "m" && { size }) } : box;
+      return box.type === "draw" || isWritten(box) ? { ...rest, ...(size !== "m" && { size }) } : box;
     }, "size");
     fitText(chosen, "size");
   };
@@ -802,7 +823,8 @@ export function BoardView({ page, board, space, host }: Props) {
   const aimed = draft && "item" in draft.to ? draft.to.item : undefined;
   const drawn = draft && route("item" in draft.from ? boxes.get(draft.from.item)! : draft.from, "item" in draft.to ? boxes.get(draft.to.item)! : draft.to);
   const cursor = holding || tool === "hand" || !editable ? (grabbing ? "grabbing" : "grab") : tool === "select" ? "default" : "crosshair";
-  const line = sketch?.line && stroke(sketch.line);
+  const line = sketch?.line && stroke(sketch.line, pen);
+  const sized = pickedBoxes.filter((box) => box.type === "draw" || isWritten(box));
 
   return (
     <>
@@ -947,7 +969,7 @@ export function BoardView({ page, board, space, host }: Props) {
               onDoubleClick={(event) => event.stopPropagation()}
             >
               {picked.some(({ type }) => type !== "image") && <BarButton label={t("board.color")} onClick={openPanel("color")} icon={<Palette />} />}
-              {written.length > 0 && <BarButton label={t("board.size")} onClick={openPanel("size")} icon={<TextAa />} />}
+              {sized.length > 0 && <BarButton label={t(written.length ? "board.size" : "board.thickness")} onClick={openPanel("size")} icon={written.length ? <TextAa /> : <LineSegment />} />}
               {shaped.length > 0 && <BarButton label={t("board.shape")} onClick={openPanel("shape")} icon={<Shapes />} />}
               {single && isArrow(single) && <BarButton label={t("board.editLabel")} onClick={() => edit(single.id)} icon={<PencilSimple />} />}
               {pickedBoxes.length > 1 && <BarButton label={t("board.arrange")} onClick={openPanel("arrange")} icon={<AlignLeftSimple />} />}
@@ -970,6 +992,18 @@ export function BoardView({ page, board, space, host }: Props) {
         </div>
       )}
       <div className="board-feet" onPointerDown={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
+        {editable && tool === "draw" && (
+          <div className="board-bar board-pens" role="toolbar" aria-label={t("board.pen")}>
+            {[undefined, ...TAG_COLORS].map((color) => {
+              const name = t(color ? `color.${color}` : "color.none");
+              return <button key={color ?? "none"} type="button" className="board-pen" data-fill={color} aria-label={name} title={name} aria-pressed={pen.color === color} onClick={() => setPen((now) => ({ ...now, color }))} />;
+            })}
+            <hr />
+            {SIZES.map((size) => (
+              <BarButton key={size} label={t(`board.thickness.${size}`)} pressed={(pen.size ?? "m") === size} icon={<i className="board-thick" data-size={size} />} onClick={() => setPen((now) => ({ ...now, size: size === "m" ? undefined : size }))} />
+            ))}
+          </div>
+        )}
         {editable && (
           <div className="board-bar" role="toolbar" aria-label={t("board.tools")}>
             {TOOLS.map(({ id, key, icon }) => (
@@ -1009,7 +1043,7 @@ export function BoardView({ page, board, space, host }: Props) {
         <Menu
           label={t("board.size")}
           anchor={panel.anchor}
-          items={SIZES.map((size) => ({ id: size, label: t(`board.size.${size}`), checked: written.every((box) => (box.size ?? "m") === size), run: () => setSize(size) }))}
+          items={SIZES.map((size) => ({ id: size, label: t(`board.size.${size}`), checked: sized.every((box) => (box.size ?? "m") === size), run: () => setSize(size) }))}
           onClose={closePanel}
         />
       )}
@@ -1044,7 +1078,11 @@ export function BoardView({ page, board, space, host }: Props) {
         <Menu
           label={t("board.arrangeAll")}
           anchor={panel.anchor}
-          items={DIRECTIONS.map((direction) => command(direction, DIRECTION_ICONS[direction], `board.flow.${direction}`, () => arrangeAll(direction)))}
+          items={[
+            ...DIRECTIONS.map((direction) => command(direction, DIRECTION_ICONS[direction], `board.flow.${direction}`, () => arrangeAll(direction))),
+            command("outward", <ArrowsOutLineHorizontal />, "board.outward", () => arrangeAll("outward")),
+            command("grid", <GridFour />, "board.grid", () => arrangeAll("grid")),
+          ]}
           onClose={closePanel}
         />
       )}

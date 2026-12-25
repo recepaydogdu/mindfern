@@ -78,6 +78,11 @@ export class Filler {
     return field?.type === "text" && field.ai ? field : undefined;
   }
 
+  /** Yazılabilecek bütün hücreler. */
+  every(database: string, id: string): string[] {
+    return this.fieldOf(database, id) ? this.given().space.children(database).filter((row) => !row.template && !row.locked && row.title).map((row) => row.id) : [];
+  }
+
   /** Boş hücreler. */
   blanks(database: string, id: string): string[] {
     const field = this.fieldOf(database, id);

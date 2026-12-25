@@ -205,7 +205,7 @@ describe("ekranda", () => {
     const views = () => readViews(space.page(id)!.views);
     await click(byText("[role=tab]", "Pano"));
     expect($$(".board-column")).toHaveLength(4);
-    await act(async () => void commands.setFields(id, (all) => all.filter((field) => field.id !== status.id)));
+    await act(async () => void commands.setFields(id, (all) => all.filter((field) => field.id !== status.id && field.type !== "multi")));
     expect($(".database-empty")!.textContent).toContain("Pano için");
     await click(byText(".database-empty button", "Durum alanı ekle"));
     expect($$(".card")).toHaveLength(2);

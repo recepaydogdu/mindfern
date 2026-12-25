@@ -26,8 +26,20 @@ function textOf(block: StoredBlock, title: Title): string {
 const deepText = (block: StoredBlock, title: Title): string =>
   [textOf(block, title), ...(block.children ?? []).map((child) => deepText(child, title))].filter(Boolean).join("\n");
 
+/** Yan yana duran aynı biçimli yazılar tek parça sayılır; nasıl bölündükleri görünmez. */
+const joined = (items: StoredInline[]) =>
+  items.reduce<StoredInline[]>((list, item) => {
+    const last = list.at(-1);
+    const plain = (each: object) => JSON.stringify({ ...each, text: "" }, Object.keys(flat(each)).sort());
+    if (last && "text" in last && "text" in item && plain(last) === plain(item)) list[list.length - 1] = { ...last, text: last.text + item.text };
+    else list.push(item);
+    return list;
+  }, []);
 /** Alt bloklar ayrı satırdır; burada yalnız bloğun kendisine bakılır. */
-const own = ({ children: _, ...block }: StoredBlock) => JSON.stringify(block, Object.keys(flat(block)).sort());
+const own = ({ children: _, ...rest }: StoredBlock) => {
+  const block = rest.content ? { ...rest, content: joined(rest.content) } : rest;
+  return JSON.stringify(block, Object.keys(flat(block)).sort());
+};
 /** Özellik sırası karşılaştırmayı bozmasın diye bütün adlar toplanır. */
 function flat(value: unknown, names: Record<string, true> = {}): Record<string, true> {
   if (Array.isArray(value)) for (const item of value) flat(item, names);

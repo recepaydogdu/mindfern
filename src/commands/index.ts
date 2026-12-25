@@ -1,12 +1,13 @@
 import { relink, type StoredContent } from "../editor/format";
 import { resolveFields, rowsOf } from "../database/compute";
-import { DATABASE, type Field, hasOptions, isDone, newId, readFields, readViews, UNDER, type Value, valueOf, type View } from "../database/model";
+import { DATABASE, type Field, hasOptions, isDone, newId, type Option, readFields, readViews, UNDER, type Value, valueOf, type View } from "../database/model";
 import { nextTurn, uncheck } from "../database/repeat";
 import { parseValue, textOf } from "../database/values";
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import type { Json, Page, PagePatch } from "../store/types";
 import { type PageStyle, readStyle } from "../store/look";
 import { SYNCED, type Workspace } from "../store/workspace";
+import { fold } from "../ui/Menu";
 import { type Seed, type SeedPage, swapIds } from "../templates/seed";
 
 type Changes = Parameters<Workspace["putPages"]>[0];
@@ -65,7 +66,7 @@ export class Commands {
     const { serials, change } = this.number(page, 1);
     const props = { ...(from?.props as object | undefined), ...values, ...serials(0), ...(under && { [UNDER]: under }) };
     const look = from && { icon: from.icon, cover: from.cover, style: from.style };
-    this.run([this.newRow(id, database, title ?? from?.title ?? "", this.space.positionAt(database, index), props, look), ...change]);
+    this.run([this.newRow(id, database, title ?? "", this.space.positionAt(database, index), props, look), ...change]);
     if (from) this.copyContent(from.id, id);
     return id;
   }
@@ -165,6 +166,11 @@ export class Commands {
     if (shape?.type === "relation" && shape.mirror) return void this.setMirror(row, shape, (value as string[] | undefined) ?? []);
     const { [field]: _, ...others } = (page.props ?? {}) as Record<string, Json>;
     const props = value === undefined || value === false ? others : { ...others, [field]: value as Json };
+    return this.writeRow(row, page, home, fields, props, index);
+  }
+
+  /** Satırın yeni değerlerini yazar; tekrarlayan iş bununla bittiyse sıradakini de açar. */
+  private writeRow(row: string, page: Page, home: Page | undefined, fields: Field[], props: Record<string, Json>, index?: number): string | undefined {
     const place = index === undefined ? {} : { position: this.space.positionAt(page.parent, index, row) };
     const change = { id: row, set: { props, edited_at: Date.now(), ...place } };
     const after = { ...page, props };
@@ -211,9 +217,8 @@ export class Commands {
       if (value === undefined || value === false) delete props[field];
       else props[field] = value as Json;
     }
-    const place = index === undefined ? {} : { position: this.space.positionAt(page.parent, index, row) };
-    this.run([{ id: row, set: { props, edited_at: Date.now(), ...place } }]);
-    return undefined;
+    const home = this.space.page(page.parent!);
+    return this.writeRow(row, page, home, home?.kind === DATABASE ? readFields(home.fields) : [], props, index);
   }
 
   /** Karşı taraftan değiştirilen bağ, saklandığı satırlarda değişir. */
@@ -254,8 +259,9 @@ export class Commands {
   /**
    * Alanın türünü değiştirir ve satırlardaki değerleri yeni türe çevirir.
    * Kaç değerin çevrilemediğini de döndürür; hepsi tek adımda geri alınır.
+   * `states`, alan duruma çevrilirken kullanılacak öntanımlı durumlardır.
    */
-  changeType(database: string, field: string, type: string, language: string): { lost: number; revert: Revert } {
+  changeType(database: string, field: string, type: string, language: string, states: Option[] = []): { lost: number; revert: Revert } {
     const page = this.requireDatabase(database);
     const fields = readFields(page.fields);
     const raw = fields.find(({ id }) => id === field);
@@ -266,6 +272,16 @@ export class Commands {
     const rest = { id: _id, name };
     const keeps = hasOptions(raw);
     const added = keeps ? [...options] : [];
+    if (type === "status" && !added.some(({ done }) => done)) {
+      if (!added.length) added.push(...states);
+      else {
+        // Eldeki seçenekler kalır ama biri "bitti" sayılmalı; yoksa ilerleme ve tekrar çalışmaz.
+        const ready = states.find(({ done }) => done);
+        const same = ready ? added.findIndex(({ name }) => fold(name) === fold(ready.name)) : -1;
+        if (same >= 0) added[same] = { ...added[same]!, done: true };
+        else if (ready) added.push(ready);
+      }
+    }
     const next: Field = { ...rest, type, options: added };
     let lost = 0;
     const changes: Changes = [];

@@ -21,6 +21,10 @@ describe("kart çıkarma", () => {
   it("kavram ile anlamı; adres ve saat kart değildir", () => {
     expect(pairs([block("bullet", "Elma: Meyve"), block("text", "https://ornek.com"), block("text", "Buluşma 15:00"), block("text", "Boş:")])).toEqual([["Elma", "Meyve"]]);
   });
+  it("aynı satırdaki soru ile cevap ve boşluklu ayırıcılar", () => {
+    const lines = ["Ay nedir? Uydu", "Atom - yapı taşı", "su = H2O", "dog → köpek", "e-posta 3-4", "Geldin mi? Gittin mi?"];
+    expect(pairs(lines.map((line) => block("text", line)))).toEqual([["Ay nedir?", "Uydu"], ["Atom", "yapı taşı"], ["su", "H2O"], ["dog", "köpek"]]);
+  });
   it("açılır blok ve iki sütunlu tablo", () => {
     const table = (rows: string[][]) => block("table", "", { table: { columns: [], headerRows: 1, rows: rows.map((cells) => cells.map((text) => ({ content: [{ text }] }))) } });
     expect(
@@ -91,6 +95,11 @@ describe("odak sayacı", () => {
     const seen = [];
     for (let i = 0; i < 8; i++) seen.push((timer = nextPhase(timer, 0)).phase);
     expect(seen).toEqual(["rest", "work", "rest", "work", "rest", "work", "long", "work"]);
+  });
+  it("aradan sonra çalışma başlatılmayı bekler", () => {
+    const rest = nextPhase(startTimer(0), 0);
+    expect(rest.ends).toBeDefined();
+    expect(nextPhase(rest, 0)).toMatchObject({ phase: "work", ends: undefined, left: 25 * 60_000 });
   });
   it("durdurulunca süre işlemez", () => {
     const paused = toggleTimer(startTimer(0), 60_000);

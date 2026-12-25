@@ -7,6 +7,7 @@ import type { ExportKind } from "../export/save";
 import type { Language, Translate } from "../i18n";
 import type { Brought } from "../import/save";
 import type { Notes } from "../notes/notes";
+import type { PresentControl } from "../present/Present";
 import type { Books } from "../sheet/book";
 import type { backend } from "../store/backend";
 import type { Json, Page } from "../store/types";
@@ -32,6 +33,8 @@ export interface Tools {
   shell: {
     open: (page: string, block?: string) => void;
     present: (page: string) => void;
+    /** Açık sunumu yönetir; sunum yoksa `false`. */
+    control: (asked: PresentControl) => boolean;
     /** Dosyayı İndirilenler'e yazar ve yerini döndürür. */
     save: (page: string, kind: ExportKind) => Promise<string>;
     /** Bilgisayardaki dosyayı okur; gizli ve sistem klasörleri kapalıdır. */

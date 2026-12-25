@@ -8,7 +8,7 @@ import { SettingRow, Switch } from "../ui/Controls";
 import { Layer } from "../ui/Layer";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import type { Routines } from "./routines";
-import { addRoutine, BRAIN_TIMES, changeRoutine, type Draft, EVERY_DAY, MOST_ROUTINES, READIES, readBrain, readRoutines, readyDraft, type Routine, weekDays, writeBrain, writeRoutines } from "./schedule";
+import { addRoutine, BRAIN_TIMES, changeRoutine, type Draft, EVERY_DAY, MOST_ROUTINES, READIES, readBrain, readRoutines, readyDraft, type Routine, TODAY, weekDays, writeBrain, writeRoutines } from "./schedule";
 
 interface Props {
   space: Workspace;
@@ -143,7 +143,8 @@ function RoutineForm({ space, language, draft, onSave, onClose }: { space: Works
   const [prompt, setPrompt] = useState(draft.prompt);
   const [days, setDays] = useState(draft.days);
   const [time, setTime] = useState(draft.time);
-  const [page, setPage] = useState(draft.page && space.isLive(draft.page) ? draft.page : "");
+  const [page, setPage] = useState(draft.page && (draft.page === TODAY || space.isLive(draft.page)) ? draft.page : "");
+  const [end, setEnd] = useState(!!draft.end);
   const places = space
     .livePages()
     .filter(({ id, kind, template, parent }) => kind === "page" && !template && (parent === null || id === page))
@@ -155,7 +156,7 @@ function RoutineForm({ space, language, draft, onSave, onClose }: { space: Works
         onSubmit={(event) => {
           event.preventDefault();
           if (!whole) return;
-          onSave({ name: name.trim(), prompt: prompt.trim(), days, time, page: page || undefined });
+          onSave({ name: name.trim(), prompt: prompt.trim(), days, time, page: page || undefined, end: (page && page !== TODAY && end) || undefined });
           onClose();
         }}
       >
@@ -186,6 +187,7 @@ function RoutineForm({ space, language, draft, onSave, onClose }: { space: Works
             <span>{t("routine.place")}</span>
             <select className="select" value={page} onChange={({ target }) => setPage(target.value)}>
               <option value="">{t("routine.ownPage")}</option>
+              <option value={TODAY}>{t("routine.today")}</option>
               {places.map(({ id, title }) => (
                 <option key={id} value={id}>
                   {title || t("page.untitled")}
@@ -194,6 +196,12 @@ function RoutineForm({ space, language, draft, onSave, onClose }: { space: Works
             </select>
           </label>
         </div>
+        {page && page !== TODAY && (
+          <label className="routine-end">
+            <input type="checkbox" checked={end} onChange={({ target }) => setEnd(target.checked)} />
+            <span>{t("routine.end")}</span>
+          </label>
+        )}
         <div className="actions">
           <button type="button" className="button" onClick={onClose}>
             {t("dialog.cancel")}

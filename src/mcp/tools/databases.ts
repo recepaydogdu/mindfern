@@ -1,7 +1,7 @@
 import { isComputed, resolveFields, rowsOf, sourcesOf } from "../../database/compute";
 import { starter } from "../../database/DatabaseView";
 import { compile, FormulaError, FUNCTION_NAMES, type Source, toShown, toStored } from "../../database/formula";
-import { groundsOf, newField } from "../../database/menus";
+import { groundsOf, newField, statusOptions } from "../../database/menus";
 import {
   CHARTS,
   DATABASE,
@@ -68,7 +68,7 @@ const FILTERS = {
   description:
     'Conditions such as {"field": "Status", "op": "is", "value": ["To do"]}. field is a field name or "title". Operators: ' +
     "text and title: contains, notContains, is, isNot, starts, ends. number: is, isNot, gt, lt, gte, lte. select, status: is, isNot (one option or a list, any of them matches). multi, person, relation: contains, notContains (one or a list). " +
-    "check: is (true or false). date: is, before, after, until (on or before), since (on or after) with a day such as 2026-12-25, and today, thisWeek, thisMonth, late without a value. All except check also have empty and notEmpty, without a value.",
+    "check: is (true or false). date: is, before, after, until (on or before), since (on or after) with a day such as 2026-12-25, and today, past, future, thisWeek, thisMonth, late without a value. All except check also have empty and notEmpty, without a value.",
   items: { type: "object", properties: { field: { type: "string" }, op: { type: "string" }, value: {} }, required: ["field", "op"] },
 } as const satisfies Schema;
 const MATCH = { type: "string", enum: ["all", "any"], description: "Whether all conditions must be true or any one of them. Default all." } as const;
@@ -684,7 +684,7 @@ function planView(tools: Tools, args: ViewSpec): { database: Page; fields: Field
   }
   const grounds = groundsOf(next.type, fields);
   if (grounds) {
-    if (!grounds.length) throw new ToolError(`A ${next.type} view needs a ${next.type === "board" ? "status or select" : next.type === "chart" ? "groupable" : "date"} field. Add one with add_property first.`);
+    if (!grounds.length) throw new ToolError(`A ${next.type} view needs a ${next.type === "board" ? "status, select, multi, person or check" : next.type === "chart" ? "groupable" : "date"} field. Add one with add_property first.`);
     if (args.by !== undefined) next.by = fieldOf(grounds, args.by).id;
     else if (!grounds.some(({ id }) => id === next.by)) next.by = grounds[0]!.id;
   } else if (args.by !== undefined) throw new ToolError(`by is only for board, calendar, timeline and chart views. Use group for a ${next.type}.`);
@@ -1078,7 +1078,7 @@ export const databaseTools = [
       const dropped = new Set(gone.map((option) => option.id));
       const used = dropped.size ? rowsOf(space, id).filter((row) => [valueOf(row, raw) ?? []].flat().some((each) => dropped.has(each as string))).length : 0;
       const { result: lost, undo } = tracked(tools, () => {
-        const { lost } = turned ? commands.changeType(id, raw.id, field.type, language) : { lost: 0 };
+        const { lost } = turned ? commands.changeType(id, raw.id, field.type, language, statusOptions(tools.t)) : { lost: 0 };
         commands.setFields(id, (all) =>
           all.map((each) => {
             if (each.id !== raw.id) return each;
@@ -1299,7 +1299,7 @@ export const databaseTools = [
         match: MATCH,
         sorts: SORTS,
         hidden: { type: "array", items: { type: "string" }, description: "Names of the fields not shown in this view." },
-        by: { type: "string", description: "Board: the status or select field that makes the columns. Calendar and timeline: the date field. Chart: the field that makes the parts." },
+        by: { type: "string", description: "Board: the status, select, multi, person or check field that makes the columns. Calendar and timeline: the date field (a calendar can also use the created field). Chart: the field that makes the parts." },
         group: { type: "string", description: 'Field that divides the rows into sections. "" removes it. Not for boards.' },
         split: { type: "string", description: 'Second field to divide by. "" removes it.' },
         sums: { type: "object", additionalProperties: true, description: `Calculation under a table column, by field name: {"Price": "sum"}. Known: ${SUMMARIES.join(", ")}.` },

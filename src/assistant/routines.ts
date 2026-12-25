@@ -5,7 +5,7 @@ import { contentOf, nameOf, putText, type Tools } from "../mcp/tool";
 import { TOOLS } from "../mcp/tools";
 import type { Json } from "../store/types";
 import { type Assistant, asProblem, type Problem, Stopper } from "./chat";
-import { BRAIN_TIMES, changeRoutine, EVERY_DAY, isDue, readBrain, readRoutines, writeBrain } from "./schedule";
+import { BRAIN_TIMES, changeRoutine, EVERY_DAY, isDue, readBrain, readRoutines, TODAY, writeBrain } from "./schedule";
 
 const RESULT = [
   "This runs on a schedule while the user may be away. Do the task and return only the text to be saved in their notes, as simple Markdown: no greeting, no questions, no title line.",
@@ -22,6 +22,8 @@ const BRAIN_TASK = [
 const BRAIN_PAGES = 12;
 
 interface Needs extends Tools {
+  /** Günün sayfası; yoksa oluşturulur. */
+  today: () => Promise<string>;
   assistant: Assistant;
   /** İş bitince haber verir. */
   done: (name: string, page: string) => void;
@@ -98,12 +100,20 @@ export class Routines {
       const { assistant, commands, language, newLook } = given;
       const words = await assistant.work(`${RESULT}\n\nTask: ${routine.prompt}`, this.readers(), stopper);
       const now = readRoutines(space).find((each) => each.id === id) ?? routine;
+      const title = new Date().toLocaleString(language, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      const goal = now.page === TODAY ? await given.today() : now.end ? now.page : undefined;
+      // Kilitli ya da silinmiş sayfaya yazılmaz; sonuç kendi sayfasına gider.
+      if (goal && space.isLive(goal) && space.page(goal)!.kind === "page" && !space.page(goal)!.locked) {
+        const { blocks } = await contentOf(given, goal);
+        const heading: StoredBlock = { id: crypto.randomUUID(), type: "heading", props: { level: 3 }, content: [{ text: now.page === TODAY ? now.name : `${now.name}, ${title}` }] };
+        await putText(given, goal, { v: 1, blocks: [...blocks, heading, ...blocksFrom(given, words)] });
+        return goal;
+      }
       let home = now.page && space.isLive(now.page) && space.page(now.page)!.kind === "page" ? now.page : undefined;
       if (!home) {
         home = commands.createPage({ title: now.name, ...newLook() });
-        changeRoutine(space, id, { page: home });
+        if (now.page !== TODAY) changeRoutine(space, id, { page: home, end: undefined });
       }
-      const title = new Date().toLocaleString(language, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
       const page = commands.createPage({ parent: home, title, ...newLook() });
       space.putContent(page, { v: 1, blocks: blocksFrom(given, words) } satisfies StoredContent as unknown as Json);
       return page;
@@ -141,18 +151,22 @@ export class Routines {
       if (known && !changed.length) return known;
       const most = assistant.roomFor(changed.length + 1);
       const read = async (id: string) => (await assistant.readPage(space.page(id)!)).slice(0, most);
+      // Ayracın üstü kullanıcınındır; modele gösterilir ama değiştirilmez.
+      const { blocks: old } = known ? await contentOf(given, known) : { blocks: [{ id: crypto.randomUUID(), type: "text", content: [{ text: t("brain.own") }] }, { id: crypto.randomUUID(), type: "divider" }] as StoredBlock[] };
+      const own = old.slice(0, old.findIndex(({ type }) => type === "divider") + 1);
       const parts = [`The page now:\n"""\n${known ? await read(known) : "(empty)"}\n"""`];
+      if (own.length) parts.push("Everything above the first divider on the page is written by the user and stays by itself. Return only what comes below that divider.");
       for (const page of changed) parts.push(`Note "${nameOf(given, page)}":\n"""\n${await read(page.id)}\n"""`);
       const words = await assistant.write(BRAIN_TASK, parts.join("\n\n"), stopper);
-      const blocks: StoredBlock[] = blocksFrom(given, words);
+      // Modelin çizdiği ayraç, sonrakinde kullanıcının sanılmasın.
+      const blocks: StoredBlock[] = blocksFrom(given, words).filter(({ type }) => type !== "divider");
       let page = known;
       if (!page) {
         page = commands.createPage({ title: given.t("brain.title"), icon: { emoji: "🧠" }, ...newLook() });
         writeBrain(space, { page });
       }
       if (space.page(page)!.locked) return page;
-      const { blocks: old } = await contentOf(given, page);
-      if (old.length || blocks.length) await putText(given, page, { v: 1, blocks });
+      await putText(given, page, { v: 1, blocks: [...own, ...blocks] });
       return page;
     });
   }

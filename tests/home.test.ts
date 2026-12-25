@@ -5,7 +5,8 @@ import { type DateValue, newView, readFields, valueOf } from "../src/database/mo
 import { newField } from "../src/database/menus";
 import { Documents } from "../src/editor/documents";
 import type { StoredContent } from "../src/editor/format";
-import { ACTIVITY, logActivity, readActivity, readWeek, weekDays } from "../src/home/activity";
+import { lastSeen } from "../src/shell/places";
+import { ACTIVITY, logActivity, pagesMade, readActivity, readWeek, weekDays } from "../src/home/activity";
 import { nextExam, planDay, readItems, upcoming, waiting } from "../src/home/agenda";
 import { Capture, DAILY_PARENT, homesOf } from "../src/home/capture";
 import { translate, type Translate } from "../src/i18n";
@@ -24,6 +25,22 @@ function open() {
 }
 const text = async (space: Workspace, id: string) =>
   ((await space.content(id)) as unknown as StoredContent | null)?.blocks.map(({ content }) => (content as { text: string }[] | undefined)?.map((each) => each.text).join("") ?? "");
+
+describe("son sayfalar", () => {
+  it("son açılanlar yetmezse son düzenlenenlerle tamamlanır; satır ve şablon girmez", () => {
+    const { space, commands } = open();
+    const [a, b, c] = ["A", "B", "C"].map((title) => commands.createPage({ title })) as [string, string, string];
+    const base = commands.createDatabase({ title: "D", fields: [], views: [] });
+    commands.addRow(base, { title: "Satır" });
+    space.putSetting("recent", [b]);
+    expect(lastSeen(space, 9).map(({ id }) => id).sort()).toEqual([a, b, c, base].sort());
+    expect(lastSeen(space, 2)[0]!.id).toBe(b);
+    const today = new Date();
+    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    expect(pagesMade(space, day, day)).toHaveLength(4);
+    expect(pagesMade(space, "2020-01-01", "2020-01-07")).toEqual([]);
+  });
+});
 
 describe("hızlı not", () => {
   it("“yarın 15:00” doğru güne ve saate düşer", async () => {

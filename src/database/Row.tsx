@@ -1,12 +1,13 @@
-import { Plus } from "@phosphor-icons/react";
+import { ArrowBendLeftUp, Plus } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useTranslate } from "../i18n";
 import type { Page } from "../store/types";
 import type { Anchor } from "../ui/Menu";
-import { resolveFields } from "./compute";
+import { PLAIN_TYPING } from "../ui/plain";
+import { resolveFields, rowsOf } from "./compute";
 import { useDatabase } from "./host";
 import { AddFieldMenu, anchorOf, FieldMenu } from "./menus";
-import { DATABASE, type Field, valueOf } from "./model";
+import { DATABASE, type Field, isDone, underOf, valueOf } from "./model";
 import { FieldIcon, originOf } from "./parts";
 import { isFixed, isTyped, TypedCell, ValuePopover, ValueView } from "./cells";
 
@@ -85,9 +86,82 @@ export function RowFields({ row, editable }: { row: Page; editable: boolean }) {
           <span>{t("field.add")}</span>
         </button>
       )}
+      <Subtasks row={row} database={database.id} fields={fields} editable={editable} />
       {edited && editing?.anchor && <ValuePopover row={row} field={edited} anchor={editing.anchor} onClose={() => setEditing(undefined)} />}
       {shaped && <FieldMenu database={database} field={shaped} anchor={menu!.anchor} onClose={() => setMenu(undefined)} />}
       {menu && !menu.field && <AddFieldMenu database={database.id} anchor={menu.anchor} onClose={() => setMenu(undefined)} />}
     </section>
+  );
+}
+
+/** Satırın üst görevi ve alt görevleri; yenisi yazılıp Enter'a basılınca eklenir. */
+function Subtasks({ row, database, fields, editable }: { row: Page; database: string; fields: Field[]; editable: boolean }) {
+  const t = useTranslate();
+  const { space, commands, peek } = useDatabase();
+  const [title, setTitle] = useState("");
+  const above = space.page(underOf(row) ?? "");
+  const tasks = rowsOf(space, database).filter((each) => underOf(each) === row.id);
+  const done = tasks.filter((each) => isDone(each, fields)).length;
+  if (!above && !tasks.length && !editable) return null;
+  const add = () => {
+    if (!title.trim()) return;
+    const status = fields.find(({ type }) => type === "status");
+    const first = status?.options?.find((option) => !option.done);
+    commands.addRow(database, { title: title.trim(), under: row.id, ...(first && { values: { [status!.id]: first.id } }) });
+    setTitle("");
+  };
+  return (
+    <div className="subtasks">
+      {above && above.trashed_at === null && (
+        <button type="button" className="subtask-above" onClick={() => peek(above.id)}>
+          <ArrowBendLeftUp aria-hidden />
+          <span className="quiet">{t("row.above")}</span>
+          {above.title || t("page.untitled")}
+        </button>
+      )}
+      <h3>
+        {t("row.subtasks")}
+        {tasks.length > 0 && (
+          <small className="chip" title={t("row.progress", { all: String(tasks.length), done: String(done) })}>
+            {done}/{tasks.length}
+          </small>
+        )}
+      </h3>
+      {tasks.length > 0 && (
+        <ul>
+          {tasks.map((task) => {
+            const ticked = isDone(task, fields);
+            const name = task.title || t("page.untitled");
+            return (
+              <li key={task.id}>
+                {ticked !== undefined && (
+                  <input type="checkbox" className="tick" aria-label={t("row.done", { name })} checked={ticked} disabled={!editable || task.locked} onChange={(event) => commands.setDone(task.id, event.target.checked)} />
+                )}
+                <button type="button" data-done={ticked ? "" : undefined} onClick={() => peek(task.id)}>
+                  {name}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {editable && (
+        <label>
+          <Plus aria-hidden />
+          <input
+            {...PLAIN_TYPING}
+            aria-label={t("row.addUnder")}
+            placeholder={t("row.addUnder")}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              add();
+            }}
+          />
+        </label>
+      )}
+    </div>
   );
 }

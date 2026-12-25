@@ -1863,6 +1863,16 @@ kbd {
 .trash-name {
   flex: 1;
   min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.trash-name:hover > span {
+  text-decoration: underline;
 }
 
 .trash-name > * {

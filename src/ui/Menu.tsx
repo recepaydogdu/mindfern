@@ -16,6 +16,8 @@ export type MenuItem =
       danger?: boolean;
       /** Verilirse satır açılıp kapanan bir seçenektir. */
       checked?: boolean;
+      /** Basılınca menü açık kalır; art arda birkaç seçenek değiştirilebilir. */
+      stay?: boolean;
       run: () => void;
     }
   | "-";
@@ -120,7 +122,7 @@ export function Menu({ label, items, anchor, footer, searchable = false, wide = 
                 className={item.danger ? "menu-row danger" : "menu-row"}
                 data-autofocus={!searchable && i === 0 ? "" : undefined}
                 onClick={() => {
-                  onClose();
+                  if (!item.stay) onClose();
                   item.run();
                 }}
               >

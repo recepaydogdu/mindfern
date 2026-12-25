@@ -39,7 +39,7 @@ export interface EditorHost {
   /** Bağlanabilecek sayfalar, en son açılan önce. */
   linkable: () => Page[];
   /** Açık sayfanın altında yeni sayfa açar ve kimliğini döndürür. */
-  createPage: (title: string) => string;
+  createPage: (title: string, beside?: boolean) => string;
   /** Açık sayfanın altında, istenen görünümle açılan bir veritabanı kurar. */
   createDatabase: (view: "table" | "board" | "calendar") => string;
   /** Açık sayfanın altında boş bir tahta açar. */

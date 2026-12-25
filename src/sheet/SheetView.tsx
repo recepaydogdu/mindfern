@@ -104,6 +104,11 @@ export function SheetView({ page, book, language, notify }: Props) {
     else if (end + SIDE > element.scrollLeft + element.clientWidth) element.scrollLeft = end + SIDE - element.clientWidth;
   };
   const inside = ({ row, col }: Spot): Spot => ({ row: Math.max(0, Math.min(sheet.rows - 1, row)), col: Math.max(0, Math.min(sheet.cols - 1, col)) });
+  const awaited = useRef<Spot>(undefined);
+  useLayoutEffect(() => {
+    if (awaited.current) reveal(awaited.current);
+    awaited.current = undefined;
+  });
   const go = (spot: Spot, extend = false) => {
     const next = inside(spot);
     book.choose(extend ? choice.from : next, next);
@@ -183,12 +188,21 @@ export function SheetView({ page, book, language, notify }: Props) {
     const text = `${editing.text.slice(0, caret.name.at)}${found.name}${rest.startsWith("(") ? "" : "("}${rest}`;
     write(text, caret.name.at + found.name.length + 1);
   };
-  const insertFunction = (name: string) => {
+  /** Hücrenin üstündeki, yoksa solundaki bitişik sayılar. */
+  const numbersBeside = (): string => {
+    const isNumber = (row: number, col: number) => row >= 0 && col >= 0 && typeof calc.value(sheet, row, col) === "number";
+    let { row: top, col: left } = at;
+    while (isNumber(top - 1, at.col)) top--;
+    if (top < at.row) return areaRef(areaOf({ row: top, col: at.col }, { row: at.row - 1, col: at.col }));
+    while (isNumber(at.row, left - 1)) left--;
+    return left < at.col ? areaRef(areaOf({ row: at.row, col: left }, { row: at.row, col: at.col - 1 })) : "";
+  };
+  const insertFunction = (name: string, inside = "") => {
     const now = draft.current;
     const base = now?.text.startsWith("=") ? now.text : "=";
     const where = now?.text.startsWith("=") ? now.caret : 1;
     const from = now ? (caretIn(base, where).name?.at ?? where) : where;
-    setEditing({ spot: now?.spot ?? at, quick: false, text: `${base.slice(0, from)}${name}(${base.slice(where)}`, caret: from + name.length + 1 });
+    setEditing({ spot: now?.spot ?? at, quick: false, text: `${base.slice(0, from)}${name}(${inside}${inside && ")"}${base.slice(where)}`, caret: from + name.length + 1 + inside.length });
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
   };
 
@@ -567,7 +581,14 @@ export function SheetView({ page, book, language, notify }: Props) {
   };
   const travel = (text: string) => {
     const wanted = readArea(text);
-    if (!wanted || wanted.bottom >= sheet.rows || wanted.right >= sheet.cols) return notify(t("sheet.noPlace"));
+    // Tablonun dışındaki adrese gidilince tablo oraya kadar büyür.
+    let sheets: Sheet[] | undefined = [...book.sheets];
+    const [down, across] = wanted ? [wanted.bottom + 1 - sheet.rows, wanted.right + 1 - sheet.cols] : [0, 0];
+    if (wanted && down > 0) sheets = resize(sheets, sheet.id, "row", sheet.rows, down);
+    if (sheets && across > 0) sheets = resize(sheets, sheet.id, "col", sheet.cols, across);
+    if (!wanted || !sheets || (!editable && (down > 0 || across > 0))) return notify(t("sheet.noPlace"));
+    // Yeni satır ve sütunlar çizilmeden oraya kaydırılamaz.
+    if (down > 0 || across > 0) (book.change(sheets), (awaited.current = { row: wanted.top, col: wanted.left }));
     const next: Choice = { from: { row: wanted.top, col: wanted.left }, to: { row: wanted.bottom, col: wanted.right } };
     book.choose(next.from, next.to);
     reveal(next.from);
@@ -855,7 +876,7 @@ export function SheetView({ page, book, language, notify }: Props) {
             label: functionName(fn, language),
             detail: t(`sheet.fn.${fn.en}` as MessageKey),
             words: fold(`${fn.en} ${t(`sheet.fn.${fn.en}` as MessageKey)}`),
-            run: () => insertFunction(functionName(fn, language)),
+            run: () => insertFunction(functionName(fn, language), !editing && ["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(fn.en) ? numbersBeside() : ""),
           }))} />
       )}
       {(panel?.name === "color" || panel?.name === "fill") && (

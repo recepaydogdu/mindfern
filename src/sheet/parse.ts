@@ -81,6 +81,11 @@ export function tokenize(source: string): Token[] {
       const quoted = sheet?.startsWith("'") ? sheet.slice(1, -1).replaceAll("''", "'") : sheet;
       if (!from || (last !== undefined && !to)) push({ type: "error", code: "#REF!" }, text.length);
       else push({ type: "ref", ref: { ...(quoted !== undefined && { sheet: quoted }), from, ...(to && { to }) } }, text.length);
+    } else if (/^[“”]/.test(rest)) {
+      // macOS'in kıvırdığı tırnaklar da yazıyı çevreler.
+      const text = /^[“”]([^“”"]*)[“”"]/.exec(rest);
+      if (!text) throw new SyntaxProblem("Tırnak kapanmamış");
+      push({ type: "string", value: text[1]! }, text[0].length);
     } else if (number) push({ type: "number", value: Number(number[0].replace(",", ".")) }, number[0].length);
     else if (name) push({ type: "name", name: name[0] }, name[0].length);
     else if (rest[0] === '"') {

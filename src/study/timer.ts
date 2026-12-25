@@ -20,9 +20,9 @@ export const leftOf = (timer: Timer, now: number) => (timer.ends === undefined ?
 export const toggleTimer = (timer: Timer, now: number): Timer =>
   timer.ends === undefined ? { ...timer, ends: now + timer.left } : { ...timer, ends: undefined, left: leftOf(timer, now) };
 
-/** Sıradaki bölüm; dört çalışmada bir ara uzundur. */
+/** Sıradaki bölüm; dört çalışmada bir ara uzundur. Aradan sonra çalışma, sen başlatana dek bekler. */
 export function nextPhase({ phase, done }: Timer, now: number): Timer {
-  if (phase !== "work") return begin("work", done, now);
+  if (phase !== "work") return { ...begin("work", done, now), ends: undefined };
   return begin((done + 1) % ROUNDS === 0 ? "long" : "rest", done + 1, now);
 }
 

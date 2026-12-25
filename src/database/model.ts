@@ -122,6 +122,8 @@ export interface View {
   note?: string;
   /** `false` ise bağlı takvimlerin etkinlikleri bu takvimde görünmez. */
   events?: false;
+  /** `false` ise panonun ve galerinin kartlarında kapak görünmez. */
+  covers?: false;
 }
 export const SCALES = ["week", "month", "quarter"] as const;
 export type Scale = (typeof SCALES)[number];
@@ -233,6 +235,7 @@ export const readViews = cached((value): View[] =>
       of: text(view.of) || undefined,
       note: text(view.note) || undefined,
       events: view.events === false ? false : undefined,
+      covers: view.covers === false ? false : undefined,
     })),
 );
 

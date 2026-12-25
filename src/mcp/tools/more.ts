@@ -9,7 +9,7 @@ import { SHEET } from "../../sheet/model";
 import type { Json } from "../../store/types";
 import { buildTemplate, LIBRARY } from "../../templates/library";
 import { seedOf } from "../../templates/seed";
-import { choosePaper, currentPaper, type InkId, INKS, type PaperId, PAPERS, readLook } from "../../theme/look";
+import { CHOICES, choosePaper, currentPaper, type InkId, INKS, type PaperId, PAPERS, readLook } from "../../theme/look";
 import { type ModeChoice, readMode } from "../../theme/mode";
 import { ToolError } from "../schema";
 import { lineOf } from "../text";
@@ -257,12 +257,28 @@ export const moreTools = [
     },
   }),
 
-  tool<{ page_id: string }>({
+  tool<{ page_id?: string; action?: "start" | "next" | "previous" | "go" | "auto" | "stop"; slide?: number; seconds?: number }>({
     name: "present",
     group: "read",
-    description: "Start a full-screen presentation of a text page on the user's screen. Only when the user asks for it.",
-    input: { type: "object", properties: { page_id: PAGE_ID }, required: ["page_id"] },
-    run: ({ page_id }, tools) => {
+    description: "Start a full-screen presentation of a text page on the user's screen, or control the one that is open. Only when the user asks for it.",
+    input: {
+      type: "object",
+      properties: {
+        page_id: { ...PAGE_ID, description: "For start: the page to present." },
+        action: { type: "string", enum: ["start", "next", "previous", "go", "auto", "stop"], description: "Default: start." },
+        slide: { type: "integer", minimum: 0, description: "For go: slide number; 0 is the cover." },
+        seconds: { type: "integer", minimum: 0, maximum: 60, description: "For auto: seconds per slide; 0 turns it off." },
+      },
+    },
+    run: ({ page_id, action = "start", slide, seconds }, tools) => {
+      if (action !== "start") {
+        if (action === "go" && slide === undefined) throw new ToolError("go needs slide.");
+        if (action === "auto" && seconds === undefined) throw new ToolError("auto needs seconds.");
+        const asked = { next: { by: 1 }, previous: { by: -1 }, go: { to: slide }, auto: { seconds }, stop: { stop: true as const } }[action];
+        if (!tools.shell.control(asked)) throw new ToolError("No presentation is open.");
+        return { text: "Done." };
+      }
+      if (page_id === undefined) throw new ToolError("start needs page_id.");
       const page = livePage(tools, page_id);
       if (page.kind !== "page") throw new ToolError("Only text pages can be presented.");
       tools.shell.present(page.id);
@@ -270,14 +286,14 @@ export const moreTools = [
     },
   }),
 
-  tool<{ mode?: ModeChoice; paper?: PaperId; accent?: InkId }>({
+  tool<{ mode?: ModeChoice; paper?: PaperId; accent?: InkId; text_size?: (typeof CHOICES)["size"][number] }>({
     name: "change_look",
     group: "edit",
-    description: "Change how Mindfern looks: light or dark, paper theme and accent color. Only when the user asks for it.",
-    input: { type: "object", properties: { mode: { type: "string", enum: ["light", "dark", "system"] }, paper: { type: "string", enum: PAPERS.map(({ id }) => id) }, accent: { type: "string", enum: INKS } } },
-    about: ({ mode, paper, accent }, tools) => ({ title: tools.t("did.look"), detail: [mode, paper, accent].filter(Boolean).join(", ") || undefined }),
-    run: ({ mode, paper, accent }, { space }) => {
-      if (!mode && !paper && !accent) throw new ToolError("Nothing to change. Give mode, paper or accent.");
+    description: "Change how Mindfern looks: light or dark, paper theme, accent color and text size. Only when the user asks for it.",
+    input: { type: "object", properties: { mode: { type: "string", enum: ["light", "dark", "system"] }, paper: { type: "string", enum: PAPERS.map(({ id }) => id) }, accent: { type: "string", enum: INKS }, text_size: { type: "string", enum: CHOICES.size } } },
+    about: ({ mode, paper, accent, text_size }, tools) => ({ title: tools.t("did.look"), detail: [mode, paper, accent, text_size].filter(Boolean).join(", ") || undefined }),
+    run: ({ mode, paper, accent, text_size }, { space }) => {
+      if (!mode && !paper && !accent && !text_size) throw new ToolError("Nothing to change. Give mode, paper, accent or text_size.");
       const before = { mode: readMode(space.setting("mode")), look: readLook(space.setting("look")) };
       const now = document.documentElement.dataset.mode === "dark" ? "dark" : "light";
       const chosen = paper ? choosePaper(before.look, mode ?? before.mode, now, paper) : { look: before.look, mode: mode ?? before.mode };
@@ -285,8 +301,8 @@ export const moreTools = [
         space.putSetting("mode", next.mode);
         space.putSetting("look", next.look as unknown as NonNullable<Json>);
       };
-      put({ mode: chosen.mode, look: { ...before.look, ...chosen.look, ...(accent && { ink: accent }) } });
-      const said = ({ mode: one, look }: typeof before) => `mode ${one}, paper ${currentPaper(look, one === "system" ? now : one)}, accent ${look.ink ?? "default"}`;
+      put({ mode: chosen.mode, look: { ...before.look, ...chosen.look, ...(accent && { ink: accent }), ...(text_size && { size: text_size }) } });
+      const said = ({ mode: one, look }: typeof before) => `mode ${one}, paper ${currentPaper(look, one === "system" ? now : one)}, accent ${look.ink ?? "default"}, text size ${look.size}`;
       return { text: `Changed. Now: ${said({ mode: readMode(space.setting("mode")), look: readLook(space.setting("look")) })}. Before: ${said(before)}.`, undo: () => put(before) };
     },
   }),

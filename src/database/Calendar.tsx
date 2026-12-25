@@ -12,7 +12,7 @@ import { monthDays, weekdayNames } from "./DatePicker";
 import { monthName, moveMonth } from "./month";
 import { useDatabase } from "./host";
 import { anchorOf, groundOf } from "./menus";
-import { type DateValue, isLate, valueOf } from "./model";
+import { type DateValue, type Field, isLate, valueOf } from "./model";
 import { Ghost, useDrag } from "./parts";
 import type { ViewProps } from "./Table";
 import { momentId, timeLabel } from "./values";
@@ -25,6 +25,12 @@ export function moveTo(value: DateValue, day: string): DateValue {
   const shift = Math.round((dayDate(day).getTime() - dayDate(value.start.slice(0, 10)).getTime()) / 86_400_000);
   const move = (moment: string) => dayId(addDays(dayDate(moment.slice(0, 10)), shift)) + moment.slice(10);
   return { ...value, start: move(value.start), ...(value.end && { end: move(value.end) }) };
+}
+
+/** Satırın takvimdeki günleri; oluşturulma günü değiştirilemez, yalnız gösterilir. */
+function dayOf(row: Page, by: Field): DateValue | undefined {
+  const value = valueOf(row, by);
+  return typeof value === "number" ? { start: momentId(value) } : (value as DateValue | undefined);
 }
 
 export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps) {
@@ -42,7 +48,7 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
   const onDay = useMemo(() => {
     const found = new Map<string, Page[]>(days.map((day) => [day, []]));
     for (const row of rows) {
-      const value = valueOf(row, by) as DateValue | undefined;
+      const value = dayOf(row, by);
       if (!value) continue;
       const end = (value.end ?? value.start).slice(0, 10);
       let day = value.start.slice(0, 10);
@@ -50,7 +56,7 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
       for (day = day < first ? first : day; day <= end && day <= last; day = dayId(addDays(dayDate(day), 1))) found.get(day)!.push(row);
     }
     // Saati olanlar saatine göre; olmayanlar başta.
-    const clock = (row: Page) => (valueOf(row, by) as DateValue).start.slice(11);
+    const clock = (row: Page) => dayOf(row, by)!.start.slice(11);
     if (!view.sorts.length) for (const list of found.values()) list.sort((a, b) => clock(a).localeCompare(clock(b)));
     return found;
   }, [rows, days, by, first, last, view.sorts]);
@@ -83,7 +89,7 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
   );
   const now = momentId(Date.now());
   const item = (row: Page, day: string, onOpen?: () => void) => {
-    const clock = (valueOf(row, by) as DateValue).start.split("T")[1];
+    const clock = (by.type === "created" ? "" : dayOf(row, by)!.start.split("T")[1]);
     return (
       <button
         key={row.id}
@@ -94,7 +100,7 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
         data-moving={drag?.id === row.id ? "" : undefined}
         title={row.title || t("page.untitled")}
         onPointerDown={(event) => {
-          if (!editable || row.locked || onOpen || by.compute) return;
+          if (!editable || row.locked || onOpen || by.compute || by.type === "created") return;
           grabbed.current = day;
           start(event, row.id);
         }}
@@ -166,7 +172,7 @@ export function CalendarView({ view, fields, rows, editable, onAdd }: ViewProps)
             >
               <header>
                 <span>{Number(day.slice(8))}</span>
-                {editable && !by.compute && (
+                {editable && !by.compute && by.type !== "created" && (
                   <button
                     type="button"
                     className="icon-button"

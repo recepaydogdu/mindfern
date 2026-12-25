@@ -107,6 +107,8 @@ export function StudyView({ space, page, assistant, onAdd, onClose }: Props) {
 
   const at = stage.name === "cards" ? stage.total - stage.queue.length : stage.name === "test" ? stage.at + (stage.picked === undefined ? 0 : 1) : undefined;
   const total = stage.name === "cards" ? stage.total : stage.name === "test" ? stage.questions.length : 0;
+  /** Önceki turlarda bilinemeyip henüz öğrenilmemiş kartlar. */
+  const missed = cards?.filter(({ id }) => progress[id]?.[0] === 0) ?? [];
   const percent = cards ? learned(cards, progress) : 0;
 
   return (
@@ -146,6 +148,12 @@ export function StudyView({ space, page, assistant, onAdd, onClose }: Props) {
                   <Exam aria-hidden />
                   {t("study.test")}
                 </button>
+                {missed.length > 0 && (
+                  <button type="button" className="button" onClick={() => study(missed)}>
+                    <Repeat aria-hidden />
+                    {t("study.wrong", { count: String(missed.length) })}
+                  </button>
+                )}
               </div>
               {!canTest(cards) && <small>{t("study.testNeeds")}</small>}
             </div>

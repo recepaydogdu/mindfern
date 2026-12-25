@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowsHorizontal,
   ArrowsOutCardinal,
+  ArrowsInSimple,
   ArrowsOutSimple,
   Copy,
   ImageSquare,
@@ -73,7 +74,7 @@ import { useMirror } from "../mirror/useMirror";
 import { ExportBox } from "../transfer/ExportBox";
 import { ImportBox } from "../transfer/ImportBox";
 import { MissedCard } from "../reminders/MissedCard";
-import { DIGEST_SETTING, readDigests } from "../reminders/plan";
+import { DIGEST_SETTING, NOTICE_SETTING, readDigests, readNotices, writeNotices } from "../reminders/plan";
 import { useReminders } from "../reminders/useReminders";
 import { HistoryPanel } from "../history/HistoryPanel";
 import { SearchBox } from "../search/SearchBox";
@@ -91,7 +92,7 @@ import { Settings, type Tab } from "../settings/Settings";
 import { readTrashDays, TRASH_DAYS } from "../settings/trash";
 import { newCover, PAGE_FONTS, readCover, readStyle } from "../store/look";
 import type { Json, Page } from "../store/types";
-import type { Workspace } from "../store/workspace";
+import type { TrashItem, Workspace } from "../store/workspace";
 import { applyLook, type Look, readLook } from "../theme/look";
 import { type Mode, type ModeChoice, readMode, watchMode } from "../theme/mode";
 import { WarmLight } from "../theme/WarmLight";
@@ -107,7 +108,7 @@ import { HomeView, listTasks, useNow, useOpenTasks } from "../home/HomeView";
 import { HOME_HIDDEN, HOME_PARTS, readHomeHidden } from "../home/parts";
 import { QUICK, type QuickEvents, readQuick } from "../home/quickLink";
 import { WeekReview } from "../home/WeekReview";
-import { Present } from "../present/Present";
+import { controlPresent, Present } from "../present/Present";
 import { Prompter } from "../present/Prompter";
 import { FocusTimer } from "../study/FocusTimer";
 import { StudyView } from "../study/StudyView";
@@ -158,6 +159,7 @@ import { SPEECH_LANGUAGE, useVoice, voiceName } from "../voice/useVoice";
 import { Confirm } from "../ui/Confirm";
 import { Welcome } from "../welcome/Welcome";
 import { system as realSystem } from "./system";
+import { TrashLook } from "./TrashLook";
 import { TrashView } from "./TrashView";
 import { pageTrail, shownInTree, type Target, treeChildren } from "./tree";
 
@@ -179,7 +181,8 @@ type Overlay =
   | { name: "home"; anchor: Anchor }
   | { name: "tab"; id: string; anchor: Anchor }
   | { name: "move"; id: string; anchor: Anchor }
-  | { name: "icon"; id: string };
+  | { name: "icon"; id: string }
+  | { name: "trashed"; item: TrashItem };
 
 interface Pane {
   host: ComponentProps<typeof EditorView>["host"];
@@ -193,6 +196,9 @@ interface Pane {
 
 /** Şablon dosyasının en büyük boyu. */
 const MOST_TEMPLATE = 30 * 1024 * 1024;
+/** Odak tahtadaysa yakınlaştırmayı tahta üstlenir. */
+const boardZoom = (detail: string) =>
+  !(document.activeElement?.closest(".whiteboard")?.dispatchEvent(new CustomEvent("board-zoom", { detail, cancelable: true })) ?? true);
 const ZOOM_STEP = 1.1;
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;
@@ -446,6 +452,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         setOverlay({ name: "present", id });
         void system.showWindow();
       },
+      control: controlPresent,
       save: async (id, kind) => {
         await space.saver.flush();
         const path = await exportPage(space, space.page(id)!, kind as Exclude<ExportKind, "mail">, exportNames);
@@ -477,7 +484,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     setFocused(false);
     setChatOpen(true);
   };
-  const helper = useAssistant({ ...toolset, machine: backend.assistant, plugMachine: backend.plugs, gate, say: setToast, show: showChat, settings: () => setOverlay({ name: "settings", first: "assistant" }), openUrl: system.openUrl, openPage: (id) => {
+  const helper = useAssistant({ ...toolset, today: () => capture.today(), machine: backend.assistant, plugMachine: backend.plugs, gate, say: setToast, show: showChat, settings: () => setOverlay({ name: "settings", first: "assistant" }), openUrl: system.openUrl, openPage: (id) => {
     if (!space.isLive(id)) return;
     setOverlay(undefined);
     openPage(id);
@@ -744,7 +751,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       setOverlay({ name: "search" });
     },
     closeTab: () => {
-      if (side && inSide()) setBeside(undefined);
+      if (side) setBeside(undefined);
       else if (tabs.list.length > 1) shutTab(tabs.active);
       else run.closeWindow();
     },
@@ -767,7 +774,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     map: () => {
       setOverlay(undefined);
       setMapped(undefined);
-      goTo(MAP);
+      goTo(place === MAP ? null : MAP);
     },
     templates: () => {
       setOverlay(undefined);
@@ -801,9 +808,9 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       closePeek();
       if (forward) setHistory(forward);
     },
-    actualSize: () => changeZoom(1),
-    zoomIn: () => changeZoom(zoom * ZOOM_STEP),
-    zoomOut: () => changeZoom(zoom / ZOOM_STEP),
+    actualSize: () => boardZoom("actualSize") || changeZoom(1),
+    zoomIn: () => boardZoom("zoomIn") || changeZoom(zoom * ZOOM_STEP),
+    zoomOut: () => boardZoom("zoomOut") || changeZoom(zoom / ZOOM_STEP),
   };
 
   const latest = useRef(run);
@@ -905,6 +912,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   }, [space, system]);
 
   const notify = useCallback((text: string) => setToast({ text }), []);
+  const openTasks = useOpenTasks(space, true);
+  const todos = useMemo(() => openTasks.filter(({ host }) => space.isLive(host) && !space.inTemplate(host) && isCounted(space.page(host))).map(({ text }) => text || t("page.untitled")), [space, openTasks, t]);
   const reminders = useReminders({
     space,
     commands,
@@ -919,10 +928,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       else if (space.isLive(id)) openPage(id);
       else setToast({ text: t("notice.gone") });
     },
+    todos,
   });
   const now = useNow();
   const homeHidden = readHomeHidden(space.setting(HOME_HIDDEN));
-  const openTasks = useOpenTasks(space, true);
   const version = space.version;
   const waitingCount = useMemo(() => listTasks(space, openTasks, readItems(space), now).length, [space, version, openTasks, now]);
   const savedDaily = space.setting(DAILY_PARENT);
@@ -1002,6 +1011,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     createInkIn: (parent: string | null) => createInk(parent),
     createDatabaseIn: (parent: string | null, view: "table" | "board" | "calendar") => createDatabase(parent, view),
   });
+  /** Yeni sayfanın açık sayfayla aynı yerde duracağı üst sayfa; satırın yanına sayfa konmaz. */
+  const besideOf = (id: string | undefined) => {
+    const parent = id && space.page(id) ? space.parentOf(space.page(id)!) : null;
+    return parent !== null && space.page(parent)?.kind === "database" ? id : parent;
+  };
   const hostFor = (id: string | undefined) => ({
     ...actionsForEditor,
     assistant: helper.host,
@@ -1013,7 +1027,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     createBoard: () => actionsForEditor.createBoardIn(id ?? null),
     createSheet: () => actionsForEditor.createSheetIn(id ?? null),
     createInk: () => actionsForEditor.createInkIn(id ?? null),
-    createPage: (title: string) => actionsForEditor.createIn(id ?? null, title),
+    createPage: (title: string, beside = false) => actionsForEditor.createIn((beside ? besideOf(id) : id) ?? null, title),
     createDatabase: (view: "table" | "board" | "calendar") => actionsForEditor.createDatabaseIn(id ?? null, view),
   });
   const host = useMemo(() => hostFor(page?.id), [actionsForEditor, documents, language, regionKey, spellcheck, page?.id]);
@@ -1201,6 +1215,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         icon: <TextT />,
         label: t("page.small"),
         checked: small,
+        stay: true,
         run: () => commands.setStyle(id, { small: !small }),
       },
       {
@@ -1208,6 +1223,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         icon: <ArrowsHorizontal />,
         label: t("page.wide"),
         checked: wide,
+        stay: true,
         run: () => commands.setStyle(id, { wide: !wide }),
       },
       "-",
@@ -1220,7 +1236,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     return [
       ...(full && !locked ? (isWhole(kind) ? look.slice(0, 1) : look) : []),
       ...(id === side?.id ? [] : [{ id: "beside", icon: <SquareSplitHorizontal />, label: t("page.openBeside"), run: () => openBeside(id) }]),
-      ...(full ? [] : [{ id: "tab", icon: <Browsers />, label: t("page.openTab"), run: () => openInTab(id) }]),
+      { id: "tab", icon: <Browsers />, label: t("page.openTab"), run: () => openInTab(id) },
       { id: "add", icon: <Plus />, label: t("page.addInside"), run: () => create(id) },
       ...(full || locked ? [] : names),
       ...(isOwn ? [] : [{ id: "pin", icon: pinned ? <PushPinSlash /> : <PushPin />, label: t(pinned ? "page.unpin" : "page.pin"), run: () => commands.setPinned(id, !pinned) }]),
@@ -1248,6 +1264,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             { id: "present", icon: <PresentationChart />, label: t("action.present"), run: () => setOverlay({ name: "present", id }) },
             { id: "prompter", icon: <MonitorPlay />, label: t("action.prompter"), run: () => setOverlay({ name: "prompter", id }) },
             { id: "study", icon: <Cards />, label: t("action.study"), run: () => setOverlay({ name: "study", id }) },
+            { id: "focus", icon: <ArrowsInSimple />, label: t("action.focusMode"), checked: focused, run: run.focusMode },
             { id: "timer", icon: <TimerIcon />, label: t("action.timer"), checked: !!timer, run: run.timer },
             "-" as const,
           ]
@@ -1620,7 +1637,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           {page ? (
             pageView(page, { host, tools, trail: true, onReady: setEditor, editor, facts: mainFacts })
           ) : place === MAP ? (
-            <MapView space={space} tools={tools} chosen={mapped} onOpen={goTo} />
+            <MapView space={space} tools={tools} chosen={mapped} onOpen={goTo} onBeside={openBeside} />
           ) : place === TEMPLATES ? (
             <Paper title={t("templates.title")} tools={tools}>
               <TemplatesView
@@ -1681,7 +1698,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             </Paper>
           ) : (
             <Paper title={place === TRASH ? t("trash.title") : ""} tools={tools}>
-              {place === TRASH && <TrashView space={space} commands={commands} onRestored={restored} />}
+              {place === TRASH && <TrashView space={space} commands={commands} onRestored={restored} onLook={(item) => setOverlay({ name: "trashed", item })} />}
               {missing && (
                 <MissingView
                   page={space.page(place)}
@@ -1794,7 +1811,12 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         <FocusTimer
           timer={timer}
           onChange={setTimer}
-          onPhase={(phase) => setToast({ text: t(phase === "work" ? "timer.toWork" : phase === "long" ? "timer.toLong" : "timer.toRest") })}
+          onPhase={(phase) => {
+            const text = t(phase === "work" ? "timer.toWork" : phase === "long" ? "timer.toLong" : "timer.toRest");
+            setToast({ text });
+            // Başka uygulamadayken içerideki yazı görülmez.
+            if (!document.hasFocus()) system.notices.show({ id: "timer", at: null, title: t("action.timer"), body: text, kind: "digest" }).catch(() => {});
+          }}
         />
       )}
       <RecordingBar
@@ -1827,6 +1849,20 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       {overlay?.name === "export" && space.page(overlay.id) && (
         <ExportBox title={space.page(overlay.id)!.title || t("page.untitled")} kinds={kindsFor(space.page(overlay.id)!)} onPick={(kind) => exportAs(overlay.id, kind)} onClose={closeOverlay} />
       )}
+      {overlay?.name === "trashed" && (
+        <TrashLook
+          item={overlay.item}
+          space={space}
+          host={host}
+          database={databaseHost}
+          language={language}
+          onRestore={() => {
+            commands.restorePage(overlay.item.page.id);
+            restored(overlay.item.page.id);
+          }}
+          onClose={closeOverlay}
+        />
+      )}
       {overlay?.name === "week" && <WeekReview space={space} language={language} onOpen={openPage} onClose={closeOverlay} />}
       {overlay?.name === "home" && (
         <Menu
@@ -1839,6 +1875,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               id: part,
               label: t(`home.part.${part}`),
               checked: !homeHidden.has(part),
+              stay: true,
               run: () => space.putSetting(HOME_HIDDEN, HOME_PARTS.filter((other) => homeHidden.has(other) !== (other === part))),
             })),
           ]}
@@ -1882,6 +1919,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               space.putSetting(DIGEST_SETTING, Object.fromEntries(list.map((name) => [name, true])));
               if (list.length && reminders.allowed === "undecided") reminders.ask();
             },
+            choices: readNotices(space.setting(NOTICE_SETTING)),
+            onChoices: (choices) => {
+              writeNotices(space, choices);
+              if (choices.event !== undefined && reminders.allowed === "undecided") reminders.ask();
+            },
             onAsk: reminders.ask,
             onSystem: () => void system.notices.settings().catch(() => setToast({ text: t("notice.settingsFailed") })),
             onTest: reminders.test,
@@ -1901,6 +1943,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             models: helper.models,
             access: readAccess(space),
             onAccess: (access) => writeAccess(space, access),
+            chats: helper.assistant.chats.length,
+            onForget: () => {
+              helper.assistant.removeAll();
+              setToast({ text: t("assistant.chats.removed") });
+            },
             children: (
               <>
               <RoutineSettings

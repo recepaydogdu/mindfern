@@ -414,7 +414,7 @@ export function TableView({ database, view, fields, shown, rows, editable, namin
         )}
         <div className="table-sums" role="row">
           {columns.map((id) => {
-            const sum = view.sums[id];
+            const sum = sumIn(view, id);
             const column = sumOf(id);
             const shownSum = sum && summariesOf(column?.type ?? TITLE).includes(sum as Summary);
             const value = shownSum ? summarize(rows, column, sum) : undefined;
@@ -449,10 +449,10 @@ export function TableView({ database, view, fields, shown, rows, editable, namin
           items={["", ...summariesOf(sumOf(menu.sum)?.type ?? TITLE)].map((sum) => ({
             id: sum || "none",
             label: t(sum ? `sum.${sum as Summary}` : "sum.none"),
-            checked: (view.sums[menu.sum!] ?? "") === sum,
+            checked: (sumIn(view, menu.sum!) ?? "") === sum || (!sum && sumIn(view, menu.sum!) === NO_SUM),
             run: () => {
               const { [menu.sum!]: _, ...sums } = view.sums;
-              commands.setView(database.id, view.id, { sums: sum ? { ...sums, [menu.sum!]: sum } : sums });
+              commands.setView(database.id, view.id, { sums: sum || menu.sum === TITLE ? { ...sums, [menu.sum!]: sum || NO_SUM } : sums });
             },
           }))}
           onClose={() => setMenu(undefined)}
@@ -473,6 +473,10 @@ function sumLabel(value: number | string | undefined, sum: string, field: Field 
   const format = counted || field?.format === "bar" || field?.format === "stars" ? "grouped" : field?.format;
   return formatNumber(counted ? value : Number(value.toFixed(2)), language, format);
 }
+
+/** Ad sütununun altında, kaldırılmadıkça satır sayısı yazar. */
+const NO_SUM = "none";
+const sumIn = (view: View, id: string): string | undefined => view.sums[id] ?? (id === TITLE ? "count" : undefined);
 
 interface RowProps extends Partial<NonNullable<RowLine["under"]>> {
   line: string;

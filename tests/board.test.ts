@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { align, flow, grid, outline } from "../src/board/arrange";
+import { align, flow, grid, outline, outward } from "../src/board/arrange";
 import { Board, Boards, STEPS } from "../src/board/board";
 import { relink } from "../src/editor/format";
 import { Workspace } from "../src/store/workspace";
@@ -13,6 +13,19 @@ const at = (items: readonly Item[], id: string) => {
   return [x, y];
 };
 const all = (items: readonly Item[]) => new Set(items.map(({ id }) => id));
+
+describe("ortadan dışa dizme", () => {
+  it("dallar iki yana ayrılır, orta kutu arada kalır; oksuz tahta ızgara olur", () => {
+    const items = [box("m"), ...["a", "b", "c", "d"].map((id, i) => box(id, 0, i * 9)), box("a1"), ...["a", "b", "c", "d"].map((id) => link(`m${id}`, "m", id)), link("aa", "a", "a1")];
+    const placed = outward(items);
+    const [middle] = at(placed, "m") as [number];
+    const xs = ["a", "b", "c", "d"].map((id) => at(placed, id)[0]! - middle);
+    expect(xs.filter((x) => x > 100)).toHaveLength(2);
+    expect(xs.filter((x) => x < -100)).toHaveLength(2);
+    expect(Math.abs(at(placed, "a1")[0]! - middle)).toBeGreaterThan(Math.abs(xs[0]!));
+    expect(outward([box("x"), box("y")])).toEqual(grid([box("x"), box("y")], new Set(["x", "y"])));
+  });
+});
 
 describe("tahta kaydı", () => {
   it("bozuk öğeler ve ucu olmayan oklar atlanır, sağlamlar kalır", () => {

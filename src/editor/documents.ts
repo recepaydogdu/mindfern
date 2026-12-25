@@ -100,6 +100,12 @@ const DroppedFiles = (onFiles: OnFiles) =>
     ],
   }))();
 
+/** macOS düz tırnağı kıvırır; ardından boşluk yine alıntı yapar. */
+const CurlyQuote = createExtension({
+  key: "curlyQuote",
+  inputRules: [{ find: /^[“”]\s$/, replace: () => ({ type: "quote", props: {} }) as never }],
+});
+
 /** macOS iki tireyi uzun tireye çevirir; üçüncüsü yine ayraç yapar. */
 const DashDivider = createExtension({
   key: "dashDivider",
@@ -197,7 +203,7 @@ export function createEditor(
     extensions: [
       FindExtension(),
       PastedColors,
-      DashDivider,
+      DashDivider, CurlyQuote,
       NoControlKeys,
       PickedBlocks,
       DroppedFiles(onFiles),

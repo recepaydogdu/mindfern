@@ -351,7 +351,7 @@ describe("zamanlı görevler", () => {
   function routinesOf(kit: ReturnType<typeof build>) {
     const done = vi.fn();
     const failed = vi.fn();
-    return { done, failed, routines: new Routines(() => ({ ...kit.tools, assistant: kit.assistant, done, failed })) };
+    return { done, failed, routines: new Routines(() => ({ ...kit.tools, assistant: kit.assistant, done, failed, today: async () => kit.space.livePages().find(({ title }) => title === "Bugün")?.id ?? kit.page("Bugün", "sabah notu") })) };
   }
 
   it("yalnız okur; sonucu kendi sayfasının altına yazar", async () => {
@@ -385,20 +385,57 @@ describe("zamanlı görevler", () => {
   });
 
   it("ikinci beyin yalnız değişen notlarla yenilenir, kilitliyse dokunulmaz", async () => {
-    const kit = build({ text: "## Projeler\n- Bahçe" }, { text: "- Yeni" });
+    const kit = build({ text: "## Projeler\n- Bahçe" }, { text: "---\n- Yeni" }, { text: "Merhaba" });
+    const own = kit.tools.t("brain.own");
     const { routines } = routinesOf(kit);
     kit.page("Bahçe", "fidan dikilecek");
     await routines.setUpBrain();
     const { page, on } = readBrain(kit.space);
     expect(on).toBe(true);
-    expect(await kit.text(page!)).toBe("Projeler|Bahçe");
+    expect((await kit.text(page!)).split("|").filter(Boolean)).toEqual([own, "Projeler", "Bahçe"]);
     expect(JSON.stringify(kit.bodies[0])).toContain("fidan dikilecek");
     await routines.updateBrain();
     expect(kit.bodies).toHaveLength(1);
     kit.commands.setLocked(page!, true);
     writeBrain(kit.space, { last: 1 });
     await routines.updateBrain();
-    expect(await kit.text(page!)).toBe("Projeler|Bahçe");
+    expect(await kit.text(page!)).toContain("Bahçe");
+    kit.commands.setLocked(page!, false);
+    writeBrain(kit.space, { last: 1 });
+    kit.turns.unshift({ text: "---\n- Yeni" });
+    await routines.updateBrain();
+    expect((await kit.text(page!)).split("|").filter(Boolean)).toEqual([own, "Yeni"]);
+    // Sayfa her soruda modele verilir; okuma izni kapalıysa verilmez.
+    expect(await kit.assistant.system()).toContain("Yeni");
+    writeAccess(kit.space, { ...readAccess(kit.space), apps: { [ASSISTANT]: { name: "", levels: { read: "ask" } } } });
+    expect(await kit.assistant.system()).not.toContain("Yeni");
+  });
+
+  it("sonuç günün sayfasının ya da seçilen sayfanın sonuna yazılabilir", async () => {
+    const kit = build({ text: "- Fidan al" }, { text: "- Sula" }, { text: "- Kilitli" });
+    const { routines, done } = routinesOf(kit);
+    const day = addRoutine(kit.space, { name: "Sabah", prompt: "planla", days: [1], time: "08:00", page: "today" });
+    await routines.run(day.id);
+    const today = kit.space.livePages().find(({ title }) => title === "Bugün")!;
+    expect(await kit.text(today.id)).toBe("sabah notu|Sabah|Fidan al");
+    expect(done).toHaveBeenCalledWith("Sabah", today.id);
+    const page = kit.page("Bahçe", "eski");
+    const { id } = addRoutine(kit.space, { name: "Akşam", prompt: "yaz", days: [1], time: "20:00", page, end: true });
+    await routines.run(id);
+    expect(await kit.text(page)).toMatch(/^eski\|Akşam, .*\|Sula$/);
+    expect(kit.space.children(page)).toHaveLength(0);
+    kit.commands.setLocked(page, true);
+    await routines.run(id);
+    expect(await kit.text(page)).not.toContain("Kilitli");
+  });
+
+  it("bütün sohbetler birden silinir", async () => {
+    const kit = build({ text: "a" });
+    await kit.assistant.send("bir");
+    expect(kit.assistant.chats).toHaveLength(1);
+    kit.assistant.removeAll();
+    expect(kit.assistant.chats).toHaveLength(0);
+    expect(kit.assistant.chat).toBeUndefined();
   });
 
   it("araçla kurulan görev izinler açık olsa da sorulur", async () => {

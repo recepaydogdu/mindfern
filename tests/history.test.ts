@@ -27,6 +27,11 @@ describe("sürüm karşılaştırma", () => {
     text("e", "beş"),
   );
 
+  it("yazının nasıl bölündüğü değişiklik sayılmaz, biçimi sayılır", () => {
+    const line = (...content: StoredBlock["content"] & object[]) => ({ v: 1, blocks: [{ id: "a", type: "text", content }] }) as StoredContent;
+    expect(compare(line({ text: "0:04" }, { text: " " }), line({ text: "0:04 " }), String)).toEqual([{ kind: "same", count: 1 }]);
+    expect(compare(line({ text: "0:04" }, { text: " a", bold: true } as never), line({ text: "0:04 a" }), String)).toMatchObject([{ kind: "changed" }]);
+  });
   it("değişen, silinen ve eklenen satırlar sayfadaki sırasıyla gelir", () => {
     const now = page(
       text("a", "bir"),

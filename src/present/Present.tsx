@@ -17,6 +17,18 @@ import { PageIcon } from "../ui/PageIcon";
 import { useKeys } from "../ui/useKeys";
 import { slidesOf } from "./slides";
 
+/** Açık sunuma dışarıdan verilen iş. */
+export interface PresentControl {
+  by?: number;
+  to?: number;
+  /** Kendiliğinden ilerleme aralığı; 0 durdurur. */
+  seconds?: number;
+  stop?: true;
+}
+export const PRESENT = "mindfern-present";
+/** Açık sunum yoksa `false`. */
+export const controlPresent = (detail: PresentControl) => !dispatchEvent(new CustomEvent(PRESENT, { detail, cancelable: true }));
+
 const HIDE_MS = 2600;
 const SECONDS = [0, 5, 10, 20, 30, 60];
 const BIGGEST = 2.2;
@@ -71,6 +83,20 @@ export function Present({ space, page, host, language, onFullscreen, onClose }: 
     const timer = setTimeout(() => setAt(at + 1), auto * 1000);
     return () => clearTimeout(timer);
   }, [auto, at, last]);
+
+  // Asistan ya da bağlı uygulama sunumu buradan yönetir.
+  const control = useRef<(asked: PresentControl) => void>(undefined);
+  control.current = ({ by, to, seconds, stop }) => {
+    if (stop) return onClose();
+    if (to !== undefined) go(to);
+    else if (by) go(at + by);
+    if (seconds !== undefined) setAuto(seconds);
+  };
+  useEffect(() => {
+    const take = (event: Event) => (event.preventDefault(), control.current!((event as CustomEvent<PresentControl>).detail));
+    addEventListener(PRESENT, take);
+    return () => removeEventListener(PRESENT, take);
+  }, []);
 
   // Sunum tam ekrana geçirdiyse çıkarken pencereyi eski hâline döndürür.
   const wentFull = useRef(false);

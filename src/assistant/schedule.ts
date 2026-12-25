@@ -13,14 +13,16 @@ export interface Routine {
   /** Yerel saat, `08:00`. */
   time: string;
   on: boolean;
-  /** Sonuçların altına yazıldığı sayfa; yoksa ilk çalışmada açılır. */
+  /** Sonuçların altına yazıldığı sayfa, ya da `today`: o günün sayfasının sonu. Yoksa ilk çalışmada açılır. */
   page?: string;
+  /** Yeni sayfa açmadan, seçilen sayfanın sonuna yazar. */
+  end?: boolean;
   /** Kurulduğu ya da açıldığı an; öncesi kaçırılmış sayılmaz. */
   since: number;
   /** Son çalıştığı an. */
   last?: number;
 }
-export type Draft = Pick<Routine, "name" | "prompt" | "days" | "time" | "page">;
+export type Draft = Pick<Routine, "name" | "prompt" | "days" | "time" | "page" | "end">;
 /** Asistanın kullanıcı hakkında güncel tuttuğu sayfa. */
 export interface Brain {
   page?: string;
@@ -28,6 +30,8 @@ export interface Brain {
   since: number;
   last?: number;
 }
+
+export const TODAY = "today";
 
 const ROUTINES = "routines";
 const BRAIN = "brain";
@@ -55,7 +59,7 @@ export function readRoutines(space: Workspace): Routine[] {
   return (Array.isArray(saved) ? saved : []).map(record).flatMap((raw) => {
     if (!text(raw.id) || !isClock(raw.time)) return [];
     const days = (Array.isArray(raw.days) ? raw.days : []).filter((day): day is number => EVERY_DAY.includes(day as number));
-    return [{ id: text(raw.id), name: text(raw.name), prompt: text(raw.prompt), days, time: raw.time, on: raw.on === true, page: text(raw.page) || undefined, since: time(raw.since) ?? 0, last: time(raw.last) }];
+    return [{ id: text(raw.id), name: text(raw.name), prompt: text(raw.prompt), days, time: raw.time, on: raw.on === true, page: text(raw.page) || undefined, ...(raw.end === true && { end: true }), since: time(raw.since) ?? 0, last: time(raw.last) }];
   });
 }
 export function readBrain(space: Workspace): Brain {
