@@ -71,6 +71,8 @@ export interface EditorHost {
   /** Silinen notun geri alınabileceğini bildirir. */
   noteRemoved: (undo: () => void) => void;
   edit: (edit: BlockEdit) => void;
+  /** Bu editörün yazdığı sayfa; eşzamanlı bloğun içindeyse o içeriğin kendisi. */
+  pageId?: string;
   /** Bu editör bir eşzamanlı bloğun içinde mi? */
   inside: boolean;
 }

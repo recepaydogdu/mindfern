@@ -129,6 +129,7 @@ export function toHtml({ title, blocks }: Paper, { language, pictures, pictureUr
       case "video":
       case "audio":
       case "file":
+        if (!string("file") && !string("name")) return "";
         return `<p class="file">${escapeHtml(string("name"))}${string("caption") && ` · ${escapeHtml(string("caption"))}`}</p>`;
       case "embed":
       case "bookmark": {

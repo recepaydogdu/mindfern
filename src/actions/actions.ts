@@ -9,6 +9,7 @@ export type ActionId =
   | "today"
   | "newBoard"
   | "newSheet"
+  | "newVoice"
   | "newTab"
   | "closeTab"
   | "nextTab"
@@ -70,6 +71,7 @@ export const ACTIONS: Record<ActionId, Action> = {
   export: { label: "action.export", keys: [] },
   prompter: { label: "action.prompter", keys: [] },
   study: { label: "action.study", keys: [] },
+  newVoice: { label: "action.newVoice", keys: [] },
   timer: { label: "action.timer", keys: [] },
   focusMode: { label: "action.focusMode", keys: [{ char: "." }] },
   search: { label: "action.search", keys: [{ char: "k" }] },

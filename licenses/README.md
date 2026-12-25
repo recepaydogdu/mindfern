@@ -25,5 +25,8 @@ Uygulamayla birlikte dağıtılan parçalar ve lisans dosyaları.
 | prosemirror-highlight | MIT | `prosemirror-highlight.txt` |
 | zip (Rust) | MIT | `zip.txt` |
 | objc2, block2, objc2-user-notifications (Rust) | MIT | `objc2.txt` |
+| whisper.cpp ve ggml | MIT | `whisper-cpp.txt` |
+| whisper-rs, whisper-rs-sys (Rust) | Unlicense | `whisper-rs.txt` |
+| Whisper large-v3-turbo modeli (uygulamayla gelmez, istenirse iner) | MIT | `whisper-model.txt` |
 
 Rust bağımlılıklarının tam dökümü yayımdan önce çıkarılacak.

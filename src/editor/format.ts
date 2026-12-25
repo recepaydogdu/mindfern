@@ -84,6 +84,7 @@ const DEFAULTS: Record<string, Json> = {
   rowspan: 1,
   width: 0,
   size: 0,
+  seconds: 0,
 };
 
 /** Kitaplığın bloğu; şemaya bağlı ayrıntılı türü yerine kullanılan yalın hâli. */

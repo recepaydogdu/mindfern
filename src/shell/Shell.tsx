@@ -59,7 +59,7 @@ import { SheetView } from "../sheet/SheetView";
 import { DATABASE } from "../database/model";
 import type { ButtonProps } from "../editor/host";
 import { databaseOf, RowFields } from "../database/Row";
-import { addFiles, followTimeLink } from "../editor/media";
+import { addFiles, followTimeLink, formatSize } from "../editor/media";
 import { type ExportKind, exportPage, kindsFor, mailFor, pageText } from "../export/save";
 import { fileName, toMarkdown } from "../export/markdown";
 import { bring } from "../import/bring";
@@ -140,6 +140,10 @@ import { PROFILE, readProfile } from "../settings/profile";
 import { canPlay, Intro } from "../welcome/Intro";
 import { buildStart, buildSuggested } from "../welcome/startPage";
 import { Tour } from "../welcome/Tour";
+import { VoiceContext } from "../voice/context";
+import { RecordingBar } from "../voice/RecordingBar";
+import { SPEECH_LANGUAGE, useVoice, voiceName } from "../voice/useVoice";
+import { Confirm } from "../ui/Confirm";
 import { Welcome } from "../welcome/Welcome";
 import { system as realSystem } from "./system";
 import { TrashView } from "./TrashView";
@@ -392,6 +396,24 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     openPage(start);
     setOverlay(bringing ? { name: "import", tour: true } : { name: "tour" });
   };
+  const { voice, asking: askingModel, setAsking: setAskingModel } = useVoice({
+    space,
+    documents,
+    language,
+    t,
+    say: setToast,
+    openPage: (id, block) => openPage(id, block),
+    createPage: (title) => commands.createPage({ title, ...newPageLook() }),
+    isShown: (id) => id === page?.id || id === side?.id || id === peek?.id,
+  });
+  /** Sesli notu olan yeni bir sayfa açar ve kaydı başlatır. */
+  const createVoice = () => {
+    const id = commands.createPage({ title: voiceName(t, language), ...newPageLook() });
+    const block = crypto.randomUUID();
+    space.putContent(id, { v: 1, blocks: [{ id: block, type: "audio" }, { id: crypto.randomUUID(), type: "text" }] });
+    open(id);
+    voice.start({ page: id, block });
+  };
   const useTemplate = (seed: Seed, parent: string | null = null) => openPage(commands.plant(seed, { parent }));
   const templateSeed = useCallback((id: string) => seedOf(space, id), [space]);
   const failed = (key: "templates.failed" | "templates.badFile") => (error?: unknown) => {
@@ -592,7 +614,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   };
   const run: Record<ActionId, () => void> = {
     settings: () => setOverlay({ name: "settings" }),
-    quit: () => void leave(system.quit),
+    quit: () => void voice.recorder.finish().then(() => leave(system.quit)),
     newPage: () => {
       setOverlay(undefined);
       create();
@@ -606,6 +628,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     newSheet: () => {
       setOverlay(undefined);
       goTo(createSheet(null));
+    },
+    newVoice: () => {
+      setOverlay(undefined);
+      if (voice.recorder.busy) setToast({ text: t("voice.other") });
+      else createVoice();
     },
     newTab: () => {
       openInTab(null);
@@ -1401,6 +1428,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
 
   return (
     <DatabaseContext value={databaseHost}>
+    <VoiceContext value={voice}>
     <InkContext value={inkContext}>
     <div className="shell" data-sidebar={sidebar && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined}>
       <Water on={look.motion} />
@@ -1609,6 +1637,22 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           onPhase={(phase) => setToast({ text: t(phase === "work" ? "timer.toWork" : phase === "long" ? "timer.toLong" : "timer.toRest") })}
         />
       )}
+      <RecordingBar
+        recorder={voice.recorder}
+        onOpen={() => {
+          const { place } = voice.recorder;
+          if (place) openPage(place.page, place.block);
+        }}
+      />
+      {askingModel && (
+        <Confirm
+          title={t("speech.ask")}
+          body={t("speech.askBody", { size: formatSize(voice.speech.size, language) })}
+          action={t("speech.download")}
+          onConfirm={() => void voice.speech.write(askingModel.place, askingModel.file)}
+          onClose={() => setAskingModel(undefined)}
+        />
+      )}
       {overlay?.name === "import" && (
         <ImportBox
           language={language}
@@ -1683,6 +1727,12 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             onTest: reminders.test,
           }}
           calendars={{ calendars, language }}
+          voice={{
+            language,
+            speech: voice.speech,
+            spoken: voice.speech.language,
+            onSpoken: (code) => space.putSetting(SPEECH_LANGUAGE, code),
+          }}
           backup={{
             language,
             daily,
@@ -1818,6 +1868,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       <SaveNotice language={language} saver={space.saver} />
     </div>
     </InkContext>
+    </VoiceContext>
     </DatabaseContext>
   );
 }

@@ -4,19 +4,18 @@
 
 Notların kendi bilgisayarında durduğu bir not uygulaması. Hesap ve internet gerekmez.
 
-**Durum:** yapım aşamasında. İç içe sayfalar, simgeler, kapaklar, çöp kutusu, 15 kâğıt teması, değiştirilebilir kısayollar ve metin editörü (başlık, liste, yapılacak, açılır liste, alıntı, tablo, sütun, vurgu kutusu, formül, renkli kod, eşzamanlı blok, resim, video, ses, dosya, gömme, yer imi, sayfa bağlantıları, sayfada bul), veritabanı (tablo, pano, takvim, liste, galeri, zaman çizelgesi, grafik, form; süzgeç, sıralama, gruplama, ilişki, özet, formül, alt görev, tekrar eden iş, satır şablonu, CSV ve Excel), düğme bloğu, beyaz tahta (not, kutu, ok, kalem, resim, sayfa kartı, hizalama, kendiliğinden dizme, PNG), hesap tablosu (62 işlev, Türkçe ve İngilizce adlar, doldurma, biçimler, sıralama, sekmeler), el yazısı (dört kalem, silgi, kement, cetvel, dört kâğıt), şablonlar (24 hazır, kendi şablonların, dosyayla paylaşma), sunum ve okuma ekranı, çalışma kartları ve sınav, odak sayacı, sekmeler, iki sayfayı yan yana açma, odak kipi, kenar notları, geri bağlantılar, sayfa haritası, ana sayfa (bekleyen işler, yaklaşanlar, günü planlama, haftalık özet), günlük sayfa, hatırlatmalar (uygulama kapalıyken de gelir), günlük özetler, .ics takvimlerine abone olma, her yerden açılan ve "yarın 15:00" gibi yazıları anlayan hızlı not, bütün sayfalarda arama, sayfa geçmişi, günlük yedek, Markdown, Notion, Obsidian, Evernote, Word, Excel, PowerPoint, HTML ve CSV dosyalarından not getirme, PDF, Word, PowerPoint, Excel, Markdown, web sayfası ve web sitesi olarak dışa aktarma, yazdırma, iki yönlü Markdown klasörü, ilk açılış ve kısa tanıtım, Türkçe ve İngilizce arayüz (yeniden açmadan değişir), saat ve hafta seçimi, ayarlarda arama ve notları başka klasöre taşıma çalışıyor.
+**Durum:** yapım aşamasında. İç içe sayfalar, simgeler, kapaklar, çöp kutusu, 15 kâğıt teması, değiştirilebilir kısayollar ve metin editörü (başlık, liste, yapılacak, açılır liste, alıntı, tablo, sütun, vurgu kutusu, formül, renkli kod, eşzamanlı blok, resim, video, ses, dosya, gömme, yer imi, sayfa bağlantıları, sayfada bul), veritabanı (tablo, pano, takvim, liste, galeri, zaman çizelgesi, grafik, form; süzgeç, sıralama, gruplama, ilişki, özet, formül, alt görev, tekrar eden iş, satır şablonu, CSV ve Excel), düğme bloğu, beyaz tahta (not, kutu, ok, kalem, resim, sayfa kartı, hizalama, kendiliğinden dizme, PNG), hesap tablosu (62 işlev, Türkçe ve İngilizce adlar, doldurma, biçimler, sıralama, sekmeler), el yazısı (dört kalem, silgi, kement, cetvel, dört kâğıt), şablonlar (24 hazır, kendi şablonların, dosyayla paylaşma), sunum ve okuma ekranı, çalışma kartları ve sınav, odak sayacı, sekmeler, iki sayfayı yan yana açma, odak kipi, kenar notları, geri bağlantılar, sayfa haritası, ana sayfa (bekleyen işler, yaklaşanlar, günü planlama, haftalık özet), günlük sayfa, hatırlatmalar (uygulama kapalıyken de gelir), günlük özetler, .ics takvimlerine abone olma, sesli not (kayıt, dalga, hız, saniyeye bağlı not) ve internetsiz yazıya çevirme, her yerden açılan ve "yarın 15:00" gibi yazıları anlayan hızlı not, bütün sayfalarda arama, sayfa geçmişi, günlük yedek, Markdown, Notion, Obsidian, Evernote, Word, Excel, PowerPoint, HTML ve CSV dosyalarından not getirme, PDF, Word, PowerPoint, Excel, Markdown, web sayfası ve web sitesi olarak dışa aktarma, yazdırma, iki yönlü Markdown klasörü, ilk açılış ve kısa tanıtım, Türkçe ve İngilizce arayüz (yeniden açmadan değişir), saat ve hafta seçimi, ayarlarda arama ve notları başka klasöre taşıma çalışıyor.
 
 ## Hedeflenenler
 
 - Bloklarla yazılan, iç içe sayfalar
 - Veritabanı, beyaz tahta, hesap tablosu ve el yazısı
 - Türkçe harfleri tanıyan arama
-- Bilgisayarda çalışan sesli not ve yazıya çevirme
 - Claude ve ChatGPT/Codex ile izinli, yerel bağlantı (MCP)
 
 ## Çalıştırma
 
-macOS 14 veya üstü, Apple Silicon. Node 24 ve [Rust](https://rustup.rs) gerekir.
+macOS 14 veya üstü, Apple Silicon. Node 24, [Rust](https://rustup.rs) ve CMake gerekir.
 
 ```sh
 npm install
@@ -41,6 +40,7 @@ npm run app:build  # Mindfern.app
 | `src/home/` | Ana sayfa, hızlı not penceresi, yazıdan tarih anlama |
 | `src/reminders/` | Hatırlatmalar, özet bildirimleri, kaçanlar |
 | `src/calendar/` | Takvim aboneliği ve .ics okuyucu |
+| `src/voice/` | Ses kaydı, oynatıcı, yazıya çevirme |
 | `src/settings/` | Ayarlar penceresi |
 | `src/welcome/` | İlk açılış, tanıtım turu, açılış çizimi, filiz |
 | `src/ui/` | Ortak parçalar: menü, onay, bildirim, simge seçici |

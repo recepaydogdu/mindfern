@@ -181,6 +181,7 @@ export function toDocx(paper: Paper, pictures: Pictures, language: string): Pack
           case "video":
           case "audio":
           case "file":
+            if (!textProp(block, "file") && !textProp(block, "name")) return "";
             return paragraph(run([textProp(block, "name"), textProp(block, "caption")].filter(Boolean).join(" · ")), { left });
           case "embed":
           case "bookmark": {

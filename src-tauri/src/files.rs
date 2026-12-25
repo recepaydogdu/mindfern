@@ -37,6 +37,7 @@ pub fn mime(name: &str, bytes: &[u8]) -> &'static str {
         "mov" => "video/quicktime",
         "webm" => "video/webm",
         "mp3" => "audio/mpeg",
+        "weba" => "audio/webm",
         "m4a" => "audio/mp4",
         "aac" => "audio/aac",
         "wav" => "audio/wav",

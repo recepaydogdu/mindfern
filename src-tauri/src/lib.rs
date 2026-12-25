@@ -11,6 +11,7 @@ mod place;
 pub mod player;
 mod print;
 mod quick;
+pub mod speech;
 pub mod store;
 
 use commands::Data;
@@ -23,6 +24,7 @@ pub fn run() {
         .manage(quick::Before::default())
         .manage(notices::Answers::default())
         .manage(print::Papers::default())
+        .manage(speech::Speech::default())
         .register_asynchronous_uri_scheme_protocol(files::SCHEME, files::serve)
         .register_uri_scheme_protocol(print::SCHEME, print::serve)
         .setup(|app| {
@@ -99,6 +101,17 @@ pub fn run() {
             place::place_check,
             place::place_move,
             place::place_reveal,
+            speech::speech_model,
+            speech::speech_load,
+            speech::speech_load_stop,
+            speech::speech_remove,
+            speech::speech_write,
+            speech::speech_stop,
+            speech::voice_keep,
+            speech::voice_left,
+            speech::voice_take,
+            speech::voice_drop,
+            speech::voice_settings,
             keyboard::keymap,
             menu::set_menu,
             open_url,
@@ -130,7 +143,9 @@ pub fn run() {
             if let RunEvent::Reopen { .. } = event {
                 menu::show_window(app);
             }
-            let _ = (app, event);
+            if let RunEvent::Exit = event {
+                app.state::<speech::Speech>().finish();
+            }
         });
 }
 

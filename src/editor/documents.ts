@@ -297,9 +297,52 @@ export class Documents {
     editor.insertBlocks(blocks, last, isEmpty(toStored([last as EditorBlock]).blocks[0]) ? "before" : "after");
   }
 
+  /** Bir bloğun özelliklerini değiştirir. Blok artık yoksa `false` döner. */
+  async update(id: string, block: string, props: Record<string, Json>): Promise<boolean> {
+    const editor = await this.showing(id);
+    if (editor) {
+      const found = editor.getBlock(block);
+      if (found) editor.updateBlock(found, { props } as never);
+      return !!found;
+    }
+    return this.rewrite(id, block, (old) => [{ ...old, props: { ...old.props, ...props } }]);
+  }
+
+  /** Bloğun altına yenilerini koyar. Blok artık yoksa `false` döner. */
+  async insertAfter(id: string, block: string, added: StoredBlock[]): Promise<boolean> {
+    const editor = await this.showing(id);
+    if (editor) {
+      const found = editor.getBlock(block);
+      if (found) editor.insertBlocks(fromStored({ v: 1, blocks: added } as unknown as Json) as never, found, "after");
+      return !!found;
+    }
+    return this.rewrite(id, block, (old) => [old, ...added]);
+  }
+
+  /** Sayfanın açık editörü. */
+  private showing(id: string) {
+    return this.editors.get(id) ?? [...(this.copies.get(id) ?? [])][0];
+  }
+
+  private async rewrite(id: string, block: string, change: (old: StoredBlock) => StoredBlock[]): Promise<boolean> {
+    const content = (await this.space.content(id)) as unknown as StoredContent | null;
+    let found = false;
+    const visit = (blocks: StoredBlock[]): StoredBlock[] =>
+      blocks.flatMap((each) => {
+        if (each.id === block) {
+          found = true;
+          return change(each);
+        }
+        return each.children ? [{ ...each, children: visit(each.children) }] : [each];
+      });
+    const blocks = visit(content?.blocks ?? []);
+    if (found) this.space.putContent(id, { ...content, blocks } as unknown as Json);
+    return found;
+  }
+
   /** Sayfadaki bir yapılacağı işaretler ya da işaretini kaldırır. */
   async setTodo(id: string, block: string, done: boolean) {
-    const editor = await (this.editors.get(id) ?? [...(this.copies.get(id) ?? [])][0]);
+    const editor = await this.showing(id);
     if (editor) {
       if (editor.getBlock(block)) editor.updateBlock(block, { type: "checkListItem", props: { checked: done } });
       return;

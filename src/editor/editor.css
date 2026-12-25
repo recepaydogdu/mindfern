@@ -1268,7 +1268,6 @@
   height: 16px;
 }
 
-.audio,
 .file-card,
 .embed-bar {
   display: flex;
@@ -1280,17 +1279,6 @@
   border-radius: 11px;
   background: var(--wash);
   font: var(--ui-size) / 1.4 var(--font-text);
-}
-
-.audio {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-}
-
-.audio audio {
-  width: 100%;
-  height: 40px;
 }
 
 .file-card > svg {

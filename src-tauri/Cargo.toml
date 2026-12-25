@@ -24,6 +24,7 @@ zip = { version = "9.10.1", default-features = false, features = ["deflate-flate
 base64 = "0.23.1"
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 tauri-plugin-global-shortcut = "2.4.1"
+whisper-rs = "0.16.0"
 
 [profile.release]
 codegen-units = 1
@@ -34,6 +35,7 @@ strip = true
 tempfile = "3.27.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+whisper-rs = { version = "0.16.0", features = ["metal"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSMenu", "NSMenuItem", "NSEvent", "NSWindow", "NSButton", "NSControl", "NSView", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWorkspace", "NSRunningApplication", "NSPrintInfo", "NSPrintOperation", "libc"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSCalendar", "NSError", "NSFileManager", "NSSet", "NSString", "NSThread", "NSURL"] }
 objc2 = "0.6.5"

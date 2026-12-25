@@ -93,7 +93,7 @@ export function block(type: string, content?: string | StoredInline[], props?: R
 const KINDS: [RegExp, string][] = [
   [/\.(png|jpe?g|gif|webp|avif|heic|heif|bmp|svg|tiff?|ico)$/i, "image"],
   [/\.(mp4|mov|m4v|webm)$/i, "video"],
-  [/\.(mp3|m4a|wav|aac|ogg|oga|flac|aiff?)$/i, "audio"],
+  [/\.(mp3|m4a|weba|wav|aac|ogg|oga|flac|aiff?)$/i, "audio"],
 ];
 /** Ekin türüne uyan blok. */
 export function fileBlock(file: string, name: string, more: { caption?: string; size?: number; width?: number } = {}): StoredBlock {

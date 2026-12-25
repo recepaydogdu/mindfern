@@ -127,7 +127,8 @@ function write(blocks: StoredBlock[], places: Places): string {
       }
     } else if (type === "image" || type === "video" || type === "audio" || type === "file") {
       const label = escape(string("caption") || string("name"));
-      out = `${type === "image" ? "!" : ""}[${label}](${address(places.file(string("file"), string("name")))})`;
+      // Henüz kaydedilmemiş sesli notun dosyası yoktur.
+      out = string("file") && `${type === "image" ? "!" : ""}[${label}](${address(places.file(string("file"), string("name")))})`;
     } else if (type === "button") {
       // Dışarıda satır ekleyemez; gittiği yer varsa bağlantı olarak kalır.
       const label = escape(string("label"));

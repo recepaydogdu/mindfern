@@ -19,6 +19,7 @@ import { putBlock, writeAfter } from "./blocks";
 import { type Embed, readEmbed } from "./embeds";
 import { HostContext } from "./host";
 import type { Editor, EditorBlockOf } from "./schema";
+import { VoiceBlock } from "../voice/VoiceBlock";
 
 const FILE_PROPS = { file: { default: "" }, name: { default: "" } };
 
@@ -84,7 +85,7 @@ export function addTimeNote(editor: Editor, id: string, seconds: number) {
   editor.focus();
 }
 
-function usePlayer(block: string, seek: (seconds: number) => void) {
+export function usePlayer(block: string, seek: (seconds: number) => void) {
   const latest = useRef(seek);
   latest.current = seek;
   useEffect(() => {
@@ -96,7 +97,7 @@ function usePlayer(block: string, seek: (seconds: number) => void) {
   }, [block]);
 }
 
-function Missing({ name }: { name: string }) {
+export function Missing({ name }: { name: string }) {
   const t = useTranslate();
   return (
     <p className="unknown-block">
@@ -106,7 +107,7 @@ function Missing({ name }: { name: string }) {
   );
 }
 
-function Tool({ label, Icon, onClick }: { label: string; Icon: Icon; onClick: () => void }) {
+export function Tool({ label, Icon, onClick }: { label: string; Icon: Icon; onClick: () => void }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick}>
       <Icon />
@@ -284,20 +285,11 @@ export const videoBlock = createReactBlockSpec(
   },
 );
 
+/** Ses dosyası ve sesli not. Dosyası olmayan, henüz kaydedilmemiş sesli nottur. */
 export const audioBlock = createReactBlockSpec(
-  { type: "audio", propSchema: FILE_PROPS, content: "none" },
+  { type: "audio", propSchema: { ...FILE_PROPS, seconds: { default: 0 }, peaks: { default: "" } }, content: "none" },
   {
-    render: function AudioBlock({ block }) {
-      const [lost, setLost] = useState(false);
-      const { file, name } = block.props;
-      if (lost) return <Missing name={name} />;
-      return (
-        <div className="audio" contentEditable={false}>
-          <span>{name}</span>
-          <audio src={fileUrl(file)} controls preload="metadata" aria-label={name} onError={() => setLost(true)} />
-        </div>
-      );
-    },
+    render: ({ block, editor }) => <VoiceBlock block={block} editor={editor as unknown as Editor} />,
     toExternalHTML: ({ block }) => <p>{block.props.name}</p>,
   },
 );

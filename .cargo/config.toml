@@ -1,0 +1,5 @@
+# whisper.cpp yalnız derleyen bilgisayarın işlemcisine göre değil, bütün Apple Silicon Mac'lere göre derlensin.
+[env]
+GGML_NATIVE = "OFF"
+GGML_CPU_ARM_ARCH = "armv8.2-a+dotprod+fp16"
+CMAKE_OSX_DEPLOYMENT_TARGET = "14.0"

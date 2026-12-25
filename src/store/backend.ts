@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type { FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, Version } from "./types";
 
 /** `base64` verilirse parça yazı değil, onun açılmış hâlidir. */
@@ -81,6 +82,36 @@ export const backend = {
     remove: (folder: string, path: string) => invoke<boolean>("mirror_remove", { folder, path }),
     reveal: (folder: string) => invoke<void>("mirror_reveal", { folder }),
     addFile: (file: File): Promise<FileInfo> => backend.addFile(file),
+  },
+  /** Ses kaydının, uygulama kapanırsa kaybolmasın diye diske yazılan kopyası. */
+  voice: {
+    /** Bilgi verilirse yeni bir kayıt başlar. */
+    keep: async (part: Blob, about?: object) =>
+      invoke<void>("voice_keep", new Uint8Array(await part.arrayBuffer()), { headers: about ? { "x-about": encodeURIComponent(JSON.stringify(about)) } : {} }),
+    /** Yarım kalmış kaydın bilgisi. */
+    left: async () => {
+      const about = await invoke<string | null>("voice_left");
+      return about === null ? null : (JSON.parse(decodeURIComponent(about)) as unknown);
+    },
+    take: () => invoke<ArrayBuffer>("voice_take"),
+    drop: () => invoke<void>("voice_drop"),
+    settings: () => invoke<void>("voice_settings"),
+  },
+  /** Bu bilgisayarda çalışan yazıya çevirme. */
+  speech: {
+    model: () => invoke<{ ready: boolean; loading: boolean; size: number }>("speech_model"),
+    load: () => invoke<boolean>("speech_load"),
+    stopLoad: () => invoke<void>("speech_load_stop"),
+    remove: () => invoke<void>("speech_remove"),
+    sound: async (file: string) => {
+      const answer = await fetch(fileUrl(file));
+      if (!answer.ok) throw new Error("ses bulunamadı");
+      return answer.arrayBuffer();
+    },
+    write: (pcm: Uint8Array, language: string) => invoke<{ at: number; text: string }[]>("speech_write", pcm, { headers: language ? { "x-language": language } : {} }),
+    stop: () => invoke<void>("speech_stop"),
+    onLoad: (run: (percent: number) => void) => listen<number>("speech-load", ({ payload }) => run(payload)),
+    onPart: (run: (percent: number) => void) => listen<{ percent: number }>("speech-part", ({ payload }) => run(payload.percent)),
   },
   readSite: async (url: string) => {
     const answer = new Uint8Array(await invoke<ArrayBuffer>("site_read", { url }));

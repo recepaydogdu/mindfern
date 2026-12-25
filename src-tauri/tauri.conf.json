@@ -26,13 +26,20 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: mindfern-file: http://mindfern-file.localhost; font-src 'self' data:; media-src 'self' mindfern-file: http://mindfern-file.localhost; frame-src http://127.0.0.1:* https://player.vimeo.com https://open.spotify.com https://www.figma.com https://docs.google.com https://www.google.com; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: mindfern-file: http://mindfern-file.localhost; font-src 'self' data:; media-src 'self' mindfern-file: http://mindfern-file.localhost; frame-src http://127.0.0.1:* https://player.vimeo.com https://open.spotify.com https://www.figma.com https://docs.google.com https://www.google.com; connect-src 'self' ipc: http://ipc.localhost mindfern-file: http://mindfern-file.localhost"
     }
   },
   "bundle": {
     "active": true,
     "category": "Productivity",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns"],
-    "macOS": { "minimumSystemVersion": "14.0", "signingIdentity": "-" }
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "signingIdentity": "-",
+      "files": {
+        "Resources/tr.lproj/InfoPlist.strings": "lproj/tr.lproj/InfoPlist.strings",
+        "Resources/en.lproj/InfoPlist.strings": "lproj/en.lproj/InfoPlist.strings"
+      }
+    }
   }
 }

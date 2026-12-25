@@ -196,6 +196,7 @@ function itemsOf(blocks: StoredBlock[], level: number, pictures: Pictures, neste
       case "video":
       case "audio":
       case "file":
+        if (!textProp(block, "file") && !textProp(block, "name")) return [];
         return [text([{ text: [textProp(block, "name"), textProp(block, "caption")].filter(Boolean).join(" · ") }])];
       case "embed":
       case "bookmark": {

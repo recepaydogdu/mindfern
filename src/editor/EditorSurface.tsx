@@ -51,7 +51,7 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
   const [overlay, setOverlay] = useState<Overlay>();
   const [edit, setEdit] = useState<BlockEdit>();
   const [note, setNote] = useState<NewNote>();
-  const context = useMemo(() => ({ ...host, inside, edit: setEdit }), [host, inside]);
+  const context = useMemo(() => ({ ...host, inside, pageId, edit: setEdit }), [host, inside, pageId]);
   const { documents, spellcheck } = host;
 
   useEffect(() => {

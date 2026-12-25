@@ -1,6 +1,6 @@
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { SuggestionMenuController, type SuggestionMenuProps, useExtension } from "@blocknote/react";
-import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, GridNine, PenNib, Plus, Presentation } from "@phosphor-icons/react";
+import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, GridNine, Microphone, PenNib, Plus, Presentation } from "@phosphor-icons/react";
 import { type ReactNode, useContext, useEffect, useRef, type ReactElement } from "react";
 import { LanguageContext, type MessageKey, type Translate, useTranslate } from "../i18n";
 import { fold } from "../ui/Menu";
@@ -201,6 +201,14 @@ export function Suggestions({ editor, host }: { editor: Editor; host: Host }) {
       run: () => void putBlock(editor, { type: "ink", props: { page: host.createInk() } }),
     },
     ...(host.inside ? [] : DATABASES.map(describeDatabase)),
+    {
+      id: "voice",
+      label: t("block.voice"),
+      group: t("editor.group.media"),
+      icon: <Microphone />,
+      words: "ses kayıt kaydet mikrofon konuşma yazıya çevir voice record microphone dictate transcribe",
+      run: () => void putBlock(editor, { type: "audio" }),
+    },
     ...FILE_KINDS.map(describeFile),
     describeAddress("embed", <Browser />, "gömme embed youtube vimeo spotify figma harita maps google docs"),
     describeAddress("bookmark", <BookmarkSimple />, "yer imi bağlantı kart site bookmark link card"),
