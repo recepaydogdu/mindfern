@@ -1,12 +1,11 @@
 import { CalendarBlank, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useState } from "react";
 import { useTranslate } from "../i18n";
-import { PageIcon } from "../ui/PageIcon";
-import { PageTree } from "./PageTree";
+import { type Drag, PageTree } from "./PageTree";
 import type { Profile } from "../settings/profile";
 import type { SidebarPart } from "./sidebarParts";
 
-interface Props extends ComponentProps<typeof PageTree> {
+interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" | "drag" | "setDrag"> {
   onSearch: () => void;
   /** Aramanın tuşu, ekranda yazıldığı gibi. */
   searchKeys?: string;
@@ -37,7 +36,8 @@ interface Props extends ComponentProps<typeof PageTree> {
 
 export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, profile, hidden, ...tree }: Props) {
   const t = useTranslate();
-  const pinned = tree.space.pinned();
+  const [drag, setDrag] = useState<Drag>();
+  const split = !hidden.has("pinned") && tree.space.pinned().length > 0;
   return (
     <>
       <div className="sidebar-find">
@@ -84,27 +84,12 @@ export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, o
             {t("templates.title")}
           </button>
         )}
-        {pinned.length > 0 && !hidden.has("pinned") && (
+        {split && (
           <section className="pinned" aria-labelledby="pinned-title">
             <div className="sidebar-heading">
               <h2 id="pinned-title">{t("sidebar.pinned")}</h2>
             </div>
-            {pinned.map((page) => (
-              <button
-                key={page.id}
-                type="button"
-                className="row icon-row"
-                aria-current={page.id === tree.openId ? "page" : undefined}
-                onClick={() => tree.onOpen(page.id)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  tree.onMenu(page.id, { x: event.clientX, y: event.clientY });
-                }}
-              >
-                <PageIcon value={page.icon} />
-                <span className="row-title">{page.title || t("page.untitled")}</span>
-              </button>
-            ))}
+            <PageTree {...tree} part="pinned" label={t("sidebar.pinned")} drag={drag} setDrag={setDrag} />
           </section>
         )}
         <div className="sidebar-heading" data-tour="pages">
@@ -113,7 +98,7 @@ export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, o
             <Plus />
           </button>
         </div>
-        {tree.space.children(null).length === 0 ? <p>{t("sidebar.empty")}</p> : <PageTree {...tree} />}
+        {tree.space.children(null).length === 0 ? <p>{t("sidebar.empty")}</p> : <PageTree {...tree} part={split ? "pages" : "whole"} label={t("sidebar.pages")} drag={drag} setDrag={setDrag} />}
         {!hidden.has("create") && (
           <>
         <button type="button" className="row icon-row quiet" onClick={onNew}>

@@ -1,5 +1,5 @@
 import { type DateValue, DATABASE, type Field, isDone, readFields, valueOf } from "../database/model";
-import { shift } from "../database/formula";
+import { repeated } from "../database/repeat";
 import { dateLabel, timeLabel } from "../database/values";
 import { type CalendarEvent, type Calendars } from "../calendar/calendars";
 import { lastDay } from "../calendar/ics";
@@ -75,7 +75,7 @@ export function remindAt(start: string, minutes: number): string {
 function* turns(value: DateValue & { remind: number }, from: string): Generator<{ value: DateValue; at: string }> {
   const { start, repeat, remind } = value;
   for (let turn = 0; turn < 10_000; turn++) {
-    const next = turn && repeat ? shift(start, repeat.every * turn, repeat.unit) : start;
+    const next = turn && repeat ? repeated(start, repeat.every * turn, repeat.unit) : start;
     const at = remindAt(next, remind);
     if (at > from) yield { value: { start: next }, at };
     if (!repeat) return;
@@ -181,7 +181,7 @@ function onDay({ value }: Item, day: string): string | undefined {
   if (!repeat) return undefined;
   const span = Math.round((dayDate(last).getTime() - dayDate(first).getTime()) / 86_400_000);
   for (let turn = 1; turn < 10_000; turn++) {
-    const next = shift(first, repeat.every * turn, repeat.unit);
+    const next = repeated(first, repeat.every * turn, repeat.unit);
     if (next > day) return undefined;
     if (day <= dayId(addDays(dayDate(next), span))) return day === next ? start.slice(11) : "";
   }
@@ -218,7 +218,7 @@ export function habitsLeft(items: Item[], day: string, t: Translate): string[] {
     if (boxes.length > 1 && !fields.some(({ type }) => type === "status")) {
       return value.start.slice(0, 10) === day && !value.end ? boxes.filter((box) => valueOf(row, box) !== true).map((box) => box.name || t("page.untitled")) : [];
     }
-    const often = value.repeat?.unit === "day" || value.repeat?.unit === "week";
+    const often = ["day", "weekday", "week"].includes(value.repeat?.unit ?? "");
     return often && item.done === false && onDay(item, day) !== undefined ? [row.title || t("page.untitled")] : [];
   });
 }

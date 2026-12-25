@@ -1,6 +1,6 @@
 import "./map.css";
 import { CornersOut, MagnifyingGlass, TreeStructure } from "@phosphor-icons/react";
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type Camera, fit, toWorld, zoomAt } from "../board/camera";
 import { useTranslate } from "../i18n";
 import { backend } from "../store/backend";
@@ -8,6 +8,7 @@ import type { Page } from "../store/types";
 import { SYNCED, type Workspace } from "../store/workspace";
 import { readIcon } from "../ui/icons";
 import { fold } from "../ui/Menu";
+import { lookInto, PreviewCard, WAIT_MS } from "../shell/LinkPreview";
 import { PageIcon } from "../ui/PageIcon";
 import { PLAIN_TYPING } from "../ui/plain";
 import { around, buildGraph, Layout } from "./layout";
@@ -270,16 +271,42 @@ export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
     const box = canvas.current!.getBoundingClientRect();
     return toWorld(state.current.camera, { x: event.clientX - box.left, y: event.clientY - box.top });
   };
+  const [preview, setPreview] = useState<ComponentProps<typeof PreviewCard>>();
+  const waiting = useRef(0);
+  const hidePreview = () => {
+    clearTimeout(waiting.current);
+    setPreview(undefined);
+  };
+  useEffect(() => () => clearTimeout(waiting.current), []);
+  // Yakınlaştırınca ya da yerleşim değişince kart yerinde kalmasın.
+  useEffect(hidePreview, [graph]);
+  /** Bir sayfanın üstünde durunca içini gösterir. */
+  const showSoon = (node: number) => {
+    const id = graph.ids[node]!;
+    waiting.current = window.setTimeout(async () => {
+      const seen = space.page(id)?.kind === SYNCED ? undefined : await lookInto(space, id);
+      if (!seen || state.current.over !== node || latest.current.layout !== layout || !canvas.current) return;
+      const { camera } = state.current;
+      const box = canvas.current.getBoundingClientRect();
+      const r = layout.radius(node);
+      const top = box.top + camera.y + (layout.y[node]! - r) * camera.z;
+      setPreview({ ...seen, box: { left: box.left + camera.x + (layout.x[node]! + r) * camera.z + 6, top, // Kart, noktanın altında yazan adı örtmesin.
+        bottom: top + 2 * r * camera.z + 26 } });
+    }, WAIT_MS);
+  };
   const hover = (event: ReactPointerEvent) => {
     const at = place(event);
     const over = layout.at(at.x, at.y);
     if (over === state.current.over) return;
+    hidePreview();
     state.current.over = over;
+    if (over !== undefined) showSoon(over);
     canvas.current!.style.cursor = over === undefined ? "" : "pointer";
     wake.current();
   };
   const moved = useRef(false);
   const press = (start: ReactPointerEvent) => {
+    hidePreview();
     if (start.button !== 0) return;
     const now = state.current;
     const from = place(start);
@@ -367,7 +394,9 @@ export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
         role="img"
         aria-label={t("map.canvas")}
         onPointerMove={(event) => event.buttons === 0 && hover(event)}
+        onWheel={hidePreview}
         onPointerLeave={() => {
+          hidePreview();
           state.current.over = undefined;
           wake.current();
         }}
@@ -380,6 +409,7 @@ export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
           else openAt(graph.ids[node]!, event.altKey);
         }}
       />
+      {preview && <PreviewCard key={preview.page.id} {...preview} />}
       {(empty || failed) && (
         <div className="map-empty" role={failed ? "alert" : undefined}>
           <TreeStructure aria-hidden />

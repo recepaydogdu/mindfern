@@ -33,7 +33,7 @@ function open(language: Language = "tr") {
     language,
     t: (key, values) => translate(language, key, values),
     newLook: () => ({}),
-    shell: { open: () => {}, present: () => {}, control: () => false, save: async () => "", read: vi.fn(), bring: vi.fn(), pictures: vi.fn() },
+    shell: { open: () => {}, present: () => {}, control: () => false, save: async () => "", read: vi.fn(), bring: vi.fn(), measure: vi.fn(), pictures: vi.fn() },
   };
   const gate = new Gate(TOOLS, () => tools);
   let id = 0;
@@ -154,7 +154,7 @@ describe("değerler", () => {
     expect(await wrong({ Gün: { start: "2026-12-25", end: "2026-12-24" } })).toContain("before its start");
     expect(await wrong({ Onay: "evet" })).toContain("true or false");
     expect(await wrong({ No: 5 })).toContain("cannot be set");
-    expect(await wrong({ Dosya: [] })).toContain("Files can only be added");
+    expect(await wrong({ Dosya: [] })).toContain("Use add_image");
     expect(await wrong({ Kişi: "Can" })).toContain(can);
     expect(await wrong({ Kişi: "Veli" })).toContain("has no row");
     expect(await fail("update_row", { row_id: db, values: { Tutar: 1 } })).toContain("not a database row");

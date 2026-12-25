@@ -3,7 +3,7 @@ import { Documents } from "../src/editor/documents";
 import { Workspace } from "../src/store/workspace";
 import { problemOf, type Recorded, Recorder } from "../src/voice/recorder";
 import { BARS, packPeaks, readPeaks, toPcm } from "../src/voice/sound";
-import { partBlocks, Speech, type SpeechProblem, withoutEchoes } from "../src/voice/speech";
+import { partBlocks, Speech, type SpeechProblem } from "../src/voice/speech";
 
 const place = { page: "p", block: "b" };
 
@@ -138,7 +138,9 @@ describe("yazıya çevirme", () => {
     const speech = new Speech(machine(over) as never);
     const said: (SpeechProblem | number)[] = [];
     speech.onProblem = (problem) => said.push(problem);
-    speech.onDone = (_, parts) => said.push(parts.length);
+    let parts = 0;
+    speech.onPart = () => void parts++;
+    speech.onEnd = () => void (parts && said.push(parts));
     await speech.write(place, "f");
     expect(speech.job).toBeUndefined();
     return said;
@@ -188,7 +190,36 @@ describe("sayfaya yerleştirme", () => {
   });
 });
 
-it("sessizlikte yinelenen cümlenin ilki kalır", () => {
+it("parçalar beklemeden gelir; yinelenen ve daha önce verilen bir daha gelmez", async () => {
+  vi.stubGlobal("OfflineAudioContext", class {
+    decodeAudioData = async () => ({ length: 2, numberOfChannels: 1, getChannelData: () => new Float32Array(2) });
+  });
   const parts = ["Merhaba.", "Teşekkürler.", " teşekkürler.", "Teşekkürler.", "Merhaba."].map((text, at) => ({ at, text }));
-  expect(withoutEchoes(parts).map(({ at }) => at)).toEqual([0, 1, 4]);
+  let tell: (percent: number, part?: { at: number; text: string }) => void = () => {};
+  let finish: (all: typeof parts) => void = () => {};
+  const speech = new Speech({
+    model: async () => ({ ready: true, loading: false, size: 5 }),
+    sound: async () => new ArrayBuffer(4),
+    write: () => new Promise((done) => (finish = done)),
+    onLoad: async () => () => {},
+    onPart: async (run: typeof tell) => ((tell = run), () => {}),
+  } as never);
+  const said: number[] = [];
+  const ends: boolean[] = [];
+  speech.onPart = (_, { at }) => said.push(at);
+  speech.onEnd = (whole) => ends.push(whole);
+  speech.open();
+  const writing = speech.write({ page: "p", block: "b" }, "f");
+  await vi.waitFor(() => expect(speech.job?.phase).toBe("writing"));
+  for (const part of parts.slice(0, 3)) tell(50, part);
+  expect(said).toEqual([0, 1]);
+  expect(speech.job).toMatchObject({ percent: 50 });
+  finish(parts);
+  await writing;
+  // Bildirimi gelmeyenler sonda tamamlanır.
+  expect(said).toEqual([0, 1, 4]);
+  expect(ends).toEqual([true]);
+  tell(100, { at: 9, text: "Geç kalan" });
+  expect(said).toHaveLength(3);
+  vi.unstubAllGlobals();
 });

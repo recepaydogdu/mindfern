@@ -58,7 +58,7 @@ const VALUES = {
   description:
     'Values by field name (or field id), for example {"Status": "Done", "Due": "2026-12-25", "Tags": ["a", "b"], "Cost": 12.5}. ' +
     'text, url, email, phone: a string. number: a number (percent fields: 12 means 12%). check: true or false. select, status: an option name. multi, person: a list of option names. ' +
-    'date: "2026-12-25" or "2026-12-25T14:30" in local time, or {"start", "end", "repeat": {"every": 1, "unit": "day|week|month|year"}, "remind": minutes before}. ' +
+    'date: "2026-12-25" or "2026-12-25T14:30" in local time, or {"start", "end", "repeat": {"every": 1, "unit": "day|weekday|week|month|year"}, "remind": minutes before}. ' +
     "relation: a list of row ids or exact row titles of the related database. null clears a value. The row's own name is not a field; use title. formula, rollup, serial, created, edited and files fields cannot be set.",
 } as const;
 const ADD_OPTIONS = { type: "boolean", description: "Create options that do not exist yet. Default false: an unknown option is an error." } as const;
@@ -158,7 +158,7 @@ function within<T>(place: string, work: () => T): T {
 }
 
 /** Alanı adıyla ya da kimliğiyle bulur. */
-function fieldOf(fields: readonly Field[], given: string): Field {
+export function fieldOf(fields: readonly Field[], given: string): Field {
   const exact = fields.find(({ id }) => id === given) ?? fields.find(({ name }) => name === given);
   if (exact) return exact;
   const close = fields.filter(({ name }) => fold(name.trim()) === fold(given.trim()));
@@ -253,7 +253,7 @@ class Draft {
   value(field: Field, given: unknown, row?: Page): Value | undefined {
     const { name, type } = field;
     if (READ_ONLY.includes(type)) throw new ToolError(`"${name}" is a ${type} field. It is filled in by itself and cannot be set.`);
-    if (type === "files") throw new ToolError(`"${name}" is a files field. Files can only be added in Mindfern.`);
+    if (type === "files") throw new ToolError(`"${name}" is a files field. Use add_image with field to add a picture; other files can only be added in Mindfern.`);
     if (type === "relation") this.reachable(field);
     if (given === null) return undefined;
     switch (type) {
@@ -650,6 +650,7 @@ interface ViewSpec {
   of?: string;
   scale?: View["scale"];
   note?: string;
+  thanks?: string;
 }
 
 /** İstenen görünüm işi: eski hâli ve yeni hâli. */
@@ -701,6 +702,7 @@ function planView(tools: Tools, args: ViewSpec): { database: Page; fields: Field
   if (args.chart) next.chart = args.chart;
   if (args.scale) next.scale = args.scale;
   if (args.note !== undefined) next.note = args.note || undefined;
+  if (args.thanks !== undefined) next.thanks = args.thanks || undefined;
   return { database, fields, old, next };
 }
 
@@ -1308,6 +1310,7 @@ export const databaseTools = [
         of: { type: "string", description: "Chart: the number field to measure." },
         scale: { type: "string", enum: SCALES, description: "Timeline scale." },
         note: { type: "string", maxLength: 2000, description: "Form: the text above the questions." },
+        thanks: { type: "string", maxLength: 500, description: "Form: the text shown after an answer is sent." },
       },
       required: ["database_id", "action"],
     },

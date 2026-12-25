@@ -487,7 +487,7 @@ export function InkView({ page, ink, space, inline }: Props) {
           </button>
         )}
       </div>
-      {inline && editable && <Resize height={now.height} scale={fit} onChange={(height) => ink.change({ height }, "height")} />}
+      {inline && editable && <Resize height={now.height} least={Math.min(MOST_HEIGHT, Math.max(LEAST_HEIGHT, Math.ceil(bottomOf(now.strokes) + 8)))} scale={fit} onChange={(height) => ink.change({ height }, "height")} />}
       {inline ? bar : <div className="board-feet ink-feet">{bar}</div>}
       {panel?.name === "pen" && penOf && (
         <Popover label={t(`ink.pen.${penOf}`)} anchor={panel.anchor} onClose={() => setPanel(undefined)}>
@@ -553,10 +553,10 @@ function Sample({ look }: { look: Pick<Stroke, "pen" | "color" | "size"> }) {
   return <canvas ref={canvas} className="ink-sample" width={448} height={104} aria-hidden />;
 }
 
-/** Yazının içindeki alanın yüksekliğini değiştiren alt tutamaç. */
-function Resize({ height, scale, onChange }: { height: number; scale: number; onChange: (height: number) => void }) {
+/** Yazının içindeki alanın yüksekliğini değiştiren alt tutamaç. Çizilenin altından yukarı çıkmaz. */
+function Resize({ height, least, scale, onChange }: { height: number; least: number; scale: number; onChange: (height: number) => void }) {
   const t = useTranslate();
-  const set = (next: number) => onChange(Math.round(Math.max(LEAST_HEIGHT, Math.min(MOST_HEIGHT, next))));
+  const set = (next: number) => onChange(Math.round(Math.max(least, Math.min(MOST_HEIGHT, next))));
   return (
     <div
       className="ink-resize"
@@ -564,7 +564,7 @@ function Resize({ height, scale, onChange }: { height: number; scale: number; on
       aria-orientation="horizontal"
       aria-label={t("ink.height")}
       aria-valuenow={height}
-      aria-valuemin={LEAST_HEIGHT}
+      aria-valuemin={least}
       aria-valuemax={MOST_HEIGHT}
       tabIndex={0}
       onKeyDown={(event) => {

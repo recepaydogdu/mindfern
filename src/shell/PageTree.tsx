@@ -7,7 +7,8 @@ import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import type { Anchor } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
-import { dropTarget, keyboardTarget, type Target, visibleNodes, type Zone } from "./tree";
+import { DATABASE } from "../database/model";
+import { dropTarget, keyboardTarget, type Target, type TreePart, visibleNodes, type Zone } from "./tree";
 
 interface Props {
   space: Workspace;
@@ -16,9 +17,15 @@ interface Props {
   onMove: (id: string, target: Target) => void;
   onAdd: (parent: string) => void;
   onMenu: (id: string, anchor: Anchor) => void;
+  part: TreePart;
+  label: string;
+  /** Sürüklenen sayfa; iki ağaç arasında da taşınabilsin diye ikisinin üstünde tutulur. */
+  drag: Drag | undefined;
+  setDrag: (drag: Drag | undefined) => void;
 }
 
-type Drag = { id: string; x: number; y: number; over?: string; zone?: Zone };
+/** `from` sürüklemenin başladığı, `into` üstünde durulan ağaç. */
+export type Drag = { id: string; from: TreePart; x: number; y: number; into?: TreePart; over?: string; zone?: Zone };
 
 const DRAG_START = 5;
 const SCROLL_EDGE = 32;
@@ -43,12 +50,11 @@ export function setExpanded(space: Workspace, id: string, open: boolean) {
   );
 }
 
-export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu }: Props) {
+export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu, part, label, drag, setDrag }: Props) {
   const t = useTranslate();
   const { version } = space;
-  const nodes = useMemo(() => visibleNodes(space, readExpanded(space)), [space, version]);
+  const nodes = useMemo(() => visibleNodes(space, readExpanded(space), part), [space, version, part]);
   const [focusId, setFocusId] = useState<string>();
-  const [drag, setDrag] = useState<Drag>();
   const list = useRef<HTMLDivElement>(null);
   const cancelDrag = useRef<() => void>(undefined);
   useEffect(() => () => cancelDrag.current?.(), []);
@@ -73,7 +79,7 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu }: Props
       const direction = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "out", ArrowRight: "in" } as const;
       if (!(key in direction)) return;
       event.preventDefault();
-      const target = keyboardTarget(space, page.id, direction[key as keyof typeof direction]);
+      const target = keyboardTarget(space, page.id, direction[key as keyof typeof direction], part);
       if (target) onMove(page.id, target);
       requestAnimationFrame(() => focus(page.id));
       return;
@@ -105,12 +111,16 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu }: Props
 
     const update = (x: number, y: number) => {
       const row = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-id]");
-      now = { id, x, y };
-      if (row && list.current?.contains(row)) {
+      const tree = row?.closest<HTMLElement>("[data-tree]");
+      now = { id, from: part, x, y };
+      if (row && tree && scroller?.contains(tree)) {
         const box = row.getBoundingClientRect();
-        const part = (y - box.top) / box.height;
+        const share = (y - box.top) / box.height;
+        now.into = tree.dataset.tree as TreePart;
         now.over = row.dataset.id;
-        now.zone = part < 0.28 ? "before" : part > 0.72 ? "after" : "inside";
+        // Sabitlenenlerin sırası sürüklemeyle değişmez; üstlerine bırakılan içlerine girer.
+        const only = now.into === "pinned" && row.ariaLevel === "1";
+        now.zone = only || (share >= 0.28 && share <= 0.72) ? "inside" : share < 0.28 ? "before" : "after";
       }
       setDrag(now);
     };
@@ -170,11 +180,12 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu }: Props
     addEventListener("keydown", escape, true);
   };
 
-  const targetOf = ({ id, over, zone }: Drag) => {
-    const node = visibleNodes(space, readExpanded(space)).find((n) => n.page.id === over);
+  const targetOf = ({ id, into, over, zone }: Drag) => {
+    const node = visibleNodes(space, readExpanded(space), into).find((n) => n.page.id === over);
+    if (into === "pinned" && node?.depth === 0 && node.page.kind === DATABASE) return undefined;
     return node && zone && dropTarget(space, id, node, zone);
   };
-  const allowed = drag && targetOf(drag);
+  const allowed = drag?.into === part && targetOf(drag);
   const now: RowActions = {
     open: onOpen,
     menu: onMenu,
@@ -205,7 +216,7 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu }: Props
   const moving = drag && space.page(drag.id);
 
   return (
-    <div ref={list} role="tree" aria-label={t("sidebar.pages")} className={drag ? "tree dragging" : "tree"} style={{ height: `calc(${nodes.length} * var(--row-height))`, paddingTop: `calc(${from} * var(--row-height))` }}>
+    <div ref={list} role="tree" data-tree={part} aria-label={label} className={drag ? "tree dragging" : "tree"} style={{ height: `calc(${nodes.length} * var(--row-height))`, paddingTop: `calc(${from} * var(--row-height))` }}>
       {drawn.map(({ node: { page, depth, open, hasChildren, place, siblings }, at }) => (
         <TreeRow
           key={page.id}
@@ -217,12 +228,12 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu }: Props
           siblings={siblings}
           away={at < from || at >= to ? at : undefined}
           stop={page.id === tabStop}
-          selected={page.id === openId}
+          selected={page.id === openId && !(part === "pages" && page.pinned)}
           drop={allowed && drag?.over === page.id ? drag.zone : undefined}
           actions={actions}
         />
       ))}
-      {drag && moving && (
+      {drag?.from === part && moving && (
         <div className="drag-ghost" style={{ left: drag.x + 10, top: drag.y + 6 }} aria-hidden>
           <PageIcon value={moving.icon} />
           {moving.title || t("page.untitled")}

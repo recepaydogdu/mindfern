@@ -93,12 +93,13 @@ it("yakın sayfalar sonuçların altına gelir, oklarla seçilir ve açılır", 
   // Bulunan sayfa yeniden, yakınlar altıdan çok gösterilmez.
   fake.calls.search.mockResolvedValue([hit(ids[0]!), hit(ids[1]!, "unu ele"), ...ids.slice(2).map((id) => hit(id))]);
   await type("yemek");
-  expect(rows()).toEqual(["Mercimek"]);
+  expect(rows()).toEqual(["Mercimek", "“yemek” sayfasını oluştur"]);
   expect(fake.calls.search).not.toHaveBeenCalled();
   await wait(PAUSE);
   expect(fake.calls.search).toHaveBeenCalledExactlyOnceWith("yemek", [ids[0]]);
-  expect(rows()).toEqual(["Mercimek", "Kek", "Koşu", "a", "b", "c", "d"]);
+  expect(rows()).toEqual(["Mercimek", "“yemek” sayfasını oluştur", "Kek", "Koşu", "a", "b", "c", "d"]);
   expect(document.body.querySelector("[role=status]")!.textContent).toBe("1 sonuç, anlamca yakın 6 sayfa");
+  press("ArrowDown");
   press("ArrowDown");
   const chosen = document.body.querySelector("[aria-selected=true]")!;
   expect(chosen.id).toBe(field().getAttribute("aria-activedescendant"));
@@ -141,32 +142,34 @@ it("çöpteki ve şablondaki sayfa yakın diye gösterilmez", async () => {
   fake.calls.search.mockResolvedValue(ids.slice(1, 4).map((id) => hit(id)));
   await type("yemek");
   await wait(PAUSE);
-  expect(rows()).toEqual(["Mercimek", "a"]);
+  expect(rows()).toEqual(["Mercimek", "“yemek” sayfasını oluştur", "a"]);
 });
 
 it("satırdan açılır: önce sorar, iner, durdurulur, hazırlanır", async () => {
   const fake = machine();
   const { ids } = await show(fake, (_, ids) => [hit(ids[0]!)]);
   await type("ye");
-  expect(rows()).toEqual(["Mercimek"]);
+  expect(rows()).toEqual(["Mercimek", "“ye” sayfasını oluştur"]);
   await type("yemek");
-  expect(rows()).toEqual(["Mercimek", "Anlamına göre de ara"]);
+  expect(rows()).toEqual(["Mercimek", "“yemek” sayfasını oluştur", "Anlamına göre de ara"]);
+  press("ArrowDown");
   press("ArrowDown");
   press("Enter");
   expect(document.body.querySelector("[role=alertdialog]")!.textContent).toMatch(/13[0-9][,.]?\d* MB|12[0-9][,.]?\d* MB/);
   expect(fake.calls.load).not.toHaveBeenCalled();
   await click("İndir ve aç");
-  expect(rows()).toEqual(["Mercimek"]);
+  expect(rows()).toEqual(["Mercimek", "“yemek” sayfasını oluştur"]);
   act(() => fake.says.load(40));
   expect(document.body.querySelector("[role=progressbar]")!.textContent).toBe("Model iniyor, %40");
   await click("Durdur");
   expect(fake.calls.stopLoad).toHaveBeenCalled();
   expect(document.activeElement).toBe(field());
   await act(async () => fake.finish().done(false));
-  expect(rows()).toEqual(["Mercimek", "Anlamına göre de ara"]);
+  expect(rows()).toEqual(["Mercimek", "“yemek” sayfasını oluştur", "Anlamına göre de ara"]);
 
   press("Enter");
   await type("yemek ");
+  press("ArrowDown");
   press("ArrowDown");
   press("Enter");
   await click("İndir ve aç");
@@ -183,7 +186,7 @@ it("satırdan açılır: önce sorar, iner, durdurulur, hazırlanır", async () 
   // Hazırlık bitince soru bir kez daha sorulur.
   await wait(PAUSE);
   expect(fake.calls.search.mock.calls.length).toBe(before + 1);
-  expect(rows()).toEqual(["Mercimek", "Kek"]);
+  expect(rows()).toEqual(["Mercimek", "“yemek” sayfasını oluştur", "Kek"]);
 });
 
 it("inmezse nedeni yazılır, açıkken kapatılabilir", async () => {
@@ -194,7 +197,7 @@ it("inmezse nedeni yazılır, açıkken kapatılabilir", async () => {
   void meaning.load();
   await act(async () => fake.finish().fail({ kind: "full", message: "" }));
   expect(document.body.querySelector("[role=alert]")!.textContent).toBe("Model için diskte yer yok.");
-  expect(rows()).toHaveLength(2);
+  expect(rows()).toHaveLength(3);
 
   void meaning.load();
   fake.state.ready = true;
@@ -208,6 +211,6 @@ it("inmezse nedeni yazılır, açıkken kapatılabilir", async () => {
   expect(fake.calls.remove).not.toHaveBeenCalled();
   await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].at(-1)!.click());
   expect(fake.calls.remove).toHaveBeenCalled();
-  expect(rows()).toEqual(["Mercimek", "Anlamına göre de ara"]);
+  expect(rows()).toEqual(["Mercimek", "“yemek” sayfasını oluştur", "Anlamına göre de ara"]);
   expect(document.activeElement).toBe(field());
 });

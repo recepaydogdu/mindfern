@@ -45,7 +45,7 @@ const SHORT: Record<string, number> = {};
 ["oca sub mar nis may haz tem agu eyl eki kas ara", "jan feb mar apr may jun jul aug sep oct nov dec"].forEach((names) => names.split(" ").forEach((name, month) => (SHORT[name] = month)));
 const MONTH = `(${Object.keys(MONTHS).join("|")})`;
 
-const UNITS: Record<string, Repeat["unit"]> = { gun: "day", hafta: "week", ay: "month", yil: "year", sene: "year", day: "day", days: "day", week: "week", weeks: "week", month: "month", months: "month", year: "year", years: "year" };
+const UNITS: Record<string, Exclude<Repeat["unit"], "weekday">> = { gun: "day", hafta: "week", ay: "month", yil: "year", sene: "year", day: "day", days: "day", week: "week", weeks: "week", month: "month", months: "month", year: "year", years: "year" };
 const UNIT = `(${Object.keys(UNITS).sort((a, b) => b.length - a.length).join("|")})`;
 
 const CURRENCIES: Record<string, Understood["currency"]> = { "₺": "try", tl: "try", try: "try", lira: "try", liralik: "try", $: "usd", usd: "usd", dolar: "usd", dollars: "usd", dollar: "usd", "€": "eur", eur: "eur", euro: "eur", avro: "eur", "£": "gbp", gbp: "gbp", sterlin: "gbp", pounds: "gbp" };
@@ -117,7 +117,8 @@ export function understand(given: string, now = new Date()): Understood {
   let match: RegExpExecArray | null;
 
   // Tekrar
-  if ((match = take(String.raw`\b(?:her|every)\s+${WEEKDAY}${DAY_ENDING}`))) {
+  if (take(/\b(?:her\s+(?:hafta\s+ici|is\s+gunu)|hafta\s+ici\s+her\s+gun|every\s+(?:weekday|workday)|on\s+weekdays)\b/)) repeat = { every: 1, unit: "weekday" };
+  else if ((match = take(String.raw`\b(?:her|every)\s+${WEEKDAY}${DAY_ENDING}`))) {
     repeat = { every: 1, unit: "week" };
     on(next(WEEKDAYS[match[1]!]!, true));
   } else if ((match = take(/\b(?:her\s+ayin|every\s+month\s+on\s+the)\s+(\d{1,2})(?:'?[a-z]{1,4})?\b/))) {
@@ -201,6 +202,11 @@ export function understand(given: string, now = new Date()): Understood {
     on(passed ? addDays(today, 1) : today);
   }
   if (repeat && !day) on(today);
+  if (repeat?.unit === "weekday") {
+    const first = dayDate(day!);
+    // Hafta sonuna düşen ilk gün pazartesiye kayar.
+    if (first.getDay() % 6 === 0) on(addDays(first, first.getDay() ? 2 : 1));
+  }
 
   const start = day && (time ? `${day}T${time}` : day);
   const end = day && time && endTime && endTime > time ? `${day}T${endTime}` : undefined;

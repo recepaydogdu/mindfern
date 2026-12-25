@@ -140,7 +140,7 @@ describe("uygulama yedeği", () => {
     expect(haul.study).toEqual({ [home.id]: { "t1:dog": [2, "2026-12-30"], p1: [1, "2026-12-26"] } });
     expect([...haul.files.values()].map(({ name }) => name).sort()).toEqual(["Ses.webm", "r.png"]);
     expect(skipped(haul)).toEqual([
-      "Ev: yeniTür: type", "Yedek: settings", "Sabah özeti: routine", "Yedek/files/bos.png: unused", "kayıp.png: missing", "Çöpteki: trashed", "İki: repeat", "İşler: Pano: filter", "İşler: Yeni: type",
+      "Ev: yeniTür: type", "Yedek: settings", "Sabah özeti: routine", "Yedek/files/bos.png: unused", "kayıp.png: missing", "Çöpteki: trashed", "İşler: Pano: filter", "İşler: Yeni: type",
     ].sort());
   });
 
@@ -158,7 +158,7 @@ describe("uygulama yedeği", () => {
     expect(board).toMatchObject({ by: "d", match: "any", filters: [{ field: "d", op: "isNot", value: ["b"] }], sorts: [{ field: "n", desc: true }], hidden: ["z"], widths: { title: 90 }, sums: { n: "average" } });
     expect(chart).toMatchObject({ chart: "ring", by: "d", measure: "sum", of: "n" });
     expect(one.props).toMatchObject({ d: "b", t: { start: "2026-12-27T09:30", repeat: { every: 1, unit: "week" }, remind: 60 }, n: 12.5, u: 7, z: "Ay" });
-    expect(two.props).toEqual({ under: one.id, r: [one.id], t: { start: "2026-12-28" } });
+    expect(two.props).toEqual({ under: one.id, r: [one.id], t: { start: "2026-12-28", repeat: { every: 1, unit: "weekday" } } });
 
     const { items } = titled(haul, "Tahta").content as unknown as { items: Record<string, unknown>[] };
     expect(items.map(({ type }) => type)).toEqual(["note", "rect", "arrow", "image", "draw"]);

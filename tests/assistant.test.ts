@@ -9,7 +9,7 @@ import { addRoutine, isDue, readBrain, readRoutines, writeBrain } from "../src/a
 import { Boards } from "../src/board/board";
 import { Calendars } from "../src/calendar/calendars";
 import { Commands } from "../src/commands";
-import { Filler, tidy } from "../src/database/fill";
+import { answerTo, canFill, Filler, tidy } from "../src/database/fill";
 import { Documents } from "../src/editor/documents";
 import type { StoredBlock, StoredContent } from "../src/editor/format";
 import { translate } from "../src/i18n";
@@ -490,6 +490,30 @@ describe("asistanın yazdığı sütun", () => {
     expect(filler.progress("en")).toBeUndefined();
     expect(rows.map(value)).toEqual([undefined, undefined]);
     expect(done).not.toHaveBeenCalled();
+  });
+
+  it("yanıt alanın türüne çevrilir, uymayan yazılmaz", () => {
+    const options = [{ id: "a", name: "Acil", color: "red" }, { id: "b", name: "Bekliyor", color: "blue" }] as never;
+    const of = (type: string, reply: string, old?: never) => answerTo({ id: "x", name: "X", type, ...(["select", "multi", "status"].includes(type) && { options }) }, reply, old);
+    expect([of("number", "1250.5"), of("number", "1,250"), of("number", "-3."), of("number", "çok")]).toEqual([1250.5, 1250, -3, undefined]);
+    expect([of("select", "acil."), of("status", "“Bekliyor”"), of("select", "Belki")]).toEqual(["a", "b", undefined]);
+    expect([of("multi", "Bekliyor, acil, yok"), of("multi", "yok")]).toEqual([["b", "a"], undefined]);
+    expect([of("check", "Yes."), of("check", "Hayır"), of("check", "Notlarda yok"), of("check", "-")]).toEqual([true, false, undefined, undefined]);
+    expect([of("date", "2026-12-28"), of("date", "2026-02-31"), of("date", "yarın")]).toEqual([{ start: "2026-12-28" }, undefined, undefined]);
+    expect(of("date", "2026-12-28", { start: "2026-12-01T10:00", repeat: { every: 1, unit: "week" }, remind: 10 } as never)).toEqual({ start: "2026-12-28", repeat: { every: 1, unit: "week" }, remind: 0 });
+    expect([of("url", "Adres: https://example.com/a."), of("url", "javascript:alert(1)")]).toEqual(["https://example.com/a", undefined]);
+    expect([canFill({ type: "files" }), canFill({ type: "select", options: [] }), canFill({ type: "select", options })]).toEqual([false, false, true]);
+  });
+
+  it("seçenekli sütun doldurulur ve geri alınır", async () => {
+    const kit = build({ text: "Acil" }, { text: "Bilmem" });
+    const { database, rows, done, filler, value } = table(kit);
+    kit.commands.setFields(database, () => [{ id: "en", name: "Önem", type: "select", ai: "önemini seç", options: [{ id: "a", name: "Acil", color: "red" }] }]);
+    await filler.fill(database, "en", filler.blanks(database, "en"));
+    expect(kit.bodies[0]!.messages[0]!.content).toContain("spelled the same: Acil");
+    expect(rows.map(value)).toEqual(["a", undefined]);
+    done.mock.calls[0]![1]();
+    expect(rows.map(value)).toEqual([undefined, undefined]);
   });
 
   it("bilinmeyen boş kalır", () => {

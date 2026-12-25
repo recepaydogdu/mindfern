@@ -113,7 +113,8 @@ export const backend = {
     write: (pcm: Uint8Array, language: string) => invoke<{ at: number; text: string }[]>("speech_write", pcm, { headers: language ? { "x-language": language } : {} }),
     stop: () => invoke<void>("speech_stop"),
     onLoad: (run: (percent: number) => void) => listen<number>("speech-load", ({ payload }) => run(payload)),
-    onPart: (run: (percent: number) => void) => listen<{ percent: number }>("speech-part", ({ payload }) => run(payload.percent)),
+    onPart: (run: (percent: number, part?: { at: number; text: string }) => void) =>
+      listen<{ percent: number; part: { at: number; text: string } | null }>("speech-part", ({ payload }) => run(payload.percent, payload.part ?? undefined)),
   },
   /** Anlamına göre arama; modeli de hazırlığı da bu bilgisayardadır. */
   meaning: {

@@ -26,6 +26,7 @@ import { type Anchor, fold, Menu, type MenuItem } from "../ui/Menu";
 import { PLAIN_TYPING } from "../ui/plain";
 import { DatePicker } from "./DatePicker";
 import { useDatabase } from "./host";
+import { canFill } from "./fill";
 import {
   CHARTS,
   DATABASE,
@@ -251,8 +252,8 @@ export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: 
         )}
         {field && row("type", <Swap />, `${t("field.type")}: ${t(typeLabel(originOf(field)))}`, () => setPart("type"), { stay: true })}
         {raw && hasSetup(raw) && row("setup", <Wrench />, t(setupLabel(raw.type)), () => setPart("setup"), { stay: true })}
-        {raw?.type === "text" && filler && !raw.ai && row("ai", <Plant />, t("ai.start"), () => setPart("ai"), { stay: true })}
-        {raw?.type === "text" && filler && raw.ai && (
+        {raw && canFill(raw) && filler && !raw.ai && row("ai", <Plant />, t("ai.start"), () => setPart("ai"), { stay: true })}
+        {raw && canFill(raw) && filler && raw.ai && (
           <>
             {filler.progress(key)
               ? row("aiStop", <Plant />, t("ai.stop"), () => filler.stop(key))

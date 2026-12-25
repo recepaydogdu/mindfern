@@ -1,7 +1,7 @@
 import { type DateValue, DATABASE, type Field, isDone, readFields, type Value, valueOf } from "../database/model";
 import { nextDate } from "../database/repeat";
 import { addDays, dayDate, dayId } from "../editor/dates";
-import type { Page } from "../store/types";
+import type { OpenTask, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { homesOf } from "./capture";
 
@@ -89,10 +89,34 @@ const MOST_PLANNED = 6;
 const toMinutes = (at: string) => Number(at.slice(11, 13)) * 60 + Number(at.slice(14, 16));
 const toTime = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
-export type Plan = { id: string; values: Record<string, Value> }[];
+/** Bugüne yerleştirilen iş: var olan bir satır ya da sayfadaki bir yapılacak. */
+export interface Planned {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  /** Satırın yeni tarihi. */
+  values: Record<string, Value>;
+  /** Sayfadaki yapılacaksa kabul edilince kendi satırı açılır. */
+  todo?: OpenTask;
+}
 
-/** Saati olmayan işleri bugünün boş saatlerine birer saatlik yerleştirir. */
-export function planDay(items: Item[], now: Date, taskHome?: string, events: { start: string; end?: string }[] = []): Plan {
+/** Sayfadaki yapılacaktan açılan satırın, o kutuyu gösterdiği yer. */
+export const TODO = "todo";
+export const todoKey = ({ page, block }: Pick<OpenTask, "page" | "block">) => `${page} ${block}`;
+export const todoOf = (row: Page) => {
+  const key = (row.props as Record<string, unknown> | null)?.[TODO];
+  return typeof key === "string" ? key : undefined;
+};
+
+/** Takvime eklenmiş ve bitmemiş yapılacak, satırıyla birlikte ikinci kez sayılmaz. */
+export function unplanned(todos: readonly OpenTask[], items: Item[]): OpenTask[] {
+  const taken = new Set(items.flatMap(({ row, done }) => (done === false && todoOf(row)) || []));
+  return taken.size ? todos.filter((todo) => !taken.has(todoKey(todo))) : [...todos];
+}
+
+/** Saati olmayan işleri, sonra sayfalardaki yapılacakları bugünün boş saatlerine birer saatlik yerleştirir. */
+export function planDay(items: Item[], now: Date, taskHome?: string, events: { start: string; end?: string }[] = [], todos: readonly OpenTask[] = []): Planned[] {
   const today = dayId(now);
   const busy = [...items, ...events.map((value): Pick<Item, "value" | "done"> => ({ value }))].flatMap(({ value, done }) => {
     if (!value || done === true || !hasTime(value) || value.start.slice(0, 10) !== today) return [];
@@ -100,18 +124,21 @@ export function planDay(items: Item[], now: Date, taskHome?: string, events: { s
     const end = value.end && value.end.length > 10 && value.end.slice(0, 10) === today ? toMinutes(value.end) : from + SLOT;
     return [{ from, end }];
   });
-  let at = Math.max(DAY_STARTS, Math.ceil((now.getHours() * 60 + now.getMinutes()) / 30) * 30);
-  const plan: Plan = [];
-  for (const { row, date, value } of waiting(items, now, taskHome)) {
-    if (plan.length === MOST_PLANNED) break;
+  const wanted = [
     // Birkaç güne yayılan işe saat verilmez.
-    if (!date || row.locked || value?.end || (value && hasTime(value))) continue;
+    ...waiting(items, now, taskHome).flatMap(({ row, date, value }) => (!date || row.locked || value?.end || (value && hasTime(value)) ? [] : [{ row, date, value }])),
+    ...unplanned(todos, items).filter(({ text }) => text.trim()),
+  ].slice(0, MOST_PLANNED);
+  let at = Math.max(DAY_STARTS, Math.ceil((now.getHours() * 60 + now.getMinutes()) / 30) * 30);
+  const plan: Planned[] = [];
+  for (const each of wanted) {
     for (let clash; (clash = busy.find(({ from, end }) => at < end && at + SLOT > from)); ) at = Math.ceil(clash.end / 30) * 30;
     if (at + SLOT > DAY_ENDS) break;
-    plan.push({
-      id: row.id,
-      values: { [date.id]: { start: `${today}T${toTime(at)}`, end: `${today}T${toTime(at + SLOT)}`, ...(value?.repeat && { repeat: value.repeat }), ...(value?.remind !== undefined && { remind: value.remind }) } },
-    });
+    const when = { start: `${today}T${toTime(at)}`, end: `${today}T${toTime(at + SLOT)}` };
+    if ("row" in each) {
+      const { row, date, value } = each;
+      plan.push({ id: row.id, title: row.title, ...when, values: { [date.id]: { ...when, ...(value?.repeat && { repeat: value.repeat }), ...(value?.remind !== undefined && { remind: value.remind }) } } });
+    } else plan.push({ id: todoKey(each), title: each.text.trim(), ...when, values: {}, todo: each });
     at += SLOT;
   }
   return plan;

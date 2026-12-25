@@ -9,6 +9,7 @@ import type { Language, Translate } from "../i18n";
 import type { TagColor } from "../store/look";
 import type { Json } from "../store/types";
 import type { Workspace } from "../store/workspace";
+import { type Planned, TODO, todoKey } from "./agenda";
 import { type Kind, understand, type Understood } from "./understand";
 
 export const TARGETS = ["auto", "tasks", "today", "page"] as const;
@@ -84,6 +85,15 @@ export class Capture {
     const page = this.commands.addRow(home, { title: found.title, values: this.values(home, type, found, now) });
     if (found.body) this.space.putContent(page, toContent(lines(found.body)));
     return { page, place };
+  }
+
+  /** Sayfadaki yapılacağı, saatiyle birlikte işlere ekler. Satırın içinde yazıldığı sayfaya bağlantı durur. */
+  schedule({ title, start, end, todo }: Planned): string {
+    const home = this.home("task");
+    const values = this.values(home, "task", { kind: "task", title, body: "", start, end }, new Date());
+    const row = this.commands.addRow(home, { title, values: { ...values, ...(todo && { [TODO]: todoKey(todo) }) } });
+    if (todo) this.space.putContent(row, toContent([{ id: crypto.randomUUID(), type: "text", content: [{ page: todo.host }] }]));
+    return row;
   }
 
   private dayPage = (day: string) => this.space.livePages().find((page) => (page.props as { day?: unknown } | null)?.day === day && !page.template)?.id;

@@ -88,6 +88,7 @@ import {
   type End,
   isArrow,
   isBoard,
+  imageSize,
   isBox,
   isWritten,
   type Item,
@@ -137,7 +138,6 @@ const PULL = 4;
 const NEAR = 6;
 const REACH = 12;
 const NOTE_GAP = 80;
-const MOST_IMAGE = 420;
 const CLIPBOARD = "application/x-mindfern-board";
 const CORNERS: readonly Corner[] = ["nw", "ne", "sw", "se"];
 const IMAGES = "image/png,image/jpeg,image/gif,image/webp,image/avif,image/heic";
@@ -623,8 +623,7 @@ export function BoardView({ page, board, space, host }: Props) {
         const image = new Image();
         image.src = fileUrl(id);
         await image.decode();
-        const scale = Math.min(1, MOST_IMAGE / Math.max(image.naturalWidth, image.naturalHeight));
-        const [w, h] = [Math.max(LEAST_SIDE, image.naturalWidth * scale), Math.max(LEAST_SIDE, image.naturalHeight * scale)];
+        const { w, h } = imageSize({ w: image.naturalWidth, h: image.naturalHeight });
         add(newBox("image", { x: x - w / 2, y: y - h / 2, w, h }, { file: id }));
         x += GRID;
         y += GRID;

@@ -67,7 +67,7 @@ export function FormView({ database, view, fields, shown, editable }: ViewProps)
     return (
       <div className="form-card form-sent" role="status">
         <CheckCircle weight="fill" aria-hidden />
-        <p>{t("form.sent")}</p>
+        <p>{view.thanks || t("form.sent")}</p>
         <button
           type="button"
           autoFocus
@@ -151,6 +151,20 @@ export function FormView({ database, view, fields, shown, editable }: ViewProps)
       <button type="submit" className="button-main" disabled={!editable}>
         {t("form.send")}
       </button>
+      {editable && (
+        <label className="form-thanks">
+          {t("form.thanks")}
+          <input
+            className="field"
+            placeholder={t("form.sent")}
+            {...PLAIN_TYPING}
+            value={view.thanks ?? ""}
+            onChange={(event) => commands.setView(database.id, view.id, { thanks: event.target.value }, "thanks")}
+            // Buradaki Enter formu göndermesin.
+            onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+          />
+        </label>
+      )}
       {edited && (
         <Popover label={edited.name} anchor={editing!.anchor} onClose={() => setEditing(undefined)}>
           <div className="menu-body">

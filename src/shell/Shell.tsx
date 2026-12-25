@@ -48,7 +48,7 @@ import { Calendars } from "../calendar/calendars";
 import type { Commands } from "../commands";
 import { DatabaseView, starter } from "../database/DatabaseView";
 import { DatabaseContext, type DatabaseHost } from "../database/host";
-import { CALM, Filler } from "../database/fill";
+import { CALM, canFill, Filler } from "../database/fill";
 import { Boards } from "../board/board";
 import { BoardView } from "../board/BoardView";
 import { BOARD } from "../board/model";
@@ -79,7 +79,7 @@ import { useReminders } from "../reminders/useReminders";
 import { HistoryPanel } from "../history/HistoryPanel";
 import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
-import { backend, type Restored, type TextFile } from "../store/backend";
+import { backend, fileUrl, type Restored, type TextFile } from "../store/backend";
 import { errorKind } from "../store/types";
 import { dayId } from "../editor/dates";
 import { writeAtTop } from "../editor/blocks";
@@ -102,11 +102,13 @@ import { IconPicker } from "../ui/IconPicker";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 import { Section } from "../ui/Section";
-import { readItems, isCounted } from "../home/agenda";
+import { isCounted, type Planned, readItems, unplanned } from "../home/agenda";
 import { Capture, DAILY_PARENT, readTarget } from "../home/capture";
 import { HomeView, listTasks, useNow, useOpenTasks } from "../home/HomeView";
 import { HOME_HIDDEN, HOME_PARTS, readHomeHidden } from "../home/parts";
 import { QUICK, type QuickEvents, readQuick } from "../home/quickLink";
+import { PlanView } from "../home/PlanView";
+import { usePlannedTodos } from "../home/planned";
 import { WeekReview } from "../home/WeekReview";
 import { controlPresent, Present } from "../present/Present";
 import { Prompter } from "../present/Prompter";
@@ -145,6 +147,7 @@ import { PlugSettings } from "../plugs/PlugSettings";
 import { RoutineSettings } from "../assistant/RoutineSettings";
 import { isReady, readSettings, writeSettings } from "../assistant/settings";
 import { useAssistant } from "../assistant/useAssistant";
+import { ToolError } from "../mcp/schema";
 import type { Tools } from "../mcp/tool";
 import { ApprovalCard } from "../mcp/ApprovalCard";
 import { ASK_NOTICE, useMcp } from "../mcp/useMcp";
@@ -177,6 +180,7 @@ type Overlay =
   | { name: "export"; id: string }
   | { name: "menu" | "pageMenu" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
   | { name: "search" | "week" }
+  | { name: "plan"; plan: Planned[] }
   | { name: "present" | "prompter" | "study"; id: string }
   | { name: "home"; anchor: Anchor }
   | { name: "tab"; id: string; anchor: Anchor }
@@ -453,8 +457,23 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         void system.showWindow();
       },
       control: controlPresent,
+      measure: async (file) => {
+        const image = new Image();
+        image.src = fileUrl(file);
+        return image.decode().then(() => ({ w: image.naturalWidth, h: image.naturalHeight }), () => undefined);
+      },
       save: async (id, kind) => {
         await space.saver.flush();
+        if (kind === "png") {
+          const { pictureOf } = await import("../board/picture");
+          const { items } = await boards.get(id);
+          if (!items.length) throw new ToolError("The board is empty; there is nothing to save.");
+          const name = `${fileName(space.page(id)!.title, t("page.untitled"))}.png`;
+          const { id: file } = await backend.addFile(new File([await pictureOf(items, space, language)], name, { type: "image/png" }));
+          const path = await backend.saveFile(file, name);
+          saved(path);
+          return path;
+        }
         const path = await exportPage(space, space.page(id)!, kind as Exclude<ExportKind, "mail">, exportNames);
         saved(path!);
         return path!;
@@ -913,7 +932,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
 
   const notify = useCallback((text: string) => setToast({ text }), []);
   const openTasks = useOpenTasks(space, true);
-  const todos = useMemo(() => openTasks.filter(({ host }) => space.isLive(host) && !space.inTemplate(host) && isCounted(space.page(host))).map(({ text }) => text || t("page.untitled")), [space, openTasks, t]);
+  usePlannedTodos(space, commands, documents, openTasks);
+  const todos = useMemo(() => unplanned(openTasks, readItems(space)).filter(({ host }) => space.isLive(host) && !space.inTemplate(host) && isCounted(space.page(host))).map(({ text }) => text || t("page.untitled")), [space, space.version, openTasks, t]);
   const reminders = useReminders({
     space,
     commands,
@@ -1328,7 +1348,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                   },
                 ]),
             ...readFields(space.page(row.parent ?? "")?.fields ?? null)
-              .filter(({ ai, type }) => ai && type === "text")
+              .filter((field) => field.ai && canFill(field))
               .map(({ id: field, name }) => ({ id: `ai ${field}`, icon: <Plant />, label: t("ai.again", { name }), run: () => void filler.fill(row.parent!, field, [id]) })),
             ...(underOf(row) ? [{ id: "detach", icon: <ArrowBendUpLeft />, label: t("row.detach"), run: () => commands.detachRow(id) }] : []),
             { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) },
@@ -1688,10 +1708,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
                 onCapture={(text, kind) => captureNote(text, { kind })}
                 onOpen={openPage}
                 onNote={(id, note) => showPanel(id, "notes", note)}
-                onPlan={(plan) => {
-                  const undo = commands.setRows(plan);
-                  setToast({ text: t("home.planned", { count: String(plan.length) }), action: { label: t("action.undo"), run: undo } });
-                }}
+                onPlan={(plan) => setOverlay({ name: "plan", plan })}
                 onWeek={() => setOverlay({ name: "week" })}
                 onStudy={(id) => setOverlay({ name: "study", id })}
               />
@@ -1864,6 +1881,20 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         />
       )}
       {overlay?.name === "week" && <WeekReview space={space} language={language} onOpen={openPage} onClose={closeOverlay} />}
+      {overlay?.name === "plan" && (
+        <PlanView
+          plan={overlay.plan}
+          language={language}
+          onAccept={(chosen) => {
+            const { revert } = commands.group(() => {
+              commands.setRows(chosen.filter(({ todo }) => !todo));
+              for (const each of chosen) if (each.todo) capture.schedule(each);
+            });
+            setToast({ text: t("home.planned", { count: String(chosen.length) }), action: { label: t("action.undo"), run: revert } });
+          }}
+          onClose={closeOverlay}
+        />
+      )}
       {overlay?.name === "home" && (
         <Menu
           label={t("home.edit")}

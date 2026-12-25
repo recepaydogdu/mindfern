@@ -6,8 +6,10 @@ import type { Language } from "../i18n";
 import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { resolveFields } from "./compute";
-import { DATABASE, type Field, readFields, valueOf } from "./model";
-import { textOf } from "./values";
+import { type DateValue, DATABASE, type Field, type FieldType, isDay, readFields, type Value, valueOf } from "./model";
+import { dayDate, dayId } from "../editor/dates";
+import { fold } from "../ui/Menu";
+import { parseNumber, textOf } from "./values";
 
 // Küçük yerel modelle denenerek yazıldı: örnek ve sondaki tekrar, yanıtın satırın adını yinelemesini önler.
 export const FILL_SYSTEM = `You are given a task and one item from a table in a notes app. Do the task for the item and reply with the text for a single cell.
@@ -19,6 +21,67 @@ Example
 Task: Adı Fransızcaya çevir
 Item: Ekmek al
 Reply: Acheter du pain`;
+const FILLED: readonly string[] = ["text", "number", "select", "multi", "status", "check", "date", "url"] satisfies FieldType[];
+/** Asistan bu alanı doldurabilir mi? Seçeneği olmayan alana yazılacak bir şey yoktur. */
+export const canFill = ({ type, options }: Pick<Field, "type" | "options">) => FILLED.includes(type) && (!options || options.length > 0);
+
+/** Yazı dışındaki alanlarda yanıtın nasıl olması gerektiği. */
+function shapeOf({ type, options = [] }: Field, today: string): string {
+  const names = options.map(({ name }) => name).join(" | ");
+  const shapes: Record<string, string> = {
+    number: "one number in digits, with a dot for decimals and no unit",
+    select: `exactly one of these, spelled the same: ${names}`,
+    status: `exactly one of these, spelled the same: ${names}`,
+    multi: `one or more of these, spelled the same and separated by commas: ${names}`,
+    check: "only yes or no",
+    date: `one date as YYYY-MM-DD. Today is ${today}`,
+    url: "one web address that starts with https://",
+  };
+  return shapes[type] ? `\n\nFor this cell the reply must be ${shapes[type]}.` : "";
+}
+
+/** Asistanın yanıtını alanın değerine çevirir. Alana uymayan yanıt yazılmaz. */
+export function answerTo(field: Field, reply: string, old?: Value): Value | undefined {
+  const text = tidy(reply);
+  if (!text) return undefined;
+  const plain = text.replace(/[.\s]+$/, "");
+  const pick = (name: string) => field.options?.find((option) => fold(option.name.trim()) === fold(name.trim()))?.id;
+  switch (field.type) {
+    case "text":
+      return text;
+    case "number":
+      return parseNumber(plain, "en");
+    case "select":
+    case "status":
+      return pick(text) ?? pick(plain);
+    case "multi": {
+      const ids = [...new Set(text.split(/[,;|]/).flatMap((name) => pick(name) ?? pick(name.replace(/[.\s]+$/, "")) ?? []))];
+      return ids.length ? ids : undefined;
+    }
+    case "check":
+      return /^(yes|true|evet)\b/i.test(plain) ? true : /^(no|false|hay[ıi]r)(?![\p{L}])/iu.test(plain) ? false : undefined;
+    case "date": {
+      const day = /\b\d{4}-\d{2}-\d{2}\b/.exec(text)?.[0];
+      if (!isDay(day) || dayId(dayDate(day)) !== day) return undefined;
+      const { repeat, remind } = (old ?? {}) as Partial<DateValue>;
+      // Saatsiz tarihte yalnız günlük hatırlatma anlamlıdır.
+      return { start: day, ...(repeat && { repeat }), ...(remind !== undefined && { remind: remind % 1440 ? 0 : remind }) };
+    }
+    case "url": {
+      const address = /https?:\/\/[^\s<>"]+/i.exec(text)?.[0].replace(/[).,;]+$/, "");
+      return address && URL.canParse(address) ? address : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+const same = (a: Value | undefined, b: Value | undefined) => JSON.stringify(a) === JSON.stringify(b);
+/** İşaretsiz kutu da boş sayılır; "hayır" ile hiç bakılmamış ayırt edilemez. */
+const isBlank = (row: Page, field: Field) => {
+  const value = valueOf(row, field);
+  return value === undefined || value === false;
+};
 const MOST_TEXT = 3000;
 const MOST_CELL = 1000;
 /** Yeni satırın adı yazılıp bitsin diye beklenen süre. */
@@ -75,7 +138,7 @@ export class Filler {
   private fieldOf(database: string, id: string): Field | undefined {
     const page = this.given().space.page(database);
     const field = page && page.trashed_at === null && !page.locked ? readFields(page.fields).find((each) => each.id === id) : undefined;
-    return field?.type === "text" && field.ai ? field : undefined;
+    return field?.ai && canFill(field) ? field : undefined;
   }
 
   /** Yazılabilecek bütün hücreler. */
@@ -87,7 +150,7 @@ export class Filler {
   blanks(database: string, id: string): string[] {
     const field = this.fieldOf(database, id);
     if (!field) return [];
-    return this.given().space.children(database).filter((row) => !row.template && !row.locked && row.title && valueOf(row, field) === undefined).map((row) => row.id);
+    return this.given().space.children(database).filter((row) => !row.template && !row.locked && row.title && isBlank(row, field)).map((row) => row.id);
   }
 
   /** Verilen satırların hücresini yazdırır; dolu olanlar da baştan yazılır. */
@@ -110,7 +173,7 @@ export class Filler {
   }
 
   private async work(job: Job) {
-    const before = new Map<string, { old: string | undefined; now: string }>();
+    const before = new Map<string, { old: Value | undefined; now: Value }>();
     const { space, commands } = this.given();
     try {
       while (job.waiting.length && !job.stopper.stopped) {
@@ -120,13 +183,14 @@ export class Filler {
         this.tried.add(`${id} ${job.field}`);
         const row = space.isLive(id) ? space.page(id)! : undefined;
         if (row && !row.locked && row.parent === job.database) {
-          const old = valueOf(row, field) as string | undefined;
-          const text = tidy(await this.ask(row, field, job.stopper));
+          const old = valueOf(row, field);
+          const value = answerTo(field, await this.ask(row, field, job.stopper), old);
           const now = space.isLive(id) ? space.page(id)! : undefined;
           // Beklerken kullanıcının yazdığı ezilmez.
-          if (text && now && !now.locked && valueOf(now, field) === old && this.fieldOf(job.database, job.field)) {
-            commands.setValue(id, job.field, text);
-            before.set(id, { old, now: text });
+          const still = this.fieldOf(job.database, job.field);
+          if (value !== undefined && now && !now.locked && still?.type === field.type && same(valueOf(now, still), old) && !same(value, old)) {
+            commands.setValue(id, job.field, value);
+            before.set(id, { old, now: value });
           }
         }
         job.waiting.shift();
@@ -147,7 +211,7 @@ export class Filler {
       commands.group(() => {
         for (const [id, { old, now }] of before) {
           const field = this.fieldOf(job.database, job.field);
-          if (field && space.isLive(id) && valueOf(space.page(id)!, field) === now) commands.setValue(id, job.field, old);
+          if (field && space.isLive(id) && same(valueOf(space.page(id)!, field), now)) commands.setValue(id, job.field, old);
         }
       });
     });
@@ -163,7 +227,7 @@ export class Filler {
     const content = (await space.content(row.id)) as unknown as StoredContent | null;
     const page = content ? (await assistant.text(content.blocks)).slice(0, MOST_TEXT) : "";
     const details = [...lines, page && `Text of its page:\n"""\n${page}\n"""`].filter(Boolean).join("\n");
-    return assistant.write(FILL_SYSTEM, `Task: ${field.ai}\n\nItem: ${row.title}\n${details}\n\nNow do the task for "${row.title}": ${field.ai}`, stopper, () => {});
+    return assistant.write(FILL_SYSTEM + shapeOf(field, dayId(new Date())), `Task: ${field.ai}\n\nItem: ${row.title}\n${details}\n\nNow do the task for "${row.title}": ${field.ai}`, stopper, () => {});
   }
 
   /** Kendiliğinden dolan sütunlarda, adı yazılmış yeni satırları doldurur. */
@@ -172,8 +236,8 @@ export class Filler {
     if (!ready()) return;
     for (const page of space.livePages()) {
       if (page.kind !== DATABASE || page.template || page.locked) continue;
-      for (const { id, type, ai, aiSince } of readFields(page.fields)) {
-        if (type !== "text" || !ai || !aiSince) continue;
+      for (const { id, type, options, ai, aiSince } of readFields(page.fields)) {
+        if (!ai || !aiSince || !canFill({ type, options })) continue;
         const rows = this.blanks(page.id, id).filter((row) => {
           const { created_at, edited_at } = space.page(row)!;
           return created_at > Math.max(aiSince, now - DAY) && edited_at < now - CALM && !this.tried.has(`${row} ${id}`);

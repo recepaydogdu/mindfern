@@ -750,7 +750,7 @@ function drawOutline({ tree, nodes, edges, columns, layout }: Outline): Item[] {
 
 /* Tahta sayfası */
 
-const boardPage = (tools: Tools, id: string, open: (tools: Tools, id: string) => Page): Page => {
+export const boardPage = (tools: Tools, id: string, open: (tools: Tools, id: string) => Page): Page => {
   const page = open(tools, id);
   if (page.kind !== BOARD) throw new ToolError(`"${page.title}" is a ${page.kind}, not a whiteboard. Use draw_outline or draw_board without page_id to make one.`);
   return page;
@@ -769,7 +769,7 @@ const KNOWN: ReadonlySet<unknown> = new Set([...BOXES, "arrow"]);
 const normal = (items: readonly Item[]) => JSON.stringify(readItems(items));
 
 /** Tahtayı tek adımda değiştirir. Önceki hâl geçmişe eklenir; sonradan değişen tahtada geri alma bir şey yapmaz. */
-async function changeBoard(tools: Tools, id: string, work: (items: readonly Item[]) => readonly Item[]): Promise<{ page: Page; undo: () => Promise<boolean> }> {
+export async function changeBoard(tools: Tools, id: string, work: (items: readonly Item[]) => readonly Item[]): Promise<{ page: Page; undo: () => Promise<boolean> }> {
   const { space } = tools;
   const make = async () => {
     const page = boardPage(tools, id, openPage);

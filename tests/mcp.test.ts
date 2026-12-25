@@ -34,7 +34,7 @@ function build(levels: Partial<Record<Group, Level>> | "off" = {}) {
     },
   );
   const commands = new Commands(space);
-  const shell = { open: vi.fn(), present: vi.fn(), control: vi.fn(() => false), save: vi.fn(), read: vi.fn(), bring: vi.fn(), pictures: vi.fn() };
+  const shell = { open: vi.fn(), present: vi.fn(), control: vi.fn(() => false), save: vi.fn(), read: vi.fn(), bring: vi.fn(), pictures: vi.fn(), measure: vi.fn(async () => ({ w: 840, h: 420 })) };
   const tools: Tools = {
     space,
     commands,
@@ -493,6 +493,40 @@ describe("dosya araçları", () => {
     expect(await call("read_page", { page_id: id })).toMatchObject({ isError: true });
   });
 
+  it("resim tahtaya ve satırın dosya alanına da konur", async () => {
+    const { say, call, tools, commands, space, gate } = build();
+    const file = "f".repeat(64);
+    vi.mocked(tools.backend.addImage).mockResolvedValue({ id: file } as never);
+    const board = idIn(await say("draw_board", { title: "Tahta", items: [{ type: "rect", x: 0, y: 10, w: 100, h: 50, text: "a" }] }));
+    await say("add_image", { page_id: board, data: PNG });
+    await say("add_image", { page_id: board, data: PNG, x: 5, y: 6, width: 200 });
+    const { items } = await tools.boards.get(board);
+    expect(items.slice(1)).toMatchObject([
+      { type: "image", file, x: 160, y: 10, w: 420, h: 210 },
+      { type: "image", file, x: 5, y: 6, w: 200, h: 100 },
+    ]);
+    expect((await call("add_image", { page_id: board, data: PNG, x: 5 })).isError).toBe(true);
+    expect((await call("add_image", { page_id: board, data: PNG, caption: "a" })).isError).toBe(true);
+
+    const database = commands.createDatabase({ title: "D", fields: [{ id: "d", name: "Ekler", type: "files" }, { id: "m", name: "Metin", type: "text" }], views: [] });
+    const row = commands.addRow(database, { title: "Satır", values: { d: [{ file: "a".repeat(64), name: "eski" }] } });
+    await say("add_image", { page_id: row, field: "ekler", data: PNG, name: "yeni.png" });
+    expect(space.page(row)!.props).toEqual({ d: [{ file: "a".repeat(64), name: "eski" }, { file, name: "yeni.png" }] });
+    expect(textOf(await call("add_image", { page_id: row, field: "Metin", data: PNG }))).toContain("not a files field");
+    expect((await call("add_image", { page_id: database, field: "Ekler", data: PNG })).isError).toBe(true);
+    await gate.undoAll();
+    expect(space.page(row)!.props).toEqual({ d: [{ file: "a".repeat(64), name: "eski" }] });
+  });
+
+  it("tahtaya resim çizim iznine bakar", async () => {
+    const { call, commands, tools } = build({ draw: "off" });
+    const board = commands.createPage({ title: "T", kind: "whiteboard" as never });
+    const { BOARD } = await import("../src/board/model");
+    commands.change(board, { kind: BOARD } as never);
+    expect(textOf(await call("add_image", { page_id: board, data: PNG }))).toContain('"draw"');
+    expect(tools.backend.addImage).not.toHaveBeenCalled();
+  });
+
   it("resimler dörder okunur", async () => {
     const { say, call, shell } = build();
     const id = idIn(await say("create_page", { title: "Resimli" }));
@@ -511,6 +545,11 @@ describe("dosya araçları", () => {
     expect(await say("export_page", { page_id: id, format: "pdf" })).toContain("/indir/Rapor.pdf");
     expect((await call("export_page", { page_id: id, format: "xlsx" })).isError).toBe(true);
     expect(shell.save).toHaveBeenCalledTimes(1);
+    // PNG yalnız tahtada vardır.
+    expect((await call("export_page", { page_id: id, format: "png" })).isError).toBe(true);
+    const board = idIn(await say("draw_board", { title: "Tahta", items: [{ type: "note", x: 0, y: 0, text: "a" }] }));
+    await say("export_page", { page_id: board, format: "png" });
+    expect(shell.save).toHaveBeenLastCalledWith(board, "png");
   });
 
   it("dosyadan gelen sayfa istenen yere konur ve geri alınır", async () => {

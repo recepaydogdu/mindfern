@@ -147,7 +147,7 @@ describe("sayfa ağacı", () => {
       target && commands.movePage(id, target.parent, target.index);
     const shape = () => visibleNodes(space, new Set([a, b, c])).map((n) => "-".repeat(n.depth) + n.page.title);
     const node = (id: string) => visibleNodes(space, new Set([a, b, c])).find((n) => n.page.id === id)!;
-    return { space, a, b, c, a1, move, shape, node };
+    return { space, commands, a, b, c, a1, move, shape, node };
   }
 
   it("bırakılan yere taşır", () => {
@@ -175,6 +175,23 @@ describe("sayfa ağacı", () => {
     expect(shape()).toEqual(["A", "-B", "A1", "C"]);
     expect(keyboardTarget(space, a, "up")).toBeUndefined();
     expect(keyboardTarget(space, a, "out")).toBeUndefined();
+  });
+
+  it("en üstteki sabitlenen sayfa yalnız kendi bölümünde durur, alt sayfası iki yerde de görünür", () => {
+    const { space, commands, a, b, c, a1, move } = tree();
+    const shape = (part: "pages" | "pinned" | "whole") => visibleNodes(space, new Set([a, b, c]), part).map((n) => "-".repeat(n.depth) + n.page.title);
+    commands.setPinned(b, true);
+    expect([shape("pages"), shape("pinned"), shape("whole")]).toEqual([["A", "-A1", "C"], ["B"], ["A", "-A1", "B", "C"]]);
+    // Aradaki sabitlenen sayfa görünmediği için bir basışta üstünden geçilir.
+    move(c, keyboardTarget(space, c, "up", "pages"));
+    expect(shape("pages")).toEqual(["C", "A", "-A1"]);
+    move(c, keyboardTarget(space, c, "down", "pages"));
+    expect(shape("whole")).toEqual(["A", "-A1", "C", "B"]);
+    commands.setPinned(a1, true);
+    expect(shape("pages")).toEqual(["A", "-A1", "C"]);
+    commands.setPinned(a, true);
+    // Kendi satırı olan alt sayfa, üst sayfasının altında yinelenmez.
+    expect(shape("pinned").toSorted()).toEqual(["A", "A1", "B"]);
   });
 });
 

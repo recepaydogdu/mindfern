@@ -29,11 +29,15 @@ export class Speech {
   version = 0;
   /** Seçilen konuşma dili; boşsa sesten anlaşılır. */
   language = "";
-  onDone: (place: VoicePlace, parts: SpeechPart[]) => void = () => {};
+  /** Çevrilen her parça beklemeden buraya gelir. */
+  onPart: (place: VoicePlace, part: SpeechPart) => void = () => {};
+  /** Çeviri bitince; yarıda hata olduysa `false`. */
+  onEnd: (whole: boolean) => void = () => {};
   onProblem: (problem: SpeechProblem) => void = () => {};
 
   private readonly listeners = new Set<() => void>();
   private stopped = false;
+  private heard: SpeechPart[] = [];
 
   constructor(private readonly machine: Machine) {}
 
@@ -58,15 +62,25 @@ export class Speech {
         if (this.job?.phase === "loading") this.job.percent = percent;
         this.notify();
       }),
-      this.machine.onPart((percent) => {
+      this.machine.onPart((percent, part) => {
         if (this.job?.phase !== "writing") return;
         this.job.percent = percent;
+        if (part) this.take(part);
         this.notify();
       }),
     ];
     void this.look().catch(() => {});
     for (const stop of stops) stop.catch((error) => console.error("İlerleme dinlenemedi", error));
     return () => stops.forEach((stop) => void stop.then((run) => run(), () => {}));
+  }
+
+  /** Yeni parçayı verir. Daha önce verilen ve modelin yinelediği cümle atlanır. */
+  private take(part: SpeechPart) {
+    const last = this.heard.at(-1);
+    if (!this.job || (last && (part.at <= last.at || isEcho(part, last)))) return;
+    this.heard.push(part);
+    const { page, block } = this.job;
+    this.onPart({ page, block }, part);
   }
 
   async look() {
@@ -115,6 +129,7 @@ export class Speech {
       this.job = { ...place, file, phase, percent };
       this.notify();
     };
+    let whole = false;
     step("reading");
     try {
       if (!(await this.look())) {
@@ -128,14 +143,16 @@ export class Speech {
       if (!sound) return this.onProblem("unreadable");
       if (this.stopped) return;
       step("writing");
-      const parts = withoutEchoes(await this.machine.write(toPcm(sound), this.language));
-      // Durdurulsa da o ana kadar yazılan boşa gitmez.
-      if (parts.length) this.onDone(place, parts);
-      else if (!this.stopped) this.onProblem("noSpeech");
+      this.heard = [];
+      // Bildirimi ulaşmamış parça kalmışsa şimdi verilir.
+      for (const part of await this.machine.write(toPcm(sound), this.language)) this.take(part);
+      whole = true;
+      if (!this.heard.length && !this.stopped) this.onProblem("noSpeech");
     } catch (error) {
       console.error("Ses yazıya çevrilemedi", error);
       this.onProblem("failed");
     } finally {
+      this.onEnd(whole);
       this.job = undefined;
       this.notify();
     }
@@ -143,7 +160,7 @@ export class Speech {
 }
 
 /** Model sessizlikte aynı cümleyi yineleyebilir; arka arkaya aynı olanların ilki kalır. */
-export const withoutEchoes = (parts: SpeechPart[]) => parts.filter(({ text }, i) => !i || text.trim().toLowerCase() !== parts[i - 1]!.text.trim().toLowerCase());
+const isEcho = (part: SpeechPart, last: SpeechPart) => part.text.trim().toLowerCase() === last.text.trim().toLowerCase();
 
 /** Yazılan parçalar, başında sesin o anına giden bağlantıyla. */
 export const partBlocks = (block: string, parts: SpeechPart[], clock: (seconds: number) => string): StoredBlock[] =>

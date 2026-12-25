@@ -75,7 +75,7 @@ const PENS: Record<string, Pen> = { ball: "ballpoint", fountain: "fountain", pen
 const PAPERS: Record<string, Paper> = { plain: "plain", ruled: "lined", grid: "grid", dot: "dots" };
 /** El yazısı kâğıtlarının genişliği. */
 const PAPER_WIDTH = 820;
-const REPEATS: Record<string, Repeat> = { day: { every: 1, unit: "day" }, week: { every: 1, unit: "week" }, month: { every: 1, unit: "month" }, year: { every: 1, unit: "year" } };
+const REPEATS: Record<string, Repeat> = { day: { every: 1, unit: "day" }, weekday: { every: 1, unit: "weekday" }, week: { every: 1, unit: "week" }, month: { every: 1, unit: "month" }, year: { every: 1, unit: "year" } };
 const BLOCKS: Record<string, string> = { columns: "columnList", toc: "contents", voice: "audio" };
 const KNOWN = new Set([
   "paragraph", "heading", "bulletListItem", "numberedListItem", "checkListItem", "toggleListItem", "quote", "callout", "columnList", "column", "divider", "contents", "table", "codeBlock", "math",
@@ -471,6 +471,7 @@ export async function readAppBackup(backup: AppBackup, box: string | undefined, 
             ...(text(chart.value) && { of: text(chart.value) }),
           }),
           ...(type === "form" && (text(form.title) || text(form.text)) && { note: [text(form.title), text(form.text)].filter(Boolean).join("\n") }),
+          ...(type === "form" && text(form.thanks) && { thanks: text(form.thanks) }),
         },
       ];
     });

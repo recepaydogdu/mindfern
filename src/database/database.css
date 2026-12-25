@@ -1813,6 +1813,18 @@ time svg {
   margin-top: 14px;
 }
 
+/* Yalnız formu hazırlayana görünen ayar */
+.form-card > .form-thanks {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+  font-weight: 400;
+}
+
 .form-sent {
   justify-items: center;
   text-align: center;

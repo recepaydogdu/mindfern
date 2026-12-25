@@ -67,12 +67,20 @@ it("boşken son sayfalar, yazınca sonuçlar; oklar ve Enter ile açılır", asy
   expect(document.body.querySelector(".finder-preview")!.textContent).toContain("ilk satır");
 
   await type("isik");
-  expect(rows()).toEqual(["Işıklar", "Bahçe"]);
+  expect(rows()).toEqual(["Işıklar", "Bahçe", "“isik” sayfasını oluştur"]);
   expect([...document.body.querySelectorAll("ul mark")].map((mark) => mark.textContent)).toEqual(["Işık", "ışık"]);
   press("ArrowDown");
   expect(document.body.querySelector("[aria-selected=true]")!.id).toBe(field().getAttribute("aria-activedescendant"));
   press("Enter");
   expect(onOpen).toHaveBeenCalledWith(ids[1]);
+});
+
+it("aynı adda sayfa bulunduysa oluşturma önerilmez", async () => {
+  const found: Hit[] = [];
+  const { ids } = await show(() => found);
+  found.push(hit(ids[0]!));
+  await type(" ışıklar ");
+  expect(rows()).toEqual(["Işıklar"]);
 });
 
 it("sonuç yoksa o adla sayfa oluşturulur; yanıt gelmeden Enter bir şey yapmaz", async () => {

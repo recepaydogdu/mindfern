@@ -114,7 +114,9 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
       : recent.map((page) => ({ page }));
   const settled = answer.query === wanted;
   const done = searching && settled && !answer.failed;
-  const canCreate = done && found.length === 0;
+  const none = done && found.length === 0;
+  // Aynı adda sayfa varsa ikincisini açmak önerilmez.
+  const canCreate = done && !found.some(({ page }) => fold(page.title.trim()) === fold(wanted));
 
   // Önce sözcükleri geçen sayfalar gösterilir; yakın olanlar sonra altlarına eklenir.
   const canNear = done && wanted.length >= SHORTEST;
@@ -246,12 +248,12 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
               );
             })}
           </ul>
-          <p role="status" className={answer.failed ? "problem" : (canCreate && !near.length) || (!wanted && !count) ? undefined : "unseen"}>
+          <p role="status" className={answer.failed ? "problem" : (none && !near.length) || (!wanted && !count) ? undefined : "unseen"}>
             {answer.failed
               ? t("search.failed")
               : done && near.length
                 ? t("meaning.count", { count: String(found.length), near: String(near.length) })
-                : canCreate
+                : none
                   ? t("search.none")
                   : searching && settled
                     ? t("search.count", { count: String(found.length) })

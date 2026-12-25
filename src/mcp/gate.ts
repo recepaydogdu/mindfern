@@ -119,7 +119,7 @@ export class Gate {
   private async serve(call: Call, access: Access, patience?: number, more: readonly Tool[] = []): Promise<Answer> {
     const found = this.tools.get(call.name) ?? more.find(({ name }) => name === call.name);
     if (!found) return say(`Unknown tool: ${call.name}`, true);
-    const group = (typeof call.args === "object" && call.args && found.groupFor?.(call.args as never)) || found.group;
+    const group = (typeof call.args === "object" && call.args && found.groupFor?.(call.args as never, this.given())) || found.group;
     const level = found.own ?? levelsOf(access, call.app)[group];
     if (level === "off") return say(`The user has not allowed this kind of change ("${group}") in Mindfern. They can change it in Settings > Connected apps.`, true);
     const args = call.args ?? {};

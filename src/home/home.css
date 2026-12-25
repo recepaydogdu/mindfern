@@ -657,3 +657,59 @@
   font-size: var(--ui-size-small);
   font-variant-numeric: tabular-nums;
 }
+
+/* Günü planla */
+.plan {
+  width: min(480px, calc(100% - 48px));
+  padding: 22px 24px 20px;
+}
+
+.plan > header {
+  display: flex;
+  align-items: flex-start;
+}
+
+.plan > header > div {
+  flex: 1;
+}
+
+.plan :is(h2, p, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan > header p,
+.plan small {
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+}
+
+.plan > header p {
+  margin-top: 4px;
+}
+
+.plan ul {
+  margin: 14px 0 18px;
+}
+
+.plan label {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+}
+
+.plan label > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan small {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}

@@ -7,8 +7,9 @@ import { Documents } from "../src/editor/documents";
 import type { StoredContent } from "../src/editor/format";
 import { lastSeen } from "../src/shell/places";
 import { ACTIVITY, logActivity, pagesMade, readActivity, readWeek, weekDays } from "../src/home/activity";
-import { nextExam, planDay, readItems, upcoming, waiting } from "../src/home/agenda";
+import { nextExam, planDay, readItems, unplanned, upcoming, waiting } from "../src/home/agenda";
 import { Capture, DAILY_PARENT, homesOf } from "../src/home/capture";
+import { PlannedTodos } from "../src/home/planned";
 import { translate, type Translate } from "../src/i18n";
 import type { Json } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
@@ -162,6 +163,51 @@ describe("ajanda", () => {
     expect([at(a), at(b)]).toEqual([undefined, undefined]);
     expect(planDay(readItems(space), new Date(2026, 11, 25, 20, 30), id)).toEqual([]);
     expect(Object.values(planDay(readItems(space), new Date(2026, 11, 25, 4), id)[0]!.values)[0]).toMatchObject({ start: "2026-12-25T09:00" });
+  });
+});
+
+describe("sayfadaki yapılacakları planlama", () => {
+  const box = (done?: boolean) => ({ v: 1, blocks: [{ id: "k", type: "todo", ...(done && { props: { done } }), content: [{ text: "Süt al" }] }] }) as unknown as Json;
+  it("önce satırlar, sonra kutular yerleşir; eklenen kutu ikinci kez sayılmaz", async () => {
+    const { space, commands, capture } = open();
+    const page = commands.createPage({ title: "Liste" });
+    space.putContent(page, box());
+    const todo = { host: page, page, block: "k", text: " Süt al " };
+    const [planned] = planDay(readItems(space), NOW, undefined, [], [todo, { ...todo, block: "bos", text: " " }]);
+    expect(planned).toMatchObject({ title: "Süt al", start: "2026-12-25T14:30", end: "2026-12-25T15:30", todo });
+    const { result: row, revert } = commands.group(() => capture.schedule(planned!));
+    expect(waiting(readItems(space), NOW).map((item) => [item.row.title, item.value?.start])).toEqual([["Süt al", "2026-12-25T14:30"]]);
+    expect(unplanned([todo], readItems(space))).toEqual([]);
+    expect(((await space.content(row)) as unknown as StoredContent).blocks[0]!.content).toEqual([{ page }]);
+    revert();
+    expect(unplanned([todo], readItems(space))).toEqual([todo]);
+  });
+
+  it("kutu ile satır birlikte biter; silinen kutu işi bitirmez", async () => {
+    const { space, commands, documents, capture } = open();
+    const page = commands.createPage({ title: "Liste" });
+    space.putContent(page, box());
+    const todo = { host: page, page, block: "k", text: "Süt al" };
+    const row = capture.schedule({ id: "x", title: "Süt al", start: "2026-12-25T15:00", end: "2026-12-25T16:00", values: {}, todo });
+    const isDone = () => readItems(space).find((item) => item.row.id === row)!.done;
+    const ticked = async () => ((await space.content(page)) as unknown as StoredContent).blocks[0]?.props?.done === true;
+    const links = new PlannedTodos(space, commands, documents);
+    await links.sync([todo]);
+    commands.setDone(row, true);
+    await links.sync([todo]);
+    expect(await ticked()).toBe(true);
+    commands.setDone(row, false);
+    await links.sync([]);
+    expect(await ticked()).toBe(false);
+    await links.sync([todo]);
+    space.putContent(page, { v: 1, blocks: [] } as unknown as Json);
+    await links.sync([]);
+    expect(isDone()).toBe(false);
+    space.putContent(page, box());
+    await links.sync([todo]);
+    space.putContent(page, box(true));
+    await links.sync([]);
+    expect(isDone()).toBe(true);
   });
 });
 

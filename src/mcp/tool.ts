@@ -36,7 +36,9 @@ export interface Tools {
     /** Açık sunumu yönetir; sunum yoksa `false`. */
     control: (asked: PresentControl) => boolean;
     /** Dosyayı İndirilenler'e yazar ve yerini döndürür. */
-    save: (page: string, kind: ExportKind) => Promise<string>;
+    save: (page: string, kind: ExportKind | "png") => Promise<string>;
+    /** Saklanan resmin piksel olarak boyu; açılamıyorsa `undefined`. */
+    measure: (file: string) => Promise<{ w: number; h: number } | undefined>;
     /** Bilgisayardaki dosyayı okur; gizli ve sistem klasörleri kapalıdır. */
     read: (path: string) => Promise<File>;
     bring: (file: File) => Promise<Brought>;
@@ -66,7 +68,7 @@ export interface Tool {
   name: string;
   group: Group;
   /** Girdiye göre başka izin gerekiyorsa. */
-  groupFor?: (args: never) => Group;
+  groupFor?: (args: never, tools: Tools) => Group;
   /** Sürekli izin verilmiş olsa da her seferinde sorulur. */
   asks?: true;
   /** Eklenti aracının kendi izni. Varsa grup iznine bakılmaz ve araç öbür işleri bekletmez. */
@@ -80,12 +82,12 @@ export interface Tool {
 }
 
 /** Girdisinin türü belli olan araç tanımı. */
-export const tool = <Args>(definition: Omit<Tool, "about" | "run" | "groupFor"> & { groupFor?: (args: Args) => Group; about?: (args: Args, tools: Tools) => About | Promise<About>; run: (args: Args, tools: Tools) => Outcome | Promise<Outcome> }) =>
+export const tool = <Args>(definition: Omit<Tool, "about" | "run" | "groupFor"> & { groupFor?: (args: Args, tools: Tools) => Group; about?: (args: Args, tools: Tools) => About | Promise<About>; run: (args: Args, tools: Tools) => Outcome | Promise<Outcome> }) =>
   definition as unknown as Tool;
 
 export const PAGE_ID = { type: "string", description: "Page id, from search_notes, list_pages or a mindfern://page/<id> link." } as const;
 
-const idOf = (given: string) => /^(?:mindfern:\/\/page\/)?([^#/?]+)/.exec(given.trim())?.[1] ?? given;
+export const idOf = (given: string) => /^(?:mindfern:\/\/page\/)?([^#/?]+)/.exec(given.trim())?.[1] ?? given;
 
 /** Çöpte olmayan sayfa. */
 export function livePage({ space }: Tools, given: string): Page {

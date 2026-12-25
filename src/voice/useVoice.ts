@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Documents } from "../editor/documents";
-import type { StoredBlock } from "../editor/format";
 import { clock } from "../editor/media";
 import type { Translate } from "../i18n";
 import { backend } from "../store/backend";
@@ -97,19 +96,31 @@ export function useVoice(needs: Needs) {
   const chosen = needs.space.setting(SPEECH_LANGUAGE);
   speech.language = typeof chosen === "string" ? chosen : "";
   speech.onProblem = (problem) => needs.say({ text: needs.t(`speech.${problem}`) });
-  speech.onDone = (place, parts) => {
-    const { documents, space, openPage, isShown, t, say, createPage } = latest.current;
-    const blocks: StoredBlock[] = partBlocks(place.block, parts, clock);
-    void (async () => {
-      let page = place.page;
-      if (!space.isLive(page) || !(await documents.insertAfter(page, place.block, blocks))) {
-        if (!space.isLive(page)) page = createPage(t("speech.page"));
-        await documents.append(page, blocks);
-      }
-      if (!isShown(page)) say({ text: t("speech.done"), action: { label: t("capture.open"), run: () => openPage(page, blocks[0]!.id) } });
-    })().catch((error) => {
+  /** Süren çevirinin sayfaya konan parçaları. */
+  const placed = useRef<{ page: string; blocks: string[]; last: Promise<void> }>(undefined);
+  speech.onPart = (place, part) => {
+    const now = (placed.current ??= { page: place.page, blocks: [place.block], last: Promise.resolve() });
+    const [block] = partBlocks(place.block, [part], clock);
+    // Parçalar sırayla konur; biri konamazsa sonrakiler yine denenir.
+    now.last = now.last.then(async () => {
+      const { documents, space, t, createPage } = latest.current;
+      if (!space.isLive(now.page)) now.page = createPage(t("speech.page"));
+      // Son parça bu arada silindiyse ondan önceki kalan parçanın altına konur.
+      let found = false;
+      for (const after of now.blocks.toReversed()) if ((found = await documents.insertAfter(now.page, after, [block!]))) break;
+      if (!found) await documents.append(now.page, [block!]);
+      now.blocks.push(block!.id);
+    }).catch((error) => {
       console.error("Yazı sayfaya konamadı", error);
-      say({ text: t("speech.failed") });
+      latest.current.say({ text: latest.current.t("speech.failed") });
+    });
+  };
+  speech.onEnd = (whole) => {
+    const now = placed.current;
+    placed.current = undefined;
+    void now?.last.then(() => {
+      const { openPage, isShown, t, say } = latest.current;
+      if (whole && now.blocks.length > 1 && !isShown(now.page)) say({ text: t("speech.done"), action: { label: t("capture.open"), run: () => openPage(now.page, now.blocks[1]) } });
     });
   };
 

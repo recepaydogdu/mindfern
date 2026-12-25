@@ -23,7 +23,7 @@ import { timeAgo } from "../ui/time";
 import { Buddy } from "../welcome/Buddy";
 import { PROFILE, readProfile } from "../settings/profile";
 import { ACTIVITY, pagesMade, readActivity, readWeek } from "./activity";
-import { isCounted, type Item, minuteId, nextExam, planDay, type Plan, readItems, upcoming, waiting } from "./agenda";
+import { isCounted, type Item, minuteId, nextExam, planDay, type Planned, readItems, unplanned, upcoming, waiting } from "./agenda";
 import { CaptureBox } from "./CaptureBox";
 import { homesOf } from "./capture";
 import type { HomePart } from "./parts";
@@ -73,7 +73,7 @@ export function useOpenTasks(space: Workspace, active: boolean): OpenTask[] {
 export function listTasks(space: Workspace, blocks: OpenTask[], items: Item[], now: Date): Task[] {
   return [
     ...waiting(items, now, homesOf(space).task).map((item) => ({ id: item.row.id, title: item.row.title, host: item.database, item })),
-    ...blocks.map((block) => ({ id: `${block.page} ${block.block}`, title: block.text, host: space.page(block.host)!, block })),
+    ...unplanned(blocks, items).map((block) => ({ id: `${block.page} ${block.block}`, title: block.text, host: space.page(block.host)!, block })),
   ];
 }
 
@@ -106,7 +106,7 @@ interface Props {
   onCapture: (text: string, kind: Kind | undefined) => Promise<boolean>;
   onOpen: (id: string, block?: string) => void;
   onNote: (page: string, note: string) => void;
-  onPlan: (plan: Plan) => void;
+  onPlan: (plan: Planned[]) => void;
   onWeek: () => void;
   onStudy: (page: string) => void;
   calendars: Calendars;
@@ -132,7 +132,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const exam = nextExam(coming, now);
   useSyncExternalStore(calendars.subscribe, () => calendars.version, () => calendars.version);
   const today = dayId(now);
-  const plan = planDay(items, now, homesOf(space).task, calendars.between(today, today));
+  const plan = planDay(items, now, homesOf(space).task, calendars.between(today, today), blocks);
   const [event, setEvent] = useState<{ event: CalendarEvent; anchor: Anchor }>();
   const minute = minuteId(now);
   const next: Next[] = [

@@ -204,7 +204,7 @@ export function DatePicker({ value, language, onChange: save, repeats }: Props) 
           {repeats && (
             <li>
               <span id={`${ids}-repeat`}>{t("date.repeat")}</span>
-              {repeat && (
+              {repeat && repeat.unit !== "weekday" && (
                 <input
                   type="number"
                   min={1}
@@ -223,7 +223,7 @@ export function DatePicker({ value, language, onChange: save, repeats }: Props) 
                 value={repeat?.unit ?? ""}
                 onChange={(event) => {
                   const unit = REPEAT_UNITS.find((each) => each === event.target.value);
-                  setRepeat(unit && { every: repeat?.every ?? 1, unit });
+                  setRepeat(unit && { every: unit === "weekday" ? 1 : (repeat?.every ?? 1), unit });
                 }}
               >
                 <option value="">{t("date.repeatNone")}</option>

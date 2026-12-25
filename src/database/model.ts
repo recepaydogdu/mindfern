@@ -118,8 +118,9 @@ export interface View {
   /** Grafikte sayılan ya da toplanan alan ve hesap. */
   measure?: ChartMeasure;
   of?: string;
-  /** Formun üstündeki açıklama. */
+  /** Formun üstündeki açıklama ve gönderince görünen yazı. */
   note?: string;
+  thanks?: string;
   /** `false` ise bağlı takvimlerin etkinlikleri bu takvimde görünmez. */
   events?: false;
   /** `false` ise panonun ve galerinin kartlarında kapak görünmez. */
@@ -137,7 +138,8 @@ export type DateValue = { start: string; end?: string; repeat?: Repeat; remind?:
 /** Kaç dakika önce hatırlatılacağı: tam vaktinde, 10 dakika, 1 saat, 1 gün önce. */
 export const REMINDERS = [0, 10, 60, 1440] as const;
 const MOST_REMIND = 366 * 24 * 60;
-export const REPEAT_UNITS = ["day", "week", "month", "year"] as const;
+/** `weekday`: hafta içi her gün. */
+export const REPEAT_UNITS = ["day", "weekday", "week", "month", "year"] as const;
 export type Repeat = { every: number; unit: (typeof REPEAT_UNITS)[number] };
 export type FileValue = { file: string; name: string };
 export type Value = string | number | boolean | string[] | DateValue | FileValue[];
@@ -234,6 +236,7 @@ export const readViews = cached((value): View[] =>
       measure: MEASURES.find((known) => known === view.measure),
       of: text(view.of) || undefined,
       note: text(view.note) || undefined,
+      thanks: text(view.thanks) || undefined,
       events: view.events === false ? false : undefined,
       covers: view.covers === false ? false : undefined,
     })),

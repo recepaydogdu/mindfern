@@ -10,7 +10,7 @@ export function describe({ start, end, repeat, amount, currency }: Understood, k
   if (start) parts.push(dateLabel({ start, end }, language));
   if (repeat) {
     const unit = t(`date.unit.${repeat.unit}`);
-    parts.push(repeat.every === 1 ? t("capture.every", { unit }) : t("capture.everyMany", { unit, count: String(repeat.every) }));
+    parts.push(repeat.unit === "weekday" ? unit : repeat.every === 1 ? t("capture.every", { unit }) : t("capture.everyMany", { unit, count: String(repeat.every) }));
   }
   return parts.join(" · ");
 }

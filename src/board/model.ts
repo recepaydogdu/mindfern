@@ -276,3 +276,11 @@ export function strokePath({ points = [], w, h }: Box): string {
   }
   return `${path}L${text(...at(count - 1))}`;
 }
+
+/** Tahtaya eklenen resmin en uzun kenarı. */
+const MOST_IMAGE = 420;
+/** Resmin tahtadaki boyu; `width` verilirse en boy oranı korunarak o genişliğe getirilir. */
+export function imageSize({ w, h }: { w: number; h: number }, width?: number): { w: number; h: number } {
+  const scale = width === undefined ? Math.min(1, MOST_IMAGE / Math.max(w, h)) : width / w;
+  return { w: Math.max(LEAST_SIDE, w * scale), h: Math.max(LEAST_SIDE, h * scale) };
+}

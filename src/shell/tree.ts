@@ -44,19 +44,26 @@ export function pageTrail(space: Workspace, page: Page): Page[] {
   return trail;
 }
 
+/** Kenar çubuğundaki ağaçlar. `whole`: sabitlenenler ayrı gösterilmiyor, hepsi tek ağaçta. */
+export type TreePart = "whole" | "pages" | "pinned";
+
+/** En üstteki sabitlenen sayfa, Sabitlendi bölümü varken yalnız orada durur. */
+const isAway = (space: Workspace, page: Page, part: TreePart) => part !== "whole" && page.pinned && space.parentOf(page) === null;
+
 /** Ağacın ekranda görünen satırları, yukarıdan aşağıya. */
-export function visibleNodes(space: Workspace, expanded: ReadonlySet<string>): Node[] {
+export function visibleNodes(space: Workspace, expanded: ReadonlySet<string>, part: TreePart = "whole"): Node[] {
   const nodes: Node[] = [];
-  const add = (parent: string | null, depth: number) => {
-    const all = space.children(parent);
+  // Sabitlenen alt sayfa bu bölümde zaten kendi satırında durur; aynı ağaçta iki kez çıkmaz.
+  const below = (page: Page) => (part === "pinned" ? treeChildren(space, page).filter((child) => !child.pinned) : treeChildren(space, page));
+  const add = (all: readonly Page[], depth: number) => {
     for (const [at, page] of all.entries()) {
-      const hasChildren = treeChildren(space, page).length > 0;
-      const open = hasChildren && expanded.has(page.id);
-      nodes.push({ page, depth, open, hasChildren, place: at + 1, siblings: all.length });
-      if (open) add(page.id, depth + 1);
+      const children = below(page);
+      const open = children.length > 0 && expanded.has(page.id);
+      nodes.push({ page, depth, open, hasChildren: children.length > 0, place: at + 1, siblings: all.length });
+      if (open) add(children, depth + 1);
     }
   };
-  add(null, 0);
+  add(part === "pinned" ? space.pinned() : space.children(null).filter((page) => !isAway(space, page, part)), 0);
   return nodes;
 }
 
@@ -79,14 +86,21 @@ export function keyboardTarget(
   space: Workspace,
   id: string,
   direction: "up" | "down" | "out" | "in",
+  part: TreePart = "whole",
 ): Target | undefined {
   const page = space.page(id);
   if (!page) return undefined;
   const parentId = space.parentOf(page);
-  const siblings = space.children(parentId);
+  // Öbür bölümde duran kardeşler atlanır; yoksa tuş bir şey yapmamış gibi görünür.
+  const away = isAway(space, page, part);
+  const siblings = space.children(parentId).filter((p) => isAway(space, p, part) === away);
   const at = siblings.findIndex((p) => p.id === id);
-  if (direction === "up") return at > 0 ? { parent: parentId, index: at - 1 } : undefined;
-  if (direction === "down") return at < siblings.length - 1 ? { parent: parentId, index: at + 1 } : undefined;
+  if (direction === "up" || direction === "down") {
+    const beside = siblings[direction === "up" ? at - 1 : at + 1];
+    if (!beside) return undefined;
+    const others = space.children(parentId).filter((p) => p.id !== id);
+    return { parent: parentId, index: others.indexOf(beside) + (direction === "up" ? 0 : 1) };
+  }
   if (direction === "in") {
     const previous = siblings[at - 1];
     return previous && previous.kind !== DATABASE ? { parent: previous.id, index: space.children(previous.id).length } : undefined;
