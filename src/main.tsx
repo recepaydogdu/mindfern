@@ -5,9 +5,11 @@ import "@fontsource-variable/nunito";
 import "@fontsource-variable/caveat";
 import "./theme/theme.css";
 import "./shell/shell.css";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { Quick } from "./home/Quick";
 import { pickLanguage } from "./i18n";
 import { applyLook, readLook } from "./theme/look";
 
@@ -23,6 +25,6 @@ addEventListener("contextmenu", (event) => {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App language={language} />
+    {getCurrentWebviewWindow().label === "quick" ? <Quick language={language} /> : <App language={language} />}
   </StrictMode>,
 );

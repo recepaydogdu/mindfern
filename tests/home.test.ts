@@ -1,0 +1,169 @@
+import { describe, expect, it } from "vitest";
+import { Commands } from "../src/commands";
+import { type DateValue, newView, readFields, valueOf } from "../src/database/model";
+import { newField } from "../src/database/menus";
+import { Documents } from "../src/editor/documents";
+import type { StoredContent } from "../src/editor/format";
+import { ACTIVITY, logActivity, readActivity, readWeek, weekDays } from "../src/home/activity";
+import { nextExam, planDay, readItems, upcoming, waiting } from "../src/home/agenda";
+import { Capture, DAILY_PARENT, homesOf } from "../src/home/capture";
+import { translate, type Translate } from "../src/i18n";
+import type { Json } from "../src/store/types";
+import { Workspace } from "../src/store/workspace";
+
+const t: Translate = (key, values) => translate("tr", key, values);
+/** Cuma. */
+const NOW = new Date(2026, 11, 25, 14, 10);
+
+function open() {
+  const space = new Workspace({ pages: [], settings: {} }, { apply: async () => {}, content: async () => null });
+  const commands = new Commands(space);
+  const documents = new Documents(space, "tr");
+  return { space, commands, documents, capture: new Capture(space, commands, documents, t, "tr") };
+}
+const text = async (space: Workspace, id: string) =>
+  ((await space.content(id)) as unknown as StoredContent | null)?.blocks.map(({ content }) => (content as { text: string }[] | undefined)?.map((each) => each.text).join("") ?? "");
+
+describe("hızlı not", () => {
+  it("“yarın 15:00” doğru güne ve saate düşer", async () => {
+    const { space, capture } = open();
+    const { page, place } = await capture.save("yarın 15:00 diş randevusu", "auto", { now: NOW });
+    const row = space.page(page)!;
+    const calendar = space.page(row.parent!)!;
+    const date = readFields(calendar.fields).find(({ type }) => type === "date")!;
+    expect(row.title.toLowerCase()).toBe("diş randevusu");
+    expect((valueOf(row, date) as DateValue).start).toBe("2026-12-26T15:00");
+    expect([place, calendar.title]).toEqual(["Takvim", "Takvim"]);
+  });
+
+  it("aynı tür aynı yere gider; yeri silinmişse yenisi açılır", async () => {
+    const { space, commands, capture } = open();
+    const parentOf = async (note: string) => space.page((await capture.save(note, "tasks", { now: NOW })).page)!.parent!;
+    const first = await parentOf("süt al");
+    expect(await parentOf("ekmek al")).toBe(first);
+    commands.trashPage(first);
+    const second = await parentOf("yumurta al");
+    expect(second).not.toBe(first);
+    expect(space.isLive(second)).toBe(true);
+  });
+
+  it("her para birimi kendi sütununa yazılır", async () => {
+    const { space, capture } = open();
+    const lira = space.page((await capture.save("market 250 tl", "auto", { now: NOW })).page)!;
+    const dollar = space.page((await capture.save("domain $12", "auto", { now: NOW })).page)!;
+    const numbers = readFields(space.page(lira.parent!)!.fields).filter(({ type }) => type === "number");
+    expect(dollar.parent).toBe(lira.parent);
+    expect(numbers.map(({ format }) => format)).toEqual(["try", "usd"]);
+    expect(numbers.map((field) => [valueOf(lira, field), valueOf(dollar, field)])).toEqual([[250, undefined], [undefined, 12]]);
+  });
+
+  it("çok satırlı notun ilk satırı ad, kalanı yazı olur", async () => {
+    const { space, capture } = open();
+    const { page } = await capture.save("Alışveriş\nsüt\nekmek", "page", { now: NOW });
+    expect(space.page(page)!.title).toBe("Alışveriş");
+    expect(await text(space, page)).toEqual(["süt", "ekmek"]);
+  });
+
+  it("bugünün sayfası tektir ve yazılanlar altına eklenir", async () => {
+    const { space, capture } = open();
+    const first = await capture.save("bir", "today", { now: NOW });
+    const second = await capture.save("iki", "today", { now: NOW });
+    expect(second.page).toBe(first.page);
+    expect(await text(space, first.page)).toEqual(["bir", "iki"]);
+    expect(space.page(first.page)!.title).toContain("25 Aralık 2026");
+    expect(space.page(first.page)!.parent).toBe(homesOf(space).daily);
+    space.putSetting(DAILY_PARENT, "");
+    expect(space.page(capture.today("2026-12-26"))!.parent).toBeNull();
+  });
+});
+
+describe("ajanda", () => {
+  function tasks() {
+    const { space, commands } = open();
+    const status = newField("status", t);
+    const date = newField("date", t);
+    const id = commands.createDatabase({ title: "İşler", fields: [status, date], views: [newView("table")] });
+    const [todo, , done] = status.options!;
+    const add = (title: string, value?: DateValue, finished = false) =>
+      commands.addRow(id, { title, values: { [status.id]: (finished ? done : todo)!.id, ...(value && { [date.id]: value }) } });
+    return { space, commands, id, date, add };
+  }
+  const titles = (items: { row: { title: string } }[]) => items.map(({ row }) => row.title);
+
+  it("bekleyenler günü gelenlerdir; bitenler ve ilerisi sayılmaz", () => {
+    const { space, commands, id, add } = tasks();
+    add("bugün", { start: "2026-12-25" });
+    add("geciken", { start: "2026-12-20" });
+    add("yarın", { start: "2026-12-26" });
+    add("biten", { start: "2026-12-20" }, true);
+    add("tarihsiz");
+    expect(titles(waiting(readItems(space), NOW))).toEqual(["geciken", "bugün"]);
+    expect(titles(waiting(readItems(space), NOW, id))).toEqual(["geciken", "bugün", "tarihsiz"]);
+    expect(titles(upcoming(readItems(space), NOW))).toEqual(["yarın"]);
+    commands.setStyle(id, { uncounted: true });
+    expect(readItems(space)).toEqual([]);
+  });
+
+  it("tekrarlayan işin sıradaki günü gelir", () => {
+    const { space, commands } = open();
+    const date = newField("date", t);
+    const id = commands.createDatabase({ fields: [date], views: [newView("calendar", date.id)] });
+    commands.addRow(id, { title: "toplantı", values: { [date.id]: { start: "2026-12-04T10:00", repeat: { every: 1, unit: "week" } } } });
+    commands.addRow(id, { title: "geçmiş", values: { [date.id]: { start: "2026-12-24" } } });
+    commands.addRow(id, { title: "Matematik sınavı", values: { [date.id]: { start: "2026-12-30" } } });
+    const coming = upcoming(readItems(space), NOW);
+    expect(coming.map(({ row, value }) => [row.title, value.start])).toEqual([
+      ["Matematik sınavı", "2026-12-30"],
+      ["toplantı", "2027-01-01T10:00"],
+    ]);
+    expect(nextExam(coming, NOW)?.days).toBe(5);
+  });
+
+  it("gün planı dolu saatlerin arasına yerleşir ve tek adımda geri alınır", () => {
+    const { space, commands, id, date, add } = tasks();
+    add("dolu", { start: "2026-12-25T15:00", end: "2026-12-25T16:15" });
+    const [a, b] = [add("a"), add("b")];
+    const plan = planDay(readItems(space), NOW, id);
+    const undo = commands.setRows(plan);
+    const at = (row: string) => (valueOf(space.page(row)!, date) as DateValue | undefined)?.start;
+    expect([at(a), at(b)]).toEqual(["2026-12-25T16:30", "2026-12-25T17:30"]);
+    expect(planDay(readItems(space), NOW, id)).toEqual([]);
+    undo();
+    expect([at(a), at(b)]).toEqual([undefined, undefined]);
+    expect(planDay(readItems(space), new Date(2026, 11, 25, 20, 30), id)).toEqual([]);
+    expect(Object.values(planDay(readItems(space), new Date(2026, 11, 25, 4), id)[0]!.values)[0]).toMatchObject({ start: "2026-12-25T09:00" });
+  });
+});
+
+describe("haftalık özet", () => {
+  it("hafta pazartesi başlar; eski günler atılır", () => {
+    expect(weekDays(NOW)).toEqual(["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"]);
+    expect(weekDays(new Date(2026, 11, 27))[0]).toBe("2026-12-21");
+    let all = logActivity({ "2026-01-01": { done: 9, pages: {} }, "2026-12-16": { done: 2, pages: {} } }, { done: 1, page: "a" }, NOW);
+    all = logActivity(all, { page: "b" }, NOW);
+    all = logActivity(all, { page: "b" }, NOW);
+    expect(Object.keys(all)).toEqual(["2026-12-16", "2026-12-25"]);
+    expect(readWeek(all, NOW, 0, () => true)).toMatchObject({ done: 1, before: 2, busiest: "b" });
+    expect(readWeek(all, NOW, 0, (id) => id === "a").busiest).toBe("a");
+  });
+
+  it("işaretlenen yapılacak bir kez sayılır, işareti kalkınca düşer", () => {
+    const { space, commands } = open();
+    const id = commands.createPage({ title: "Liste" });
+    const put = (...marks: boolean[]) =>
+      space.putContent(id, { v: 1, blocks: marks.map((done, i) => ({ id: `b${i}`, type: "todo", ...(done && { props: { done } }), content: [{ text: "x" }] })) } as unknown as Json);
+    const count = () => Object.values(readActivity(space.setting(ACTIVITY)))[0]?.done;
+    put(false, false);
+    expect(count()).toBe(0);
+    put(true, false);
+    put(true, false);
+    expect(count()).toBe(1);
+    put(true, true);
+    expect(count()).toBe(2);
+    put(false, true);
+    expect(count()).toBe(1);
+    // Biten işi listeden silmek emeği geri almaz.
+    put(false);
+    expect(count()).toBe(1);
+  });
+});

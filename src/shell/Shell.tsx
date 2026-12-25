@@ -17,6 +17,9 @@ import {
   PushPinSlash,
   Browsers,
   House,
+  CheckSquare,
+  SlidersHorizontal,
+  CalendarCheck,
   ChatCircleText,
   Graph as GraphIcon,
   SidebarSimple,
@@ -50,6 +53,7 @@ import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
 import { backend, type Restored, type TextFile } from "../store/backend";
 import { errorKind } from "../store/types";
+import { dayId } from "../editor/dates";
 import { writeAtTop } from "../editor/blocks";
 import { Documents } from "../editor/documents";
 import { EditorView } from "../editor/EditorView";
@@ -70,6 +74,12 @@ import { IconPicker } from "../ui/IconPicker";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 import { Section } from "../ui/Section";
+import { readItems, isCounted } from "../home/agenda";
+import { Capture, DAILY_PARENT, readTarget } from "../home/capture";
+import { HomeView, listTasks, useNow, useOpenTasks } from "../home/HomeView";
+import { HOME_HIDDEN, HOME_PARTS, readHomeHidden } from "../home/parts";
+import { QUICK, type QuickEvents, readQuick } from "../home/quickLink";
+import { WeekReview } from "../home/WeekReview";
 import { Toast, type ToastMessage } from "../ui/Toast";
 import { Notes } from "../notes/notes";
 import { NotesPanel } from "../notes/NotesPanel";
@@ -85,7 +95,7 @@ import { TabBar } from "./TabBar";
 import { activeTab, closeOthers, closeTab, mapTabs, MOST_TABS, moveTab, nextTab, openTab, readTabs, storeTabs, type Tabs } from "./tabs";
 import { PageView, Paper } from "./PageView";
 import { readExpanded, setExpanded } from "./PageTree";
-import { MissingView, readRecent, rememberPage, StartView } from "./places";
+import { MissingView, readRecent, rememberPage } from "./places";
 import { RowPeek } from "./RowPeek";
 import { SaveNotice } from "./SaveNotice";
 import { Sidebar } from "./Sidebar";
@@ -103,7 +113,8 @@ interface Props {
 type Overlay =
   | { name: "settings" }
   | { name: "menu" | "pageMenu" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
-  | { name: "search" }
+  | { name: "search" | "week" }
+  | { name: "home"; anchor: Anchor }
   | { name: "tab"; id: string; anchor: Anchor }
   | { name: "move"; id: string; anchor: Anchor }
   | { name: "icon"; id: string };
@@ -142,13 +153,19 @@ export function Shell(props: Props) {
 }
 
 const TABS = "tabs";
+/** Açılışta ana sayfa mı, son sayfa mı gelsin? */
+const OPENING = "opening";
 /** Geri yüklemenin sonucu, uygulama yeniden açılınca gösterilir. */
 const RESTORED = "restored";
 
 function ShellBody({ language, space, commands, system = realSystem }: Props) {
   useSyncExternalStore(space.subscribe, () => space.version, () => space.version);
   const t = useTranslate();
-  const [tabs, setTabs] = useState(() => readTabs(space.setting(TABS), (id) => space.isLive(id)));
+  const [tabs, setTabs] = useState(() => {
+    const saved = readTabs(space.setting(TABS), (id) => space.isLive(id));
+    const last = space.setting(OPENING) === "last" && saved.list.length === 1 && readRecent(space)[0];
+    return last ? mapTabs(saved, () => ({ places: [last.id], at: 0 })) : saved;
+  });
   const { history } = activeTab(tabs);
   const setHistory = (next: History | ((now: History) => History)) =>
     setTabs((now) => mapTabs(now, (old, { id }) => (id === activeTab(now).id ? (typeof next === "function" ? next(old) : next) : old)));
@@ -163,6 +180,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const editor = useRef<Editor | null>(null);
   const setEditor = useCallback((ready: Editor | null) => void (editor.current = ready), []);
   const documents = useMemo(() => new Documents(space, language), [space, language]);
+  const capture = useMemo(() => new Capture(space, commands, documents, t, language), [space, commands, documents, t, language]);
   const boards = useMemo(() => new Boards(space), [space]);
   const sideEditor = useRef<Editor | null>(null);
   const setSideEditor = useCallback((ready: Editor | null) => void (sideEditor.current = ready), []);
@@ -280,6 +298,21 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     return revert;
   };
   const goTo = (next: string | null) => go(next);
+  const openToday = () => {
+    setOverlay(undefined);
+    goTo(capture.today());
+  };
+  const captureNote = async (text: string, kind: Parameters<Capture["save"]>[2]) => {
+    try {
+      const { page, place } = await capture.save(text, "auto", kind);
+      setToast({ text: t("capture.added", { place }), action: { label: t("capture.open"), run: () => openPage(page) } });
+      return true;
+    } catch (error) {
+      console.error("Hızlı not eklenemedi", error);
+      setToast({ text: t("capture.failed") });
+      return false;
+    }
+  };
   /** Panel hep asıl bölmedeki sayfanındır; yanda duran sayfa oraya geçer. */
   const showPanel = (id: string, name: "history" | "notes", note?: string) => {
     closePeek();
@@ -404,6 +437,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       setOverlay(undefined);
       create();
     },
+    quickNote: () => void system.quickToggle().catch((error) => console.error("Hızlı not açılamadı", error)),
+    today: openToday,
     newBoard: () => {
       setOverlay(undefined);
       goTo(createBoard(null));
@@ -483,21 +518,21 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     };
   }, [space, system]);
 
-  const now = useRef({ shortcuts, enabled });
-  now.current = { shortcuts, enabled };
+  const keys = useRef({ shortcuts, enabled });
+  keys.current = { shortcuts, enabled };
   useEffect(() => {
     // macOS ⌃Tab'ı menüye vermez, tablo ile editör de Tab'ı kendine alır; bu yüzden önce burada bakılır.
     const pressed = (event: KeyboardEvent) => {
       if (event.code !== "Tab" || !event.ctrlKey || document.querySelector("dialog[open]")) return;
       const combo = { code: event.code, cmd: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
       const id = (["nextTab", "previousTab"] as const).find((each) => {
-        const wanted = now.current.shortcuts[each];
+        const wanted = keys.current.shortcuts[each];
         return wanted && sameCombo(wanted, combo);
       });
       if (!id) return;
       event.preventDefault();
       event.stopPropagation();
-      if (now.current.enabled(id)) latest.current[id]();
+      if (keys.current.enabled(id)) latest.current[id]();
     };
     addEventListener("keydown", pressed, true);
     return () => removeEventListener("keydown", pressed, true);
@@ -515,6 +550,54 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   );
   useEffect(() => void system.setZoom(zoom).catch(() => {}), [zoom, system]);
 
+  /** Hızlı notun her yerden çalışan tuşu. Kısayol değiştirilirken basılan tuş pencereyi açmasın. */
+  const quickCombo = recording ? null : shortcuts.quickNote;
+  const quickKey = quickCombo && [...(["ctrl", "alt", "shift", "cmd"] as const).filter((name) => quickCombo[name]), quickCombo.code].join("+");
+  useEffect(
+    () =>
+      void system.quickKey(quickKey).catch((error) => {
+        console.error("Hızlı not tuşu alınamadı", error);
+        setToast({ text: t("quick.keyTaken") });
+      }),
+    [system, quickKey, t],
+  );
+  const quick = useRef({ setup: () => {}, save: async (_: QuickEvents["quick-save"]) => {}, open: (_: string) => {} });
+  quick.current = {
+    setup: () => {
+      const { target, draft } = readQuick(space.setting(QUICK));
+      void system.emit("quick", "quick-setup", { look, mode, target: readTarget(target), draft });
+    },
+    save: async ({ id, text, target }) => {
+      const done = await capture.save(text, target).catch((error) => console.error("Hızlı not eklenemedi", error));
+      // Yazılamadıysa kayıt uyarısı ana pencerededir; görünmeden kalmasın.
+      if (done && !(await space.saver.flush())) void system.showWindow();
+      void system.emit("quick", "quick-saved", { id, ...done });
+    },
+    open: (id) => {
+      void system.showWindow();
+      openPage(id);
+    },
+  };
+  useEffect(() => {
+    const listening = [
+      system.listen("quick-ready", () => quick.current.setup()),
+      system.listen("quick-keep", (kept) => space.putSetting(QUICK, kept)),
+      system.listen("quick-save", (note) => void quick.current.save(note)),
+      system.listen("quick-open", ({ page }) => quick.current.open(page)),
+    ];
+    return () => {
+      for (const each of listening) void each.then((stop) => stop());
+    };
+  }, [space, system]);
+
+  const now = useNow();
+  const homeHidden = readHomeHidden(space.setting(HOME_HIDDEN));
+  const openTasks = useOpenTasks(space, true);
+  const version = space.version;
+  const waitingCount = useMemo(() => listTasks(space, openTasks, readItems(space), now).length, [space, version, openTasks, now]);
+  const savedDaily = space.setting(DAILY_PARENT);
+  const dailyParent = savedDaily === "" || (typeof savedDaily === "string" && space.isLive(savedDaily)) ? savedDaily : null;
+
   const spellcheck = space.setting("spellcheck") !== false;
   const actionsForEditor = useStable({
     subscribe: space.subscribe,
@@ -528,6 +611,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       if (action === "web") {
         if (!url) return false;
         documents.onLink(url);
+        return true;
+      }
+      if (action === "today") {
+        openToday();
         return true;
       }
       const target = space.page(id);
@@ -809,6 +896,17 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       },
       { id: "history", icon: <ClockCounterClockwise />, label: t("history.title"), run: () => showPanel(id, "history") },
       { id: "notes", icon: <ChatCircleText />, label: t("note.title"), run: () => showPanel(id, "notes") },
+      ...(kind === BOARD || locked
+        ? []
+        : [
+            {
+              id: "count",
+              icon: <CheckSquare />,
+              label: t("page.countTasks"),
+              checked: isCounted(space.page(id)),
+              run: () => commands.setStyle(id, { uncounted: isCounted(space.page(id)) || undefined }),
+            },
+          ]),
       { id: "map", icon: <GraphIcon />, label: t("map.show"), run: () => (setMapped(id), goTo(MAP)) },
       {
         id: "export",
@@ -1051,7 +1149,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     </>
   );
   const tabLabel = (place: string | null) => {
-    if (place === null) return { title: t("tabs.start"), icon: <House aria-hidden /> };
+    if (place === null) return { title: t("home.title"), icon: <House aria-hidden /> };
     if (place === TRASH) return { title: t("trash.title"), icon: <Trash aria-hidden /> };
     if (place === MAP) return { title: t("map.title"), icon: <GraphIcon aria-hidden /> };
     const shown = space.page(place);
@@ -1097,6 +1195,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onNew={() => create()}
               onNewBoard={() => goTo(createBoard(null))}
               onNewDatabase={() => open(createDatabase(null), true)}
+              onHome={() => goTo(null)}
+              homeOpen={place === null}
+              waiting={waitingCount ? waitingCount.toLocaleString(language) : undefined}
+              onToday={openToday}
+              todayOpen={!!page && (page.props as { day?: unknown } | null)?.day === dayId(now)}
               onMap={run.map}
               mapOpen={place === MAP}
               onTrash={() => goTo(TRASH)}
@@ -1124,10 +1227,46 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             pageView(page, { host, tools, onReady: setEditor, editor, facts: mainFacts })
           ) : place === MAP ? (
             <MapView space={space} tools={tools} chosen={mapped} onOpen={goTo} />
+          ) : place === null ? (
+            <Paper
+              title={t("home.title")}
+              tools={tools}
+              pageTools={
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t("home.edit")}
+                  title={t("home.edit")}
+                  aria-haspopup="menu"
+                  onClick={(event) => {
+                    const { right, bottom } = event.currentTarget.getBoundingClientRect();
+                    setOverlay({ name: "home", anchor: { x: right, y: bottom + 4 } });
+                  }}
+                >
+                  <SlidersHorizontal />
+                </button>
+              }
+            >
+              <HomeView
+                space={space}
+                commands={commands}
+                documents={documents}
+                language={language}
+                blocks={openTasks}
+                hidden={homeHidden}
+                onCapture={(text, kind) => captureNote(text, { kind })}
+                onOpen={openPage}
+                onNote={(id, note) => showPanel(id, "notes", note)}
+                onPlan={(plan) => {
+                  const undo = commands.setRows(plan);
+                  setToast({ text: t("home.planned", { count: String(plan.length) }), action: { label: t("action.undo"), run: undo } });
+                }}
+                onWeek={() => setOverlay({ name: "week" })}
+              />
+            </Paper>
           ) : (
-            <Paper title={t(place === TRASH ? "trash.title" : "start.title")} tools={tools}>
+            <Paper title={place === TRASH ? t("trash.title") : ""} tools={tools}>
               {place === TRASH && <TrashView space={space} commands={commands} onRestored={restored} />}
-              {place === null && <StartView space={space} onOpen={open} />}
               {missing && (
                 <MissingView
                   page={space.page(place)}
@@ -1207,6 +1346,24 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           onClose={() => setOverlay(undefined)}
         />
       )}
+      {overlay?.name === "week" && <WeekReview space={space} language={language} onOpen={openPage} onClose={closeOverlay} />}
+      {overlay?.name === "home" && (
+        <Menu
+          label={t("home.edit")}
+          anchor={overlay.anchor}
+          items={[
+            { id: "week-review", icon: <CalendarCheck />, label: t("week.title"), run: () => setOverlay({ name: "week" }) },
+            "-",
+            ...HOME_PARTS.map((part) => ({
+              id: part,
+              label: t(`home.part.${part}`),
+              checked: !homeHidden.has(part),
+              run: () => space.putSetting(HOME_HIDDEN, HOME_PARTS.filter((other) => homeHidden.has(other) !== (other === part))),
+            })),
+          ]}
+          onClose={closeOverlay}
+        />
+      )}
       {overlay?.name === "settings" && (
         <Settings
           appearance={{
@@ -1242,6 +1399,15 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           keymap={keymap}
           onChange={(next) => space.putSetting("shortcuts", next as NonNullable<Json>)}
           onRecording={setRecording}
+          opening={space.setting(OPENING) === "last" ? "last" : "home"}
+          onOpening={(opening) => space.putSetting(OPENING, opening)}
+          daily={dailyParent}
+          onDaily={(parent) => space.putSetting(DAILY_PARENT, parent ?? false)}
+          dailyChoices={space
+            .livePages()
+            .filter(({ kind, template, parent }) => kind === "page" && !template && (parent === null || space.page(parent)?.kind !== DATABASE))
+            .map(({ id, title }) => ({ id, title: title || t("page.untitled") }))
+            .sort((a, b) => a.title.localeCompare(b.title, language))}
           spellcheck={spellcheck}
           onSpellcheck={(on) => space.putSetting("spellcheck", on)}
           sidebarHidden={readHidden(space.setting(SIDEBAR_HIDDEN))}

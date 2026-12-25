@@ -29,14 +29,40 @@ pub struct Mention {
     pub own: bool,
 }
 
+/// Sayfalardaki işaretlenmemiş bir yapılacak.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OpenTask {
+    /// Göründüğü sayfa.
+    pub host: String,
+    /// Yazıldığı içerik; eşzamanlı bloktaysa göründüğü sayfadan başkadır.
+    pub page: String,
+    pub block: String,
+    pub text: String,
+}
+
+/// Son yazılan, çözülmemiş kenar notu.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RecentNote {
+    pub id: String,
+    pub page: String,
+    pub text: String,
+    pub created_at: i64,
+}
+
 const MOST_MENTIONS: usize = 20;
+const MOST_TASKS: i64 = 1000;
+/// Bundan uzun sayfada yapılacaklar sayfadaki sırasıyla dizilmez; aramak uzun sürerdi.
+const LONG_PAGE: i64 = 200_000;
 
 /// `word`, satırda bütün bir sözcük olarak nerede geçiyor? Baytla sayılır.
 fn whole_word(line: &str, word: &str) -> Option<usize> {
     line.match_indices(word).map(|(at, _)| at).find(|at| {
         let before = line[..*at].chars().next_back();
         let after = line[at + word.len()..].chars().next();
-        ![before, after].into_iter().flatten().any(char::is_alphanumeric)
+        ![before, after]
+            .into_iter()
+            .flatten()
+            .any(char::is_alphanumeric)
     })
 }
 
@@ -106,6 +132,55 @@ impl Store {
                 break;
             }
         }
+        Ok(found)
+    }
+
+    /// İşaretlenmemiş yapılacaklar, yeni düzenlenen sayfanınkiler başta.
+    pub fn open_tasks(&self) -> Result<Vec<OpenTask>> {
+        let found = self
+            .db
+            .prepare(
+                "SELECT host.id, t.page, t.block, t.text FROM tasks t
+                 JOIN pages p ON p.id = t.page
+                 JOIN contents c ON c.page = t.page
+                 LEFT JOIN links h ON p.kind = 'synced' AND h.target = p.id
+                 JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN h.source ELSE p.id END
+                 WHERE t.done = 0 AND trim(t.text) <> '' AND host.trashed_at IS NULL
+                   AND host.kind <> 'synced' AND host.template = 0
+                 GROUP BY t.page, t.block
+                 ORDER BY host.edited_at DESC, host.id,
+                   CASE WHEN length(c.content) < ?1 THEN instr(c.content, t.block) ELSE 0 END, t.block
+                 LIMIT ?2",
+            )?
+            .query_map([LONG_PAGE, MOST_TASKS], |r| {
+                Ok(OpenTask {
+                    host: r.get(0)?,
+                    page: r.get(1)?,
+                    block: r.get(2)?,
+                    text: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(found)
+    }
+
+    pub fn recent_notes(&self) -> Result<Vec<RecentNote>> {
+        let found = self
+            .db
+            .prepare(
+                "SELECT c.id, c.page, c.text, c.created_at FROM comments c JOIN pages p ON p.id = c.page
+                 WHERE c.resolved_at IS NULL AND c.parent IS NULL AND p.trashed_at IS NULL
+                 ORDER BY c.created_at DESC, c.id LIMIT 4",
+            )?
+            .query_map([], |r| {
+                Ok(RecentNote {
+                    id: r.get(0)?,
+                    page: r.get(1)?,
+                    text: r.get(2)?,
+                    created_at: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
         Ok(found)
     }
 

@@ -1,5 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { FileInfo, Hit, Json, Mention, Note, Op, Snapshot, Version } from "./types";
+import type { FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, Version } from "./types";
 
 export type TextFile = { path: string; text: string };
 export type Attachment = { path: string; id: string };
@@ -36,6 +36,8 @@ export const backend = {
   mentionsOf: (id: string) => invoke<Mention[]>("page_mentions", { id }),
   /** Sayfaların arasındaki bütün bağlantılar. */
   graph: () => invoke<[string, string][]>("page_graph"),
+  openTasks: () => invoke<OpenTask[]>("open_tasks"),
+  recentNotes: () => invoke<RecentNote[]>("recent_notes"),
   notes: (page: string) => invoke<Note[]>("page_records", { table: "comments", page }),
   versions: (page: string) => invoke<Version[]>("page_records", { table: "versions", page }),
   clean: () => invoke<void>("store_clean"),

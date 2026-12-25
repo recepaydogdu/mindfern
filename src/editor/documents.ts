@@ -11,7 +11,7 @@ import { TAG_COLORS } from "../store/look";
 import type { Json } from "../store/types";
 import { notesIn } from "../notes/mark";
 import type { Workspace } from "../store/workspace";
-import { type EditorBlock, fromStored, type StoredContent, toStored } from "./format";
+import { type EditorBlock, fromStored, type StoredBlock, type StoredContent, toStored } from "./format";
 import { FindExtension } from "./find";
 import { createHighlighter } from "./languages";
 import { type Editor, schema } from "./schema";
@@ -209,6 +209,8 @@ export function createEditor(
 /** En son açılan sayfaların editörleri; geri dönünce geri alma geçmişi de durur. */
 const KEPT = 6;
 
+const without = (props: StoredBlock["props"], name: string) => Object.fromEntries(Object.entries(props ?? {}).filter(([key]) => key !== name)) as StoredBlock["props"];
+
 /** Alanların sırası önemli değil; veritabanı onları harf sırasıyla verir. */
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -278,6 +280,36 @@ export class Documents {
     } finally {
       this.following.delete(copy);
     }
+  }
+
+  /** Sayfanın sonuna yazı ekler; açık sayfada imleç yerinde kalır. */
+  async append(id: string, added: StoredBlock[]) {
+    const isEmpty = (block: StoredBlock | undefined) => block?.type === "text" && !block.content?.length && !block.children?.length;
+    const opening = this.editors.get(id);
+    if (!opening) {
+      const { blocks = [] } = ((await this.space.content(id)) ?? {}) as unknown as Partial<StoredContent>;
+      const kept = isEmpty(blocks.at(-1)) ? blocks.slice(0, -1) : blocks;
+      return this.space.putContent(id, { v: 1, blocks: [...kept, ...added] } as unknown as Json);
+    }
+    const editor = await opening;
+    const last = editor.document.at(-1)!;
+    const blocks = fromStored({ v: 1, blocks: added } as unknown as Json) as never;
+    editor.insertBlocks(blocks, last, isEmpty(toStored([last as EditorBlock]).blocks[0]) ? "before" : "after");
+  }
+
+  /** Sayfadaki bir yapılacağı işaretler ya da işaretini kaldırır. */
+  async setTodo(id: string, block: string, done: boolean) {
+    const editor = await (this.editors.get(id) ?? [...(this.copies.get(id) ?? [])][0]);
+    if (editor) {
+      if (editor.getBlock(block)) editor.updateBlock(block, { type: "checkListItem", props: { checked: done } });
+      return;
+    }
+    const content = (await this.space.content(id)) as unknown as StoredContent | null;
+    const change = (blocks: StoredBlock[]): StoredBlock[] =>
+      blocks.map((each) =>
+        each.id === block ? { ...each, props: done ? { ...each.props, done } : without(each.props, "done") } : each.children ? { ...each, children: change(each.children) } : each,
+      );
+    if (content) this.space.putContent(id, { ...content, blocks: change(content.blocks) } as unknown as Json);
   }
 
   /** Sayfanın bütün içeriğini değiştirir. Açık sayfada ⌘Z ile geri alınabilir. */

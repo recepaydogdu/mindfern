@@ -5,6 +5,8 @@ export type ActionId =
   | "settings"
   | "quit"
   | "newPage"
+  | "quickNote"
+  | "today"
   | "newBoard"
   | "newTab"
   | "closeTab"
@@ -40,6 +42,9 @@ export const ACTIONS: Record<ActionId, Action> = {
   settings: { label: "action.settings", keys: [{ char: "," }] },
   quit: { label: "action.quit", keys: [{ char: "q" }], fixed: true },
   newPage: { label: "action.newPage", keys: [{ char: "n" }] },
+  // Başka uygulamadayken de çalışır.
+  quickNote: { label: "action.quickNote", keys: [{ char: "n", alt: true }] },
+  today: { label: "action.today", keys: [{ char: "d" }] },
   newBoard: { label: "action.newBoard", keys: [{ char: "b", shift: true }] },
   newTab: { label: "action.newTab", keys: [{ char: "t" }] },
   closeTab: { label: "action.closeTab", keys: [{ char: "w" }] },

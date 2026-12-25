@@ -29,13 +29,13 @@ export class Commands {
 
   constructor(private readonly space: Workspace) {}
 
-  createPage(options: { parent?: string | null; title?: string; kind?: string; index?: number; icon?: Json } = {}): string {
-    const { parent = null, title = "", kind = "page", index, icon = null } = options;
+  createPage(options: { parent?: string | null; title?: string; kind?: string; index?: number; icon?: Json; props?: Json } = {}): string {
+    const { parent = null, title = "", kind = "page", index, icon = null, props = null } = options;
     if (parent !== null) this.requireLive(parent);
     const id = crypto.randomUUID();
     const now = Date.now();
     const position = this.space.positionAt(parent, index ?? this.space.children(parent).length);
-    this.run([{ id, set: { kind, title, icon, parent, position, created_at: now, edited_at: now, trashed_at: null } }]);
+    this.run([{ id, set: { kind, title, icon, props, parent, position, created_at: now, edited_at: now, trashed_at: null } }]);
     return id;
   }
 
@@ -165,7 +165,9 @@ export class Commands {
     const place = index === undefined ? {} : { position: this.space.positionAt(page.parent, index, row) };
     const change = { id: row, set: { props, edited_at: Date.now(), ...place } };
     const after = { ...page, props };
-    const turn = home && isDone(page, fields) === false && isDone(after, fields) ? nextTurn(after, fields, new Date()) : undefined;
+    const [was, is] = [isDone(page, fields), isDone(after, fields)];
+    if (was !== is) this.space.logDone(is ? 1 : -1);
+    const turn = home && was === false && is ? nextTurn(after, fields, new Date()) : undefined;
     if (!turn) return void this.run([change]);
     // Tekrar yeni satıra geçer; bitmiş işin kutusu yeniden işaretlenirse ikinci bir satır oluşmaz.
     change.set.props = turn.done as typeof props;
@@ -177,6 +179,23 @@ export class Commands {
     this.run([change, next, ...counted]);
     this.copyContent(row, id, uncheck);
     return id;
+  }
+
+  /** İşi bitirir ya da yeniden açar. Tekrarlayan iş bitince sıradaki satırın kimliği döner. */
+  setDone(row: string, done: boolean): string | undefined {
+    const home = this.requireRow(row).parent;
+    const fields = readFields(this.requireDatabase(home!).fields);
+    const status = fields.find(({ type }) => type === "status");
+    if (status) return this.setValue(row, status.id, status.options!.find((option) => !!option.done === done)?.id);
+    const check = fields.find(({ type }) => type === "check");
+    return check && this.setValue(row, check.id, done);
+  }
+
+  /** Birkaç satırın değerlerini tek adımda değiştirir. */
+  setRows(rows: { id: string; values: Record<string, Value> }[]): Revert {
+    return this.run(
+      rows.map(({ id, values }) => ({ id, set: { props: { ...(this.requireRow(id).props as object | null), ...values } as Json, edited_at: Date.now() } })),
+    );
   }
 
   /** Birkaç değeri tek adımda değiştirir; `undefined` olanlar boşalır. */

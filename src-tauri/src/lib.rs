@@ -4,6 +4,7 @@ pub mod images;
 mod keyboard;
 mod menu;
 pub mod player;
+mod quick;
 pub mod store;
 
 use commands::Data;
@@ -13,6 +14,8 @@ use tauri::{Manager, RunEvent, WindowEvent};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(quick::Before::default())
         .register_asynchronous_uri_scheme_protocol(files::SCHEME, files::serve)
         .setup(|app| {
             // Denemelerde asıl notlardan ayrı bir klasör kullanılabilir.
@@ -41,6 +44,11 @@ pub fn run() {
             commands::page_links,
             commands::page_mentions,
             commands::page_graph,
+            commands::open_tasks,
+            commands::recent_notes,
+            quick::quick_key,
+            quick::quick_toggle,
+            quick::quick_hide,
             commands::image_add,
             commands::image_fetch,
             commands::file_add,
@@ -66,6 +74,10 @@ pub fn run() {
         ])
         .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
         .on_window_event(|window, event| {
+            if window.label() == quick::LABEL {
+                quick::on_window(window, event);
+                return;
+            }
             // Pencere kapanınca uygulama çalışmayı sürdürür; Dock'tan geri açılır.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
@@ -114,6 +126,7 @@ fn window_hide(window: tauri::Window) {
 
 #[tauri::command]
 fn window_show(app: tauri::AppHandle) {
+    quick::leave(&app);
     menu::show_window(&app);
 }
 

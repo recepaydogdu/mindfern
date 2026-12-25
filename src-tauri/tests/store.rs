@@ -1014,3 +1014,99 @@ fn on_dort_yedek_kalir_ve_bosta_kalanlar_temizlenir() {
         1
     );
 }
+
+#[test]
+fn open_tasks_and_recent_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let task = |block: &str, text: &str, done: bool| Task {
+        block: block.into(),
+        text: text.into(),
+        done,
+    };
+    let write = |id: &str, links: &[&str], tasks: Vec<Task>| Op::Content {
+        id: id.into(),
+        // Yapılacaklar sayfadaki sırasıyla gelsin diye içerikte de geçerler.
+        content: json!(tasks.iter().map(|t| t.block.clone()).collect::<Vec<_>>()),
+        text: String::new(),
+        links: links.iter().map(|l| (*l).to_string()).collect(),
+        tasks,
+    };
+    let page = |id: &str, edited: i64| {
+        put(
+            Table::Pages,
+            id,
+            json!({ "title": id, "edited_at": edited }),
+        )
+    };
+    store
+        .apply(&[
+            page("old", 1),
+            write(
+                "old",
+                &[],
+                vec![
+                    task("z", "önce", false),
+                    task("a", "sonra", false),
+                    task("b", "bitti", true),
+                ],
+            ),
+            put(Table::Pages, "shared", json!({ "kind": "synced" })),
+            write(
+                "shared",
+                &[],
+                vec![task("s", "ortak", false), task("t", " ", false)],
+            ),
+            page("host", 5),
+            write("host", &["shared"], vec![]),
+            page("gone", 9),
+            write("gone", &[], vec![task("g", "çöpte", false)]),
+            put(Table::Pages, "gone", json!({ "trashed_at": 1 })),
+            put(
+                Table::Comments,
+                "n1",
+                json!({ "page": "old", "text": "ilk", "created_at": 1 }),
+            ),
+            put(
+                Table::Comments,
+                "n2",
+                json!({ "page": "old", "text": "ikinci", "created_at": 2 }),
+            ),
+            put(
+                Table::Comments,
+                "n3",
+                json!({ "page": "old", "text": "yanıt", "parent": "n1", "created_at": 3 }),
+            ),
+            put(
+                Table::Comments,
+                "n4",
+                json!({ "page": "old", "text": "çözüldü", "created_at": 4, "resolved_at": 5 }),
+            ),
+            put(
+                Table::Comments,
+                "n5",
+                json!({ "page": "gone", "text": "çöpte", "created_at": 6 }),
+            ),
+        ])
+        .unwrap();
+    let found = store.open_tasks().unwrap();
+    let short: Vec<_> = found
+        .iter()
+        .map(|t| (t.host.as_str(), t.page.as_str(), t.text.as_str()))
+        .collect();
+    assert_eq!(
+        short,
+        [
+            ("host", "shared", "ortak"),
+            ("old", "old", "önce"),
+            ("old", "old", "sonra")
+        ]
+    );
+    let notes: Vec<_> = store
+        .recent_notes()
+        .unwrap()
+        .into_iter()
+        .map(|n| n.text)
+        .collect();
+    assert_eq!(notes, ["ikinci", "ilk"]);
+}

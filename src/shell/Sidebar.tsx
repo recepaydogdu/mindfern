@@ -1,4 +1,4 @@
-import { Table, GearSix, Graph, MagnifyingGlass, NotePencil, Plus, Presentation, Trash } from "@phosphor-icons/react";
+import { CalendarBlank, GearSix, Graph, House, MagnifyingGlass, NotePencil, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
 import { PageIcon } from "../ui/PageIcon";
@@ -12,6 +12,12 @@ interface Props extends ComponentProps<typeof PageTree> {
   onNew: () => void;
   onNewDatabase: () => void;
   onNewBoard: () => void;
+  onHome: () => void;
+  homeOpen: boolean;
+  /** Bekleyen iş sayısı. */
+  waiting?: string;
+  onToday: () => void;
+  todayOpen: boolean;
   onMap: () => void;
   mapOpen: boolean;
   onTrash: () => void;
@@ -20,7 +26,7 @@ interface Props extends ComponentProps<typeof PageTree> {
   hidden: ReadonlySet<SidebarPart>;
 }
 
-export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onMap, mapOpen, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
+export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onHome, homeOpen, waiting, onToday, todayOpen, onMap, mapOpen, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
   const t = useTranslate();
   const pinned = tree.space.pinned();
   return (
@@ -31,6 +37,21 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
         {searchKeys && <span aria-hidden>{searchKeys}</span>}
       </button>
       <div className="sidebar-scroll" data-scroll>
+        <button type="button" className="row icon-row" aria-current={homeOpen ? "page" : undefined} onClick={onHome}>
+          <House aria-hidden />
+          {t("home.title")}
+          {waiting && (
+            <span className="sidebar-count" role="img" aria-label={t("home.waiting", { count: waiting })}>
+              {waiting}
+            </span>
+          )}
+        </button>
+        {!hidden.has("today") && (
+          <button type="button" className="row icon-row" aria-current={todayOpen ? "page" : undefined} onClick={onToday}>
+            <CalendarBlank aria-hidden />
+            {t("home.today")}
+          </button>
+        )}
         {!hidden.has("map") && (
           <button type="button" className="row icon-row" aria-current={mapOpen ? "page" : undefined} onClick={onMap}>
             <Graph aria-hidden />

@@ -4,7 +4,7 @@
 
 Notların kendi bilgisayarında durduğu bir not uygulaması. Hesap ve internet gerekmez.
 
-**Durum:** yapım aşamasında. İç içe sayfalar, simgeler, kapaklar, çöp kutusu, 15 kâğıt teması, değiştirilebilir kısayollar ve metin editörü (başlık, liste, yapılacak, açılır liste, alıntı, tablo, sütun, vurgu kutusu, formül, renkli kod, eşzamanlı blok, resim, video, ses, dosya, gömme, yer imi, sayfa bağlantıları, sayfada bul), veritabanı (tablo, pano, takvim, liste, galeri, zaman çizelgesi, grafik, form; süzgeç, sıralama, gruplama, ilişki, özet, formül, alt görev, tekrar eden iş, satır şablonu, CSV ve Excel), düğme bloğu, beyaz tahta (not, kutu, ok, kalem, resim, sayfa kartı, hizalama, kendiliğinden dizme, PNG), sekmeler, iki sayfayı yan yana açma, odak kipi, kenar notları, geri bağlantılar, sayfa haritası, bütün sayfalarda arama, sayfa geçmişi, günlük yedek ve Markdown olarak dışa aktarma çalışıyor.
+**Durum:** yapım aşamasında. İç içe sayfalar, simgeler, kapaklar, çöp kutusu, 15 kâğıt teması, değiştirilebilir kısayollar ve metin editörü (başlık, liste, yapılacak, açılır liste, alıntı, tablo, sütun, vurgu kutusu, formül, renkli kod, eşzamanlı blok, resim, video, ses, dosya, gömme, yer imi, sayfa bağlantıları, sayfada bul), veritabanı (tablo, pano, takvim, liste, galeri, zaman çizelgesi, grafik, form; süzgeç, sıralama, gruplama, ilişki, özet, formül, alt görev, tekrar eden iş, satır şablonu, CSV ve Excel), düğme bloğu, beyaz tahta (not, kutu, ok, kalem, resim, sayfa kartı, hizalama, kendiliğinden dizme, PNG), sekmeler, iki sayfayı yan yana açma, odak kipi, kenar notları, geri bağlantılar, sayfa haritası, ana sayfa (bekleyen işler, yaklaşanlar, günü planlama, haftalık özet), günlük sayfa, her yerden açılan ve "yarın 15:00" gibi yazıları anlayan hızlı not, bütün sayfalarda arama, sayfa geçmişi, günlük yedek ve Markdown olarak dışa aktarma çalışıyor.
 
 ## Hedeflenenler
 
@@ -33,6 +33,7 @@ npm run app:build  # Mindfern.app
 | `src/shell/` | Pencere düzeni, kenar çubuğu, sayfa ağacı |
 | `src/editor/` | Metin editörü, menüleri ve notların saklama biçimi |
 | `src/actions/` | Menüler ve klavyeye göre uyarlanan kısayollar |
+| `src/home/` | Ana sayfa, hızlı not penceresi, yazıdan tarih anlama |
 | `src/settings/` | Ayarlar penceresi |
 | `src/ui/` | Ortak parçalar: menü, onay, bildirim, simge seçici |
 | `src/commands/` | Bütün değişikliklerin geçtiği komutlar ve geri alma |

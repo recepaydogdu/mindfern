@@ -191,6 +191,10 @@ describe("kabuk", () => {
     hideWindow: vi.fn(async () => {}),
     quit: vi.fn(async () => {}),
     setZoom: vi.fn(async () => {}),
+    quickKey: vi.fn(async () => {}),
+    quickToggle: vi.fn(async () => {}),
+    emit: vi.fn(async () => {}),
+    listen: async () => () => {},
   };
 
   beforeEach(() => {

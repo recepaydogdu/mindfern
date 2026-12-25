@@ -1664,20 +1664,6 @@ kbd {
   margin-bottom: 12px;
 }
 
-.recent {
-  margin: 32px calc(-1 * var(--sidebar-gap)) 0;
-  font-size: var(--ui-size);
-}
-
-.recent h2 {
-  margin: 0;
-  padding: 0 var(--sidebar-gap);
-  color: var(--text-2);
-  font-size: var(--ui-size-small);
-  font-weight: 560;
-  line-height: var(--row-height);
-}
-
 .trash-head {
   display: flex;
   gap: 16px;

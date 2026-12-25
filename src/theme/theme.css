@@ -52,6 +52,8 @@
   --peek-width: clamp(380px, 46vw, 660px);
   --cell: 38px;
   --card-radius: 11px;
+  --home-width: 980px;
+  --home-side: 72px;
   --card-cover: 118px;
   --board-column: 214px;
   --board-gap: 18px;

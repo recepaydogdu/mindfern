@@ -525,7 +525,7 @@ describe("kayıt", () => {
     expect(written).toEqual([]);
     expect(space.saver.status.state).toBe("pending");
     await vi.advanceTimersByTimeAsync(500);
-    expect(written).toMatchObject([{ op: "content", id: "p", text: "bir\niki" }]);
+    expect(written).toMatchObject([{ op: "content", id: "p", text: "bir\niki" }, { op: "put", table: "settings", id: "activity" }]);
     expect(space.saver.status.state).toBe("saved");
     expect(await documents.open("p")).toBe(editor);
   });

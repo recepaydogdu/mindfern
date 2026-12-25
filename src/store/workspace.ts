@@ -1,7 +1,8 @@
 import { generateKeyBetween } from "fractional-indexing";
 import { type StoredContent, summarize } from "../editor/format";
+import { ACTIVITY, logActivity, readActivity } from "../home/activity";
 import { Saver } from "./saver";
-import type { Json, Op, Page, PagePatch, Snapshot } from "./types";
+import type { Json, Op, Page, PagePatch, Snapshot, Task } from "./types";
 
 const BLANK: Omit<Page, "id"> = {
   kind: "page",
@@ -43,6 +44,8 @@ export class Workspace {
   private readonly contents = new Map<string, Json>();
   /** Açık sayfalarda yazılıp henüz çevrilmemiş içerikler. */
   private readonly drafts = new Map<string, () => Json>();
+  /** Sayfaların son kayıttaki işaretli yapılacakları; yeni işaretlenenler sayılır. */
+  private readonly ticked = new Map<string, Set<string>>();
   /** Üst sayfaya göre alt sayfalar; sayfalar değişince yeniden kurulur. */
   private tree: Map<string | null, Page[]> | undefined;
   private readonly listeners = new Set<() => void>();
@@ -174,6 +177,7 @@ export class Workspace {
       this.pages.delete(id);
       this.contents.delete(id);
       this.drafts.delete(id);
+      this.ticked.delete(id);
     }
     this.saver.push([{ op: "erase", table: "pages", ids }]);
     this.notify();
@@ -183,6 +187,17 @@ export class Workspace {
     this.settings[id] = value;
     this.saver.push([{ op: "put", table: "settings", id, set: { value } }]);
     this.notify();
+  }
+
+  /** Haftalık özet için bitirilen işleri sayar. */
+  logDone(done: number) {
+    this.saver.push([this.log({ done })]);
+  }
+
+  private log(change: { done?: number; page?: string }): Op {
+    const value = logActivity(readActivity(this.settings[ACTIVITY]), change) as unknown as NonNullable<Json>;
+    this.settings[ACTIVITY] = value;
+    return { op: "put", table: "settings", id: ACTIVITY, set: { value } };
   }
 
   /** İçerik değişti; yeni hâli yazılacağı zaman `read` ile alınır. */
@@ -211,18 +226,26 @@ export class Workspace {
   putContent(id: string, content: Json) {
     if (!this.pages.has(id)) throw new Error("Sayfa bulunamadı");
     this.drafts.delete(id);
-    this.saver.push([this.contentOp(id, content)]);
+    this.saver.push(this.contentOps(id, content));
     this.notify();
   }
 
-  private contentOp(id: string, content: Json): Op {
+  private contentOps(id: string, content: Json): Op[] {
+    const old = this.contents.get(id);
     this.contents.set(id, content);
     this.pages.set(id, { ...this.pages.get(id)!, edited_at: Date.now() });
-    return { op: "content", id, content, ...summarize(content as unknown as StoredContent) };
+    const summary = summarize(content as unknown as StoredContent);
+    const tickedIn = (tasks: Task[]) => new Set(tasks.flatMap(({ block, done }) => (done ? [block] : [])));
+    const now = tickedIn(summary.tasks);
+    // İçeriğin önceki hâli bilinmiyorsa (kopya, geri yükleme) işaretler yeni sayılmaz.
+    const before = this.ticked.get(id) ?? (old === undefined ? now : old === null ? new Set() : tickedIn(summarize(old as unknown as StoredContent).tasks));
+    this.ticked.set(id, now);
+    const done = [...now].filter((block) => !before.has(block)).length - [...before].filter((block) => summary.tasks.some((task) => task.block === block && !task.done)).length;
+    return [{ op: "content", id, content, ...summary }, this.log({ done, page: id })];
   }
 
   private collect(): Op[] {
-    const ops = [...this.drafts].map(([id, read]) => this.contentOp(id, read()));
+    const ops = [...this.drafts].flatMap(([id, read]) => this.contentOps(id, read()));
     this.drafts.clear();
     return ops;
   }

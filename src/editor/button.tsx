@@ -1,5 +1,5 @@
 import { createReactBlockSpec } from "@blocknote/react";
-import { ArrowSquareOut, FileText, HandTap, PencilSimple, Plus } from "@phosphor-icons/react";
+import { ArrowSquareOut, CalendarBlank, FileText, HandTap, PencilSimple, Plus } from "@phosphor-icons/react";
 import { use, useId, useState } from "react";
 import { DATABASE } from "../database/model";
 import { type MessageKey, useTranslate } from "../i18n";
@@ -10,8 +10,8 @@ import { HostContext } from "./host";
 import { Popover } from "./Popover";
 import { readAddress } from "./toolbar";
 
-const ACTIONS = ["row", "page", "web"] as const;
-const ICONS = { row: Plus, page: FileText, web: ArrowSquareOut } as const;
+const ACTIONS = ["row", "page", "today", "web"] as const;
+const ICONS = { row: Plus, page: FileText, today: CalendarBlank, web: ArrowSquareOut } as const;
 const keepCaret = (event: { preventDefault: () => void }) => event.preventDefault();
 
 export const buttonBlock = createReactBlockSpec(

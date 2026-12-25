@@ -78,6 +78,18 @@ export interface Mention {
   own: boolean;
 }
 
+/** Sayfadaki işaretlenmemiş yapılacak. */
+export interface OpenTask {
+  /** Göründüğü sayfa. */
+  host: string;
+  /** Yazıldığı içerik; eşzamanlı bloktaysa göründüğü sayfadan başkadır. */
+  page: string;
+  block: string;
+  text: string;
+}
+
+export type RecentNote = Pick<Note, "id" | "page" | "text" | "created_at">;
+
 /** Notun yeri. Metne bağlı notun kimliği yazının içinde de durur; yazı silinirse blok kalır. */
 export interface NoteAnchor {
   block: string;

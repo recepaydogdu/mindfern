@@ -1,10 +1,8 @@
 import { useTranslate } from "../i18n";
 import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
-import { PageIcon } from "../ui/PageIcon";
 
 const RECENT_LIMIT = 30;
-const RECENT_SHOWN = 6;
 
 /** Son açılan sayfalar, en yenisi başta. */
 export function readRecent(space: Workspace): Page[] {
@@ -17,28 +15,6 @@ export function rememberPage(space: Workspace, id: string) {
   const before = readRecent(space).map((page) => page.id);
   if (before[0] === id) return;
   space.putSetting("recent", [id, ...before.filter((other) => other !== id)].slice(0, RECENT_LIMIT));
-}
-
-export function StartView({ space, onOpen }: { space: Workspace; onOpen: (id: string) => void }) {
-  const t = useTranslate();
-  const recent = readRecent(space).slice(0, RECENT_SHOWN);
-  return (
-    <>
-      <h1 className="page-title">{t("start.title")}</h1>
-      <p>{t("start.body")}</p>
-      {recent.length > 0 && (
-        <section className="recent" aria-labelledby="recent-title">
-          <h2 id="recent-title">{t("start.recent")}</h2>
-          {recent.map((page) => (
-            <button key={page.id} type="button" className="row icon-row" onClick={() => onOpen(page.id)}>
-              <PageIcon value={page.icon} />
-              <span className="row-title">{page.title || t("page.untitled")}</span>
-            </button>
-          ))}
-        </section>
-      )}
-    </>
-  );
 }
 
 interface MissingProps {

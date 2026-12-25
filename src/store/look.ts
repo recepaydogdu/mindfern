@@ -6,7 +6,8 @@ export const TAG_COLORS = ["gray", "red", "orange", "amber", "green", "teal", "b
 export type TagColor = (typeof TAG_COLORS)[number];
 
 export const PAGE_FONTS = ["sans", "serif", "mono"] as const;
-export type PageStyle = { font: (typeof PAGE_FONTS)[number]; small: boolean; wide: boolean };
+/** `uncounted` ise sayfanın işleri ana sayfada görünmez. */
+export type PageStyle = { font: (typeof PAGE_FONTS)[number]; small: boolean; wide: boolean; uncounted?: true };
 
 export type Cover = { seed: number; first: TagColor; second: TagColor } | { file: string };
 
@@ -15,8 +16,13 @@ export const isFileId = (value: unknown): value is string => typeof value === "s
 export const readColor = (value: unknown): TagColor => TAG_COLORS.find((color) => color === value) ?? "gray";
 
 export function readStyle(value: Json): PageStyle {
-  const { font, small, wide } = fields(value);
-  return { font: PAGE_FONTS.find((name) => name === font) ?? "sans", small: small === true, wide: wide === true };
+  const { font, small, wide, uncounted } = fields(value);
+  return {
+    font: PAGE_FONTS.find((name) => name === font) ?? "sans",
+    small: small === true,
+    wide: wide === true,
+    ...(uncounted === true && { uncounted }),
+  };
 }
 
 export function readCover(value: Json): Cover | null {

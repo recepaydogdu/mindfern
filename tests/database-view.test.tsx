@@ -111,6 +111,9 @@ describe("ekranda", () => {
     onCloseRequested: async () => () => {},
     setMenu: async () => {},
     setZoom: async () => {},
+    quickKey: async () => {},
+    emit: async () => {},
+    listen: async () => () => {},
   } as unknown as typeof system;
   const $ = <T extends HTMLElement>(selector: string) => document.body.querySelector<T>(selector);
   const $$ = (selector: string) => [...document.body.querySelectorAll<HTMLElement>(selector)];

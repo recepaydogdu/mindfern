@@ -194,6 +194,9 @@ describe("ekranda", () => {
     onMenu: listen,
     onCloseRequested: listen,
     setZoom: nothing,
+    quickKey: nothing,
+    emit: nothing,
+    listen,
   } as unknown as typeof system;
 
   beforeEach(() => {

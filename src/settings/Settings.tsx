@@ -29,7 +29,7 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
     id: "pages",
     icon: Files,
     label: "settings.pages",
-    contents: ["settings.spellcheck", "settings.trash", "trash.title", "settings.sidebar", ...SIDEBAR_PARTS.map((part) => `settings.sidebar.${part}` as const)],
+    contents: ["settings.opening", "settings.daily", "settings.spellcheck", "settings.trash", "trash.title", "settings.sidebar", ...SIDEBAR_PARTS.map((part) => `settings.sidebar.${part}` as const)],
   },
   {
     id: "shortcuts",
@@ -48,6 +48,12 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
 interface Props extends ComponentProps<typeof ShortcutList> {
   appearance: AppearanceProps;
   backup: BackupProps;
+  opening: "home" | "last";
+  onOpening: (opening: "home" | "last") => void;
+  /** Günlük sayfaların yeri; boş yazı en üst düzey, yokluğu kendi sayfasıdır. */
+  daily: string | null;
+  onDaily: (parent: string | null) => void;
+  dailyChoices: { id: string; title: string }[];
   spellcheck: boolean;
   onSpellcheck: (on: boolean) => void;
   trashDays: TrashDays;
@@ -59,7 +65,7 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   onClose: () => void;
 }
 
-export function Settings({ sidebarHidden, onSidebarHidden, appearance, backup, spellcheck, onSpellcheck, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
+export function Settings({ opening, onOpening, daily, onDaily, dailyChoices, sidebarHidden, onSidebarHidden, appearance, backup, spellcheck, onSpellcheck, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>("appearance");
   const [query, setQuery] = useState("");
@@ -110,6 +116,29 @@ export function Settings({ sidebarHidden, onSidebarHidden, appearance, backup, s
           {shown === "appearance" && <Appearance {...appearance} />}
           {shown === "pages" && (
             <ul className="settings-list">
+              <SettingRow label={t("settings.opening")} help={t("settings.opening.help")}>
+                {(id) => (
+                  <Segments
+                    labelId={id}
+                    value={opening}
+                    options={(["home", "last"] as const).map((value) => ({ value, label: t(`settings.opening.${value}`) }))}
+                    onChange={onOpening}
+                  />
+                )}
+              </SettingRow>
+              <SettingRow label={t("settings.daily")} help={t("settings.daily.help")}>
+                {(id) => (
+                  <select className="select" aria-labelledby={id} value={daily ?? "own"} onChange={({ target }) => onDaily(target.value === "own" ? null : target.value)}>
+                    <option value="own">{t("settings.daily.own")}</option>
+                    <option value="">{t("settings.daily.top")}</option>
+                    {dailyChoices.map(({ id: page, title }) => (
+                      <option key={page} value={page}>
+                        {title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </SettingRow>
               <SettingRow label={t("settings.spellcheck")} help={t("settings.spellcheck.help")}>
                 {(id) => <Switch labelId={id} on={spellcheck} onChange={onSpellcheck} />}
               </SettingRow>

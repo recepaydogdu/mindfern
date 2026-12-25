@@ -17,7 +17,8 @@ Uygulamayla birlikte dağıtılan parçalar ve lisans dosyaları.
 | Tiptap | MIT | `tiptap.txt` |
 | ProseMirror | MIT | `prosemirror.txt` |
 | fractional-indexing | CC0 1.0 | `fractional-indexing.txt` |
-| Tauri ve opener eklentisi | MIT veya Apache 2.0 | `tauri.txt` |
+| Tauri, opener ve genel kısayol eklentileri | MIT veya Apache 2.0 | `tauri.txt` |
+| global-hotkey | MIT veya Apache 2.0 | `global-hotkey.txt` |
 | KaTeX ve yazı tipleri | MIT, SIL OFL 1.1 | `katex.txt` |
 | Shiki ve dil tanımları | MIT | `shiki.txt` |
 | prosemirror-highlight | MIT | `prosemirror-highlight.txt` |
