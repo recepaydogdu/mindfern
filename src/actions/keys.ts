@@ -24,6 +24,7 @@ const US_ROWS: Record<string, string> = {
   Slash: "/",
 };
 for (const letter of "abcdefghijklmnopqrstuvwxyz") US_ROWS[`Key${letter.toUpperCase()}`] = letter;
+US_ROWS.Tab = "\t";
 for (const digit of "0123456789") US_ROWS[`Digit${digit}`] = digit;
 
 export const US_KEYMAP: Keymap = US_ROWS;
@@ -36,7 +37,7 @@ export const sameCombo = (a: Combo, b: Combo) =>
   a.code === b.code && a.cmd === b.cmd && a.ctrl === b.ctrl && a.alt === b.alt && a.shift === b.shift;
 
 export function formatCombo(combo: Combo, keymap: Keymap, language: string): string {
-  const key = (keymap[combo.code] ?? combo.code).toLocaleUpperCase(language);
+  const key = combo.code === "Tab" ? "⇥" : (keymap[combo.code] ?? combo.code).toLocaleUpperCase(language);
   return `${combo.ctrl ? "⌃" : ""}${combo.alt ? "⌥" : ""}${combo.shift ? "⇧" : ""}${combo.cmd ? "⌘" : ""}${key}`;
 }
 

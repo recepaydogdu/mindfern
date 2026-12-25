@@ -6,6 +6,12 @@ export type ActionId =
   | "quit"
   | "newPage"
   | "newBoard"
+  | "newTab"
+  | "closeTab"
+  | "nextTab"
+  | "previousTab"
+  | "openBeside"
+  | "focusMode"
   | "search"
   | "closeWindow"
   | "undo"
@@ -20,7 +26,7 @@ export type ActionId =
   | "zoomOut";
 
 /** Öntanımlı tuş: önce harfiyle, klavyede o harf yoksa ABD düzenindeki yeriyle aranır. */
-type Preset = { char?: string; code?: string; ctrl?: boolean; alt?: boolean; shift?: boolean };
+type Preset = { char?: string; code?: string; cmd?: boolean; ctrl?: boolean; alt?: boolean; shift?: boolean };
 
 interface Action {
   label: MessageKey;
@@ -34,8 +40,14 @@ export const ACTIONS: Record<ActionId, Action> = {
   quit: { label: "action.quit", keys: [{ char: "q" }], fixed: true },
   newPage: { label: "action.newPage", keys: [{ char: "n" }] },
   newBoard: { label: "action.newBoard", keys: [{ char: "b", shift: true }] },
+  newTab: { label: "action.newTab", keys: [{ char: "t" }] },
+  closeTab: { label: "action.closeTab", keys: [{ char: "w" }] },
+  nextTab: { label: "action.nextTab", keys: [{ code: "Tab", cmd: false, ctrl: true }] },
+  previousTab: { label: "action.previousTab", keys: [{ code: "Tab", cmd: false, ctrl: true, shift: true }] },
+  openBeside: { label: "action.openBeside", keys: [{ char: "\\", shift: true }, { code: "Backslash", shift: true }] },
+  focusMode: { label: "action.focusMode", keys: [{ char: "." }] },
   search: { label: "action.search", keys: [{ char: "k" }] },
-  closeWindow: { label: "action.closeWindow", keys: [{ char: "w" }] },
+  closeWindow: { label: "action.closeWindow", keys: [{ char: "w", shift: true }] },
   undo: { label: "action.undo", keys: [{ char: "z" }], fixed: true },
   redo: { label: "action.redo", keys: [{ char: "z", shift: true }], fixed: true },
   find: { label: "action.find", keys: [{ char: "f" }] },

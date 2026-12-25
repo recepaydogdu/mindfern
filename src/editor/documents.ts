@@ -207,6 +207,8 @@ export class Documents {
   private readonly following = new Set<Editor>();
   /** Ekranda duran editörler. */
   readonly mounted = new Set<Editor>();
+  /** Yanda açık duran sayfa. */
+  kept?: string;
   /** Yeni açılan ve içine girilecek eşzamanlı içerik. */
   fresh?: string;
   /** Yapıştırılan veya bırakılan dosyalar; kabuk her çizimde günceller. */
@@ -225,7 +227,8 @@ export class Documents {
     this.editors.delete(id);
     this.editors.set(id, opening);
     opening.catch(() => this.editors.delete(id));
-    for (const old of [...this.editors.keys()].slice(0, -KEPT)) this.editors.delete(old);
+    // Yanda açık duran sayfanın editörü ekrandadır; bırakılırsa aynı sayfanın ikinci bir editörü doğardı.
+    for (const old of [...this.editors.keys()].slice(0, -KEPT)) if (old !== this.kept) this.editors.delete(old);
     return opening;
   }
 

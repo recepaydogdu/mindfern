@@ -812,7 +812,7 @@ export function BoardView({ page, board, space, host }: Props) {
       role="application"
       aria-label={t("board.title")}
       data-cursor={cursor}
-      data-board
+      data-board={page.id}
       style={camera && ({ "--grid": `${GRID * (camera.z < 0.5 ? 4 : 1) * camera.z}px`, "--grid-x": `${camera.x}px`, "--grid-y": `${camera.y}px` } as React.CSSProperties)}
       onPointerDown={onPointerDown}
       onDoubleClick={onDoubleClick}

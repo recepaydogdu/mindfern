@@ -15,8 +15,12 @@ import {
   Plus,
   PushPin,
   PushPinSlash,
+  Browsers,
+  House,
   SidebarSimple,
+  SquareSplitHorizontal,
   Smiley,
+  X,
   TextAa,
   TextT,
   Trash,
@@ -24,14 +28,14 @@ import {
   ArrowBendUpLeft,
 } from "@phosphor-icons/react";
 import { underOf } from "../database/model";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentProps, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ACTIONS, type ActionId, readOverrides, resolveShortcuts } from "../actions/actions";
-import { formatCombo, type Keymap, US_KEYMAP } from "../actions/keys";
+import { formatCombo, type Keymap, US_KEYMAP, sameCombo } from "../actions/keys";
 import { menuSpec } from "../actions/menu";
 import type { Commands } from "../commands";
 import { DatabaseView, starter } from "../database/DatabaseView";
 import { DatabaseContext, type DatabaseHost } from "../database/host";
-import { type Board, Boards } from "../board/board";
+import { Boards } from "../board/board";
 import { BoardPage } from "../board/BoardPage";
 import { BOARD } from "../board/model";
 import { DATABASE } from "../database/model";
@@ -53,7 +57,7 @@ import { type Language, LanguageContext, useTranslate } from "../i18n";
 import { Settings } from "../settings/Settings";
 import { readTrashDays, TRASH_DAYS } from "../settings/trash";
 import { newCover, PAGE_FONTS, readCover, readStyle } from "../store/look";
-import type { Json } from "../store/types";
+import type { Json, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { applyLook, type Look, readLook } from "../theme/look";
 import { type Mode, type ModeChoice, readMode, watchMode } from "../theme/mode";
@@ -65,7 +69,13 @@ import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 import { Section } from "../ui/Section";
 import { Toast, type ToastMessage } from "../ui/Toast";
-import { current, START, step, TRASH, visit } from "./history";
+import { current, type History, START, step, TRASH, visit } from "./history";
+import { useIntent, useScrollMemory } from "./gestures";
+import { LinkPreview } from "./LinkPreview";
+import { Resizer } from "./Resizer";
+import { readHidden, SIDEBAR_HIDDEN } from "./sidebarParts";
+import { TabBar } from "./TabBar";
+import { activeTab, closeOthers, closeTab, mapTabs, MOST_TABS, moveTab, nextTab, openTab, readTabs, storeTabs, type Tabs } from "./tabs";
 import { PageView, Paper } from "./PageView";
 import { readExpanded, setExpanded } from "./PageTree";
 import { MissingView, readRecent, rememberPage, StartView } from "./places";
@@ -87,8 +97,16 @@ type Overlay =
   | { name: "settings" }
   | { name: "menu" | "pageMenu" | "rowMenu" | "font" | "cover"; id: string; anchor: Anchor }
   | { name: "search" }
+  | { name: "tab"; id: string; anchor: Anchor }
   | { name: "move"; id: string; anchor: Anchor }
   | { name: "icon"; id: string };
+
+interface Pane {
+  host: ComponentProps<typeof EditorView>["host"];
+  tools: ReactNode;
+  editor: RefObject<Editor | null>;
+  onReady: (editor: Editor | null) => void;
+}
 
 const ZOOM_STEP = 1.1;
 const ZOOM_MIN = 0.5;
@@ -115,13 +133,20 @@ export function Shell(props: Props) {
   );
 }
 
+const TABS = "tabs";
 /** Geri yüklemenin sonucu, uygulama yeniden açılınca gösterilir. */
 const RESTORED = "restored";
 
 function ShellBody({ language, space, commands, system = realSystem }: Props) {
   useSyncExternalStore(space.subscribe, () => space.version, () => space.version);
   const t = useTranslate();
-  const [history, setHistory] = useState(START);
+  const [tabs, setTabs] = useState(() => readTabs(space.setting(TABS), (id) => space.isLive(id)));
+  const { history } = activeTab(tabs);
+  const setHistory = (next: History | ((now: History) => History)) =>
+    setTabs((now) => mapTabs(now, (old, { id }) => (id === activeTab(now).id ? (typeof next === "function" ? next(old) : next) : old)));
+  /** Yanda açık duran sayfa ve gezdikleri. */
+  const [beside, setBeside] = useState<History>();
+  const [focused, setFocused] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>();
   const [toast, setToast] = useState<ToastMessage>();
   const [focusTitle, setFocusTitle] = useState({ id: "", count: 0 });
@@ -131,8 +156,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const setEditor = useCallback((ready: Editor | null) => void (editor.current = ready), []);
   const documents = useMemo(() => new Documents(space, language), [space, language]);
   const boards = useMemo(() => new Boards(space), [space]);
-  const openBoard = useRef<Board | undefined>(undefined);
-  const setOpenBoard = useCallback((ready: Board | undefined) => void (openBoard.current = ready), []);
+  const sideEditor = useRef<Editor | null>(null);
+  const setSideEditor = useCallback((ready: Editor | null) => void (sideEditor.current = ready), []);
   /** Yandaki panelde geçmişi gösterilen sayfa. */
   const [panel, setPanel] = useState<string>();
   /** Yanda açık duran satır ve başlığına odaklanma isteği. */
@@ -146,6 +171,9 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const place = current(history);
   const page = place !== null && space.isLive(place) ? space.page(place) : undefined;
   const peek = page && peeked.id !== page.id && space.isLive(peeked.id) ? space.page(peeked.id) : undefined;
+  const besideId = beside && current(beside);
+  const side = besideId && besideId !== page?.id && space.isLive(besideId) ? space.page(besideId) : undefined;
+  documents.kept = boards.kept = side?.id;
   const missing = place !== null && !alive(place);
   const back = step(history, -1, alive);
   const forward = step(history, 1, alive);
@@ -164,14 +192,38 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
 
   const closePeek = () => setPeeked(({ title }) => ({ id: "", title }));
   const openPeek = (id: string, title = false) => {
+    // Yandaki veritabanının satırı da yanda açılır; asıl sayfa yerinde kalır.
+    if (intent.current.from === "side" || intent.current.to !== "here") return go(id, { title });
     setPanel(undefined);
     setPeeked((old) => ({ id, title: title ? old.title + 1 : old.id === id ? old.title : 0 }));
   };
-  const open = (id: string, title = false) => {
+  /** Son tıklamanın nereden geldiği ve nereye açılacağı: ⌘ yeni sekme, ⌥ yanda, düz tıklama olduğu bölmede. */
+  const intent = useIntent();
+  const openInTab = (id: string | null) => {
+    const next = openTab(tabs, id);
+    if (!next) return setToast({ text: t("tabs.full", { count: String(MOST_TABS) }) });
     closePeek();
-    setHistory((now) => visit(now, id));
-    setFocusTitle(({ count }) => ({ id: title ? id : "", count: count + 1 }));
+    setTabs(next);
   };
+  const openBeside = (id: string) => {
+    closePeek();
+    setPanel(undefined);
+    setFocused(false);
+    // Aynı sayfa iki yerde birden yazılmaz; açık olan yana geçer, yerine önceki sayfa gelir.
+    if (id === page?.id) setHistory((now) => step(now, -1, (other) => other !== id && alive(other)) ?? visit(now, null));
+    setBeside((now) => (now ? visit(now, id) : { places: [id], at: 0 }));
+  };
+  const go = (id: string | null, { title = false } = {}) => {
+    const { to, from } = intent.current;
+    if (id !== null && id !== TRASH && (to === "beside" || (to === "here" && from === "side"))) openBeside(id);
+    else if (to === "tab") openInTab(id);
+    else {
+      closePeek();
+      setHistory((now) => visit(now, id));
+    }
+    setFocusTitle(({ count }) => ({ id: title && id ? id : "", count: count + 1 }));
+  };
+  const open = (id: string, title = false) => go(id, { title });
   const openPage = (id: string, block?: string) => {
     goTo(id);
     setTarget((old) => (block ? { page: id, block, count: (old?.count ?? 0) + 1 } : undefined));
@@ -215,16 +267,21 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     if (parent) setExpanded(space, parent, true);
     return revert;
   };
-  const goTo = (next: string | null) => {
-    closePeek();
-    setHistory((now) => visit(now, next));
-  };
+  const goTo = (next: string | null) => go(next);
   /** Açık sayfa çöpe giderse gezilen en yakın sayfaya, yoksa başlangıca dönülür. */
   const trash = (id: string) => {
     const { title } = space.page(id)!;
-    const wasOpen = place !== null && space.isInside(place, id) ? place : null;
+    /** Çöpe gideni gösteren sekmeler ve gösterdikleri. */
+    const wasOpen = new Map(
+      tabs.list.flatMap((tab) => {
+        const shown = current(tab.history);
+        return shown !== null && shown !== TRASH && space.isInside(shown, id) ? [[tab.id, shown] as const] : [];
+      }),
+    );
+    const wasBeside = side && space.isInside(side.id, id) ? beside : undefined;
     const revert = commands.trashPage(id);
-    if (wasOpen) setHistory((now) => step(now, -1, alive) ?? visit(now, null));
+    setTabs((now) => mapTabs(now, (old, tab) => (wasOpen.has(tab.id) ? (step(old, -1, alive) ?? visit(old, null)) : old)));
+    if (wasBeside) setBeside(undefined);
     // Satırı kalkan sayfanın odağı ağaçta, veritabanı satırınınki tabloda kalsın.
     requestAnimationFrame(() => {
       if (document.activeElement === document.body) {
@@ -238,7 +295,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         label: t("action.undo"),
         run: () => {
           revert();
-          if (wasOpen && space.isLive(wasOpen)) goTo(wasOpen);
+          setTabs((now) => mapTabs(now, (old, tab) => (wasOpen.has(tab.id) && space.isLive(wasOpen.get(tab.id)!) ? visit(old, wasOpen.get(tab.id)!) : old)));
+          if (wasBeside) setBeside(wasBeside);
         },
       },
     });
@@ -261,8 +319,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   /** Arama kutusu gibi alanlar kendi yazdığını geri alır; başka her yerde sayfalar geri alınır. */
   const replay = (side: "undo" | "redo") => {
     const field = document.activeElement;
-    if (openBoard.current && (!field || field === document.body || field.closest("[data-board]"))) {
-      if (!page?.locked) openBoard.current[side]();
+    const board = !field || field === document.body ? page?.id : field.closest<HTMLElement>("[data-board]")?.dataset.board;
+    const drawn = board && space.page(board)?.kind === BOARD ? boards.now(board) : undefined;
+    if (drawn) {
+      if (!space.page(board!)!.locked) drawn[side]();
       return;
     }
     // Yazının içinde duran veritabanındaki iş, yazının değil sayfaların geçmişindedir.
@@ -284,9 +344,19 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const enabled = (id: ActionId) => {
     if (id === "back") return !!back;
     if (id === "forward") return !!forward;
-    if (id === "find") return !!page && page.kind !== BOARD;
+    if (id === "find") return [page, side].some((each) => each && each.kind !== BOARD);
+    if (id === "nextTab" || id === "previousTab") return tabs.list.length > 1;
+    if (id === "openBeside") return !!page || !!side;
+    if (id === "focusMode") return !!page;
     return true;
   };
+  /** Yazılan yer yandaki sayfa mı? */
+  const inSide = () => !!document.activeElement?.closest("[data-pane=side]");
+  const switchTab = (next: Tabs) => {
+    closePeek();
+    setTabs(next);
+  };
+  const shutTab = (id: string) => switchTab(closeTab(tabs, id));
   const run: Record<ActionId, () => void> = {
     settings: () => setOverlay({ name: "settings" }),
     quit: () => void leave(system.quit),
@@ -298,11 +368,35 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       setOverlay(undefined);
       goTo(createBoard(null));
     },
+    newTab: () => {
+      openInTab(null);
+      setOverlay({ name: "search" });
+    },
+    closeTab: () => {
+      if (side && inSide()) setBeside(undefined);
+      else if (tabs.list.length > 1) shutTab(tabs.active);
+      else run.closeWindow();
+    },
+    nextTab: () => switchTab(nextTab(tabs, 1)),
+    previousTab: () => switchTab(nextTab(tabs, -1)),
+    openBeside: () => {
+      if (side) setBeside(undefined);
+      else if (page) openBeside(page.id);
+    },
+    focusMode: () => {
+      if (!page) return;
+      if (!focused) setToast({ text: t("focus.on") });
+      setFocused(!focused);
+    },
     search: () => setOverlay((open) => (open?.name === "search" ? undefined : { name: "search" })),
     closeWindow: () => void leave(system.hideWindow),
     undo: () => replay("undo"),
     redo: () => replay("redo"),
-    find: () => page && page.kind !== BOARD && setFind(({ count }) => ({ page: page.id, count: count + 1 })),
+    find: () => {
+      const [first, second] = inSide() ? [side, page] : [page, side];
+      const wanted = [first, second].find((each) => each && each.kind !== BOARD);
+      if (wanted) setFind(({ count }) => ({ page: wanted.id, count: count + 1 }));
+    },
     toggleSidebar: () => space.putSetting("sidebar", !sidebar),
     toggleMode: () => setMode(shownMode === "dark" ? "light" : "dark"),
     back: () => {
@@ -325,7 +419,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     const closing = system.onCloseRequested(() => void space.saver.flush());
     const readKeys = () =>
       void system.keymap().then(
-        (keys) => setKeymap((old) => (JSON.stringify(old) === JSON.stringify(keys) || !Object.keys(keys).length ? old : keys)),
+        (found) => {
+          if (!Object.keys(found).length) return;
+          const keys = { ...found, Tab: "\t" };
+          setKeymap((old) => (JSON.stringify(old) === JSON.stringify(keys) ? old : keys));
+        },
         () => {},
       );
     const flush = () => void space.saver.flush();
@@ -340,6 +438,25 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     };
   }, [space, system]);
 
+  const now = useRef({ shortcuts, enabled });
+  now.current = { shortcuts, enabled };
+  useEffect(() => {
+    // macOS ⌃Tab'ı menüye vermez, tablo ile editör de Tab'ı kendine alır; bu yüzden önce burada bakılır.
+    const pressed = (event: KeyboardEvent) => {
+      if (event.code !== "Tab" || !event.ctrlKey || document.querySelector("dialog[open]")) return;
+      const combo = { code: event.code, cmd: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
+      const id = (["nextTab", "previousTab"] as const).find((each) => {
+        const wanted = now.current.shortcuts[each];
+        return wanted && sameCombo(wanted, combo);
+      });
+      if (!id) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (now.current.enabled(id)) latest.current[id]();
+    };
+    addEventListener("keydown", pressed, true);
+    return () => removeEventListener("keydown", pressed, true);
+  }, []);
   const spec = menuSpec(t, shortcuts, keymap, enabled);
   const menus = JSON.stringify(recording ? spec.map((menu) => ({ ...menu, items: [] })) : spec);
   useEffect(() => void system.setMenu(JSON.parse(menus)).catch((e) => console.error("Menü kurulamadı", e)), [menus, system]);
@@ -422,6 +539,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     createDatabase: (view: "table" | "board" | "calendar") => actionsForEditor.createDatabaseIn(id ?? null, view),
   });
   const host = useMemo(() => hostFor(page?.id), [actionsForEditor, documents, language, spellcheck, page?.id]);
+  const sideHost = useMemo(() => hostFor(side?.id), [actionsForEditor, documents, language, spellcheck, side?.id]);
   const peekHost = useMemo(() => hostFor(peek?.id), [actionsForEditor, documents, language, spellcheck, peek?.id]);
   const rowActions = useStable({
     peek: openPeek,
@@ -541,6 +659,26 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     return () => removeEventListener("focus", run);
   }, []);
 
+  const stored = JSON.stringify(storeTabs(tabs));
+  useEffect(() => {
+    if (JSON.stringify(space.setting(TABS) ?? {}) !== stored) space.putSetting(TABS, JSON.parse(stored) as NonNullable<Json>);
+  }, [space, stored]);
+  useEffect(() => {
+    if (!page) setFocused(false);
+  }, [page]);
+  useEffect(() => {
+    if (!focused) return;
+    const leave = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      setFocused(false);
+    };
+    addEventListener("keydown", leave);
+    return () => removeEventListener("keydown", leave);
+  }, [focused]);
+  const paneKey = `${tabs.active}:${place ?? "start"}`;
+  const mainPane = useScrollMemory(paneKey, target !== undefined && target.page === place);
+
   const openId = page?.id;
   useEffect(() => {
     if (openId) rememberPage(space, openId);
@@ -589,6 +727,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     ];
     return [
       ...(full && !locked ? (kind === BOARD ? look.slice(0, 1) : look) : []),
+      ...(id === side?.id ? [] : [{ id: "beside", icon: <SquareSplitHorizontal />, label: t("page.openBeside"), run: () => openBeside(id) }]),
+      ...(full ? [] : [{ id: "tab", icon: <Browsers />, label: t("page.openTab"), run: () => openInTab(id) }]),
       { id: "add", icon: <Plus />, label: t("page.addInside"), run: () => create(id) },
       ...(full || locked ? [] : names),
       {
@@ -637,6 +777,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     return [
       { id: "peek", icon: <SidebarSimple mirrored />, label: t("row.openSide"), run: () => openPeek(id) },
       { id: "open", icon: <ArrowsOutSimple />, label: t("row.expand"), run: () => open(id) },
+      { id: "tab", icon: <Browsers />, label: t("page.openTab"), run: () => openInTab(id) },
       ...(locked
         ? []
         : ([
@@ -670,9 +811,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           ] as MenuItem[])),
     ];
   };
-  const count = () => {
-    if (!editor.current) return undefined;
-    const { words, characters } = countText(summarize(toStored(editor.current.document as EditorBlock[])).text);
+  const count = (id: string) => {
+    const open = (id === side?.id ? sideEditor : editor).current;
+    if (!open) return undefined;
+    const { words, characters } = countText(summarize(toStored(open.document as EditorBlock[])).text);
     return t("editor.count", { words: words.toLocaleString(language), characters: characters.toLocaleString(language) });
   };
   const fontMenu = (id: string): MenuItem[] => {
@@ -761,14 +903,115 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       </button>
     </>
   );
-  const home = page && databaseOf(page, (id) => space.page(id));
+  /** Bir bölmede bir sayfa; asıl bölme de yandaki de bununla çizilir. */
+  const pageView = (page: Page, pane: Pane) => {
+    const home = databaseOf(page, (id) => space.page(id));
+    const focusCount = focusTitle.id === page.id ? focusTitle.count : 0;
+    const onMenu = (anchor: Anchor) => setOverlay({ name: "pageMenu", id: page.id, anchor });
+    if (page.kind === BOARD) {
+      return (
+        <BoardPage
+          key={page.id}
+          page={page}
+          boards={boards}
+          space={space}
+          commands={commands}
+          host={pane.host}
+          tools={pane.tools}
+          focusTitle={focusCount}
+          onMenu={onMenu}
+        />
+      );
+    }
+    const finding = find.page === page.id ? find.count : 0;
+    return (
+      <PageView
+        page={page}
+        plain={look.plain}
+        commands={commands}
+        focusTitle={focusCount}
+        onIcon={() => setOverlay({ name: "icon", id: page.id })}
+        onCover={(anchor) => setOverlay({ name: "cover", id: page.id, anchor })}
+        onMenu={onMenu}
+        tools={pane.tools}
+        home={home && { title: home.title || t("page.untitled"), onOpen: () => goTo(home.id) }}
+        onEnter={() => pane.editor.current && writeAtTop(pane.editor.current)}
+      >
+        {home && <RowFields row={page} editable={!page.locked && !home.locked} />}
+        {page.kind === DATABASE ? (
+          <DatabaseView database={page} find={finding} />
+        ) : (
+          <EditorView
+            page={page}
+            editable={!page.locked}
+            host={pane.host}
+            target={target?.page === page.id ? target : undefined}
+            find={finding}
+            onFindClose={() => setFind(({ count }) => ({ page: "", count }))}
+            onReady={pane.onReady}
+          />
+        )}
+      </PageView>
+    );
+  };
+  const resizer = (name: "panelWidth" | "peekWidth" | "sideWidth") => {
+    const width = space.setting(name);
+    return <Resizer key={name} width={typeof width === "number" ? width : undefined} onChange={(next) => space.putSetting(name, next ?? false)} />;
+  };
+  const besideBack = beside && step(beside, -1, alive);
+  const sideTools = side && (
+    <>
+      <button type="button" className="icon-button" aria-label={t("side.close")} title={t("side.close")} onClick={() => setBeside(undefined)}>
+        <X />
+      </button>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label={t("side.expand")}
+        title={t("side.expand")}
+        onClick={() => {
+          setBeside(undefined);
+          closePeek();
+          setHistory((now) => visit(now, side.id));
+        }}
+      >
+        <ArrowsOutSimple />
+      </button>
+      {besideBack && (
+        <button type="button" className="icon-button" aria-label={t("action.back")} title={t("action.back")} onClick={() => setBeside(besideBack)}>
+          <ArrowLeft />
+        </button>
+      )}
+    </>
+  );
+  const tabLabel = (place: string | null) => {
+    if (place === null) return { title: t("tabs.start"), icon: <House aria-hidden /> };
+    if (place === TRASH) return { title: t("trash.title"), icon: <Trash aria-hidden /> };
+    const shown = space.page(place);
+    return { title: shown?.title || t("page.untitled"), icon: <PageIcon value={shown?.icon ?? null} /> };
+  };
+  const tabMenu = (id: string): MenuItem[] => {
+    const shown = current(tabs.list.find((tab) => tab.id === id)?.history ?? START);
+    return [
+      { id: "close", icon: <X />, label: t("action.closeTab"), run: () => shutTab(id) },
+      { id: "others", icon: <Browsers />, label: t("tabs.closeOthers"), run: () => switchTab(closeOthers(tabs, id)) },
+      ...(shown !== null && shown !== TRASH && space.isLive(shown)
+        ? [{ id: "beside", icon: <SquareSplitHorizontal />, label: t("page.openBeside"), run: () => openBeside(shown) }]
+        : []),
+    ];
+  };
+  const bare = focused && !!page;
+  const showTabs = tabs.list.length > 1 && !bare;
+  const showPeek = !bare && peek;
+  const showPanel = !bare && !peek && page && panel === page.id;
+  const showSide = !bare && !showPeek && !showPanel && side;
   const overlayPage = overlay && "id" in overlay && space.isLive(overlay.id) ? space.page(overlay.id) : undefined;
 
   return (
     <DatabaseContext value={databaseHost}>
-    <div className="shell" data-sidebar={sidebar ? "" : undefined} data-panel={page && (peek || panel === page.id) ? "" : undefined}>
+    <div className="shell" data-sidebar={sidebar && !bare ? "" : undefined} data-panel={showPeek || showPanel || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined}>
       <Water on={look.motion} />
-      {sidebar && (
+      {sidebar && !bare && (
         <aside className="sidebar" aria-label={t("sidebar.label")}>
           <div className="sidebar-top" data-tauri-drag-region>
             {sidebarButton}
@@ -790,56 +1033,26 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onTrash={() => goTo(TRASH)}
               trashOpen={place === TRASH}
               onSettings={run.settings}
+              hidden={readHidden(space.setting(SIDEBAR_HIDDEN))}
             />
           </Section>
         </aside>
       )}
-      <main className="paper">
-        <Section key={place ?? "start"}>
-          {page?.kind === BOARD ? (
-            <BoardPage
-              key={page.id}
-              page={page}
-              boards={boards}
-              space={space}
-              commands={commands}
-              host={host}
-              tools={tools}
-              focusTitle={focusTitle.id === page.id ? focusTitle.count : 0}
-              onMenu={(anchor) => setOverlay({ name: "pageMenu", id: page.id, anchor })}
-              onReady={setOpenBoard}
-            />
-          ) : page ? (
-            <PageView
-              page={page}
-              plain={look.plain}
-              commands={commands}
-              focusTitle={focusTitle.id === page.id ? focusTitle.count : 0}
-              onIcon={() => setOverlay({ name: "icon", id: page.id })}
-              onCover={(anchor) => setOverlay({ name: "cover", id: page.id, anchor })}
-              onMenu={(anchor) => setOverlay({ name: "pageMenu", id: page.id, anchor })}
-              tools={tools}
-              home={home && { title: home.title || t("page.untitled"), onOpen: () => goTo(home.id) }}
-              onEnter={() => {
-                const open = editor.current;
-                if (open) writeAtTop(open);
-              }}
-            >
-              {home && <RowFields row={page} editable={!page.locked && !home.locked} />}
-              {page.kind === DATABASE ? (
-                <DatabaseView database={page} find={find.page === page.id ? find.count : 0} />
-              ) : (
-              <EditorView
-                page={page}
-                editable={!page.locked}
-                host={host}
-                target={target?.page === page.id ? target : undefined}
-                find={find.page === page.id ? find.count : 0}
-                onFindClose={() => setFind(({ count }) => ({ page: "", count }))}
-                onReady={setEditor}
-              />
-              )}
-            </PageView>
+      {showTabs && (
+        <TabBar
+          tabs={tabs.list.map(({ id, history }) => ({ id, ...tabLabel(current(history)) }))}
+          active={tabs.active}
+          onPick={(id) => id !== tabs.active && switchTab({ ...tabs, active: id })}
+          onClose={shutTab}
+          onMove={(id, to) => setTabs((now) => moveTab(now, id, to))}
+          onNew={run.newTab}
+          onMenu={(id, anchor) => setOverlay({ name: "tab", id, anchor })}
+        />
+      )}
+      <main ref={mainPane} className="paper" data-kind={page?.kind}>
+        <Section key={paneKey}>
+          {page ? (
+            pageView(page, { host, tools, onReady: setEditor, editor })
           ) : (
             <Paper title={t(place === TRASH ? "trash.title" : "start.title")} tools={tools}>
               {place === TRASH && <TrashView space={space} commands={commands} onRestored={restored} />}
@@ -856,7 +1069,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           )}
         </Section>
       </main>
-      {peek && (
+      {showPeek && peek && (
         <Section key={peek.id}>
           <RowPeek
             page={peek}
@@ -866,6 +1079,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             onExpand={() => open(peek.id)}
             onMenu={(anchor) => setOverlay({ name: "rowMenu", id: peek.id, anchor })}
             onClose={closePeek}
+            resizer={resizer("peekWidth")}
           >
             <RowFields row={peek} editable={!peek.locked && !databaseOf(peek, (id) => space.page(id))?.locked} />
             <EditorView
@@ -879,7 +1093,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           </RowPeek>
         </Section>
       )}
-      {page && !peek && panel === page.id && (
+      {showPanel && (
         <Section>
           <HistoryPanel
             key={page.id}
@@ -888,9 +1102,17 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             language={language}
             onRestore={(content) => restoreVersion(page.id, content)}
             onClose={() => setPanel(undefined)}
+            resizer={resizer("panelWidth")}
           />
         </Section>
       )}
+      {showSide && (
+        <section className="paper side" data-pane="side" aria-label={t("side.label")}>
+          {resizer("sideWidth")}
+          <Section key={showSide.id}>{pageView(showSide, { host: sideHost, tools: sideTools, onReady: setSideEditor, editor: sideEditor })}</Section>
+        </section>
+      )}
+      <LinkPreview space={space} />
       {overlay?.name === "search" && (
         <SearchBox
           space={space}
@@ -937,6 +1159,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           onRecording={setRecording}
           spellcheck={spellcheck}
           onSpellcheck={(on) => space.putSetting("spellcheck", on)}
+          sidebarHidden={readHidden(space.setting(SIDEBAR_HIDDEN))}
+          onSidebarHidden={(parts) => space.putSetting(SIDEBAR_HIDDEN, parts)}
           trashDays={trashDays}
           expired={(days) => commands.expired(days).reduce((sum, { inside }) => sum + 1 + inside.length, 0)}
           onTrashDays={(days) => {
@@ -951,9 +1175,12 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           label={t("page.menu")}
           items={pageMenu(overlay.id, overlay.anchor, overlay.name === "pageMenu")}
           anchor={overlay.anchor}
-          footer={overlay.name === "pageMenu" ? count() : undefined}
+          footer={overlay.name === "pageMenu" ? count(overlay.id) : undefined}
           onClose={closeOverlay}
         />
+      )}
+      {overlay?.name === "tab" && (
+        <Menu label={t("tabs.label")} items={tabMenu(overlay.id)} anchor={overlay.anchor} onClose={closeOverlay} />
       )}
       {overlay?.name === "rowMenu" && overlayPage && (
         <Menu label={t("page.menu")} items={rowMenu(overlay.id)} anchor={overlay.anchor} onClose={closeOverlay} />

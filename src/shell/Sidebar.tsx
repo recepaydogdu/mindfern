@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
 import { PageIcon } from "../ui/PageIcon";
 import { PageTree } from "./PageTree";
+import type { SidebarPart } from "./sidebarParts";
 
 interface Props extends ComponentProps<typeof PageTree> {
   onSearch: () => void;
@@ -14,9 +15,10 @@ interface Props extends ComponentProps<typeof PageTree> {
   onTrash: () => void;
   trashOpen: boolean;
   onSettings: () => void;
+  hidden: ReadonlySet<SidebarPart>;
 }
 
-export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onTrash, trashOpen, onSettings, ...tree }: Props) {
+export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
   const t = useTranslate();
   const pinned = tree.space.pinned();
   return (
@@ -27,7 +29,7 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
         {searchKeys && <span aria-hidden>{searchKeys}</span>}
       </button>
       <div className="sidebar-scroll" data-scroll>
-        {pinned.length > 0 && (
+        {pinned.length > 0 && !hidden.has("pinned") && (
           <section className="pinned" aria-labelledby="pinned-title">
             <div className="sidebar-heading">
               <h2 id="pinned-title">{t("sidebar.pinned")}</h2>
@@ -57,6 +59,8 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
           </button>
         </div>
         {tree.space.children(null).length === 0 ? <p>{t("sidebar.empty")}</p> : <PageTree {...tree} />}
+        {!hidden.has("create") && (
+          <>
         <button type="button" className="row icon-row quiet" onClick={onNew}>
           <NotePencil aria-hidden />
           {t("sidebar.new")}
@@ -69,6 +73,9 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
           <Presentation aria-hidden />
           {t("action.newBoard")}
         </button>
+          </>
+        )}
+        {!hidden.has("trash") && (
         <button
           type="button"
           className="row icon-row quiet"
@@ -78,6 +85,7 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
           <Trash aria-hidden />
           {t("trash.title")}
         </button>
+        )}
       </div>
       <footer className="sidebar-foot">
         <button type="button" className="row icon-row" onClick={onSettings}>

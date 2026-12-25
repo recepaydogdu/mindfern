@@ -1,5 +1,5 @@
 import { ClockCounterClockwise, X } from "@phosphor-icons/react";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { StoredContent } from "../editor/format";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
 import { backend } from "../store/backend";
@@ -75,10 +75,11 @@ interface Props {
   /** Sayfanın içeriğini değiştirir. Önce şu anki hâl geçmişe eklenir. */
   onRestore: (content: Json) => Promise<void>;
   onClose: () => void;
+  resizer: ReactNode;
 }
 
 /** Sayfanın saklanan hâlleri ve her birinden bugüne ne değiştiği. */
-export function HistoryPanel({ space, page, language, onRestore, onClose }: Props) {
+export function HistoryPanel({ space, page, language, onRestore, onClose, resizer }: Props) {
   const t = useTranslate();
   const [versions, setVersions] = useState<Version[]>();
   const [failed, setFailed] = useState(false);
@@ -136,6 +137,7 @@ export function HistoryPanel({ space, page, language, onRestore, onClose }: Prop
 
   return (
     <aside className="panel" aria-label={t("history.title")}>
+      {resizer}
       <header>
         <ClockCounterClockwise aria-hidden />
         <h2>{t("history.title")}</h2>

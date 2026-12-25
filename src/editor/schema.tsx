@@ -29,6 +29,7 @@ function PageName({ id, block }: { id: string; block?: boolean }) {
       tabIndex={-1}
       draggable={false}
       data-gone={live ? undefined : ""}
+      data-page-link={live ? id : undefined}
       title={page && !live ? t("editor.pageTrashed") : undefined}
       onClick={(event) => {
         event.preventDefault();

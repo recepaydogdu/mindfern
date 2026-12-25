@@ -19,11 +19,10 @@ interface Props {
   tools: ReactNode;
   focusTitle: number;
   onMenu: (anchor: Anchor) => void;
-  onReady: (board: Board | undefined) => void;
 }
 
 /** Tahta sayfası: adı üst çubukta, tahta bütün kâğıtta. */
-export function BoardPage({ page, boards, space, commands, host, tools, focusTitle, onMenu, onReady }: Props) {
+export function BoardPage({ page, boards, space, commands, host, tools, focusTitle, onMenu }: Props) {
   const t = useTranslate();
   const [state, setState] = useState<Board | "unreadable" | "failed">();
   const [tries, setTries] = useState(0);
@@ -33,7 +32,6 @@ export function BoardPage({ page, boards, space, commands, host, tools, focusTit
       (board) => {
         if (!current) return;
         setState(board);
-        onReady(board);
       },
       (error) => {
         console.error("Tahta açılamadı", error);
@@ -42,9 +40,8 @@ export function BoardPage({ page, boards, space, commands, host, tools, focusTit
     );
     return () => {
       current = false;
-      onReady(undefined);
     };
-  }, [boards, page.id, tries, onReady]);
+  }, [boards, page.id, tries]);
   return (
     <div className="page-look board-page" data-kind={page.kind}>
       <div className="topbar" data-tauri-drag-region>
@@ -64,7 +61,7 @@ export function BoardPage({ page, boards, space, commands, host, tools, focusTit
           onKeyDown={(event) => {
             if (event.key !== "Enter" && event.key !== "Escape") return;
             event.preventDefault();
-            document.querySelector<HTMLElement>("[data-board]")?.focus();
+            event.currentTarget.closest(".board-page")?.querySelector<HTMLElement>("[data-board]")?.focus();
           }}
         />
         <span className="board-drag" data-tauri-drag-region />

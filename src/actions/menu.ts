@@ -23,7 +23,7 @@ const MENUS: { title: MessageKey; items: Entry[] }[] = [
     title: "menu.app",
     items: [native("about"), "-", "settings", "-", native("hide"), native("hideOthers"), native("showAll"), "-", "quit"],
   },
-  { title: "menu.file", items: ["newPage", "newBoard", "search", "-", "closeWindow"] },
+  { title: "menu.file", items: ["newPage", "newBoard", "newTab", "search", "-", "closeTab", "closeWindow"] },
   {
     title: "menu.edit",
     items: ["undo", "redo", "-", native("cut"), native("copy"), native("paste"), native("selectAll"), "-", "find"],
@@ -32,6 +32,8 @@ const MENUS: { title: MessageKey; items: Entry[] }[] = [
     title: "menu.view",
     items: [
       "toggleSidebar",
+      "openBeside",
+      "focusMode",
       "toggleMode",
       "-",
       "back",
@@ -44,7 +46,7 @@ const MENUS: { title: MessageKey; items: Entry[] }[] = [
       native("fullscreen"),
     ],
   },
-  { title: "menu.window", items: [native("minimize"), native("maximize")] },
+  { title: "menu.window", items: [native("minimize"), native("maximize"), "-", "nextTab", "previousTab"] },
 ];
 
 /** Yerel menünün Rust'a gönderilen tanımı. */

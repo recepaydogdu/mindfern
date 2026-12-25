@@ -16,11 +16,12 @@ interface Props {
   onExpand: () => void;
   onMenu: (anchor: Anchor) => void;
   onClose: () => void;
+  resizer: ReactNode;
   children: ReactNode;
 }
 
 /** Satırı, bulunduğu yerden ayrılmadan yanda gösteren sayfa. */
-export function RowPeek({ page, commands, focusTitle, onEnter, onExpand, onMenu, onClose, children }: Props) {
+export function RowPeek({ page, commands, focusTitle, onEnter, onExpand, onMenu, onClose, resizer, children }: Props) {
   const t = useTranslate();
   const latest = useRef(onClose);
   latest.current = onClose;
@@ -36,6 +37,7 @@ export function RowPeek({ page, commands, focusTitle, onEnter, onExpand, onMenu,
   }, []);
   return (
     <aside className="panel peek" aria-label={t("row.peek")}>
+      {resizer}
       <header>
         <button type="button" className="icon-button" aria-label={t("dialog.close")} title={t("dialog.close")} onClick={onClose}>
           <X />

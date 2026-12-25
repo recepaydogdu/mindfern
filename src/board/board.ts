@@ -124,14 +124,22 @@ const KEPT = 6;
 export class Boards {
   private readonly open = new Map<string, Promise<Board>>();
 
+  /** Okunması bitenler. */
+  private readonly ready = new Map<string, Board>();
+  /** Yanda açık duran tahta. */
+  kept?: string;
+
   constructor(private readonly space: Workspace) {}
+
+  /** Ekrandaki tahta. */
+  now = (id: string): Board | undefined => (this.open.has(id) ? this.ready.get(id) : undefined);
 
   get(id: string): Promise<Board> {
     const opening = this.open.get(id) ?? this.load(id);
     this.open.delete(id);
     this.open.set(id, opening);
     opening.catch(() => this.open.delete(id));
-    for (const old of [...this.open.keys()].slice(0, -KEPT)) this.open.delete(old);
+    for (const old of [...this.open.keys()].slice(0, -KEPT)) if (old !== this.kept) this.open.delete(old);
     return opening;
   }
 
@@ -143,6 +151,7 @@ export class Boards {
 
   private async load(id: string): Promise<Board> {
     const board: Board = new Board(parse(await this.space.content(id)), () => this.space.touchContent(id, () => toStoredBoard(board.items)));
+    this.ready.set(id, board);
     return board;
   }
 }

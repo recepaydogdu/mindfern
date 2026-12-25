@@ -379,6 +379,14 @@ textarea.board-text,
   background: var(--line-strong);
 }
 
+/* Yandaki dar bölmede çubuk taşmaz, ikinci satıra iner. */
+.board-feet .board-bar {
+  flex-wrap: wrap;
+  justify-content: center;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
 .board-pick {
   position: absolute;
   translate: -50% 0;

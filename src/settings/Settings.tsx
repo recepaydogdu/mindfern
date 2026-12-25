@@ -12,6 +12,7 @@ import { Section } from "../ui/Section";
 import { Appearance, APPEARANCE_KEYS, type AppearanceProps } from "./Appearance";
 import { Backup, BACKUP_KEYS, type BackupProps } from "./Backup";
 import { ShortcutList } from "./ShortcutList";
+import { SIDEBAR_PARTS, type SidebarPart } from "../shell/sidebarParts";
 import { TRASH_CHOICES, type TrashDays } from "./trash";
 
 type Tab = "appearance" | "pages" | "shortcuts" | "backup";
@@ -28,7 +29,7 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
     id: "pages",
     icon: Files,
     label: "settings.pages",
-    contents: ["settings.spellcheck", "settings.trash", "trash.title"],
+    contents: ["settings.spellcheck", "settings.trash", "trash.title", "settings.sidebar", ...SIDEBAR_PARTS.map((part) => `settings.sidebar.${part}` as const)],
   },
   {
     id: "shortcuts",
@@ -53,10 +54,12 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   onTrashDays: (days: TrashDays) => void;
   /** Bu süre seçilirse hemen silinecek sayfa sayısı. */
   expired: (days: TrashDays) => number;
+  sidebarHidden: ReadonlySet<SidebarPart>;
+  onSidebarHidden: (parts: SidebarPart[]) => void;
   onClose: () => void;
 }
 
-export function Settings({ appearance, backup, spellcheck, onSpellcheck, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
+export function Settings({ sidebarHidden, onSidebarHidden, appearance, backup, spellcheck, onSpellcheck, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>("appearance");
   const [query, setQuery] = useState("");
@@ -123,6 +126,17 @@ export function Settings({ appearance, backup, spellcheck, onSpellcheck, trashDa
                   />
                 )}
               </SettingRow>
+              {SIDEBAR_PARTS.map((part) => (
+                <SettingRow key={part} label={t(`settings.sidebar.${part}`)} help={part === "trash" ? t("settings.sidebar.trash.help") : undefined}>
+                  {(id) => (
+                    <Switch
+                      labelId={id}
+                      on={!sidebarHidden.has(part)}
+                      onChange={(on) => onSidebarHidden(SIDEBAR_PARTS.filter((other) => (other === part ? !on : sidebarHidden.has(other))))}
+                    />
+                  )}
+                </SettingRow>
+              ))}
             </ul>
           )}
           {shown === "backup" && <Backup {...backup} />}

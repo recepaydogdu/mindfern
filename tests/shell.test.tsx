@@ -7,6 +7,7 @@ import { menuSpec } from "../src/actions/menu";
 import { Commands } from "../src/commands";
 import { current, START, step, visit } from "../src/shell/history";
 import { Shell } from "../src/shell/Shell";
+import { activeTab, closeOthers, closeTab, mapTabs, MOST_TABS, moveTab, nextTab, openTab, readTabs, storeTabs } from "../src/shell/tabs";
 import type { system } from "../src/shell/system";
 import { dropTarget, keyboardTarget, visibleNodes } from "../src/shell/tree";
 import { Workspace } from "../src/store/workspace";
@@ -92,6 +93,44 @@ describe("gezinme", () => {
     for (let i = 0; i < 100; i++) history = visit(history, `p${i}`);
     expect(history.places).toHaveLength(60);
     expect(current(history)).toBe("p99");
+  });
+});
+
+describe("sekmeler", () => {
+  const shown = (tabs: ReturnType<typeof readTabs>) => tabs.list.map(({ history }) => current(history));
+  const open = (tabs: ReturnType<typeof readTabs>, ...places: string[]) => places.reduce((now, place) => openTab(now, place)!, tabs);
+  const start = () => readTabs(undefined, () => true);
+
+  it("yeni sekme açığın yanında açılır; kapatınca komşusu seçilir; sonuncusu kapanmaz", () => {
+    let tabs = open(start(), "a", "b");
+    expect(shown(tabs)).toEqual([null, "a", "b"]);
+    tabs = nextTab(tabs, -1);
+    tabs = open(tabs, "c");
+    expect(shown(tabs)).toEqual([null, "a", "c", "b"]);
+    tabs = closeTab(tabs, tabs.active);
+    expect(current(activeTab(tabs).history)).toBe("b");
+    expect(current(activeTab(nextTab(tabs, 1)).history)).toBeNull();
+    const alone = closeOthers(tabs, tabs.active);
+    expect(closeTab(alone, alone.active)).toBe(alone);
+  });
+
+  it("en çok 20 sekme açılır; sıralama sınırdan taşmaz", () => {
+    let tabs = start();
+    for (let i = 1; i < MOST_TABS; i++) tabs = openTab(tabs, `p${i}`)!;
+    expect(openTab(tabs, "fazla")).toBeUndefined();
+    const { id } = tabs.list[2]!;
+    expect(moveTab(tabs, id, 0).list[0]!.id).toBe(id);
+    expect(moveTab(tabs, id, 20)).toBe(tabs);
+  });
+
+  it("saklanıp geri gelir; silinen sayfanın sekmesi gelmez, tek sekme saklanmaz", () => {
+    const tabs = open(start(), "a", "b", "c");
+    const back = readTabs(storeTabs(nextTab(tabs, -1)), (id) => id !== "a");
+    expect(shown(back)).toEqual([null, "b", "c"]);
+    expect(current(activeTab(back).history)).toBe("b");
+    expect(storeTabs(start())).toEqual({});
+    expect(shown(readTabs({ places: ["a", 5], at: "x" }, () => true))).toEqual([null]);
+    expect(mapTabs(tabs, (history) => history).list).toEqual(tabs.list);
   });
 });
 
@@ -230,9 +269,65 @@ describe("kabuk", () => {
     expect(document.body.querySelector("dialog.settings")).not.toBeNull();
     await choose("closeWindow");
     expect(fake.hideWindow).toHaveBeenCalledOnce();
+    await choose("closeTab");
+    expect(fake.hideWindow).toHaveBeenCalledTimes(2);
     await choose("quit");
     expect(fake.quit).toHaveBeenCalledOnce();
     expect(space.saver.status.state).toBe("saved");
+  });
+
+  const row = (id: string) => document.body.querySelector<HTMLElement>(`[role=treeitem][data-id="${id}"], [data-id="${id}"] [role=treeitem]`)!;
+  const tap = (element: Element, init: MouseEventInit = {}) =>
+    act(async () => void element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init })));
+  const pane = (side: boolean) => document.body.querySelector<HTMLTextAreaElement>(side ? "[data-pane=side] textarea" : "main textarea")?.value;
+  const tabNames = () => [...document.body.querySelectorAll("[role=tab]")].map((tab) => tab.getAttribute("title"));
+
+  it("⌘ ile tıklama yeni sekmede, ⌥ ile tıklama yanda açar; çöpe giden ikisinden de kalkar", async () => {
+    const { space, commands } = await open();
+    let [a, b, c] = ["", "", ""];
+    await act(async () => {
+      [a, b, c] = ["A", "B", "C"].map((title) => commands.createPage({ title })) as [string, string, string];
+    });
+    await tap(row(a));
+    await tap(row(b), { metaKey: true });
+    expect([tabNames(), pane(false)]).toEqual([["A", "B"], "B"]);
+    await tap(row(c), { altKey: true });
+    expect([pane(false), pane(true)]).toEqual(["B", "C"]);
+    // Yandaki sayfa asıl bölmede açılınca iki kez gösterilmez.
+    await tap(row(c));
+    expect([pane(false), pane(true)]).toEqual(["C", undefined]);
+    await choose("back");
+    expect([pane(false), pane(true)]).toEqual(["B", "C"]);
+    expect(space.setting("tabs")).toEqual({ places: [a, b], at: 1 });
+    await choose("previousTab");
+    expect(pane(false)).toBe("A");
+    await act(async () => void commands.trashPage(b));
+    await choose("closeTab");
+    expect(document.body.querySelector("[role=tablist]")).toBeNull();
+  });
+
+  it("açık sayfa yana alınınca asıl bölmeye önceki gelir; başlık doğru sayfaya yazılır", async () => {
+    const { space, commands } = await open();
+    let [a, b] = ["", ""];
+    await act(async () => {
+      [a, b] = ["A", "B"].map((title) => commands.createPage({ title })) as [string, string];
+    });
+    await tap(row(a));
+    await tap(row(b));
+    await choose("openBeside");
+    expect([pane(false), pane(true)]).toEqual(["A", "B"]);
+    const field = document.body.querySelector<HTMLTextAreaElement>("[data-pane=side] textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "B yeni");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect([space.page(a)!.title, space.page(b)!.title]).toEqual(["A", "B yeni"]);
+    await choose("focusMode");
+    expect([pane(true), document.body.querySelector("aside")]).toEqual([undefined, null]);
+    await press(document.body, { key: "Escape" });
+    expect(pane(true)).toBe("B yeni");
+    await choose("openBeside");
+    expect(pane(true)).toBeUndefined();
   });
 
   it("kaydedilemeyen değişiklik varken ilk çıkış isteği durur", async () => {
