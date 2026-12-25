@@ -29,13 +29,13 @@ export class Commands {
 
   constructor(private readonly space: Workspace) {}
 
-  createPage(options: { parent?: string | null; title?: string; kind?: string; index?: number } = {}): string {
-    const { parent = null, title = "", kind = "page", index } = options;
+  createPage(options: { parent?: string | null; title?: string; kind?: string; index?: number; icon?: Json } = {}): string {
+    const { parent = null, title = "", kind = "page", index, icon = null } = options;
     if (parent !== null) this.requireLive(parent);
     const id = crypto.randomUUID();
     const now = Date.now();
     const position = this.space.positionAt(parent, index ?? this.space.children(parent).length);
-    this.run([{ id, set: { kind, title, parent, position, created_at: now, edited_at: now, trashed_at: null } }]);
+    this.run([{ id, set: { kind, title, icon, parent, position, created_at: now, edited_at: now, trashed_at: null } }]);
     return id;
   }
 

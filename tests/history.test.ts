@@ -97,6 +97,17 @@ describe("Markdown", () => {
     return { text: texts[0]!.text.replace(/^# Ad\n\n?/, ""), attachments };
   };
 
+  it("tahtanın yazıları ve okları okunur biçimde yazılır", async () => {
+    const box = (id: string, text: string) => ({ id, type: "rect", x: 0, y: 0, w: 90, h: 40, text });
+    const contents: Record<string, StoredContent> = {};
+    const { all, commands } = space(contents);
+    const id = commands.createPage({ title: "Ad", kind: "board" });
+    const items = [box("a", "Elma\n*ekşi*"), box("b", "Armut"), { id: "k", type: "arrow", from: { item: "a" }, to: { item: "b" }, text: "sonra" }];
+    contents[id] = { v: 1, items } as unknown as StoredContent;
+    const { texts } = await toMarkdown(all, [all.page(id)!], names);
+    expect(texts[0]!.text.trim()).toBe("# Ad\n\n- Elma \\*ekşi\\*\n- Armut\n\n- Elma \\*ekşi\\* → Armut: sonra");
+  });
+
   it("her blok türü okunur biçimde yazılır", async () => {
     const { text: out, attachments } = await convert(
       [

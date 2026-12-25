@@ -1,4 +1,5 @@
 import type { StoredBlock, StoredContent, StoredInline } from "../editor/format";
+import { isArrow, isBoard, isBox, type Item, readItems } from "../board/model";
 import { readPageLink } from "../editor/format";
 import { resolveFields, rowsOf } from "../database/compute";
 import { DATABASE, type Field, valueOf } from "../database/model";
@@ -159,6 +160,23 @@ function rowsTable(rows: readonly Page[], fields: Field[], title: string, langua
   ].join("\n");
 }
 
+/** Tahtadaki yazılar madde madde, oklar “A → B” diye yazılır. */
+function boardText(items: Item[], places: Places): string {
+  const one = (text = "") => escape(text.trim()).replace(/\s*\n\s*/g, " ");
+  const names = new Map<string, string>();
+  const lines = items.filter(isBox).flatMap((box) => {
+    const path = box.page && places.page(box.page);
+    const name = box.type === "page" ? (path ? `[${one(places.title(box.page!))}](${address(path)})` : one(places.title(box.page!))) : one(box.text);
+    names.set(box.id, name || "…");
+    if (box.type === "image") return [`- ![](${address(places.file(box.file!, "resim.png"))})`];
+    return name ? [`- ${name}`] : [];
+  });
+  const links = items.filter(isArrow).flatMap(({ from, to, text }) =>
+    "item" in from && "item" in to ? [`- ${names.get(from.item)} → ${names.get(to.item)}${text ? `: ${one(text)}` : ""}`] : [],
+  );
+  return [lines.join("\n"), links.join("\n")].filter(Boolean).join("\n\n");
+}
+
 /** Sayfa adı ya da ek adı, her işletim sisteminde dosya adı olabilecek hâlde. */
 export function fileName(name: string, fallback: string): string {
   const clean = name
@@ -219,7 +237,13 @@ export async function toMarkdown(
 
   const files = new Map<string, string>();
   const synced = new Map<string, StoredBlock[]>();
-  const blocksOf = async (id: string) => ((await space.content(id)) as unknown as StoredContent | null)?.blocks ?? [];
+  const boards = new Map<string, Item[]>();
+  const blocksOf = async (id: string) => {
+    const content = await space.content(id);
+    if (!isBoard(content)) return (content as unknown as StoredContent | null)?.blocks ?? [];
+    boards.set(id, readItems(content.items));
+    return [];
+  };
   const texts: TextFile[] = [];
   for (const page of pages) {
     const blocks = await blocksOf(page.id);
@@ -264,7 +288,7 @@ export async function toMarkdown(
             .join("\n")
         : "";
     const rows = page.kind === DATABASE ? rowsTable(rowsOf(space, page.id), resolveFields(space, page, names.language), names.name, names.language, places) : "";
-    const body = [about, rows, write(blocks, places)].filter(Boolean).join("\n\n");
+    const body = [about, rows, boardText(boards.get(page.id) ?? [], places), write(blocks, places)].filter(Boolean).join("\n\n");
     texts.push({ path, text: `# ${escape(title(page.id))}\n${body && `\n${body}\n`}` });
   }
   return { texts, attachments: [...files].map(([id, path]) => ({ id, path })) };

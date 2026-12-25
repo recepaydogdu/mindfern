@@ -14,6 +14,7 @@ export const PAGE_ICONS: Record<string, [P.Icon, string]> = {
   calendar: [P.CalendarBlank, "takvim plan tarih calendar date"],
   check: [P.CheckSquare, "yapılacak onay görev todo check task"],
   list: [P.ListBullets, "liste madde list"],
+  board: [P.Presentation, "tahta çizim pano board whiteboard"],
   table: [P.Table, "tablo veritabanı table database"],
   chart: [P.ChartBar, "grafik rapor chart report"],
   wallet: [P.Wallet, "cüzdan bütçe para wallet budget money"],

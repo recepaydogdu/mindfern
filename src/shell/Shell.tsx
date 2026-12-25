@@ -31,6 +31,9 @@ import { menuSpec } from "../actions/menu";
 import type { Commands } from "../commands";
 import { DatabaseView, starter } from "../database/DatabaseView";
 import { DatabaseContext, type DatabaseHost } from "../database/host";
+import { type Board, Boards } from "../board/board";
+import { BoardPage } from "../board/BoardPage";
+import { BOARD } from "../board/model";
 import { DATABASE } from "../database/model";
 import type { ButtonProps } from "../editor/host";
 import { databaseOf, RowFields } from "../database/Row";
@@ -127,6 +130,9 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const editor = useRef<Editor | null>(null);
   const setEditor = useCallback((ready: Editor | null) => void (editor.current = ready), []);
   const documents = useMemo(() => new Documents(space, language), [space, language]);
+  const boards = useMemo(() => new Boards(space), [space]);
+  const openBoard = useRef<Board | undefined>(undefined);
+  const setOpenBoard = useCallback((ready: Board | undefined) => void (openBoard.current = ready), []);
   /** Yandaki panelde geçmişi gösterilen sayfa. */
   const [panel, setPanel] = useState<string>();
   /** Yanda açık duran satır ve başlığına odaklanma isteği. */
@@ -199,6 +205,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     if (parent) setExpanded(space, parent, true);
     return id;
   };
+  const createBoard = (parent: string | null) => {
+    const id = commands.createPage({ parent, kind: BOARD, icon: { name: "board", color: "orange" } });
+    if (parent) setExpanded(space, parent, true);
+    return id;
+  };
   const move = (id: string, { parent, index }: Target) => {
     const revert = commands.movePage(id, parent, index);
     if (parent) setExpanded(space, parent, true);
@@ -250,6 +261,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   /** Arama kutusu gibi alanlar kendi yazdığını geri alır; başka her yerde sayfalar geri alınır. */
   const replay = (side: "undo" | "redo") => {
     const field = document.activeElement;
+    if (openBoard.current && (!field || field === document.body || field.closest("[data-board]"))) {
+      if (!page?.locked) openBoard.current[side]();
+      return;
+    }
     // Yazının içinde duran veritabanındaki iş, yazının değil sayfaların geçmişindedir.
     const written = field && !field.closest(".database, .database-name") && documents.at(field);
     if (written) return void written[side]();
@@ -269,7 +284,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const enabled = (id: ActionId) => {
     if (id === "back") return !!back;
     if (id === "forward") return !!forward;
-    if (id === "find") return !!page;
+    if (id === "find") return !!page && page.kind !== BOARD;
     return true;
   };
   const run: Record<ActionId, () => void> = {
@@ -279,11 +294,15 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       setOverlay(undefined);
       create();
     },
+    newBoard: () => {
+      setOverlay(undefined);
+      goTo(createBoard(null));
+    },
     search: () => setOverlay((open) => (open?.name === "search" ? undefined : { name: "search" })),
     closeWindow: () => void leave(system.hideWindow),
     undo: () => replay("undo"),
     redo: () => replay("redo"),
-    find: () => page && setFind(({ count }) => ({ page: page.id, count: count + 1 })),
+    find: () => page && page.kind !== BOARD && setFind(({ count }) => ({ page: page.id, count: count + 1 })),
     toggleSidebar: () => space.putSetting("sidebar", !sidebar),
     toggleMode: () => setMode(shownMode === "dark" ? "light" : "dark"),
     back: () => {
@@ -389,6 +408,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       if (parent) setExpanded(space, parent, true);
       return id;
     },
+    createBoardIn: (parent: string | null) => createBoard(parent),
     createDatabaseIn: (parent: string | null, view: "table" | "board" | "calendar") => createDatabase(parent, view),
   });
   const hostFor = (id: string | undefined) => ({
@@ -397,6 +417,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     language,
     spellcheck,
     linkable: () => actionsForEditor.linkableFrom(id),
+    createBoard: () => actionsForEditor.createBoardIn(id ?? null),
     createPage: (title: string) => actionsForEditor.createIn(id ?? null, title),
     createDatabase: (view: "table" | "board" | "calendar") => actionsForEditor.createDatabaseIn(id ?? null, view),
   });
@@ -501,7 +522,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const restoreVersion = async (id: string, content: Json) => {
     const before = await space.content(id);
     const put = (next: Json) =>
-      documents.replace(id, next).catch((error) => {
+      (space.page(id)?.kind === BOARD ? boards : documents).replace(id, next).catch((error) => {
         console.error("Geri getirilemedi", error);
         setToast({ text: t("history.restoreFailed") });
       });
@@ -527,7 +548,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
 
   /** Sayfanın sağ üstündeki menü görünümü de değiştirir; ağaçtaki kısa olandır. */
   const pageMenu = (id: string, anchor: Anchor, full: boolean): MenuItem[] => {
-    const { icon, cover, style, locked, pinned } = space.page(id)!;
+    const { icon, cover, style, locked, pinned, kind } = space.page(id)!;
     const { small, wide } = readStyle(style);
     const look: MenuItem[] = [
       { id: "icon", icon: <Smiley />, label: t("page.icon"), run: () => setOverlay({ name: "icon", id }) },
@@ -567,7 +588,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       { id: "icon", icon: <Smiley />, label: t(icon ? "page.icon" : "page.addIcon"), run: () => setOverlay({ name: "icon", id }) },
     ];
     return [
-      ...(full && !locked ? look : []),
+      ...(full && !locked ? (kind === BOARD ? look.slice(0, 1) : look) : []),
       { id: "add", icon: <Plus />, label: t("page.addInside"), run: () => create(id) },
       ...(full || locked ? [] : names),
       {
@@ -764,6 +785,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onSearch={run.search}
               searchKeys={shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined}
               onNew={() => create()}
+              onNewBoard={() => goTo(createBoard(null))}
               onNewDatabase={() => open(createDatabase(null), true)}
               onTrash={() => goTo(TRASH)}
               trashOpen={place === TRASH}
@@ -774,7 +796,20 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       )}
       <main className="paper">
         <Section key={place ?? "start"}>
-          {page ? (
+          {page?.kind === BOARD ? (
+            <BoardPage
+              key={page.id}
+              page={page}
+              boards={boards}
+              space={space}
+              commands={commands}
+              host={host}
+              tools={tools}
+              focusTitle={focusTitle.id === page.id ? focusTitle.count : 0}
+              onMenu={(anchor) => setOverlay({ name: "pageMenu", id: page.id, anchor })}
+              onReady={setOpenBoard}
+            />
+          ) : page ? (
             <PageView
               page={page}
               plain={look.plain}

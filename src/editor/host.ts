@@ -40,6 +40,8 @@ export interface EditorHost {
   createPage: (title: string) => string;
   /** Açık sayfanın altında, istenen görünümle açılan bir veritabanı kurar. */
   createDatabase: (view: "table" | "board" | "calendar") => string;
+  /** Açık sayfanın altında boş bir tahta açar. */
+  createBoard: () => string;
   /** Az önce açılan alt sayfaya, adı yazılsın diye başlığından girer. */
   openNew: (id: string) => void;
   /** Birden çok yerde gösterilecek içeriği saklar ve kimliğini döndürür. */

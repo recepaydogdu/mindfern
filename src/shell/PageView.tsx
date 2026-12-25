@@ -112,31 +112,11 @@ export function TitleField({ page, commands, focus, onEnter }: { page: Page; com
   );
 }
 
-interface Props {
-  page: Page;
-  commands: Commands;
-  /** Sade görünümde çizim kapakları gösterilmez. */
-  plain: boolean;
-  /** Sıfırdan farklı her yeni değerde başlığa odaklanılır. */
-  focusTitle: number;
-  onIcon: () => void;
-  onCover: (anchor: Anchor) => void;
-  onMenu: (anchor: Anchor) => void;
-  tools: ReactNode;
-  /** Satırın veritabanı; başlığın üstünde ona dönen bir düğme olur. */
-  home?: { title: string; onOpen: () => void };
-  /** Başlıktan yazıya geçer. */
-  onEnter: () => void;
-  children: ReactNode;
-}
-
-export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, onMenu, tools, home, onEnter, children }: Props) {
+/** Üst çubuğun sağındakiler: kilit, sabitleme şeridi ve sayfa menüsü. */
+export function PageTools({ page, commands, onMenu }: { page: Page; commands: Commands; onMenu: (anchor: Anchor) => void }) {
   const t = useTranslate();
   const { id, locked } = page;
-  const cover = readCover(page.cover);
-  const style = readStyle(page.style);
-
-  const pageTools = (
+  return (
     <>
       {locked && (
         <button type="button" className="button locked" onClick={() => commands.setLocked(id, false)}>
@@ -170,13 +150,39 @@ export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, o
       </button>
     </>
   );
+}
+
+interface Props {
+  page: Page;
+  commands: Commands;
+  /** Sade görünümde çizim kapakları gösterilmez. */
+  plain: boolean;
+  /** Sıfırdan farklı her yeni değerde başlığa odaklanılır. */
+  focusTitle: number;
+  onIcon: () => void;
+  onCover: (anchor: Anchor) => void;
+  onMenu: (anchor: Anchor) => void;
+  tools: ReactNode;
+  /** Satırın veritabanı; başlığın üstünde ona dönen bir düğme olur. */
+  home?: { title: string; onOpen: () => void };
+  /** Başlıktan yazıya geçer. */
+  onEnter: () => void;
+  children: ReactNode;
+}
+
+export function PageView({ page, plain, commands, focusTitle, onIcon, onCover, onMenu, tools, home, onEnter, children }: Props) {
+  const t = useTranslate();
+  const { id, locked } = page;
+  const cover = readCover(page.cover);
+  const style = readStyle(page.style);
+
 
   return (
     <div className="page-look" data-font={style.font} data-small={style.small || undefined} data-wide={style.wide || undefined} data-kind={page.kind}>
       <Paper
         title={page.title || t("page.untitled")}
         tools={tools}
-        pageTools={pageTools}
+        pageTools={<PageTools page={page} commands={commands} onMenu={onMenu} />}
         cover={cover && !(plain && "seed" in cover) && <CoverView cover={cover} onChange={locked ? undefined : onCover} />}
       >
         <header className="page-head">

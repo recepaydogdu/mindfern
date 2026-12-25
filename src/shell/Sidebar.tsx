@@ -1,4 +1,4 @@
-import { Table, GearSix, MagnifyingGlass, NotePencil, Plus, Trash } from "@phosphor-icons/react";
+import { Table, GearSix, MagnifyingGlass, NotePencil, Plus, Presentation, Trash } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
 import { PageIcon } from "../ui/PageIcon";
@@ -10,12 +10,13 @@ interface Props extends ComponentProps<typeof PageTree> {
   searchKeys?: string;
   onNew: () => void;
   onNewDatabase: () => void;
+  onNewBoard: () => void;
   onTrash: () => void;
   trashOpen: boolean;
   onSettings: () => void;
 }
 
-export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onTrash, trashOpen, onSettings, ...tree }: Props) {
+export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onTrash, trashOpen, onSettings, ...tree }: Props) {
   const t = useTranslate();
   const pinned = tree.space.pinned();
   return (
@@ -63,6 +64,10 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onTrash, t
         <button type="button" className="row icon-row quiet" onClick={onNewDatabase}>
           <Table aria-hidden />
           {t("action.newDatabase")}
+        </button>
+        <button type="button" className="row icon-row quiet" onClick={onNewBoard}>
+          <Presentation aria-hidden />
+          {t("action.newBoard")}
         </button>
         <button
           type="button"

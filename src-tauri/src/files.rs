@@ -112,7 +112,17 @@ pub fn serve(ctx: UriSchemeContext<'_, Wry>, request: Request<Vec<u8>>, reply: U
             .get(header::RANGE)
             .and_then(|value| value.to_str().ok());
         let shown = ["image/", "video/", "audio/"];
-        let response = found
+        // Tahta resme çevrilirken görsellerin pikselleri okunur; yalnız uygulamanın kendi sayfasına izin verilir.
+        let own = request
+            .headers()
+            .get(header::ORIGIN)
+            .filter(|origin| {
+                ["tauri://localhost", "http://tauri.localhost"]
+                    .iter()
+                    .any(|own| origin == own)
+            })
+            .cloned();
+        let mut response = found
             .filter(|(_, mime)| shown.iter().any(|kind| mime.starts_with(kind)))
             .and_then(|(path, mime)| answer(&path, &mime, wanted))
             .unwrap_or_else(|| {
@@ -120,6 +130,15 @@ pub fn serve(ctx: UriSchemeContext<'_, Wry>, request: Request<Vec<u8>>, reply: U
                 *missing.status_mut() = StatusCode::NOT_FOUND;
                 missing
             });
+        if let Some(own) = own {
+            response
+                .headers_mut()
+                .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, own);
+        }
+        // Aynı resim izinli ve izinsiz istenebilir; önbellek ikisini karıştırmasın.
+        response
+            .headers_mut()
+            .insert(header::VARY, header::HeaderValue::from_static("Origin"));
         reply.respond(response);
     });
 }

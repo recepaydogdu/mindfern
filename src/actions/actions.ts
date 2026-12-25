@@ -5,6 +5,7 @@ export type ActionId =
   | "settings"
   | "quit"
   | "newPage"
+  | "newBoard"
   | "search"
   | "closeWindow"
   | "undo"
@@ -32,6 +33,7 @@ export const ACTIONS: Record<ActionId, Action> = {
   settings: { label: "action.settings", keys: [{ char: "," }] },
   quit: { label: "action.quit", keys: [{ char: "q" }], fixed: true },
   newPage: { label: "action.newPage", keys: [{ char: "n" }] },
+  newBoard: { label: "action.newBoard", keys: [{ char: "b", shift: true }] },
   search: { label: "action.search", keys: [{ char: "k" }] },
   closeWindow: { label: "action.closeWindow", keys: [{ char: "w" }] },
   undo: { label: "action.undo", keys: [{ char: "z" }], fixed: true },

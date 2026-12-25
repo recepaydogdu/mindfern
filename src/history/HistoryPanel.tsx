@@ -6,6 +6,7 @@ import { backend } from "../store/backend";
 import type { Json, Page, Version } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { timeAgo } from "../ui/time";
+import { BOARD, isBoard, readItems } from "../board/model";
 import { type Change, compare, compareWords, restoreBlock } from "./compare";
 
 const NAMES: Record<string, MessageKey> = {
@@ -22,8 +23,22 @@ const NAMES: Record<string, MessageKey> = {
   synced: "block.synced",
   code: "block.code",
   callout: "block.callout",
+  "board-note": "board.note",
+  "board-text": "board.text",
+  "board-rect": "board.rect",
+  "board-oval": "board.oval",
+  "board-arrow": "board.arrow",
+  "board-draw": "board.draw",
+  "board-image": "board.image",
+  "board-page": "board.page",
   button: "block.button",
 };
+
+/** Tahtanın öğeleri, karşılaştırma için blok gibi okunur. */
+const asBlocks = (content: Json): StoredContent | undefined =>
+  isBoard(content)
+    ? { v: 1, blocks: readItems(content.items).map(({ id, type, text, ...props }) => ({ id, type: `board-${type}`, ...(text && { content: [{ text }] }), props: props as unknown as Record<string, Json> })) }
+    : ((content as unknown as StoredContent | null) ?? undefined);
 
 function ChangeRow({ change, onRestore }: { change: Change; onRestore?: (id: string) => void }) {
   const t = useTranslate();
@@ -90,7 +105,7 @@ export function HistoryPanel({ space, page, language, onRestore, onClose }: Prop
   useEffect(() => {
     let current = true;
     void space.content(id).then(
-      (content) => current && setNow((content as unknown as StoredContent | null) ?? { v: 1, blocks: [] }),
+      (content) => current && setNow(asBlocks(content) ?? { v: 1, blocks: [] }),
       () => {},
     );
     return () => void (current = false);
@@ -98,7 +113,8 @@ export function HistoryPanel({ space, page, language, onRestore, onClose }: Prop
 
   const at = versions ? Math.max(0, chosen ? versions.findIndex((version) => version.id === chosen) : versions.length - 1) : 0;
   const version = versions?.[at];
-  const old = version?.content as unknown as StoredContent | undefined;
+  const board = page.kind === BOARD;
+  const old = version && asBlocks(version.content);
   const readable = old?.v === 1 && Array.isArray(old.blocks);
   const changes = useMemo(
     () => (readable && now ? compare(old!, now, (other) => space.page(other)?.title || t("page.untitled")) : []),
@@ -167,7 +183,7 @@ export function HistoryPanel({ space, page, language, onRestore, onClose }: Prop
                     key={change.kind === "same" ? `same-${i}` : `${change.kind}-${change.id}`}
                     change={change}
                     onRestore={
-                      locked || !now ? undefined : (block) => void restore(restoreBlock(old!, now, block) as unknown as Json)
+                      locked || !now || board ? undefined : (block) => void restore(restoreBlock(old!, now, block) as unknown as Json)
                     }
                   />
                 ))}

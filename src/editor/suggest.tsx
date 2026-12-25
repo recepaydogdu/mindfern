@@ -1,6 +1,6 @@
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { SuggestionMenuController, type SuggestionMenuProps, useExtension } from "@blocknote/react";
-import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, Plus } from "@phosphor-icons/react";
+import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, Plus, Presentation } from "@phosphor-icons/react";
 import { type ReactNode, useContext, useEffect, useRef, type ReactElement } from "react";
 import { LanguageContext, type MessageKey, type Translate, useTranslate } from "../i18n";
 import { fold } from "../ui/Menu";
@@ -79,7 +79,7 @@ function SuggestList({ items, selectedIndex, onItemClick, loadingState }: Sugges
 
 type Source = (query: string) => Promise<Suggestion[]>;
 
-type Host = Pick<EditorHost, "linkable" | "createPage" | "createDatabase" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside">;
+type Host = Pick<EditorHost, "linkable" | "createPage" | "createDatabase" | "createBoard" | "openPage" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside">;
 
 const DATABASES = [
   { view: "table", label: "block.databaseTable", words: "veritabanı tablo liste database table" },
@@ -167,6 +167,18 @@ export function Suggestions({ editor, host }: { editor: Editor; host: Host }) {
       ...describe(PAGE_KINDS.link, t),
       id: "link",
       run: () => menus.openSuggestionMenu("[["),
+    },
+    {
+      id: "board",
+      label: t("block.board"),
+      group: t("editor.group.pages"),
+      icon: <Presentation />,
+      words: "beyaz tahta çizim pano şema akış whiteboard board canvas diagram",
+      run: () => {
+        const page = host.createBoard();
+        putBlock(editor, { type: "page", props: { page } });
+        host.openPage(page);
+      },
     },
     ...(host.inside ? [] : DATABASES.map(describeDatabase)),
     ...FILE_KINDS.map(describeFile),
