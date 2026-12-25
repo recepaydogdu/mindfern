@@ -57,7 +57,6 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
         <button
           type="button"
           className="sidebar-brand sidebar-space"
-          data-tour="spaces"
           aria-label={t("spaces.switch", { name: spaceName(here, t) })}
           title={t("spaces.title")}
           aria-haspopup="menu"
@@ -77,7 +76,7 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
         </div>
       )}
       <div className="sidebar-find">
-        <button type="button" className="sidebar-search" data-tour="search" onClick={onSearch}>
+        <button type="button" className="sidebar-search" onClick={onSearch}>
           <MagnifyingGlass aria-hidden />
           <span>{t("action.search")}</span>
           {searchKeys && <span aria-hidden>{searchKeys}</span>}
@@ -87,7 +86,7 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
         </button>
       </div>
       <div className="sidebar-scroll" data-scroll>
-        <button type="button" className="row icon-row" data-tour="home" aria-current={homeOpen ? "page" : undefined} onClick={onHome}>
+        <button type="button" className="row icon-row" aria-current={homeOpen ? "page" : undefined} onClick={onHome}>
           <House aria-hidden />
           {t("home.title")}
           {waiting && (
@@ -128,7 +127,7 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
             <PageTree {...tree} part="pinned" label={t("sidebar.pinned")} drag={drag} setDrag={setDrag} />
           </section>
         )}
-        <div className="sidebar-heading" data-tour="pages">
+        <div className="sidebar-heading">
           <h2>{t("sidebar.pages")}</h2>
           <button
             type="button"
@@ -179,13 +178,13 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
         </button>
         )}
         {profile.name ? (
-          <button type="button" className="sidebar-me" data-tour="settings" aria-label={`${profile.name}, ${t("settings.title")}`} title={t("settings.title")} onClick={onSettings}>
+          <button type="button" className="sidebar-me" aria-label={`${profile.name}, ${t("settings.title")}`} title={t("settings.title")} onClick={onSettings}>
             {profile.photo ? <img src={profile.photo} alt="" /> : <span aria-hidden>{[...profile.name][0]!.toLocaleUpperCase()}</span>}
             <b>{profile.name}</b>
             <GearSix aria-hidden />
           </button>
         ) : (
-          <button type="button" className="row icon-row" data-tour="settings" onClick={onSettings}>
+          <button type="button" className="row icon-row" onClick={onSettings}>
             <GearSix aria-hidden />
             {t("settings.title")}
           </button>

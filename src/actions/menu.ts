@@ -56,6 +56,7 @@ const MENUS: { title: MessageKey; items: Entry[] }[] = [
     ],
   },
   { title: "menu.window", items: [native("minimize"), native("maximize"), "-", "nextTab", "previousTab"] },
+  { title: "menu.help", items: ["meet"] },
 ];
 
 const SMALL = new Set(["ve", "veya", "ile", "and", "or", "in", "of", "to"]);

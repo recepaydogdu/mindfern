@@ -19,6 +19,7 @@ export type ActionId =
   | "map"
   | "assistant"
   | "templates"
+  | "meet"
   | "import"
   | "export"
   | "print"
@@ -69,6 +70,7 @@ export const ACTIONS: Record<ActionId, Action> = {
   print: { label: "action.print", keys: [{ char: "p" }] },
   present: { label: "action.present", keys: [{ char: "p", shift: true }] },
   // Tuşu yok; isteyen ayarlardan verir.
+  meet: { label: "meet.label", keys: [] },
   import: { label: "action.import", keys: [] },
   export: { label: "action.export", keys: [] },
   prompter: { label: "action.prompter", keys: [] },

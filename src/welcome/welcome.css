@@ -110,9 +110,9 @@
 }
 
 .welcome[open] {
-  width: min(620px, 94%);
+  width: min(680px, 94%);
   max-width: none;
-  max-height: calc(100vh - 80px);
+  max-height: calc(100vh - 40px);
   padding: 0;
   overflow: hidden;
 }
@@ -124,13 +124,13 @@
 .welcome form {
   display: flex;
   flex-direction: column;
-  height: min(520px, 100vh - 80px);
+  height: min(580px, 100vh - 40px);
 }
 
 .welcome-step {
   flex: 1;
   min-height: 0;
-  padding: 36px 40px 16px;
+  padding: 28px 40px 16px;
   overflow-y: auto;
 }
 
@@ -143,6 +143,11 @@
   margin-top: 20px;
 }
 
+.welcome-step h3 {
+  margin: 26px 0 0;
+  font: 640 16px / 1.3 var(--font-display);
+}
+
 .welcome-buddy {
   width: 84px;
   height: 94px;
@@ -150,7 +155,7 @@
 }
 
 .welcome footer,
-.tour footer {
+.meet footer {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -204,6 +209,64 @@
   margin: 14px 0;
 }
 
+/* Renklerin hepsi tek sırada; aşağı kaydırmak gerekmesin. */
+.welcome .papers {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.welcome .paper-preview {
+  height: 64px;
+}
+
+@media (height < 640px) {
+  .welcome-buddy,
+  .welcome .styles small {
+    display: none;
+  }
+
+  .welcome-step {
+    padding-top: 18px;
+    padding-bottom: 8px;
+  }
+
+  .welcome-step h3 {
+    margin-top: 14px;
+  }
+
+  .welcome-step .field,
+  .welcome-topics {
+    margin-top: 10px;
+  }
+
+  .welcome-topics span {
+    padding-block: 8px;
+  }
+
+  .welcome .style-preview {
+    height: 64px;
+    margin-bottom: 4px;
+  }
+
+  .welcome .style-preview > span {
+    padding-block: 10px;
+    gap: 5px;
+  }
+
+  .welcome .styles {
+    margin: 10px 0;
+  }
+
+  .welcome-pair {
+    margin: 8px 0;
+  }
+
+  .welcome footer {
+    padding-block: 8px 12px;
+  }
+}
+
 .welcome-place {
   display: flex;
   gap: 14px;
@@ -224,86 +287,253 @@
   display: block;
 }
 
-.tour[open] {
-  width: 100vw;
+.meet[open] {
+  width: min(680px, 94%);
   max-width: none;
-  height: 100vh;
-  max-height: none;
+  max-height: calc(100vh - 40px);
   padding: 0;
   overflow: hidden;
-  border: 0;
-  background: none;
 }
 
-.tour::backdrop {
-  background: none;
+.meet-body {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 40px);
 }
 
-.tour-light {
-  position: absolute;
-  border-radius: var(--row-radius);
-  box-shadow: 0 0 0 200vmax var(--backdrop);
-  outline: 2px solid var(--ink);
+.meet-words {
+  min-height: 104px;
+  padding: 20px 32px 0;
 }
 
-.tour-light[hidden] {
-  display: block;
-  inset: 50%;
-  outline: 0;
-}
-
-.tour-card {
-  position: absolute;
-  width: min(340px, 90vw);
-  padding: 20px;
-  border-radius: var(--box-radius);
-  background: var(--raised);
-  box-shadow: var(--shadow-menu);
-  color: var(--text);
-}
-
-.tour-card h2 {
-  margin: 14px 0 4px;
-  font: 640 18px / 1.3 var(--font-display);
-}
-
-.tour-card p {
-  margin: 0 0 18px;
+.meet-words p {
+  max-width: 56ch;
+  margin: 6px 0 0;
   color: var(--text-2);
 }
 
-.tour-card .buddy {
-  width: 32px;
-  height: 36px;
+.meet-dots {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
 }
 
-.tour-drawing {
+/* Nokta küçük, basılan yer büyüktür. */
+.meet-dots button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--text-3) 3.5px, transparent 4px);
+}
+
+.meet-dots button:hover {
+  background: radial-gradient(circle, var(--text) 4px, transparent 4.5px);
+}
+
+.meet-dots [aria-current] {
+  background: radial-gradient(circle, var(--ink) 5.5px, transparent 6px);
+}
+
+.meet footer {
+  justify-content: flex-end;
+  padding: 8px 20px 18px 32px;
+}
+
+.meet-skip {
+  margin-right: auto;
+}
+
+/* Sahneler */
+.scene {
   display: block;
+  flex: 0 1 auto;
   width: 100%;
-  border-radius: var(--row-radius);
+  min-height: 0;
+  max-height: 340px;
   background: var(--wash);
-  fill: var(--raised);
-  stroke: var(--text-3);
-  stroke-width: 2;
+  fill: none;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.tour-drawing .quiet {
-  stroke: var(--line);
-  stroke-width: 4;
+.scene text {
+  fill: var(--text);
+  font: 13px var(--font-ui, var(--font-text));
 }
 
-.tour-drawing .lead {
-  stroke: var(--ink);
-  stroke-width: 4;
+.scene :is(.strong, .strong-middle, .big, .lead) {
+  font-weight: 650;
 }
 
-.tour-drawing .fill {
+.scene .big {
+  font: 640 20px var(--font-display);
+}
+
+.scene .lead {
   fill: var(--ink);
-  stroke: none;
+  font-size: 18px;
 }
 
-.tour-drawing .on {
+.scene :is(.quiet, .quiet-middle) {
+  fill: var(--text-2);
+}
+
+.scene :is(.middle, .strong-middle, .quiet-middle, .on-text) {
+  text-anchor: middle;
+}
+
+.scene :is(.end, .on-end) {
+  text-anchor: end;
+}
+
+.scene :is(.on-text, .on-end) {
+  fill: var(--on-ink);
+  font-weight: 600;
+}
+
+.scene .card {
+  fill: var(--raised);
+  stroke: var(--line-strong);
+}
+
+.scene .card.over {
+  filter: drop-shadow(0 4px 8px var(--shadow-soft));
+}
+
+.scene .card.chosen {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.scene .line {
+  fill: var(--line-strong);
+}
+
+.scene .line.dark {
+  fill: var(--text-3);
+}
+
+.scene .ink {
+  fill: var(--ink);
+}
+
+.scene .on {
   stroke: var(--on-ink);
-  stroke-width: 3;
+  stroke-width: 2.4;
+}
+
+.scene .on-line {
+  fill: var(--on-ink);
+}
+
+.scene .wash {
+  fill: var(--wash-strong);
+}
+
+.scene .hit {
+  fill: var(--marker);
+}
+
+.scene .rule {
+  stroke: var(--line-strong);
+}
+
+.scene :is(.sign, .ring) {
+  stroke: var(--text-2);
+  stroke-width: 1.8;
+}
+
+.scene :is(.lead-line, .draw) {
+  stroke: var(--ink);
+  stroke-width: 2.4;
+}
+
+.scene .thick {
+  stroke-width: 5;
+}
+
+.scene .stem {
+  stroke: var(--leaf);
+  stroke-width: 10;
+}
+
+.scene .leaf {
+  fill: var(--leaf-light);
+}
+
+.scene .fern path {
+  stroke: var(--ink);
+  stroke-width: 20;
+}
+
+.scene .wave {
+  fill: var(--ink);
+}
+
+.scene .tone-0 {
+  fill: color-mix(in srgb, var(--tag-amber-fill) 46%, var(--raised));
+}
+
+.scene .tone-1 {
+  fill: color-mix(in srgb, var(--tag-green-fill) 46%, var(--raised));
+}
+
+.scene .tone-2 {
+  fill: color-mix(in srgb, var(--tag-blue-fill) 46%, var(--raised));
+}
+
+.scene .note {
+  stroke: var(--line-strong);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene .pop {
+    transform-box: fill-box;
+    animation: scene-pop 0.4s var(--at) var(--ease-out) backwards;
+  }
+
+  .scene .write {
+    transform-box: fill-box;
+    transform-origin: left;
+    animation: scene-write 0.45s var(--at) var(--ease-out) backwards;
+  }
+
+  .scene .wave {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: scene-wave 0.5s var(--at) var(--ease-out) backwards;
+  }
+
+  .scene .draw {
+    stroke-dasharray: 1;
+    animation: scene-draw 0.6s var(--at) var(--ease-out) backwards;
+  }
+}
+
+@keyframes scene-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes scene-write {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes scene-wave {
+  from {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes scene-draw {
+  from {
+    stroke-dashoffset: 1;
+    stroke-opacity: 0;
+  }
 }

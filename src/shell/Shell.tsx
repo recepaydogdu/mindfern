@@ -165,7 +165,7 @@ import { lookOfNew, NEW_PAGE, readNewPage, ROWS_OPEN, readRowsOpen, SAMPLES } fr
 import { PROFILE, readProfile } from "../settings/profile";
 import { canPlay, Intro } from "../welcome/Intro";
 import { buildStart, buildSuggested } from "../welcome/startPage";
-import { Tour } from "../welcome/Tour";
+import { Meet } from "../welcome/Meet";
 import { VoiceContext } from "../voice/context";
 import { RecordingBar } from "../voice/RecordingBar";
 import { SPEECH_LANGUAGE, useVoice, voiceName } from "../voice/useVoice";
@@ -186,7 +186,7 @@ interface Props {
 
 type Overlay =
   | { name: "settings"; first?: Tab; next?: Overlay }
-  | { name: "welcome" | "tour" }
+  | { name: "welcome" | "meet" }
   | { name: "spaces"; anchor: Anchor }
   | { name: "space"; id?: string; next?: Overlay }
   | { name: "spaceDelete"; id: string }
@@ -431,18 +431,18 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       },
     );
   };
-  const finishWelcome = ({ name, topics, bringing, connecting, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
+  /** Tanıtımı atlayana, onu sonra nerede bulacağı söylenir. */
+  const sayWhereMeet = () => setToast({ text: t("meet.later"), action: { label: t("settings.show"), run: () => setOverlay({ name: "meet" }) } });
+  const finishWelcome = ({ name, topics, bringing, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
     space.putSetting(WELCOMED, true);
     if (name) space.putSetting(PROFILE, { ...readProfile(space.setting(PROFILE)), name });
     closeOverlay();
-    if (skipped) return;
+    if (skipped) return sayWhereMeet();
     const start = commands.plant(buildStart(language === "tr", shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined));
     for (const seed of buildSuggested(topics, language === "tr")) commands.plant(seed);
     openPage(start);
-    // İstenen pencereler sırayla açılır, sonda kısa tur gelir.
-    const tour: Overlay = { name: "tour" };
-    const apps: Overlay = connecting ? { name: "settings", first: "mcp", next: tour } : tour;
-    setOverlay(bringing ? { name: "import", next: apps } : apps);
+    const meet: Overlay = { name: "meet" };
+    setOverlay(bringing ? { name: "import", next: meet } : meet);
   };
   const { voice, asking: askingModel, setAsking: setAskingModel } = useVoice({
     space,
@@ -881,6 +881,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       if (side) setBeside(undefined);
       else if (page) openBeside(page.id);
     },
+    meet: () => setOverlay({ name: "meet" }),
     import: () => setOverlay({ name: "import" }),
     export: () => page && setOverlay({ name: "export", id: (inSide() ? side ?? page : page).id }),
     print: () => {
@@ -2057,6 +2058,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       )}
       {overlay?.name === "settings" && (
         <Settings
+          onMeet={run.meet}
           first={overlay.first}
           appearance={{
             mode,
@@ -2214,7 +2216,6 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             onLoginSettings: () => void system.login.settings(),
             opening: space.setting(OPENING) === "last" ? "last" : "home",
             onOpening: (opening) => space.putSetting(OPENING, opening),
-            onTour: () => setOverlay({ name: "tour" }),
             newPage: readNewPage(space.setting(NEW_PAGE)),
             onNewPage: (change) => space.putSetting(NEW_PAGE, { ...readNewPage(space.setting(NEW_PAGE)), ...change }),
             samples: space.setting(SAMPLES) !== false,
@@ -2373,7 +2374,14 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           onClose={closeOverlay}
         />
       )}
-      {overlay?.name === "tour" && <Tour buddy={look.buddy} onClose={closeOverlay} />}
+      {overlay?.name === "meet" && (
+        <Meet
+          onClose={(finished) => {
+            closeOverlay();
+            if (!finished) sayWhereMeet();
+          }}
+        />
+      )}
       {intro && <Intro onDone={endIntro} />}
       <MissedCard list={reminders.missed.filter(({ row }) => space.isLive(row.id))} language={language} onAnswer={reminders.answer} onClose={reminders.clearMissed} />
       <ApprovalCard gate={gate} />

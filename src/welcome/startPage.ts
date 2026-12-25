@@ -2,11 +2,11 @@ import type { Seed } from "../templates/seed";
 import { Kit } from "../templates/kit";
 import { buildTemplate, LIBRARY, type Shelf } from "../templates/library";
 
-/** İlk açılışta kurulan "Buradan başla" sayfası. `search` arama kısayolunun yazılışıdır. */
+/** İlk açılışta kurulan "Buradan başla" sayfası; kutuları bekleyen iş sayılmaz. `search` arama kısayolunun yazılışıdır. */
 export function buildStart(turkish: boolean, search: string | undefined, now = new Date()): Seed {
   const kit = new Kit(turkish, now);
   const { say, h, p, todo, li, tip, fold } = kit;
-  const root = kit.add({ kind: "page", title: say("Buradan başla", "Start here"), icon: { name: "compass", color: "green" } });
+  const root = kit.add({ kind: "page", title: say("Buradan başla", "Start here"), icon: { name: "compass", color: "green" }, style: { uncounted: true } });
   return kit.finish(root, [
     p(say("Bu sayfa senin; istediğin gibi değiştir ya da sil. Denedikçe kutuları işaretle.", "This page is yours, so change it or delete it. Tick the boxes as you go.")),
     h(say("Birkaç küçük deneme", "A few small things to try")),

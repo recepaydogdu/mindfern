@@ -17,6 +17,8 @@ import type { system } from "../src/shell/system";
 import type { Json, Page } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 import { SHELVES } from "../src/templates/library";
+import { isCounted } from "../src/home/agenda";
+import { SCENES } from "../src/welcome/scenes";
 import { buildSuggested } from "../src/welcome/startPage";
 import { readAccess } from "../src/mcp/access";
 import type { AppLink } from "../src/shell/system";
@@ -98,8 +100,8 @@ describe("çeviri", () => {
       };
       visit(parseAst(readFileSync(`src/${file}`, "utf8"), { lang: "tsx" }));
     }
-    // Adres ve formül örnekleri, uygulamanın adı ve harf örneği her dilde aynıdır.
-    expect(found.filter((text) => !/: (https:|\\|Mindfern$|Aa$)/.test(text))).toEqual([]);
+    // Adres ve formül örnekleri, uygulamaların adı ve harf örneği her dilde aynıdır.
+    expect(found.filter((text) => !/: (https:|\\|Mindfern$|Claude$|ChatGPT$|Aa$)/.test(text))).toEqual([]);
   });
 });
 
@@ -165,33 +167,34 @@ describe("kabukta", () => {
     });
   const dialog = () => document.body.querySelector("dialog[open]");
 
-  it("ilk açılış: ad, konu, görünüm, yer; sonunda sayfalar kurulur ve tanıtım gezilir", async () => {
+  const press = (key: string) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+
+  it("ilk açılış: ad ve konu, görünüm, yer; sonunda sayfalar kurulur ve sahneler gezilir", async () => {
     await open({ look: { intro: false } });
     expect(dialog()?.className).toContain("welcome");
     await type(dialog()!.querySelector("input")!, "  Deniz ");
-    await click("Devam");
     await click("İş");
     await click("Okul");
     expect(dialog()!.textContent).toContain("Hazırlanacaklar");
     await click("Devam");
-    expect(dialog()!.textContent).toContain("Notlarımı getireceğim");
-    await click("Devam");
-    expect(dialog()!.textContent).toContain("ChatGPT");
-    await click("Devam");
     await click("Büyük");
     expect(document.documentElement.dataset.size).toBe("large");
-    for (let i = 0; i < 3; i++) await click("Geri");
+    await click("Geri");
     expect((find("İş") as HTMLInputElement).checked).toBe(true);
-    for (let i = 0; i < 4; i++) await click("Devam");
+    for (let i = 0; i < 2; i++) await click("Devam");
     expect(dialog()!.textContent).toContain("Bu bilgisayarda");
     await click("Başla");
     expect(space.setting("welcomed")).toBe(true);
     expect(space.setting("profile")).toEqual({ name: "Deniz" });
     expect(space.children(null)[0]!.title).toBe("Buradan başla");
     expect(space.children(null)).toHaveLength(3);
-    for (let i = 0; i < 4; i++) await click("Devam");
-    await click("Bitti");
+    // Başlangıç sayfasının kutuları bekleyen iş sayılmaz.
+    expect(isCounted(space.children(null)[0])).toBe(false);
+    for (let i = 0; i < SCENES.length - 1; i++) await click("Devam");
+    expect(dialog()!.textContent).toContain("Hazırsın");
+    await click("Başla");
     expect(dialog()).toBeNull();
+    expect(document.body.textContent).not.toContain("Tanıtımı sonra");
     expect(document.querySelector<HTMLTextAreaElement>("main textarea")?.value).toBe("Buradan başla");
   });
 
@@ -199,15 +202,51 @@ describe("kabukta", () => {
     await open({ look: { intro: false } });
     for (let i = 0; i < 2; i++) await click("Devam");
     await click("Notlarımı getireceğim");
-    await click("Devam");
-    await click("Bağlayacağım");
-    for (let i = 0; i < 2; i++) await click("Devam");
     await click("Başla");
     expect(dialog()!.textContent).toContain("Obsidian");
     await click("Kapat");
-    expect(dialog()!.textContent).toContain("Notlara erişim");
-    await click("Kapat");
-    expect(dialog()?.textContent).toContain("Devam");
+    expect(dialog()?.className).toContain("meet");
+  });
+
+  it("atlayana tanıtımın yeri söylenir", async () => {
+    await open({ look: { intro: false } });
+    await click("Atla");
+    expect(space.livePages()).toHaveLength(0);
+    expect(dialog()).toBeNull();
+    await click("Göster");
+    expect(dialog()?.className).toContain("meet");
+    await click("Atla");
+    expect(document.body.textContent).toContain("Tanıtımı sonra Ayarlar'dan açabilirsin");
+  });
+
+  it("tanıtım Ayarlar'dan yeniden açılır, klavyeyle gezilir ve hiçbir şey yazmaz", async () => {
+    await open();
+    const written = vi.spyOn(space, "putPages");
+    const set = vi.spyOn(space, "putSetting");
+    await click("Ayarlar");
+    await click("Mindfern'i tanı");
+    const title = () => dialog()!.querySelector("h2")!.textContent;
+    const [first, second, third] = SCENES.map((scene) => messages.tr[`meet.${scene}`]);
+    expect(title()).toBe(first);
+    await press("ArrowRight");
+    await press("ArrowRight");
+    expect(title()).toBe(third);
+    await press("ArrowLeft");
+    expect(title()).toBe(second);
+    await click(`${SCENES.length}. ${messages.tr["meet.ready"]}`);
+    expect(title()).toBe("Hazırsın");
+    await press("ArrowRight");
+    expect(title()).toBe("Hazırsın");
+    await click("Başla");
+    expect(dialog()).toBeNull();
+    expect(space.livePages()).toHaveLength(0);
+    expect(written).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("Yardım menüsünde tanıtım vardır", async () => {
+    await open();
+    expect(fake.setMenu.mock.lastCall![0].at(-1)!.title).toBe("Yardım");
   });
 
   describe("bağlı uygulamalar", () => {

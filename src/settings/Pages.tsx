@@ -17,7 +17,7 @@ export const PAGES_KEYS: MessageKey[] = [
   "settings.language", "settings.clock", "settings.week",
   "settings.newPage.font", "settings.newPage.wide", "settings.newPage.cover", "settings.samples", "settings.template.page", "settings.template.daily", "settings.daily", "settings.rows",
   "settings.spellcheck", "settings.wordCount",
-  "settings.login", "settings.opening", "settings.trash", "settings.tour",
+  "settings.login", "settings.opening", "settings.trash",
   "settings.sidebarView",
   ...SIDEBAR_PARTS.map((part) => `settings.sidebar.${part}` as const),
 ];
@@ -33,7 +33,6 @@ export interface PagesProps {
   onLoginSettings: () => void;
   opening: "home" | "last";
   onOpening: (opening: "home" | "last") => void;
-  onTour: () => void;
   newPage: NewPage;
   onNewPage: (change: Partial<NewPage>) => void;
   /** "+" örnek isteyip istemediğini sorsun mu? */
@@ -154,13 +153,6 @@ export function Pages(props: PagesProps) {
         </SettingRow>
         <SettingRow label={t("settings.opening")} help={t("settings.opening.help")}>
           {(id) => <Segments labelId={id} value={props.opening} options={(["home", "last"] as const).map((value) => ({ value, label: t(`settings.opening.${value}`) }))} onChange={props.onOpening} />}
-        </SettingRow>
-        <SettingRow label={t("settings.tour")}>
-          {(id) => (
-            <button type="button" className="button" aria-describedby={id} onClick={props.onTour}>
-              {t("settings.show")}
-            </button>
-          )}
         </SettingRow>
         <SettingRow label={t("settings.trash")} help={t("settings.trash.help")}>
           {(id) => (

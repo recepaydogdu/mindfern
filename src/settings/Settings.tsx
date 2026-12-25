@@ -1,4 +1,4 @@
-import { Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, Plant, PlugsConnected, User, X } from "@phosphor-icons/react";
+import { Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, Plant, PlayCircle, PlugsConnected, User, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useEffect, useRef, useState, Fragment } from "react";
 import packageInfo from "../../package.json";
@@ -57,10 +57,12 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   assistant: AssistantSettingsProps;
   mcp: ConnectedAppsProps;
   profile: ComponentProps<typeof ProfileSettings>;
+  /** "Mindfern'i tanı" sahnelerini açar. */
+  onMeet: () => void;
   onClose: () => void;
 }
 
-export function Settings({ first = "appearance", spaces, appearance, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, profile, onClose, ...shortcutProps }: Props) {
+export function Settings({ first = "appearance", spaces, appearance, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, profile, onMeet, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>(first);
   const [query, setQuery] = useState("");
@@ -139,6 +141,10 @@ export function Settings({ first = "appearance", spaces, appearance, pages, back
           })}
           {tabs.length === 0 && <p role="status">{t("menu.noResults")}</p>}
         </nav>
+        <button type="button" className="row icon-row settings-meet" onClick={onMeet}>
+          <PlayCircle aria-hidden />
+          {t("meet.label")}
+        </button>
         <footer>
           {t("settings.version", { version: packageInfo.version })}
           <button type="button" onClick={() => setLicenses(true)}>

@@ -13,7 +13,7 @@ import { Layer } from "../ui/Layer";
 import { Buddy } from "./Buddy";
 import { suggested } from "./startPage";
 
-const STEPS = ["name", "topics", "bring", "apps", "look", "place"] as const;
+const STEPS = ["name", "look", "place"] as const;
 const MODES: ModeChoice[] = ["system", "light", "dark"];
 
 interface Props {
@@ -24,22 +24,21 @@ interface Props {
   onLook: (change: Partial<Look>) => void;
   onMode: (mode: ModeChoice) => void;
   /** Son adım bitti ya da ilk açılış atlandı. */
-  onDone: (answers: { name: string; topics: Shelf[]; bringing: boolean; connecting: boolean; skipped: boolean }) => void;
+  onDone: (answers: { name: string; topics: Shelf[]; bringing: boolean; skipped: boolean }) => void;
 }
 
-/** İlk açılış: ad, konular, görünüm ve notların yeri. Her adım atlanabilir. */
+/** İlk açılış: ad ve konular, görünüm, notların yeri. Uygulamayı ardından gelen `Meet` anlatır. */
 export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDone }: Props) {
   const t = useTranslate();
   const [at, setAt] = useState(0);
   const [name, setName] = useState("");
   const [topics, setTopics] = useState<Shelf[]>([]);
   const [bringing, setBringing] = useState(false);
-  const [connecting, setConnecting] = useState(false);
   const step = STEPS[at]!;
   const form = useRef<HTMLFormElement>(null);
   // Yeni adım klavyeyle ve ekran okuyucuyla başından başlar.
   useEffect(() => form.current!.querySelector<HTMLElement>("input.field, h2")!.focus(), [at]);
-  const done = (skipped: boolean) => onDone({ name: name.trim(), topics, bringing, connecting, skipped });
+  const done = (skipped: boolean) => onDone({ name: name.trim(), topics, bringing, skipped });
   const next = () => (at < STEPS.length - 1 ? setAt(at + 1) : done(false));
   const templates = suggested(topics).map((template) => template.name[language === "tr" ? 0 : 1]);
   return (
@@ -62,10 +61,11 @@ export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDon
           {step === "name" && look.buddy && <Buddy className="welcome-buddy" />}
           <h2 id="welcome-title" tabIndex={-1}>{t(`welcome.${step}`)}</h2>
           <p className="hint">{t(`welcome.${step}.help`)}</p>
-          {step === "name" && <input className="field" data-autofocus aria-labelledby="welcome-title" maxLength={60} placeholder={t("welcome.name.example")} value={name} onChange={({ target }) => setName(target.value)} />}
-          {step === "topics" && (
+          {step === "name" && (
             <>
-              <div className="welcome-topics" role="group" aria-labelledby="welcome-title">
+              <input className="field" data-autofocus aria-labelledby="welcome-title" maxLength={60} placeholder={t("welcome.name.example")} value={name} onChange={({ target }) => setName(target.value)} />
+              <h3 id="welcome-topics">{t("welcome.topics")}</h3>
+              <div className="welcome-topics" role="group" aria-labelledby="welcome-topics">
                 {SHELVES.map((topic) => (
                   <label key={topic}>
                     <input type="checkbox" checked={topics.includes(topic)} onChange={({ target }) => setTopics(SHELVES.filter((other) => (other === topic ? target.checked : topics.includes(other))))} />
@@ -76,18 +76,6 @@ export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDon
               <p className="hint" role="status">
                 {templates.length ? t("welcome.templates", { names: new Intl.ListFormat(language).format(templates) }) : t("welcome.noTemplates")}
               </p>
-            </>
-          )}
-          {step === "bring" && (
-            <>
-              <Segments labelId="welcome-title" value={bringing ? "yes" : "no"} options={(["no", "yes"] as const).map((value) => ({ value, label: t(`welcome.bring.${value}`) }))} onChange={(value) => setBringing(value === "yes")} />
-              <p className="hint" role="status">{t(bringing ? "welcome.bring.next" : "welcome.bring.later")}</p>
-            </>
-          )}
-          {step === "apps" && (
-            <>
-              <Segments labelId="welcome-title" value={connecting ? "yes" : "no"} options={(["no", "yes"] as const).map((value) => ({ value, label: t(`welcome.apps.${value}`) }))} onChange={(value) => setConnecting(value === "yes")} />
-              <p className="hint" role="status">{t(connecting ? "welcome.apps.next" : "welcome.apps.later")}</p>
             </>
           )}
           {step === "look" && (
@@ -110,13 +98,19 @@ export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDon
             </>
           )}
           {step === "place" && (
-            <p className="welcome-place">
-              <HardDrives aria-hidden />
-              <span>
-                <strong>{t("welcome.here")}</strong>
-                {t("welcome.here.help")}
-              </span>
-            </p>
+            <>
+              <p className="welcome-place">
+                <HardDrives aria-hidden />
+                <span>
+                  <strong>{t("welcome.here")}</strong>
+                  {t("welcome.here.help")}
+                </span>
+              </p>
+              <h3 id="welcome-bring">{t("welcome.bring")}</h3>
+              <p className="hint">{t("welcome.bring.help")}</p>
+              <Segments labelId="welcome-bring" value={bringing ? "yes" : "no"} options={(["no", "yes"] as const).map((value) => ({ value, label: t(`welcome.bring.${value}`) }))} onChange={(value) => setBringing(value === "yes")} />
+              <p className="hint" role="status">{t(bringing ? "welcome.bring.next" : "welcome.bring.later")}</p>
+            </>
           )}
         </div>
         <footer>
