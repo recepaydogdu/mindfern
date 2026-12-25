@@ -1,71 +1,209 @@
-<p align="center"><img src="logo/mindfern-ikon.png" width="112" alt="Mindfern simgesi"></p>
+<p align="right"><b>Türkçe</b> · <a href="README.en.md">English</a></p>
 
-# Mindfern
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/kapak-tr-dark.webp"><img src="docs/gorseller/kapak-tr-light.webp" alt="Mindfern: notların kendi Mac’inde durur" width="100%"></picture></h1>
 
-Notların kendi bilgisayarında durduğu bir not uygulaması. Hesap ve internet gerekmez.
+Yazılarını, tablolarını, çizimlerini ve ses kayıtlarını kendi Mac'inde tutan, ücretsiz ve açık kaynaklı bir not uygulaması. Hesap açman gerekmez, not yazmak için internet de gerekmez.
 
-**Durum:** yapım aşamasında. İç içe sayfalar, simgeler, kapaklar, çöp kutusu, iki ayrı görünüm (Herbaryum ve Gölgelik), açığı ve koyusu olan altı renk takımı, her sayfaya ayrı kâğıt, ağaç ya da liste olan kenar çubuğu, değiştirilebilir kısayollar ve metin editörü (başlık, liste, yapılacak, açılır liste, alıntı, tablo, sütun, vurgu kutusu, formül, renkli kod, eşzamanlı blok, resim, video, ses, dosya, gömme, yer imi, sayfa bağlantıları, sayfada bul), veritabanı (tablo, pano, takvim, liste, galeri, zaman çizelgesi, grafik, form; süzgeç, sıralama, gruplama, ilişki, özet, formül, alt görev, tekrar eden iş, satır şablonu, CSV ve Excel), düğme bloğu, beyaz tahta (not, kutu, ok, kalem, resim, sayfa kartı, hizalama, kendiliğinden dizme, PNG), hesap tablosu (62 işlev, Türkçe ve İngilizce adlar, doldurma, biçimler, sıralama, sekmeler), el yazısı (dört kalem, silgi, kement, cetvel, dört kâğıt), şablonlar (100 hazır, kendi şablonların, dosyayla paylaşma), sunum ve okuma ekranı, çalışma kartları ve sınav, odak sayacı, sekmeler, iki sayfayı yan yana açma, odak kipi, kenar notları, geri bağlantılar, sayfa haritası, ana sayfa (bekleyen işler, yaklaşanlar, günü planlama, haftalık özet), günlük sayfa, hatırlatmalar (uygulama kapalıyken de gelir), günlük özetler, .ics takvimlerine abone olma, sesli not (kayıt, dalga, hız, saniyeye bağlı not) ve internetsiz yazıya çevirme, Claude, Claude Code, ChatGPT/Codex ve başka uygulamalara yerel bağlantı (MCP; izinler, onay kartı, geri alma), bilgisayarda çalışan yapay zekâ asistanı (sohbet, yeniden yazma, asistanla dolan sütun, soru kartları, zamanlı görevler, eklentiler; istenirse Groq ve benzeri dokuz hizmetten biri kendi API anahtarınla), anlamca arama, her yerden açılan ve "yarın 15:00" gibi yazıları anlayan hızlı not, bütün sayfalarda arama, sayfa geçmişi, günlük yedek, Markdown, Notion, Obsidian, Evernote, Word, Excel, PowerPoint, HTML ve CSV dosyalarından not getirme, PDF, Word, PowerPoint, Excel, Markdown, web sayfası ve web sitesi olarak dışa aktarma, yazdırma, iki yönlü Markdown klasörü, ilk açılış ve kısa tanıtım, Türkçe ve İngilizce arayüz (yeniden açmadan değişir), saat ve hafta seçimi, ayarlarda arama, notları başka klasöre taşıma ve uygulama içinden güncelleme çalışıyor.
+<p align="center">
+  <a href="https://github.com/recepaydogdu/mindfern/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/indir-tr-dark.webp"><img src="docs/gorseller/indir-tr-light.webp" alt="Mindfern’i indir" width="300"></picture></a>
+  <br>
+  <sub>macOS 14 ve üstü · Apple Silicon · ücretsiz · MIT lisansı</sub>
+</p>
 
-## Hedeflenenler
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/tanitim-tr-dark.gif"><img src="docs/gorseller/tanitim-tr-light.gif" alt="Kısa tanıtım: ana sayfaya “yarın 15:00 sergi toplantısı” yazılıyor ve toplantı Yaklaşanlar listesine ekleniyor. Sonra eğrelti kayıtları panosu açılıyor, ayarlardan Gölgelik görünümü seçiliyor ve aynı pano yeni görünümle beliriyor." width="100%"></picture>
+</p>
 
-- Bloklarla yazılan, iç içe sayfalar
-- Veritabanı, beyaz tahta, hesap tablosu ve el yazısı
-- Türkçe harfleri tanıyan arama
+<p align="center"><sub>Defne de Yosunlu Vadi de uydurma. Notlar örnek, ekranlar uygulamanın kendisi.</sub></p>
 
-## Kurma
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-1-dark.svg"><img src="docs/gorseller/filiz-1-light.svg" alt="" width="48"></picture>
 
-[Yayın sayfasından](https://github.com/recepaydogdu/mindfern/releases/latest) `.dmg` dosyasını indir, Mindfern'i Uygulamalar klasörüne sürükle. Uygulama Apple'ın ücretli geliştirici üyeliğiyle onaylanmadığı için macOS ilk açılışta durdurur: Sistem Ayarları > Gizlilik ve Güvenlik bölümünde "Yine de Aç"a bas.
+## Neler yapabilirsin?
+
+### Yaz
+
+Boş bir sayfayla başla. İçine ne gerekiyorsa ekle, altına yeni sayfalar aç.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/editor-tr-dark.webp"><img src="docs/gorseller/editor-tr-light.webp" alt="Vadi defteri sayfası: eğrelti çizimli kapak, başlık, işaretlenmiş ve bekleyen işler, yeşil not kutusu ve tablo. Solda sayfa ağacı." width="100%"></picture>
+</p>
+
+- Başlık, yapılacak, tablo, sütun, formül, renkli kod, resim, video, ses ve dosya
+- Sayfa bağlantıları, geri bağlantılar ve sayfa haritası
+- Kenar notları, sayfa geçmişi, sekmeler, iki sayfayı yan yana açma
+- Bütün sayfalarda, Türkçe harfleri tanıyan arama
+
+### Düzenle
+
+Aynı kayıtlara tablo, pano, takvim, zaman çizelgesi, liste, galeri ya da grafik olarak bak; formla yenilerini ekle.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/veritabani-tr-dark.webp"><img src="docs/gorseller/veritabani-tr-light.webp" alt="Eğrelti kayıtları veritabanı pano görünümünde: Aranıyor, Çiziliyor ve Kaydedildi sütunlarında çizimli kartlar." width="100%"></picture>
+</p>
+
+- Süzgeç, sıralama, gruplama, ilişki, formül ve tekrar eden işler
+- Hesap tablosu: Türkçe ve İngilizce adlarıyla 62 işlev
+- İş, okul ya da bir proje için ayrı çalışma alanları
+
+### Çiz
+
+Düşünceyi beyaz tahtaya yay ya da kalemle, elle yaz.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/tahta-tr-dark.webp"><img src="docs/gorseller/tahta-tr-light.webp" alt="Beyaz tahta: ortada “Eğrelti duvarı”, çevresinde oklarla bağlanmış renkli notlar ve bir sayfa kartı." width="400"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/elyazisi-tr-dark.webp"><img src="docs/gorseller/elyazisi-tr-light.webp" alt="El yazısı sayfası: kalemle çizilmiş kral eğreltisi ve yanında oklu el yazısı notlar. Altta kalem, silgi, kement ve cetvel." width="400"></picture>
+</p>
+
+- Tahtada not, kutu, ok, kalem, resim ve sayfa kartı; kendiliğinden dizme
+- El yazısında dört kalem, silgi, kement, cetvel ve dört kâğıt
+- Sesli not: kaydederken o ana not düş, sonra kaydı Mac'inde yazıya çevir
+
+### Yardım al
+
+Asistan sen kurana kadar çalışmaz. Şablonlar ise ilk günden hazır.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/asistan-tr-dark.webp"><img src="docs/gorseller/asistan-tr-light.webp" alt="Asistan sohbeti: “Sergi için hangi türler eksik?” sorusuna, baktığı sayfaları göstererek yanıt veriyor." width="400"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/sablon-tr-dark.webp"><img src="docs/gorseller/sablon-tr-light.webp" alt="Şablonlar: Haftalık plan, Gezi planı, Proje sayfası ve başka çizimli kartlar; üstte arama ve konu düğmeleri." width="400"></picture>
+</p>
+
+- Bilgisayarında çalışan bir modelle ya da kendi API anahtarınla sohbet, yeniden yazma ve özet
+- Aynı sözcükler geçmese de yakın sayfaları bulan arama
+- Claude, ChatGPT/Codex ve başka uygulamaları notlarına bağlama (MCP); neye izin vereceğini sen seçersin
+- 100 hazır şablon; kendi şablonunu da yapabilirsin
+
+<details>
+<summary><b>Dahası: gününü planla, çalış, sun, notlarını taşı</b></summary>
+
+<br>
+
+#### Gününü planla
+
+- Ana sayfada bekleyen işler, yaklaşanlar ve haftalık özet
+- "Yarın 15:00" gibi yazıları anlayan, her yerden açılan hızlı not
+- macOS bildirimlerine izin verirsen uygulama kapalıyken de gelen hatırlatmalar
+- Başka takvimleri .ics adresiyle görme
+
+#### Çalış ve sun
+
+- Notlarından çalışma kartları ve sınav
+- Odak sayacı ve odak kipi
+- Sayfayı slaytlara çevirme, okuma ekranı
+
+#### Notlarını getir, istediğinde götür
+
+- Getir: Notion, Obsidian, Evernote, Word, Excel, PowerPoint, Markdown, HTML ve CSV
+- Götür: PDF, Word, PowerPoint, Excel, CSV, Markdown, web sayfası ve web sitesi
+- Klasör aynası: notlarının Markdown kopyası seçtiğin klasörde durur, oradaki değişiklikler Mindfern'e gelir
+
+#### Kendine göre ayarla
+
+- Sayfaya özel kâğıt, değiştirilebilir kısayollar, ağaç ya da liste olan kenar çubuğu
+- Türkçe ve İngilizce arayüz
+
+</details>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-2-dark.svg"><img src="docs/gorseller/filiz-2-light.svg" alt="" width="48"></picture>
+
+## Üç görünüm, açık ve koyu
+
+**Herbaryum** bir bitki defteri gibidir: kitap yazısı, ince çizgiler. **Gölgelik** geniş renk yüzeyleri ve yuvarlak, kalın yazı kullanır. **Ferah** yumuşak zeminde açık bir kâğıt, düz yazı ve bol boşluktur. Altı renk takımının her birinin açığı ve koyusu var.
+
+<p align="center">
+  <img src="docs/gorseller/ana-tr-light.webp" alt="Ana sayfa, Herbaryum, açık: büyük tarih, bekleyen işler, yaklaşanlar ve sağda yılın eğreltisi." width="400">
+  <img src="docs/gorseller/ana-tr-dark.webp" alt="Ana sayfa, Herbaryum, koyu." width="400">
+  <img src="docs/gorseller/golgelik-tr-light.webp" alt="Eğrelti kayıtları, Gölgelik, açık: koyu yeşil kenar çubuğu, kıvrık filizli açık yeşil üst alan ve yuvarlak kartlar." width="400">
+  <img src="docs/gorseller/golgelik-tr-dark.webp" alt="Eğrelti kayıtları, Gölgelik, koyu." width="400">
+  <img src="docs/gorseller/ana-ferah-tr-light.webp" alt="Ana sayfa, Ferah, açık: soluk yeşil zeminde yuvarlak köşeli açık bir kâğıt." width="400">
+  <img src="docs/gorseller/ana-ferah-tr-dark.webp" alt="Ana sayfa, Ferah, koyu." width="400">
+</p>
+
+Herbaryum ve Ferah'ın ana sayfasındaki eğrelti yıl boyunca uzar: her yaprak bir hafta, yaprağın boyu o hafta ne kadar yazdığın.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-3-dark.svg"><img src="docs/gorseller/filiz-3-light.svg" alt="" width="48"></picture>
+
+## Gizlilik
+
+Mindfern'in bir sunucusu, hesabı ya da kullanım ölçümü yoktur. Notların Mac'inde, şu klasörde durur:
+
+```
+~/Library/Application Support/app.mindfern.desktop
+```
+
+- Klasörü **Ayarlar > Depolama** bölümünden başka yere taşıyabilirsin.
+- Mindfern notlarını ayrıca şifrelemez; diskini macOS'in FileVault özelliğiyle koruyabilirsin.
+- Günde bir kez yedek alır, son 14 yedeği saklar. Yedekler aynı diskte olduğu için ara sıra **Her şeyi dışa aktar** ile başka bir yere de kopya al.
+- Ses kayıtların ve yazıya çevirme bilgisayarında kalır. API anahtarların macOS Anahtar Zinciri'nde saklanır.
+
+**İnternete ne zaman bağlanır?** Kendiliğinden yalnız yeni sürüm var mı diye GitHub'a sorar; bunu **Ayarlar > Güncellemeler** bölümünden kapatabilirsin. Kalan bağlantıların hepsi senin kurduğun ya da başlattığın şeylerdir; takvimler ve zamanlanmış asistan işleri, sen kurduktan sonra kendiliğinden çalışır.
+
+<details>
+<summary><b>Bütün bağlantılar tek tek</b></summary>
+
+<br>
+
+| Ne zaman | Nereye | Ne gider |
+|---|---|---|
+| Güncelleme denetimi: açılışta ve günde bir kez. **Baştan açık** | GitHub | Son sürüm sorulur, notların gitmez |
+| Model indirme: yazıya çevirme, yerel asistan ya da anlamca arama için, bir kez | Hugging Face | Yalnız indirme isteği |
+| Takvim aboneliği: sen ekledikten sonra düzenli yenilenir | Takvimin adresi | Yalnız okuma isteği |
+| Yer imi ya da adresten kapak resmi eklerken | Yazdığın site ve önizleme resminin adresi | Yalnız sayfa ya da resim isteği |
+| Gömülü video, müzik, harita ya da belge: **Yükle**'ye basınca | YouTube, Vimeo, Spotify, Figma ya da Google | Oynatıcı o sitenin kurallarıyla çalışır |
+| İnternetteki bir asistan hizmetini kendi anahtarınla seçersen | Seçtiğin hizmet | **Soruların ve asistanın okuduğu notlar.** Zamanlanmış iş ya da İkinci beyin kurduysan bunlar kendiliğinden de gider |
+| Asistana eklenti bağlarsan | Eklediğin hizmet | **Asistanın o araca yazdıkları** |
+
+Claude ya da ChatGPT gibi bir uygulamayı bağlarsan, o uygulama okuduğu notları kendi hizmetine gönderir. Bu erişim baştan kapalıdır. Açtığında uygulama notlarını okuyabilir ama her değişiklik için sana sorar; izinleri değiştirebilirsin.
+
+</details>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-4-dark.svg"><img src="docs/gorseller/filiz-4-light.svg" alt="" width="48"></picture>
+
+## Kurulum
+
+1. [Yayın sayfasından](https://github.com/recepaydogdu/mindfern/releases/latest) `.dmg` ile biten dosyayı indir.
+2. Dosyayı aç, Mindfern'i **Uygulamalar** klasörüne sürükle.
+3. Mindfern'i aç. macOS ilk seferde durdurur; uyarıyı kapat.
+4. **Sistem Ayarları > Gizlilik ve Güvenlik** bölümünde aşağı in, Mindfern'in yanındaki **Yine de Aç** düğmesine bas ve Mac parolanla onayla.
+
+> **Bu uyarı neden çıkıyor?** Mindfern, Apple'ın ücretli geliştirici üyeliğiyle onaylanmadı; macOS bu yüzden uygulamayı kimin yaptığını doğrulayamadığını söyler. Kodun tamamı burada, istersen [kendin derleyebilirsin](#kaynaktan-çalıştırma).
+
+Sonraki sürümleri **Ayarlar > Güncellemeler** bölümünden kurarsın.
 
 ## Kaynaktan çalıştırma
 
-macOS 14 veya üstü, Apple Silicon. Node 24, [Rust](https://rustup.rs) ve CMake gerekir.
+Apple Silicon Mac, macOS 14 veya üstü, Xcode komut satırı araçları, [Node.js](https://nodejs.org) 24.15 veya üstü, [Rust](https://rustup.rs) ve CMake gerekir.
 
 ```sh
+git clone https://github.com/recepaydogdu/mindfern.git
+cd mindfern
 npm install
-sh scripts/llama.sh  # bir kez: yerel yapay zekâ modelini çalıştıran llama.cpp'yi derler
-npm run app        # geliştirme penceresi
-npm test           # bütün testler
-npm run app:build  # Mindfern.app
+sh scripts/llama.sh   # bir kez: yerel yapay zekâyı çalıştıran llama.cpp'yi derler
+npm run app           # geliştirme penceresi
 ```
 
-## Güncellemeler
+`npm test` bütün testleri çalıştırır, `npm run app:build` ise `Mindfern.app` dosyasını hazırlar.
 
-Mindfern açılışta ve günde bir kez bu deponun yayın sayfasından yalnız son sürümü sorar; Ayarlar > Güncellemeler'den kapatılabilir. İndirme ve kurma ayrı ayrı onay ister, imzası tutmayan dosya kurulmaz. Yeni sürüm hazırlamak için sürüm adı `package.json` ve `src-tauri/Cargo.toml` içinde, yenilikler `src/updates/news.json` içinde yazılır; `npm run release` dosyaları hazırlar ama yayımlamaz. İmza anahtarları repoda durmaz, yerleri `scripts/release.mjs` başında yazar.
+<details>
+<summary><b>Hangi klasörde ne var?</b></summary>
 
-## Yapı
+<br>
 
 | Klasör | İçinde |
 |---|---|
-| `src/` | Arayüz (React, TypeScript) |
-| `src/shell/` | Pencere düzeni, kenar çubuğu, sayfa ağacı |
-| `src/editor/` | Metin editörü, menüleri ve notların saklama biçimi |
-| `src/actions/` | Menüler ve klavyeye göre uyarlanan kısayollar |
-| `src/sheet/` | Hesap tablosu ve formül motoru |
-| `src/ink/` | El yazısı: kalemler, silgi, kement, kâğıt |
-| `src/templates/` | Hazır şablonlar, galeri, şablon dosyası |
-| `src/present/` | Slaytlar ve okuma ekranı |
-| `src/study/` | Kart çıkarma, aralıklı tekrar, sınav, odak sayacı |
-| `src/home/` | Ana sayfa, hızlı not penceresi, yazıdan tarih anlama |
-| `src/reminders/` | Hatırlatmalar, özet bildirimleri, kaçanlar |
-| `src/calendar/` | Takvim aboneliği ve .ics okuyucu |
-| `src/voice/` | Ses kaydı, oynatıcı, yazıya çevirme |
-| `src/assistant/` | Uygulama içi asistan: sohbet, yeniden yazma, modeller, zamanlı görevler |
-| `src/plugs/` | Asistanın bağlandığı başka MCP sunucuları |
-| `src/mcp/` | Bağlı uygulamalar: izinler, onay kartı, araçlar |
-| `src/settings/` | Ayarlar penceresi |
-| `src/updates/` | Yeni sürümü sorma, indirme, kurma; sürüm yenilikleri |
-| `src/welcome/` | İlk açılış, tanıtım turu, açılış çizimi, filiz |
-| `src/ui/` | Ortak parçalar: menü, onay, bildirim, simge seçici |
-| `src/commands/` | Bütün değişikliklerin geçtiği komutlar ve geri alma |
-| `src/store/` | Bellekteki sayfalar ve kayıt kuyruğu |
-| `src/theme/` | İki görünüm, renk takımları, su damlası; bütün renk ve ölçüler `theme.css` içinde, Gölgelik'in farkları `canopy.css` içinde |
+| `src/` | Arayüz: React ve TypeScript |
+| `src/editor/`, `src/database/`, `src/board/`, `src/sheet/`, `src/ink/` | Editör, veritabanı, beyaz tahta, hesap tablosu, el yazısı |
+| `src/theme/` | Görünümler, renkler ve ölçüler |
 | `src/i18n/` | Türkçe ve İngilizce metinler |
-| `src-tauri/` | Uygulama çekirdeği (Rust, Tauri 2) |
-| `src-tauri/src/store/` | SQLite dosyası, ekler, arama dizini |
-| `src-tauri/examples/archive.rs` | Hız ölçümü için uydurma büyük arşiv |
-| `tests/` | Testler |
+| `src-tauri/` | Uygulama çekirdeği: Rust, Tauri 2 ve SQLite |
+| `tests/` | Arayüz testleri |
 | `licenses/` | Kullanılan parçaların lisansları |
+
+Yeni sürüm hazırlamak için sürüm adı `package.json` ve `src-tauri/Cargo.toml` içinde, yenilikler `src/updates/news.json` içinde yazılır. `npm run release` dosyaları hazırlar ama yayımlamaz; ayrıntısı `scripts/release.mjs` başındadır.
+
+</details>
 
 ## Lisans
 
-MIT, metni `LICENSE` dosyasında. Kullanılan parçaların lisansları `licenses/` klasöründe ve uygulamanın ayarlarındadır.
+[MIT](LICENSE). Kullanılan açık kaynak parçaların lisansları [`licenses/`](licenses/) klasöründe ve uygulamanın ayarlarındadır.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-5-dark.svg"><img src="docs/gorseller/filiz-5-light.svg" alt="" width="48"></picture>
