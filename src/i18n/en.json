@@ -1984,6 +1984,8 @@
   "recover.missing.body": "The folder you moved your notes to isn't there. If it's on an external drive, connect it and try again. If you start empty, the notes in that folder aren't touched.",
   "recover.full.title": "Your disk is full",
   "recover.full.body": "Your notes are still there, but opening them needs a little free space. Free some up and try again.",
+  "recover.busy.title": "Your notes are open in another Mindfern",
+  "recover.busy.body": "If two copies open the same notes at once, one can overwrite what the other wrote. Quit the other one (⌘Q), then try again.",
   "recover.here": "Start empty on this computer",
   "settings.show": "Show",
   "settings.region": "Language and region",

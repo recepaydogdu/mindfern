@@ -1,6 +1,6 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { ChatRecord, FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, Version } from "./types";
+import type { ChatRecord, FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, SpaceList, Version } from "./types";
 
 /** `base64` verilirse parça yazı değil, onun açılmış hâlidir. */
 export type TextFile = { path: string; text: string; base64?: boolean };
@@ -14,11 +14,29 @@ export type PlaceFit = "good" | "same" | "used" | "cloud" | "closed";
 
 const UPLOAD_STEP = 8 * 1024 * 1024;
 
+/** Ekrandaki notların alanı. Yazarken geri verilir; geç kalan bir kayıt başka alana gidemez. */
+let shown = "";
+const show = (snapshot: Snapshot) => {
+  shown = snapshot.space ?? "";
+  return snapshot;
+};
+
 /** Rust çekirdeğinin arayüze açtığı depolama işleri. */
 export const backend = {
-  open: () => invoke<Snapshot>("store_open"),
-  startFresh: () => invoke<Snapshot>("store_start_fresh"),
-  apply: (ops: Op[]) => invoke<void>("store_apply", { ops }),
+  open: () => invoke<Snapshot>("store_open").then(show),
+  startFresh: () => invoke<Snapshot>("store_start_fresh").then(show),
+  apply: (ops: Op[]) => invoke<void>("store_apply", { space: shown, ops }),
+  spaces: {
+    list: () => invoke<SpaceList>("space_list"),
+    add: (id: string, name: string, icon: Json) => invoke<SpaceList>("space_add", { id, name, icon }),
+    change: (id: string, change: { name?: string; icon?: Json }) => invoke<SpaceList>("space_change", { id, ...change }),
+    /** Öbür alanı açar; ardından arayüz baştan yüklenir. */
+    open: (id: string) => invoke<SpaceList>("space_open", { id }),
+    delete: (id: string) => invoke<SpaceList>("space_delete", { id }),
+    restore: (id: string) => invoke<SpaceList>("space_restore", { id }),
+    /** Kimlik verilmezse yalnız süresi dolanları kaldırır. */
+    erase: (id?: string) => invoke<SpaceList>("space_erase", { id: id ?? null }),
+  },
   content: (id: string) => invoke<Json>("page_content", { id }),
   addImage: async (image: Blob) => invoke<FileInfo>("image_add", new Uint8Array(await image.arrayBuffer())),
   fetchImage: (url: string) => invoke<FileInfo>("image_fetch", { url }),

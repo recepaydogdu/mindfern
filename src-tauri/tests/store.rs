@@ -1260,6 +1260,7 @@ fn notes_move_to_another_folder_and_back() {
     };
     let (store, gone) = place::relocate(
         &base,
+        &base,
         store,
         &to,
         &mut |done, all| steps.push((done, all)),
@@ -1287,7 +1288,7 @@ fn notes_move_to_another_folder_and_back() {
     assert_eq!(place::fit(&base, &to, &to), Fit::Same);
 
     // Geri dönüş.
-    let (store, _) = place::relocate(&base, store, &base, &mut |_, _| {}, &delete);
+    let (store, _) = place::relocate(&base, &to, store, &base, &mut |_, _| {}, &delete);
     let store = store.unwrap();
     assert_eq!(place::find(&base), base);
     assert_eq!(count(&store, "SELECT count(*) FROM pages"), 1);
@@ -1303,7 +1304,7 @@ fn a_failed_move_leaves_the_notes_in_place() {
     // Klasörün yerinde bir dosya var; kopyalama başlayamaz.
     let to = root.path().join("dosya");
     fs::write(&to, b"x").unwrap();
-    let (back, done) = place::relocate(&base, store, &to, &mut |_, _| {}, &|_| true);
+    let (back, done) = place::relocate(&base, &base, store, &to, &mut |_, _| {}, &|_| true);
     assert!(done.is_err());
     assert_eq!(count(&back.unwrap(), "SELECT count(*) FROM pages"), 0);
     assert_eq!(place::find(&base), base);

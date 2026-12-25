@@ -27,7 +27,7 @@ pub async fn mirror_save(app: AppHandle, state: Option<Value>) -> Result<()> {
 #[tauri::command]
 pub async fn mirror_target(app: AppHandle, chosen: PathBuf) -> Result<Option<PathBuf>> {
     run(app, move |_, data| {
-        if !mirror::fits(&data.dir(), &chosen) {
+        if !mirror::fits(&data.root(), &chosen) {
             return Ok(None);
         }
         mirror::target(&chosen).map(Some)

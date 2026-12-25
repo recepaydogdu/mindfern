@@ -1,0 +1,337 @@
+//! Çalışma alanları: eski notlardan geçiş, ayrılık, silme ve yarıda kesilme.
+
+use mindfern_lib::store::{
+    place,
+    spaces::{self, Spaces, BEFORE, DELETED, FOLDER, LIST, SHARED},
+    ErrorKind, Op, Store, Table,
+};
+use serde_json::{json, Map, Value};
+use std::{fs, path::Path};
+
+fn page(id: &str, title: &str) -> Vec<Op> {
+    vec![
+        Op::Put {
+            table: Table::Pages,
+            id: id.into(),
+            set: json!({ "title": title, "position": "a0", "created_at": 1, "edited_at": 1 })
+                .as_object()
+                .unwrap()
+                .clone(),
+        },
+        Op::Content {
+            id: id.into(),
+            content: json!([{ "text": title }]),
+            text: format!("{title} gövdesi"),
+            links: vec![],
+            tasks: vec![],
+        },
+    ]
+}
+
+fn setting(id: &str, value: Value) -> Op {
+    Op::Put {
+        table: Table::Settings,
+        id: id.into(),
+        set: Map::from_iter([("value".to_owned(), value)]),
+    }
+}
+
+fn titles(dir: &Path) -> Vec<String> {
+    let pages = Store::open(dir).unwrap().snapshot().unwrap().pages;
+    let mut titles: Vec<_> = pages
+        .iter()
+        .map(|page| page["title"].as_str().unwrap().to_owned())
+        .collect();
+    titles.sort();
+    titles
+}
+
+/// Alanlardan önceki sürümün bıraktığı klasör.
+fn old_notes(root: &Path) -> String {
+    let mut store = Store::open(root).unwrap();
+    store.apply(&page("a", "Işık")).unwrap();
+    store.apply(&page("b", "Çay")).unwrap();
+    store
+        .apply(&[
+            setting("look", json!("shade")),
+            setting("tabs", json!(["a"])),
+        ])
+        .unwrap();
+    store
+        .add_file("ek.txt", "text/plain", b"merhaba")
+        .unwrap()
+        .id
+}
+
+fn trash(path: &Path) -> bool {
+    fs::remove_dir_all(path).is_ok()
+}
+
+#[test]
+fn old_notes_become_the_first_space_after_a_full_copy() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let file = old_notes(root);
+    let spaces = Spaces::load(root).unwrap();
+    assert_eq!(spaces.list.len(), 1);
+    assert!(spaces.list[0].first);
+    // Notlar yerinden oynamaz; eski sürüm de açabilir.
+    assert_eq!(spaces.dir(root, &spaces.open).unwrap(), root);
+    assert_eq!(titles(root), ["Işık", "Çay"]);
+    let copy = root.join(BEFORE);
+    assert_eq!(titles(&copy), ["Işık", "Çay"]);
+    let store = Store::open(&copy).unwrap();
+    assert_eq!(
+        fs::read(store.file_path(&file).unwrap()).unwrap(),
+        b"merhaba"
+    );
+    assert_eq!(
+        store.content("a").unwrap(),
+        Some(json!([{ "text": "Işık" }]))
+    );
+    // İkinci açılış kopyayı da listeyi de değiştirmez.
+    let mut store = Store::open(root).unwrap();
+    store.apply(&page("c", "Yeni")).unwrap();
+    drop(store);
+    assert_eq!(Spaces::load(root).unwrap(), spaces);
+    assert_eq!(titles(&copy), ["Işık", "Çay"]);
+}
+
+#[test]
+fn a_half_made_copy_is_made_again() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    old_notes(root);
+    let part = root.join(format!("{BEFORE}.yarim"));
+    fs::create_dir_all(&part).unwrap();
+    fs::write(part.join("mindfern.db"), b"yarim").unwrap();
+    Spaces::load(root).unwrap();
+    assert!(!part.exists());
+    assert_eq!(titles(&root.join(BEFORE)), ["Işık", "Çay"]);
+}
+
+#[test]
+fn unreadable_notes_are_not_touched_by_the_change() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    fs::write(
+        root.join("mindfern.db"),
+        b"bu bir veritabani degil, uzunca bir yazi",
+    )
+    .unwrap();
+    let error = Spaces::load(root).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Corrupt);
+    assert!(!root.join(LIST).exists() && !root.join(BEFORE).exists());
+    assert_eq!(
+        fs::read(root.join("mindfern.db")).unwrap(),
+        b"bu bir veritabani degil, uzunca bir yazi"
+    );
+}
+
+#[test]
+fn an_empty_start_needs_no_copy() {
+    let root = tempfile::tempdir().unwrap();
+    Spaces::load(root.path()).unwrap();
+    assert!(root.path().join(LIST).exists() && !root.path().join(BEFORE).exists());
+}
+
+#[test]
+fn spaces_do_not_see_each_other() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    old_notes(root);
+    let mut spaces = Spaces::load(root).unwrap();
+    spaces
+        .add(root, "is", "  İş  ", json!("briefcase"))
+        .unwrap();
+    let dir = spaces.dir(root, "is").unwrap();
+    assert_eq!(spaces.list[1].name, "İş");
+    let mut store = Store::open(&dir).unwrap();
+    store.apply(&page("a", "Toplantı")).unwrap();
+    assert!(store.search("Işık").unwrap().is_empty());
+    assert_eq!(store.search("Toplantı").unwrap().len(), 1);
+    drop(store);
+    assert!(Store::open(root)
+        .unwrap()
+        .search("Toplantı")
+        .unwrap()
+        .is_empty());
+    assert_eq!(titles(&dir), ["Toplantı"]);
+    assert_eq!(titles(root), ["Işık", "Çay"]);
+
+    for (id, name) in [
+        ("is", "Aynı"),
+        ("../x", "Kaçak"),
+        ("bos", "  "),
+        ("", "Adsız"),
+    ] {
+        assert_eq!(
+            spaces.add(root, id, name, Value::Null).unwrap_err().kind,
+            ErrorKind::Invalid
+        );
+    }
+    assert!(!root.join("x").exists() && !root.join(FOLDER).join("bos").exists());
+
+    spaces.change(root, "is", Some("Okul"), None).unwrap();
+    spaces.open(root, "is").unwrap();
+    let again = Spaces::load(root).unwrap();
+    assert_eq!(again, spaces);
+    assert_eq!((&*again.open, &*again.list[1].name), ("is", "Okul"));
+    assert_eq!(again.list[1].icon, json!("briefcase"));
+}
+
+#[test]
+fn a_deleted_space_waits_and_comes_back() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    old_notes(root);
+    let mut spaces = Spaces::load(root).unwrap();
+    let first = spaces.open.clone();
+    // Tek alan ve açık alan silinemez.
+    assert!(spaces.delete(root, &first).is_err());
+    spaces.add(root, "is", "İş", Value::Null).unwrap();
+    assert!(spaces.delete(root, &first).is_err());
+    assert_eq!(titles(root), ["Işık", "Çay"]);
+
+    // İlk alan da silinip geri getirilebilir.
+    spaces.open(root, "is").unwrap();
+    spaces.delete(root, &first).unwrap();
+    assert!(!root.join("mindfern.db").exists() && !root.join("files").exists());
+    let mut spaces = Spaces::load(root).unwrap();
+    assert_eq!((spaces.list.len(), spaces.deleted.len()), (1, 1));
+    let at = spaces.deleted[0].deleted_at.unwrap();
+    let day = 24 * 60 * 60 * 1000;
+    assert!(spaces.expired(at + 29 * day).is_empty());
+    assert_eq!(spaces.expired(at + 31 * day), [first.as_str()]);
+    spaces.restore(root, &first).unwrap();
+    let spaces = Spaces::load(root).unwrap();
+    let dir = spaces.dir(root, &first).unwrap();
+    assert_eq!(titles(&dir), ["Işık", "Çay"]);
+    assert_eq!(fs::read_dir(dir.join("files")).unwrap().count(), 1);
+
+    let mut spaces = spaces;
+    spaces.delete(root, &first).unwrap();
+    assert!(spaces.erase(root, &first, &|_| false).is_err());
+    assert_eq!(spaces.deleted.len(), 1);
+    spaces.erase(root, &first, &trash).unwrap();
+    assert!(spaces.deleted.is_empty() && !root.join(DELETED).join(&first).exists());
+}
+
+#[test]
+fn an_interrupted_delete_is_finished_at_the_next_start() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    old_notes(root);
+    let mut spaces = Spaces::load(root).unwrap();
+    let first = spaces.open.clone();
+    spaces.add(root, "is", "İş", Value::Null).unwrap();
+    spaces.open(root, "is").unwrap();
+
+    // İlk alan ayrılırken: ekler gitmiş, veritabanı henüz yerinde.
+    fs::create_dir_all(root.join(FOLDER).join(&first)).unwrap();
+    fs::rename(
+        root.join("files"),
+        root.join(FOLDER).join(&first).join("files"),
+    )
+    .unwrap();
+    let spaces = Spaces::load(root).unwrap();
+    let dir = spaces.dir(root, &first).unwrap();
+    assert_ne!(dir, root);
+    assert_eq!(titles(&dir), ["Işık", "Çay"]);
+    assert_eq!(fs::read_dir(dir.join("files")).unwrap().count(), 1);
+
+    // Klasör silinenlere gitmiş, liste yazılamamış.
+    fs::create_dir_all(root.join(DELETED)).unwrap();
+    fs::rename(&dir, root.join(DELETED).join(&first)).unwrap();
+    let spaces = Spaces::load(root).unwrap();
+    assert_eq!((spaces.list.len(), spaces.deleted.len()), (1, 1));
+    // Geri gelirken de aynısı.
+    fs::rename(root.join(DELETED).join(&first), &dir).unwrap();
+    let spaces = Spaces::load(root).unwrap();
+    assert_eq!((spaces.list.len(), spaces.deleted.len()), (2, 0));
+    assert_eq!(titles(&dir), ["Işık", "Çay"]);
+}
+
+#[test]
+fn a_broken_list_is_rebuilt_from_the_folders() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    old_notes(root);
+    let mut spaces = Spaces::load(root).unwrap();
+    spaces.add(root, "is", "İş", Value::Null).unwrap();
+    fs::write(root.join(LIST), b"{ yarim").unwrap();
+    let spaces = Spaces::load(root).unwrap();
+    assert_eq!(spaces.list.len(), 2);
+    assert_eq!(
+        titles(&spaces.dir(root, &spaces.open).unwrap()),
+        ["Işık", "Çay"]
+    );
+    fs::write(root.join(LIST), br#"{"v":2,"open":"x","list":[]}"#).unwrap();
+    assert_eq!(Spaces::load(root).unwrap_err().kind, ErrorKind::TooNew);
+}
+
+#[test]
+fn shared_settings_follow_and_the_rest_stays() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    old_notes(root);
+    let mut mine = Store::open(root).unwrap().snapshot().unwrap().settings;
+    spaces::share(root, &mut mine).unwrap();
+    let kept: Map<String, Value> =
+        serde_json::from_slice(&fs::read(root.join(SHARED)).unwrap()).unwrap();
+    assert_eq!(Value::Object(kept), json!({ "look": "shade" }));
+
+    let ops = [
+        setting("mode", json!("dark")),
+        setting("pinned", json!(["b"])),
+    ];
+    spaces::keep_shared(root, &ops).unwrap();
+    let mut other = json!({ "look": "old", "tabs": ["z"] })
+        .as_object()
+        .unwrap()
+        .clone();
+    spaces::share(root, &mut other).unwrap();
+    assert_eq!(
+        Value::Object(other),
+        json!({ "look": "shade", "mode": "dark", "tabs": ["z"] })
+    );
+}
+
+#[test]
+fn only_one_mindfern_opens_the_notes() {
+    let root = tempfile::tempdir().unwrap();
+    let first = spaces::lock(root.path()).unwrap();
+    assert_eq!(spaces::lock(root.path()).unwrap_err().kind, ErrorKind::Busy);
+    drop(first);
+    spaces::lock(root.path()).unwrap();
+}
+
+#[test]
+fn every_space_moves_with_the_notes() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path().join("asil");
+    let to = root.path().join("disk/Mindfern");
+    let _lock = spaces::lock(&base).unwrap();
+    old_notes(&base);
+    let mut spaces = Spaces::load(&base).unwrap();
+    spaces.add(&base, "is", "İş", Value::Null).unwrap();
+    let dir = spaces.dir(&base, "is").unwrap();
+    let mut store = Store::open(&dir).unwrap();
+    store.apply(&page("t", "Toplantı")).unwrap();
+    let delete = |path: &Path| trash(path) || fs::remove_file(path).is_ok();
+    let (store, done) = place::relocate(&base, &base, store, &to, &mut |_, _| {}, &delete);
+    assert!(done.unwrap());
+    drop(store.unwrap());
+    assert_eq!(Spaces::load(&to).unwrap(), spaces);
+    assert_eq!(titles(&to), ["Işık", "Çay"]);
+    assert_eq!(titles(&spaces.dir(&to, "is").unwrap()), ["Toplantı"]);
+    assert!(!base.join(LIST).exists() && !base.join(FOLDER).exists());
+
+    // Asıl klasöre dönüş.
+    let store = Store::open(&spaces.dir(&to, "is").unwrap()).unwrap();
+    assert_eq!(place::fit(&base, &to, &base), place::Fit::Good);
+    let (store, done) = place::relocate(&base, &to, store, &base, &mut |_, _| {}, &delete);
+    assert!(done.unwrap());
+    assert_eq!(store.unwrap().search("Toplantı").unwrap().len(), 1);
+    assert_eq!(titles(&base), ["Işık", "Çay"]);
+}

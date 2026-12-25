@@ -1984,6 +1984,8 @@
   "recover.missing.body": "Notlarını taşıdığın klasör yerinde değil. Harici diskteyse diski takıp yeniden dene. Yeni bir yerde boş başlarsan o klasördeki notlara dokunulmaz.",
   "recover.full.title": "Diskte yer kalmamış",
   "recover.full.body": "Notların duruyor ama açmak için biraz boş yer gerekiyor. Yer açıp yeniden dene.",
+  "recover.busy.title": "Notların başka bir Mindfern'de açık",
+  "recover.busy.body": "Aynı notları iki Mindfern birlikte açarsa birinin yazdığı kaybolabilir. Öbüründen çık (⌘Q), sonra yeniden dene.",
   "recover.here": "Bu bilgisayarda boş başla",
   "settings.show": "Göster",
   "settings.region": "Dil ve bölge",

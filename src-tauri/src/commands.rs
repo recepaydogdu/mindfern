@@ -2,6 +2,7 @@
 
 use crate::store::backup::{self, Attachment, Day, Restored, TextFile};
 use crate::store::place;
+use crate::store::spaces::{self, Spaces};
 use crate::store::{
     ErrorKind, FileInfo, Hit, Mention, Op, OpenTask, RecentNote, Result, Snapshot, Store,
     StoreError, Table,
@@ -9,8 +10,9 @@ use crate::store::{
 use crate::{files, images};
 use serde_json::{Map, Value};
 use std::{
-    path::PathBuf,
-    sync::{Mutex, PoisonError, RwLock},
+    fs::File,
+    path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard, PoisonError, RwLock},
 };
 use tauri::{async_runtime::spawn_blocking, AppHandle, Manager, State};
 
@@ -19,7 +21,12 @@ pub struct Data {
     pub base: PathBuf,
     /// Notların klasörü; kullanıcı başka yere taşıdıysa asıl klasörden ayrıdır.
     pub place: RwLock<PathBuf>,
+    /// Açık alanın deposu. İkisi birden gerekince önce bu, sonra `spaces` kilitlenir.
     pub store: Mutex<Option<Store>>,
+    /// Notlar ilk açılana kadar boştur.
+    spaces: Mutex<Option<Spaces>>,
+    /// Notları bu uygulamaya ayıran dosya kilidi.
+    lock: Mutex<Option<File>>,
 }
 
 impl Data {
@@ -27,19 +34,81 @@ impl Data {
         Self {
             place: RwLock::new(place::find(&base)),
             store: Mutex::new(None),
+            spaces: Mutex::new(None),
+            lock: Mutex::new(None),
             base,
         }
     }
 
-    pub fn dir(&self) -> PathBuf {
+    /// Bütün alanların durduğu klasör.
+    pub fn root(&self) -> PathBuf {
         self.place
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
 
-    pub fn set_dir(&self, dir: PathBuf) {
+    pub fn set_root(&self, dir: PathBuf) {
         *self.place.write().unwrap_or_else(PoisonError::into_inner) = dir;
+    }
+
+    /// Açık alanın klasörü.
+    pub fn dir(&self) -> PathBuf {
+        let root = self.root();
+        self.held()
+            .as_ref()
+            .and_then(|spaces| spaces.dir(&root, &spaces.open).ok())
+            .unwrap_or(root)
+    }
+
+    pub fn space_dirs(&self) -> Vec<PathBuf> {
+        let root = self.root();
+        self.held()
+            .as_ref()
+            .map(|spaces| spaces.dirs(&root))
+            .unwrap_or_else(|| vec![root])
+    }
+
+    fn held(&self) -> MutexGuard<'_, Option<Spaces>> {
+        self.spaces.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Alan listesiyle çalışır.
+    pub fn spaces<T>(&self, work: impl FnOnce(&Path, &mut Spaces) -> Result<T>) -> Result<T> {
+        let root = self.root();
+        work(&root, self.held().as_mut().ok_or_else(closed)?)
+    }
+
+    /// Notları bu uygulamaya ayırır ve alan listesini okur.
+    fn load(&self) -> Result<()> {
+        let mut lock = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        if lock.is_none() {
+            *lock = Some(spaces::lock(&self.base)?);
+        }
+        let root = self.root();
+        place::check_present(&self.base, &root)?;
+        let mut held = self.held();
+        if held.is_none() {
+            *held = Some(Spaces::load(&root)?);
+        }
+        Ok(())
+    }
+
+    /// Açık alanın bütün hâli, ortak ayarlarla birlikte.
+    fn snapshot(&self, store: &Store) -> Result<Snapshot> {
+        let mut snapshot = store.snapshot()?;
+        self.spaces(|root, spaces| {
+            spaces::share(root, &mut snapshot.settings)?;
+            snapshot.space = spaces.open.clone();
+            Ok(snapshot)
+        })
+    }
+}
+
+fn closed() -> StoreError {
+    StoreError {
+        kind: ErrorKind::Other,
+        message: "depo açık değil".into(),
     }
 }
 
@@ -61,23 +130,23 @@ async fn run<T: Send + 'static>(
 }
 
 fn opened(store: &mut Option<Store>) -> Result<&mut Store> {
-    store.as_mut().ok_or(StoreError {
-        kind: ErrorKind::Other,
-        message: "depo açık değil".into(),
-    })
+    store.as_mut().ok_or_else(closed)
 }
 
 #[tauri::command]
 pub async fn store_open(app: AppHandle) -> Result<Snapshot> {
-    let base = app.state::<Data>().base.clone();
-    run(app, move |dir, store| {
+    let handle = app.clone();
+    run(app, move |_, store| {
+        let data = handle.state::<Data>();
         if let Some(store) = store {
-            return store.snapshot();
+            return data.snapshot(store);
         }
-        place::check_present(&base, dir)?;
+        data.load()?;
+        let dir = data.dir();
+        place::check_present(&data.root(), &dir)?;
         // Yalnız içi de okunabilen depo açık sayılır; yoksa kurtarma ekranı çalışmazdı.
-        let fresh = Store::open(dir)?;
-        let snapshot = fresh.snapshot()?;
+        let fresh = Store::open(&dir)?;
+        let snapshot = data.snapshot(&fresh)?;
         *store = Some(fresh);
         Ok(snapshot)
     })
@@ -87,27 +156,133 @@ pub async fn store_open(app: AppHandle) -> Result<Snapshot> {
 #[tauri::command]
 pub async fn store_start_fresh(app: AppHandle) -> Result<Snapshot> {
     let handle = app.clone();
-    run(app, move |dir, store| {
+    run(app, move |_, store| {
         if store.is_some() {
             return Err(StoreError::invalid("depo zaten açık"));
         }
         let data = handle.state::<Data>();
-        if place::check_present(&data.base, dir).is_err() {
+        let fresh = match data.load() {
             // Klasör yerinde değilse bozuk bir dosya da yoktur; asıl klasörde başlanır.
-            place::forget(&data.base)?;
-            data.set_dir(data.base.clone());
-            *store = Some(Store::open(&data.base)?);
-        } else {
-            *store = Some(Store::start_fresh(dir)?);
-        }
-        opened(store)?.snapshot()
+            Err(error) if error.kind == ErrorKind::Missing => {
+                place::forget(&data.base)?;
+                data.set_root(data.base.clone());
+                data.load()?;
+                Store::open(&data.dir())?
+            }
+            // Alanlara geçmeden önce bozulmuş notlar.
+            Err(error) if error.kind == ErrorKind::Corrupt => {
+                drop(Store::start_fresh(&data.root())?);
+                data.load()?;
+                Store::open(&data.dir())?
+            }
+            Err(error) => return Err(error),
+            Ok(()) => Store::start_fresh(&data.dir())?,
+        };
+        let snapshot = data.snapshot(&fresh)?;
+        *store = Some(fresh);
+        Ok(snapshot)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn store_apply(app: AppHandle, ops: Vec<Op>) -> Result<()> {
-    run(app, move |_, store| opened(store)?.apply(&ops)).await
+pub async fn store_apply(app: AppHandle, space: String, ops: Vec<Op>) -> Result<()> {
+    let handle = app.clone();
+    run(app, move |_, store| {
+        let store = opened(store)?;
+        handle.state::<Data>().spaces(|root, spaces| {
+            // Geçiş sırasında geciken bir yazı öbür alana karışmasın.
+            if spaces.open != space {
+                return Err(closed());
+            }
+            store.apply(&ops)?;
+            spaces::keep_shared(root, &ops)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn space_list(app: AppHandle) -> Result<Spaces> {
+    change_spaces(app, |_, _, _| Ok(())).await
+}
+
+/// Listeyi değiştirir ve yeni hâlini verir. Bu sırada nota yazılmaz.
+async fn change_spaces(
+    app: AppHandle,
+    work: impl FnOnce(&Path, &mut Spaces, &mut Option<Store>) -> Result<()> + Send + 'static,
+) -> Result<Spaces> {
+    let handle = app.clone();
+    run(app, move |_, store| {
+        handle.state::<Data>().spaces(|root, spaces| {
+            work(root, spaces, store)?;
+            Ok(spaces.clone())
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn space_add(app: AppHandle, id: String, name: String, icon: Value) -> Result<Spaces> {
+    change_spaces(app, move |root, spaces, _| {
+        spaces.add(root, &id, &name, icon)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn space_change(
+    app: AppHandle,
+    id: String,
+    name: Option<String>,
+    icon: Option<Value>,
+) -> Result<Spaces> {
+    change_spaces(app, move |root, spaces, _| {
+        spaces.change(root, &id, name.as_deref(), icon)
+    })
+    .await
+}
+
+/// Öbür alana geçer. O alan açılamazsa şimdiki açık kalır.
+#[tauri::command]
+pub async fn space_open(app: AppHandle, id: String) -> Result<Spaces> {
+    change_spaces(app, move |root, spaces, store| {
+        let dir = spaces.dir(root, &id)?;
+        place::check_present(root, &dir)?;
+        let fresh = Store::open(&dir)?;
+        fresh.snapshot()?;
+        spaces.open(root, &id)?;
+        *store = Some(fresh);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn space_delete(app: AppHandle, id: String) -> Result<Spaces> {
+    let handle = app.clone();
+    change_spaces(app, move |root, spaces, _| {
+        let dir = spaces.dir(root, &id)?;
+        spaces.delete(root, &id)?;
+        crate::meaning::forget(&handle.state::<Data>(), root, &dir)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn space_restore(app: AppHandle, id: String) -> Result<Spaces> {
+    change_spaces(app, move |root, spaces, _| spaces.restore(root, &id)).await
+}
+
+/// Silinmiş alanı Çöp Sepeti'ne taşır. Ad verilmezse süresi dolanların hepsini.
+#[tauri::command]
+pub async fn space_erase(app: AppHandle, id: Option<String>) -> Result<Spaces> {
+    change_spaces(app, move |root, spaces, _| {
+        let gone = id.map_or_else(|| spaces.expired(crate::store::now()), |id| vec![id]);
+        gone.iter()
+            .try_for_each(|id| spaces.erase(root, id, &crate::place::discard))
+    })
+    .await
 }
 
 #[tauri::command]

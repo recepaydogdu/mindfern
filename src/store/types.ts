@@ -35,6 +35,8 @@ export type Op =
 export interface Snapshot {
   pages: Page[];
   settings: Record<string, Json>;
+  /** Notların hangi alanın olduğu. */
+  space?: string;
 }
 
 /** Sayfanın saklanmış eski hâli. */
@@ -52,9 +54,25 @@ export interface FileInfo {
   size: number;
 }
 
-export type ErrorKind = "full" | "corrupt" | "tooNew" | "missing" | "invalid" | "other";
+/** Çalışma alanı. Her alanın notları ayrı durur. */
+export interface Space {
+  id: string;
+  /** Boşsa adı daha verilmemiş ilk alandır. */
+  name: string;
+  icon: Json;
+  first: boolean;
+  deleted_at?: number;
+}
+export interface SpaceList {
+  open: string;
+  list: Space[];
+  /** Silinip geri getirilebilen alanlar. */
+  deleted: Space[];
+}
 
-const kinds: readonly unknown[] = ["full", "corrupt", "tooNew", "missing", "invalid", "other"];
+export type ErrorKind = "full" | "corrupt" | "tooNew" | "missing" | "busy" | "invalid" | "other";
+
+const kinds: readonly unknown[] = ["full", "corrupt", "tooNew", "missing", "busy", "invalid", "other"];
 
 export function errorKind(error: unknown): ErrorKind {
   const kind = (error as { kind?: unknown } | null)?.kind;

@@ -130,7 +130,9 @@ impl Store {
     fn collect(&self) -> Result<Backup> {
         // Bütün tablolar aynı andan okunur.
         let _moment = self.db.unchecked_transaction()?;
-        let Snapshot { pages, settings } = self.snapshot()?;
+        let Snapshot {
+            pages, settings, ..
+        } = self.snapshot()?;
         let mut links: HashMap<String, Vec<String>> = HashMap::new();
         let mut query = self.db.prepare("SELECT source, target FROM links")?;
         let mut rows = query.query([])?;

@@ -1,6 +1,7 @@
 //! Notların durduğu klasör ve başka bir klasöre taşınması.
 
-use super::{digest_file, write_whole, ErrorKind, Result, Store, StoreError, DB_NAME};
+use super::{digest_file, spaces, write_whole, ErrorKind, Result, Store, StoreError, DB_NAME};
+use rusqlite::Connection;
 use serde::Serialize;
 use std::{
     fs,
@@ -11,7 +12,14 @@ use std::{
 const POINTER: &str = "konum.txt";
 const FOLDER: &str = "Mindfern";
 /// Taşınan her şey. Bunların dışındaki dosyalara dokunulmaz.
-const KEPT: [&str; 3] = ["files", "backups", "calendars"];
+const KEPT: [&str; 6] = [
+    "files",
+    "backups",
+    "calendars",
+    spaces::FOLDER,
+    spaces::DELETED,
+    spaces::BEFORE,
+];
 
 /// Seçilen klasörün uygunluğu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -47,7 +55,7 @@ pub fn find(base: &Path) -> PathBuf {
 
 /// Seçilen klasör yerinde değilse (disk takılı olmayabilir) boş bir depo açılmasın.
 pub fn check_present(base: &Path, dir: &Path) -> Result<()> {
-    if dir == base || dir.join(DB_NAME).exists() {
+    if dir == base || dir.join(DB_NAME).exists() || dir.join(spaces::LIST).exists() {
         return Ok(());
     }
     Err(StoreError {
@@ -98,7 +106,9 @@ pub fn fit(base: &Path, now: &Path, to: &Path) -> Fit {
     // Asıl klasörde başka dosyalar durabilir; notların yeri boş olmalı.
     let taken = |path: &Path| fs::read_dir(path).is_ok_and(|mut found| found.any(|_| true));
     let used = if to == base {
-        to.join(DB_NAME).exists() || KEPT.iter().any(|name| taken(&to.join(name)))
+        to.join(DB_NAME).exists()
+            || to.join(spaces::LIST).exists()
+            || KEPT.iter().any(|name| taken(&to.join(name)))
     } else {
         to.starts_with(now) || taken(to)
     };
@@ -138,6 +148,8 @@ fn owned(dir: &Path) -> Result<Vec<PathBuf>> {
         if name.starts_with(DB_NAME)
             || name.starts_with("mindfern-okunamayan-")
             || name == super::mirror::STATE
+            || name == spaces::LIST
+            || name == spaces::SHARED
             || KEPT.contains(&name.as_str())
         {
             found.push(entry.path());
@@ -146,7 +158,30 @@ fn owned(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-pub fn sizes(dir: &Path) -> Result<Sizes> {
+pub fn sizes(root: &Path) -> Result<Sizes> {
+    let mut all = Sizes::default();
+    for dir in space_dirs(root) {
+        let one = space_sizes(&dir)?;
+        all.database += one.database;
+        all.files += one.files;
+        all.file_count += one.file_count;
+        all.backups += one.backups;
+    }
+    Ok(all)
+}
+
+/// Açık, kapalı ve silinmiş bütün alanların klasörleri.
+fn space_dirs(root: &Path) -> Vec<PathBuf> {
+    let mut found = vec![root.to_owned()];
+    for name in [spaces::FOLDER, spaces::DELETED] {
+        if let Ok(entries) = fs::read_dir(root.join(name)) {
+            found.extend(entries.flatten().map(|entry| entry.path()));
+        }
+    }
+    found
+}
+
+fn space_sizes(dir: &Path) -> Result<Sizes> {
     let measure = |name: &str| -> Result<(u64, u64)> {
         let mut found = Vec::new();
         if dir.join(name).is_dir() {
@@ -171,16 +206,23 @@ pub fn sizes(dir: &Path) -> Result<Sizes> {
 
 /// Notları kopyalar, kopyayı denetler ve ancak ondan sonra yeni yere geçer.
 /// Hep açık kalan depoyu, yanında da işin sonucunu verir.
+/// `from` notların şu anki klasörüdür; açık alanınki onun içinde olabilir.
 /// Eski klasördekiler `discard` ile kaldırılır; kaldırılamazsa yerinde kalır ve `false` döner.
 /// Bir şey ters giderse eski klasör olduğu gibi durur.
 pub fn relocate(
     base: &Path,
+    from: &Path,
     old: Store,
     to: &Path,
     progress: &mut dyn FnMut(u64, u64),
     discard: &dyn Fn(&Path) -> bool,
 ) -> (Option<Store>, Result<bool>) {
-    let from = old.dir.clone();
+    let Ok(inside) = old.dir.strip_prefix(from).map(Path::to_owned) else {
+        return (
+            Some(old),
+            Err(StoreError::invalid("alan başka bir klasörde")),
+        );
+    };
     let fresh = !to.exists();
     let closed = old
         .db
@@ -200,8 +242,9 @@ pub fn relocate(
     }
     drop(old);
     let done = (|| {
-        copy(&from, to, progress)?;
-        let store = Store::open(to)?;
+        settle_others(from)?;
+        copy(from, to, progress)?;
+        let store = Store::open(&to.join(&inside))?;
         if to == base {
             forget(base)?;
         } else {
@@ -212,7 +255,7 @@ pub fn relocate(
     match done {
         Ok(store) => {
             // Biri kaldırılamasa da öbürleri denenir.
-            let left = owned(&from).map_or(1, |items| {
+            let left = owned(from).map_or(1, |items| {
                 items
                     .iter()
                     .filter(|item| !discard(item) && item.exists())
@@ -221,7 +264,7 @@ pub fn relocate(
             let gone = left == 0;
             if from != base {
                 // Yalnız boşsa silinir.
-                let _ = fs::remove_dir(&from);
+                let _ = fs::remove_dir(from);
             }
             (Some(store), Ok(gone))
         }
@@ -237,9 +280,28 @@ pub fn relocate(
             if fresh {
                 let _ = fs::remove_dir(to);
             }
-            (Store::open(&from).ok(), Err(error))
+            (Store::open(&from.join(&inside)).ok(), Err(error))
         }
     }
+}
+
+/// Kapalı alanların günlüğünde kalmış yazılar da asıl dosyalarına geçsin; günlükler taşınmaz.
+fn settle_others(root: &Path) -> Result<()> {
+    for path in space_dirs(root).iter().map(|dir| dir.join(DB_NAME)) {
+        if !path.exists() {
+            continue;
+        }
+        let busy: i64 =
+            Connection::open(path)?
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+        if busy != 0 {
+            return Err(StoreError {
+                kind: ErrorKind::Other,
+                message: "depo meşgul".into(),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn copy(from: &Path, to: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<()> {

@@ -43,7 +43,7 @@ pub async fn run<T: Send + 'static>(
 #[tauri::command]
 pub async fn place_info(app: AppHandle) -> Result<Info> {
     run(app, |_, data| {
-        let dir = data.dir();
+        let dir = data.root();
         Ok(Info {
             path: dir.to_string_lossy().into_owned(),
             moved: dir != data.base,
@@ -57,7 +57,7 @@ pub async fn place_info(app: AppHandle) -> Result<Info> {
 #[tauri::command]
 pub async fn place_reveal(app: AppHandle) -> Result<()> {
     run(app, |_, data| {
-        tauri_plugin_opener::open_path(data.dir(), None::<&str>).map_err(other)
+        tauri_plugin_opener::open_path(data.root(), None::<&str>).map_err(other)
     })
     .await
 }
@@ -110,7 +110,7 @@ pub async fn place_check(app: AppHandle, chosen: Option<String>) -> Result<Check
     run(app, move |_, data| {
         let to = place::target(&data.base, chosen.as_deref().map(Path::new));
         Ok(Check {
-            fit: place::fit(&data.base, &data.dir(), &to),
+            fit: place::fit(&data.base, &data.root(), &to),
             path: to.to_string_lossy().into_owned(),
         })
     })
@@ -127,7 +127,8 @@ pub async fn place_move(app: AppHandle, chosen: Option<String>) -> Result<bool> 
         }
         // Taşınırken hiçbir şey yazılmasın diye kilit iş bitene kadar tutulur.
         let mut store = data.store.lock().unwrap_or_else(PoisonError::into_inner);
-        if place::fit(&data.base, &data.dir(), &to) != Fit::Good {
+        let root = data.root();
+        if place::fit(&data.base, &root, &to) != Fit::Good {
             return Err(StoreError::invalid("klasör uygun değil"));
         }
         let old = store.take().ok_or_else(|| other("depo açık değil"))?;
@@ -139,10 +140,10 @@ pub async fn place_move(app: AppHandle, chosen: Option<String>) -> Result<bool> 
                 let _ = app.emit("place-progress", percent);
             }
         };
-        let (now, done) = place::relocate(&data.base, old, &to, &mut progress, &discard);
+        let (now, done) = place::relocate(&data.base, &root, old, &to, &mut progress, &discard);
         *store = now;
         if done.is_ok() {
-            data.set_dir(to);
+            data.set_root(to);
         }
         done
     })

@@ -13,6 +13,8 @@ pub enum ErrorKind {
     TooNew,
     /// Notların klasörü yerinde değil; disk takılı olmayabilir.
     Missing,
+    /// Aynı notlar başka bir Mindfern'de açık.
+    Busy,
     /// İstek kurallara uymuyor; yeniden denemek işe yaramaz.
     Invalid,
     /// Geçici olabilir; yeniden denenir.

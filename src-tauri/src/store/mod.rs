@@ -7,6 +7,7 @@ mod fold;
 pub mod mirror;
 pub mod place;
 mod search;
+pub mod spaces;
 
 use rusqlite::{params, types::Value as Sql, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
@@ -150,6 +151,8 @@ pub enum Op {
 pub struct Snapshot {
     pub pages: Vec<Map<String, Value>>,
     pub settings: Map<String, Value>,
+    /// Hangi alanın notları olduğu; yazarken geri verilir.
+    pub space: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -160,7 +163,7 @@ pub struct FileInfo {
     pub size: usize,
 }
 
-fn now() -> i64 {
+pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
@@ -210,6 +213,7 @@ impl Store {
         Ok(Snapshot {
             pages: self.records(Table::Pages, None)?,
             settings,
+            space: String::new(),
         })
     }
 

@@ -661,8 +661,25 @@ pub struct State {
     problem: Option<&'static str>,
 }
 
-fn index_path(data: &Data) -> PathBuf {
-    folder(data).join("meaning.db")
+/// Her alanın hazırlığı kendi klasöründedir; ilk alanınki modelin yanında durur.
+fn index_path(data: &Data, dir: &Path) -> PathBuf {
+    index_in(data, &data.root(), dir)
+}
+
+fn index_in(data: &Data, root: &Path, dir: &Path) -> PathBuf {
+    if dir == root {
+        folder(data).join("meaning.db")
+    } else {
+        dir.join("meaning.db")
+    }
+}
+
+/// Silinen ilk alanın hazırlığı modelin yanında kalmasın; öbürlerininki klasörleriyle gider.
+pub fn forget(data: &Data, root: &Path, dir: &Path) -> std::result::Result<(), StoreError> {
+    if dir == root {
+        Index::forget(&index_in(data, root, dir))?;
+    }
+    Ok(())
 }
 
 impl Meaning {
@@ -790,11 +807,12 @@ impl Meaning {
         let dir = data.dir();
         // Yalnız okuyan ayrı bir bağlantı: not yazmak hiç beklemez.
         let store = Store::reader(&dir)?;
+        let path = index_path(data, &dir);
         let now = (dir, store.rev()?);
         if hold(&self.done).as_ref() == Some(&now) {
             return Ok(());
         }
-        let mut index = Index::open(&index_path(data))?;
+        let mut index = Index::open(&path)?;
         let stop = || self.halt.load(SeqCst);
         let say = |percent: usize| {
             let mut shown = hold(&self.percent);
@@ -957,9 +975,11 @@ pub async fn meaning_remove(app: AppHandle) -> Result<()> {
             *hold(&meaning.engine) = None;
             *hold(&meaning.done) = None;
             *hold(&meaning.failed) = None;
-            MODEL
-                .remove(&folder(data))
-                .and_then(|()| Index::forget(&index_path(data)))
+            MODEL.remove(&folder(data)).and_then(|()| {
+                data.space_dirs()
+                    .iter()
+                    .try_for_each(|dir| Index::forget(&index_path(data, dir)))
+            })
         };
         meaning.halt.store(false, SeqCst);
         result
@@ -981,7 +1001,8 @@ pub async fn meaning_search(app: AppHandle, query: String, skip: Vec<String>) ->
             let meaning = app.state::<Meaning>();
             let old = || meaning.latest.load(SeqCst) != turn || meaning.halt.load(SeqCst);
             let query = calm(&query);
-            let path = index_path(data);
+            let dir = data.dir();
+            let path = index_path(data, &dir);
             if query.chars().count() < SHORTEST || !MODEL.is_ready(&folder(data)) {
                 return Ok(vec![]);
             }
@@ -994,7 +1015,7 @@ pub async fn meaning_search(app: AppHandle, query: String, skip: Vec<String>) ->
             if old() {
                 return Ok(vec![]);
             }
-            Index::open(&path)?.find(&Store::reader(&data.dir())?, &vector[0], &skip, &old)
+            Index::open(&path)?.find(&Store::reader(&dir)?, &vector[0], &skip, &old)
         })())
     })
     .await?
