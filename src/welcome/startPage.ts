@@ -20,7 +20,7 @@ export function buildStart(turkish: boolean, search: string | undefined, now = n
     li(say("Sildiğin sayfa önce çöpe gider; oradan geri alabilirsin.", "A page you delete goes to the trash first, and you can bring it back.")),
     li(say("Notların bu bilgisayarda durur; hesap açman gerekmez.", "Your notes stay on this computer. You don't need an account.")),
     fold(say("Bu ok bir bölümü açıp kapatır", "This arrow opens and closes a section"), p(say("Uzun notlarda ayrıntıyı buraya saklayabilirsin.", "Handy for tucking away details in long notes."))),
-    tip("🌿", "green", say("Kâğıdı, yazıyı ve renkleri Ayarlar'dan dilediğin zaman değiştirebilirsin.", "You can change the paper, font and colours in Settings whenever you like.")),
+    tip("🌿", "green", say("Görünümü, yazıyı ve renkleri Ayarlar'dan dilediğin zaman değiştirebilirsin.", "You can change the look, font and colours in Settings whenever you like.")),
   ]);
 }
 

@@ -225,4 +225,4 @@ export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onI
 /** Renk seçici, ekrandaki mürekkeple açılır. */
 const readInk = () => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
 
-const SIZES = ["small", "normal", "large", "huge"] as const;
+export const SIZES = ["small", "normal", "large", "huge"] as const;

@@ -16,6 +16,14 @@ describe("uygulama", () => {
     expect(config.bundle.macOS.minimumSystemVersion).toBe("14.0");
   });
 
+  it("dağıtılan sürüm mikrofonu sorabilir", () => {
+    // Bu izin imzada yoksa macOS pencereyi hiç göstermeden reddeder.
+    const { signingIdentity, entitlements } = config.bundle.macOS;
+    expect(signingIdentity).toBeTruthy();
+    expect(readFileSync(`src-tauri/${entitlements}`, "utf8")).toMatch(/device\.audio-input<\/key>\s*<true\/>/);
+    expect(readFileSync("src-tauri/Info.plist", "utf8")).toContain("NSMicrophoneUsageDescription");
+  });
+
   it("Türkçe ve İngilizce aynı metinleri içerir", () => {
     expect(Object.keys(messages.en).sort()).toEqual(Object.keys(messages.tr).sort());
   });

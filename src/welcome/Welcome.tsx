@@ -5,7 +5,8 @@ import { type Language, useTranslate } from "../i18n";
 import { Papers } from "../settings/Papers";
 import { Styles } from "../settings/Styles";
 import { SHELVES, type Shelf } from "../templates/library";
-import { CHOICES, choosePaper, currentPaper, type Look } from "../theme/look";
+import { choosePaper, currentPaper, type Look } from "../theme/look";
+import { SIZES } from "../settings/Appearance";
 import type { Mode, ModeChoice } from "../theme/mode";
 import { Segments } from "../ui/Controls";
 import { Layer } from "../ui/Layer";
@@ -98,7 +99,7 @@ export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDon
               </div>
               <div className="welcome-pair">
                 <span id="welcome-size">{t("look.size")}</span>
-                <Segments labelId="welcome-size" value={look.size} options={CHOICES.size.map((value) => ({ value, label: t(`look.size.${value}`) }))} onChange={(size) => onLook({ size })} />
+                <Segments labelId="welcome-size" value={look.size} options={SIZES.map((value) => ({ value, label: t(`look.size.${value}`) }))} onChange={(size) => onLook({ size })} />
               </div>
               <Papers
                 labelId="welcome-title"
