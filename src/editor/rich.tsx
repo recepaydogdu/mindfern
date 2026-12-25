@@ -133,7 +133,7 @@ export const mathBlock = createReactBlockSpec(
           disabled={!editor.isEditable}
           onClick={(event) => host?.edit({ name: "math", block: block.id, anchor: under(event) })}
         >
-          {tex.trim() ? <Formula tex={tex} /> : <span className="hint">{t("math.empty")}</span>}
+          {tex.trim() ? <Formula tex={tex} /> : <span className="block-hint">{t("math.empty")}</span>}
         </button>
       );
     },
@@ -170,7 +170,7 @@ export const contentsBlock = createReactBlockSpec(
       const top = Math.min(...headings.map(({ level }) => level));
       return (
         <nav className="contents" aria-label={t("block.toc")}>
-          {headings.length === 0 && <p className="hint">{t("toc.empty")}</p>}
+          {headings.length === 0 && <p className="block-hint">{t("toc.empty")}</p>}
           {headings.map(({ id, level, text }) => (
             <button
               key={id}

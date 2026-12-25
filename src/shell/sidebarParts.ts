@@ -1,7 +1,7 @@
 import type { Json } from "../store/types";
 
 /** Kenar çubuğunda gizlenebilen bölümler. */
-export const SIDEBAR_PARTS = ["today", "map", "pinned", "create", "trash"] as const;
+export const SIDEBAR_PARTS = ["today", "map", "templates", "pinned", "create", "trash"] as const;
 export type SidebarPart = (typeof SIDEBAR_PARTS)[number];
 
 export const SIDEBAR_HIDDEN = "sidebarHidden";

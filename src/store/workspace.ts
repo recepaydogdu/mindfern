@@ -29,6 +29,9 @@ export const SYNCED = "synced";
 const byPosition = (a: Page, b: Page) =>
   a.position < b.position ? -1 : a.position > b.position ? 1 : a.id < b.id ? -1 : 1;
 
+/** Satır şablonları veritabanının içindedir; bunlar en üstte durur. */
+const isTemplate = ({ template, parent, kind }: Page) => template && parent === null && kind !== SYNCED;
+
 type PageChange = { id: string; set: PagePatch };
 
 /** Çöpe birlikte atılanlar: en üstteki sayfa ve onunla giden alt sayfaları. */
@@ -48,6 +51,8 @@ export class Workspace {
   private readonly ticked = new Map<string, Set<string>>();
   /** Üst sayfaya göre alt sayfalar; sayfalar değişince yeniden kurulur. */
   private tree: Map<string | null, Page[]> | undefined;
+  /** Kendi şablonları ve onların içindekiler; öbür sayfaların arasında görünmezler. */
+  private hidden: { roots: Page[]; ids: Set<string> } | undefined;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -81,7 +86,7 @@ export class Workspace {
     if (!this.tree) {
       this.tree = new Map();
       for (const page of this.pages.values()) {
-        if (page.trashed_at !== null || page.kind === SYNCED) continue;
+        if (page.trashed_at !== null || page.kind === SYNCED || isTemplate(page)) continue;
         const parent = this.parentOf(page);
         const siblings = this.tree.get(parent);
         if (siblings) siblings.push(page);
@@ -102,7 +107,23 @@ export class Workspace {
   }
 
   livePages(): Page[] {
-    return [...this.pages.values()].filter((page) => page.trashed_at === null && page.kind !== SYNCED);
+    return [...this.pages.values()].filter((page) => page.trashed_at === null && page.kind !== SYNCED && !this.inTemplate(page.id));
+  }
+
+  private get templated() {
+    if (!this.hidden) {
+      const roots = [...this.pages.values()].filter((page) => page.trashed_at === null && isTemplate(page));
+      this.hidden = { roots: roots.sort((a, b) => b.created_at - a.created_at), ids: new Set(roots.flatMap(({ id }) => [id, ...this.below(id).map((page) => page.id)])) };
+    }
+    return this.hidden;
+  }
+  /** Şablon olarak kaydedilen sayfalar, yenisi başta. */
+  templates(): readonly Page[] {
+    return this.templated.roots;
+  }
+  /** Sayfa bir şablon mu, ya da bir şablonun içinde mi? */
+  inTemplate(id: string): boolean {
+    return this.templated.ids.has(id);
   }
 
   /** Bir sayfanın çöpte olmayan bütün alt sayfaları. */
@@ -164,7 +185,7 @@ export class Workspace {
           : { trashed_at: Date.now() },
       });
       this.pages.set(id, { ...(old ?? { ...BLANK, id }), ...set });
-      this.tree = undefined;
+      this.tree = this.hidden = undefined;
     }
     this.saver.push(changes.map(({ id, set }) => ({ op: "put", table: "pages", id, set })));
     this.notify();
@@ -251,7 +272,7 @@ export class Workspace {
   }
 
   private notify() {
-    this.tree = undefined;
+    this.tree = this.hidden = undefined;
     this.version++;
     for (const listener of this.listeners) listener();
   }

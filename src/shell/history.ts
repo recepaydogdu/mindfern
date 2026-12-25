@@ -5,8 +5,10 @@ export const TRASH = "trash";
 
 /** Haritanın gezinmedeki adı. */
 export const MAP = "map";
+/** Şablonların gezinmedeki adı. */
+export const TEMPLATES = "templates";
 /** Sayfa olmayan, her zaman açılabilen ekranlar. */
-export const isScreen = (place: string) => place === TRASH || place === MAP;
+export const isScreen = (place: string) => place === TRASH || place === MAP || place === TEMPLATES;
 
 /** Gezilen yerler. `null` başlangıç ekranıdır. Değişmez; her işlem yenisini döndürür. */
 export interface History {

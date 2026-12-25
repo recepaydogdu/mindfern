@@ -57,6 +57,8 @@ export interface EditorHost {
   notify: (text: string) => void;
   /** Düğmenin işini yapar; işi seçilmemişse ya da hedefi silinmişse `false`. */
   runButton: (button: ButtonProps) => boolean;
+  /** Şablon olarak kaydedilen sayfalar. */
+  ownTemplates: () => readonly Page[];
   /** Veritabanının satır şablonları. */
   templatesOf: (database: string) => Page[];
   openLink: (href: string) => void;

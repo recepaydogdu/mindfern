@@ -16,6 +16,7 @@ export type ActionId =
   | "openBeside"
   | "focusMode"
   | "map"
+  | "templates"
   | "search"
   | "closeWindow"
   | "undo"
@@ -54,6 +55,7 @@ export const ACTIONS: Record<ActionId, Action> = {
   previousTab: { label: "action.previousTab", keys: [{ code: "Tab", cmd: false, ctrl: true, shift: true }] },
   openBeside: { label: "action.openBeside", keys: [{ char: "\\", shift: true }, { code: "Backslash", shift: true }] },
   map: { label: "action.map", keys: [{ char: "g", shift: true }] },
+  templates: { label: "action.templates", keys: [{ char: "n", shift: true }] },
   focusMode: { label: "action.focusMode", keys: [{ char: "." }] },
   search: { label: "action.search", keys: [{ char: "k" }] },
   closeWindow: { label: "action.closeWindow", keys: [{ char: "w", shift: true }] },

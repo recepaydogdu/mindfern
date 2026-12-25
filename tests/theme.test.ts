@@ -82,3 +82,15 @@ describe("görünüm", () => {
     expect([18, 19, 0, 6, 7].map(at)).toEqual([false, true, true, true, false]);
   });
 });
+
+it("bir sınıfın temel kuralı yalnız bir stil dosyasındadır", () => {
+  // İki ekran aynı adı kullanırsa birinin düzeni öbürünü bozar.
+  const homes = new Map<string, Set<string>>();
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".css"));
+  for (const file of files) {
+    const css = readFileSync(`src/${file}`, "utf8");
+    for (const [, name] of css.matchAll(/^\.([\w-]+) \{/gm)) homes.set(name!, (homes.get(name!) ?? new Set()).add(file));
+  }
+  expect(homes.size).toBeGreaterThan(200);
+  expect([...homes].filter(([, files]) => files.size > 1).map(([name]) => name)).toEqual([]);
+});

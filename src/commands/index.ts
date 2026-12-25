@@ -7,6 +7,7 @@ import { generateKeyBetween } from "fractional-indexing";
 import type { Json, Page } from "../store/types";
 import { type PageStyle, readStyle } from "../store/look";
 import { SYNCED, type Workspace } from "../store/workspace";
+import { type Seed, swapIds } from "../templates/seed";
 
 type Changes = Parameters<Workspace["putPages"]>[0];
 type Step = { undo: Changes; redo: Changes; key?: string; time: number };
@@ -289,6 +290,33 @@ export class Commands {
     this.space.putPages([{ id, set: { kind: SYNCED, created_at: now, edited_at: now } }]);
     this.space.putContent(id, content as unknown as Json);
     return id;
+  }
+
+  /** Şablonu yeni sayfalar olarak açar; hepsi yeni kimlik alır, şablona bağlı kalmaz. */
+  plant({ pages }: Seed, options: { parent?: string | null; index?: number; title?: string; template?: boolean; set?: Partial<Page> } = {}): string {
+    const { parent = null, index, title, template = false, set } = options;
+    if (parent !== null) this.requireLive(parent);
+    const ids = new Map(pages.map((page) => [page.id, crypto.randomUUID() as string]));
+    const now = Date.now();
+    const [root] = pages as [Seed["pages"][number]];
+    this.run(
+      pages.map(({ id, content: _, ...page }) => ({
+        id: ids.get(id)!,
+        set: {
+          ...page,
+          props: swapIds(page.props, ids),
+          fields: swapIds(page.fields, ids),
+          views: swapIds(page.views, ids),
+          parent: page.parent && ids.get(page.parent)!,
+          created_at: now,
+          edited_at: now,
+          trashed_at: null,
+          ...(id === root.id && { parent, template, title: title ?? page.title, position: this.space.positionAt(parent, index ?? this.space.children(parent).length), ...set }),
+        },
+      })),
+    );
+    for (const { id, content } of pages) if (content) this.space.putContent(ids.get(id)!, swapIds(content, ids));
+    return ids.get(root.id)!;
   }
 
   /** Sayfayı alt sayfalarıyla kopyalar; aralarındaki bağlantılar kopyaları gösterir. */

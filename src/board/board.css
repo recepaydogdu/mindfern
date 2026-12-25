@@ -1,6 +1,6 @@
 /* Tahta kendi içine kapalıdır. Kapalı olmazsa WebKit her öğeyi ayrı bir katmana çıkarır;
    500 öğede bellek 40 GB'ı aşar ve sayfa çöker. */
-.board {
+.whiteboard {
   position: relative;
   contain: strict;
   isolation: isolate;
@@ -16,17 +16,17 @@
   -webkit-user-select: none;
 }
 
-.board[data-cursor="grab"],
-.board[data-cursor="grab"] * {
+.whiteboard[data-cursor="grab"],
+.whiteboard[data-cursor="grab"] * {
   cursor: grab;
 }
 
-.board[data-cursor="grabbing"],
-.board[data-cursor="grabbing"] * {
+.whiteboard[data-cursor="grabbing"],
+.whiteboard[data-cursor="grabbing"] * {
   cursor: grabbing;
 }
 
-.board[data-cursor="crosshair"] {
+.whiteboard[data-cursor="crosshair"] {
   cursor: crosshair;
 }
 
@@ -183,7 +183,7 @@ textarea.board-text,
   pointer-events: none;
 }
 
-.board .stroke,
+.whiteboard .stroke,
 .board-draft path {
   fill: none;
   stroke: var(--fill-now);
@@ -197,7 +197,7 @@ textarea.board-text,
   stroke-width: 3;
 }
 
-.board .stroke-hit {
+.whiteboard .stroke-hit {
   fill: none;
   pointer-events: stroke;
   stroke: transparent;

@@ -1,3 +1,4 @@
+import { DAILY_TEMPLATE, ownTemplate, seedOf } from "../templates/seed";
 import type { Commands } from "../commands";
 import { type DateValue, type Field, newView, readFields, type Value } from "../database/model";
 import { newField } from "../database/menus";
@@ -63,7 +64,7 @@ export class Capture {
 
   async save(text: string, target: CaptureTarget, { kind, now = new Date() }: { kind?: Kind; now?: Date } = {}): Promise<Captured> {
     if (target === "today") {
-      const page = this.today(dayId(now));
+      const page = await this.today(dayId(now));
       await this.documents.append(page, lines(text.trim()));
       return { page, place: this.t("home.today") };
     }
@@ -85,13 +86,19 @@ export class Capture {
     return { page, place };
   }
 
+  private dayPage = (day: string) => this.space.livePages().find((page) => (page.props as { day?: unknown } | null)?.day === day && !page.template)?.id;
   /** Günün sayfası; yoksa oluşturur. */
-  today(day = dayId(new Date())): string {
-    const made = this.space.livePages().find((page) => (page.props as { day?: unknown } | null)?.day === day && !page.template);
-    if (made) return made.id;
+  async today(day = dayId(new Date())): Promise<string> {
+    const made = this.dayPage(day);
+    if (made) return made;
     const chosen = this.space.setting(DAILY_PARENT);
     const parent = chosen === "" ? null : typeof chosen === "string" && this.space.isLive(chosen) ? chosen : this.home("daily");
-    return this.commands.createPage({ parent, title: dayTitle(day, this.language), icon: HOME_ICONS.daily, props: { day }, index: 0 });
+    const title = dayTitle(day, this.language);
+    const template = ownTemplate(this.space, DAILY_TEMPLATE);
+    const seed = template && (await seedOf(this.space, template).catch((error) => console.error("Günün şablonu okunamadı", error)));
+    // Şablon okunurken aynı gün başka yerden açılmış olabilir.
+    if (seed && !this.dayPage(day)) return this.commands.plant(seed, { parent, title, index: 0, set: { props: { day } } });
+    return this.dayPage(day) ?? this.commands.createPage({ parent, title, icon: HOME_ICONS.daily, props: { day }, index: 0 });
   }
 
   private page(parent: string | null, title: string, body: string): string {

@@ -29,7 +29,7 @@ const TABS: { id: Tab; icon: typeof Palette; label: MessageKey; contents: Messag
     id: "pages",
     icon: Files,
     label: "settings.pages",
-    contents: ["settings.opening", "settings.daily", "settings.spellcheck", "settings.trash", "trash.title", "settings.sidebar", ...SIDEBAR_PARTS.map((part) => `settings.sidebar.${part}` as const)],
+    contents: ["settings.opening", "settings.daily", "settings.template.page", "settings.template.daily", "settings.spellcheck", "settings.trash", "trash.title", "settings.sidebar", ...SIDEBAR_PARTS.map((part) => `settings.sidebar.${part}` as const)],
   },
   {
     id: "shortcuts",
@@ -53,6 +53,11 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   /** Günlük sayfaların yeri; boş yazı en üst düzey, yokluğu kendi sayfasıdır. */
   daily: string | null;
   onDaily: (parent: string | null) => void;
+  /** Kendi şablonları ve seçilenler. */
+  templates: { id: string; title: string }[];
+  pageTemplate?: string;
+  dailyTemplate?: string;
+  onTemplate: (which: "page" | "daily", id: string | undefined) => void;
   dailyChoices: { id: string; title: string }[];
   spellcheck: boolean;
   onSpellcheck: (on: boolean) => void;
@@ -65,7 +70,7 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   onClose: () => void;
 }
 
-export function Settings({ opening, onOpening, daily, onDaily, dailyChoices, sidebarHidden, onSidebarHidden, appearance, backup, spellcheck, onSpellcheck, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
+export function Settings({ opening, onOpening, daily, onDaily, dailyChoices, templates, pageTemplate, dailyTemplate, onTemplate, sidebarHidden, onSidebarHidden, appearance, backup, spellcheck, onSpellcheck, trashDays, onTrashDays, expired, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>("appearance");
   const [query, setQuery] = useState("");
@@ -139,6 +144,20 @@ export function Settings({ opening, onOpening, daily, onDaily, dailyChoices, sid
                   </select>
                 )}
               </SettingRow>
+              {(["page", "daily"] as const).map((which) => (
+                <SettingRow key={which} label={t(`settings.template.${which}`)} help={templates.length ? undefined : t("templates.none")}>
+                  {(id) => (
+                    <select className="select" aria-labelledby={id} disabled={!templates.length} value={(which === "page" ? pageTemplate : dailyTemplate) ?? ""} onChange={({ target }) => onTemplate(which, target.value || undefined)}>
+                      <option value="">{t("settings.template.blank")}</option>
+                      {templates.map(({ id, title }) => (
+                        <option key={id} value={id}>
+                          {title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </SettingRow>
+              ))}
               <SettingRow label={t("settings.spellcheck")} help={t("settings.spellcheck.help")}>
                 {(id) => <Switch labelId={id} on={spellcheck} onChange={onSpellcheck} />}
               </SettingRow>

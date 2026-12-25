@@ -50,7 +50,7 @@ export async function drawBoard(items: readonly Item[], world: HTMLElement, page
   canvas.height = Math.ceil((area.h + 2 * EDGE) * scale);
   const paint = canvas.getContext("2d")!;
   paint.scale(scale, scale);
-  paint.fillStyle = getComputedStyle(world.closest(".board")!).backgroundColor;
+  paint.fillStyle = getComputedStyle(world.closest(".whiteboard")!).backgroundColor;
   paint.fillRect(0, 0, canvas.width, canvas.height);
   paint.translate(EDGE - area.x, EDGE - area.y);
   paint.lineCap = paint.lineJoin = "round";

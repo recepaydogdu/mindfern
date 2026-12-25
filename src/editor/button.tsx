@@ -1,5 +1,5 @@
 import { createReactBlockSpec } from "@blocknote/react";
-import { ArrowSquareOut, CalendarBlank, FileText, HandTap, PencilSimple, Plus } from "@phosphor-icons/react";
+import { ArrowSquareOut, CalendarBlank, FileText, HandTap, PencilSimple, Plus, SquaresFour } from "@phosphor-icons/react";
 import { use, useId, useState } from "react";
 import { DATABASE } from "../database/model";
 import { type MessageKey, useTranslate } from "../i18n";
@@ -10,8 +10,8 @@ import { HostContext } from "./host";
 import { Popover } from "./Popover";
 import { readAddress } from "./toolbar";
 
-const ACTIONS = ["row", "page", "today", "web"] as const;
-const ICONS = { row: Plus, page: FileText, today: CalendarBlank, web: ArrowSquareOut } as const;
+const ACTIONS = ["row", "template", "page", "today", "web"] as const;
+const ICONS = { row: Plus, template: SquaresFour, page: FileText, today: CalendarBlank, web: ArrowSquareOut } as const;
 const keepCaret = (event: { preventDefault: () => void }) => event.preventDefault();
 
 export const buttonBlock = createReactBlockSpec(
@@ -96,7 +96,7 @@ export function ButtonEditor({ props, anchor, set, onClose }: Props) {
     return good;
   };
   const { action, page = "", template = "" } = now;
-  const pages = host.linkable().filter(({ kind }) => action === "page" || kind === DATABASE);
+  const pages = action === "template" ? host.ownTemplates() : host.linkable().filter(({ kind }) => action === "page" || kind === DATABASE);
   const templates = action === "row" && page ? host.templatesOf(page) : [];
   return (
     <Popover label={t("button.edit")} anchor={anchor} onClose={() => { if (action === "web") saveUrl(); onClose(); }}>
@@ -118,9 +118,9 @@ export function ButtonEditor({ props, anchor, set, onClose }: Props) {
             </option>
           ))}
         </select>
-        {(action === "row" || action === "page") && (
+        {(action === "row" || action === "page" || action === "template") && (
           <>
-            <label htmlFor={`${id}-page`}>{t(action === "row" ? "button.database" : "button.target")}</label>
+            <label htmlFor={`${id}-page`}>{t(action === "row" ? "button.database" : action === "template" ? "button.fromTemplate" : "button.target")}</label>
             <select id={`${id}-page`} className="select" value={page} onChange={(event) => change({ page: event.target.value, template: "" })}>
               <option value="">{t("button.choose")}</option>
               {pages.map(({ id: value, title }) => (
@@ -129,11 +129,12 @@ export function ButtonEditor({ props, anchor, set, onClose }: Props) {
                 </option>
               ))}
             </select>
+            {action === "template" && !pages.length && <p className="quiet">{t("templates.none")}</p>}
           </>
         )}
         {templates.length > 0 && (
           <>
-            <label htmlFor={`${id}-template`}>{t("button.template")}</label>
+            <label htmlFor={`${id}-template`}>{t("button.fromTemplate")}</label>
             <select id={`${id}-template`} className="select" value={template} onChange={(event) => change({ template: event.target.value })}>
               <option value="">{t("button.blank")}</option>
               {templates.map(({ id: value, title }) => (

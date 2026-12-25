@@ -93,7 +93,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose }: Props)
   // Yeni yanıt gelene kadar önceki sonuçlar durur; liste her harfte yanıp sönmez.
   const searching = !!wanted && !!answer.query;
   const words = searching ? fold(answer.query).split(/\s+/) : [];
-  const hits = searching ? answer.hits.filter(({ id }) => space.isLive(id)) : [];
+  const hits = searching ? answer.hits.filter(({ id }) => space.isLive(id) && !space.inTemplate(id)) : [];
   const rows: { page: Page; hit?: Hit }[] = searching
     ? hits.map((hit) => ({ page: space.page(hit.id)!, hit }))
     : wanted

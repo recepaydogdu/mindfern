@@ -105,7 +105,7 @@ interface Props {
 export function PageLinks({ space, facts, onOpen, onLink }: Props) {
   const t = useTranslate();
   const [busy, setBusy] = useState<string>();
-  const live = (id: string) => (space.isLive(id) ? space.page(id) : undefined);
+  const live = (id: string) => (space.isLive(id) && !space.inTemplate(id) ? space.page(id) : undefined);
   const from = facts.from.flatMap((id) => live(id) ?? []);
   const mentions = facts.mentions.flatMap((mention) => {
     const page = live(mention.id);

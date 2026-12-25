@@ -24,6 +24,7 @@ import {
   Graph as GraphIcon,
   SidebarSimple,
   SquareSplitHorizontal,
+  SquaresFour,
   Smiley,
   X,
   TextAa,
@@ -91,8 +92,10 @@ import { Toast, type ToastMessage } from "../ui/Toast";
 import { Notes } from "../notes/notes";
 import { NotesPanel } from "../notes/NotesPanel";
 import "../notes/notes.css";
+import { DAILY_TEMPLATE, ownTemplate, PAGE_TEMPLATE, readSeed, type Seed, seedOf, writeSeed } from "../templates/seed";
+import { TemplatesView } from "../templates/TemplatesView";
 import { MapView } from "../map/MapView";
-import { current, type History, isScreen, MAP, START, step, TRASH, visit } from "./history";
+import { current, type History, isScreen, MAP, START, step, TEMPLATES, TRASH, visit } from "./history";
 import { type PageFacts, PageInfo, PageLinks, usePageFacts } from "./PageLinks";
 import { useIntent, useScrollMemory } from "./gestures";
 import { LinkPreview } from "./LinkPreview";
@@ -135,6 +138,8 @@ interface Pane {
   facts: PageFacts;
 }
 
+/** Şablon dosyasının en büyük boyu. */
+const MOST_TEMPLATE = 30 * 1024 * 1024;
 const ZOOM_STEP = 1.1;
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;
@@ -290,9 +295,43 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       goTo(parent);
       return openPeek(commands.addRow(parent), true);
     }
-    const id = commands.createPage({ parent });
-    if (parent) setExpanded(space, parent, true);
-    open(id, true);
+    const show = (id: string) => {
+      if (parent) setExpanded(space, parent, true);
+      open(id, true);
+    };
+    const template = ownTemplate(space, PAGE_TEMPLATE);
+    if (!template) return show(commands.createPage({ parent }));
+    seedOf(space, template).then(
+      (seed) => show(commands.plant(seed, { parent, title: "" })),
+      (error) => {
+        console.error("Şablon okunamadı", error);
+        show(commands.createPage({ parent }));
+      },
+    );
+  };
+  const useTemplate = (seed: Seed, parent: string | null = null) => openPage(commands.plant(seed, { parent }));
+  const templateSeed = useCallback((id: string) => seedOf(space, id), [space]);
+  const failed = (key: "templates.failed" | "templates.badFile") => (error?: unknown) => {
+    if (error) console.error("Şablon işi yapılamadı", error);
+    setToast({ text: t(key) });
+  };
+  const saveTemplate = (id: string) =>
+    void seedOf(space, id)
+      .then((seed) => {
+        commands.plant(seed, { template: true });
+        setToast({ text: t("templates.saved"), action: { label: t("templates.show"), run: () => goTo(TEMPLATES) } });
+      })
+      .catch(failed("templates.failed"));
+  const exportTemplate = (id: string) =>
+    void seedOf(space, id)
+      .then((seed) => backend.exportText(`${fileName(space.page(id)!.title, t("page.untitled"))}.mindfern`, writeSeed(seed)))
+      .then((path) => setToast({ text: t("templates.exported"), action: { label: t("file.reveal"), run: () => void backend.revealFile(path) } }))
+      .catch(failed("templates.failed"));
+  const importTemplate = async (file: File) => {
+    const seed = file.size <= MOST_TEMPLATE ? readSeed(await file.text().catch(() => "")) : undefined;
+    if (!seed) return failed("templates.badFile")();
+    commands.plant(seed, { template: true });
+    setToast({ text: t("templates.added", { title: seed.pages[0]!.title || t("page.untitled") }) });
   };
   const createDatabase = (parent: string | null, view?: "table" | "board" | "calendar") => {
     const id = commands.createDatabase({ parent, icon: { name: "table", color: "blue" }, ...starter(t, view) });
@@ -319,7 +358,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const goTo = (next: string | null) => go(next);
   const openToday = () => {
     setOverlay(undefined);
-    goTo(capture.today());
+    void capture.today().then(goTo);
   };
   const captureNote = async (text: string, kind: Parameters<Capture["save"]>[2]) => {
     try {
@@ -498,6 +537,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       setMapped(undefined);
       goTo(MAP);
     },
+    templates: () => {
+      setOverlay(undefined);
+      goTo(TEMPLATES);
+    },
     focusMode: () => {
       if (!page) return;
       if (!focused) setToast({ text: t("focus.on") });
@@ -641,6 +684,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     copy: (text: string, done: string) => copy(text, done),
     notify: (text: string) => setToast({ text }),
     openLink: (href: string) => documents.onLink(href),
+    ownTemplates: () => space.templates(),
     templatesOf: (database: string) => space.children(database).filter((row) => row.template),
     runButton: ({ action, page: id, template, url }: ButtonProps) => {
       if (action === "web") {
@@ -654,6 +698,11 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       }
       const target = space.page(id);
       if (!target || target.trashed_at !== null) return false;
+      if (action === "template") {
+        if (!space.templates().includes(target)) return false;
+        void seedOf(space, id).then((seed) => useTemplate(seed)).catch(failed("templates.failed"));
+        return true;
+      }
       if (action === "page") {
         openPage(id);
         return true;
@@ -895,6 +944,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       },
       "-",
     ];
+    const isOwn = space.templates().some((page) => page.id === id);
     const names: MenuItem[] = [
       { id: "rename", icon: <PencilSimple />, label: t("page.rename"), run: () => open(id, true) },
       { id: "icon", icon: <Smiley />, label: t(icon ? "page.icon" : "page.addIcon"), run: () => setOverlay({ name: "icon", id }) },
@@ -905,12 +955,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
       ...(full ? [] : [{ id: "tab", icon: <Browsers />, label: t("page.openTab"), run: () => openInTab(id) }]),
       { id: "add", icon: <Plus />, label: t("page.addInside"), run: () => create(id) },
       ...(full || locked ? [] : names),
-      {
-        id: "pin",
-        icon: pinned ? <PushPinSlash /> : <PushPin />,
-        label: t(pinned ? "page.unpin" : "page.pin"),
-        run: () => commands.setPinned(id, !pinned),
-      },
+      ...(isOwn ? [] : [{ id: "pin", icon: pinned ? <PushPinSlash /> : <PushPin />, label: t(pinned ? "page.unpin" : "page.pin"), run: () => commands.setPinned(id, !pinned) }]),
       {
         id: "lock",
         icon: locked ? <LockOpen /> : <Lock />,
@@ -927,12 +972,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             .duplicatePage(id, (title) => t("page.copyName", { title: title || t("page.untitled") }))
             .then(openPage, () => setToast({ text: t("page.duplicateFailed") })),
       },
-      {
-        id: "move",
-        icon: <ArrowsOutCardinal />,
-        label: t("page.moveTo"),
-        run: () => setOverlay({ name: "move", id, anchor }),
-      },
+      ...(isOwn ? [] : [{ id: "move", icon: <ArrowsOutCardinal />, label: t("page.moveTo"), run: () => setOverlay({ name: "move", id, anchor }) }]),
+      ...(isOwn ? [] : [{ id: "template", icon: <SquaresFour />, label: t("templates.make"), run: () => saveTemplate(id) }]),
       { id: "history", icon: <ClockCounterClockwise />, label: t("history.title"), run: () => showPanel(id, "history") },
       { id: "notes", icon: <ChatCircleText />, label: t("note.title"), run: () => showPanel(id, "notes") },
       ...(isWhole(kind) || locked
@@ -1138,7 +1179,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
         onCover={(anchor) => setOverlay({ name: "cover", id: page.id, anchor })}
         onMenu={onMenu}
         tools={pane.tools}
-        home={home && { title: home.title || t("page.untitled"), onOpen: () => goTo(home.id) }}
+        home={space.templates().includes(page) ? { title: t("templates.editing"), onOpen: () => goTo(TEMPLATES) } : home && { title: home.title || t("page.untitled"), onOpen: () => goTo(home.id) }}
         onEnter={() => pane.editor.current && writeAtTop(pane.editor.current)}
       >
         {home && <RowFields row={page} editable={!page.locked && !home.locked} />}
@@ -1194,6 +1235,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     if (place === null) return { title: t("home.title"), icon: <House aria-hidden /> };
     if (place === TRASH) return { title: t("trash.title"), icon: <Trash aria-hidden /> };
     if (place === MAP) return { title: t("map.title"), icon: <GraphIcon aria-hidden /> };
+    if (place === TEMPLATES) return { title: t("templates.title"), icon: <SquaresFour aria-hidden /> };
     const shown = space.page(place);
     return { title: shown?.title || t("page.untitled"), icon: <PageIcon value={shown?.icon ?? null} /> };
   };
@@ -1246,6 +1288,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               todayOpen={!!page && (page.props as { day?: unknown } | null)?.day === dayId(now)}
               onMap={run.map}
               mapOpen={place === MAP}
+              onTemplates={run.templates}
+              templatesOpen={place === TEMPLATES}
               onTrash={() => goTo(TRASH)}
               trashOpen={place === TRASH}
               onSettings={run.settings}
@@ -1271,6 +1315,23 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             pageView(page, { host, tools, onReady: setEditor, editor, facts: mainFacts })
           ) : place === MAP ? (
             <MapView space={space} tools={tools} chosen={mapped} onOpen={goTo} />
+          ) : place === TEMPLATES ? (
+            <Paper title={t("templates.title")} tools={tools}>
+              <TemplatesView
+                space={space}
+                language={language}
+                preview={{ host, database: databaseHost }}
+                standard={ownTemplate(space, PAGE_TEMPLATE)}
+                seedOf={templateSeed}
+                onUse={(seed) => useTemplate(seed)}
+                onStandard={(id) => space.putSetting(PAGE_TEMPLATE, id ?? false)}
+                onEdit={openPage}
+                onSave={exportTemplate}
+                onRemove={trash}
+                onFile={(file) => void importTemplate(file)}
+                onFailed={failed("templates.failed")}
+              />
+            </Paper>
           ) : place === null ? (
             <Paper
               title={t("home.title")}
@@ -1447,6 +1508,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
           onOpening={(opening) => space.putSetting(OPENING, opening)}
           daily={dailyParent}
           onDaily={(parent) => space.putSetting(DAILY_PARENT, parent ?? false)}
+          templates={space.templates().map(({ id, title }) => ({ id, title: title || t("page.untitled") }))}
+          pageTemplate={ownTemplate(space, PAGE_TEMPLATE)}
+          dailyTemplate={ownTemplate(space, DAILY_TEMPLATE)}
+          onTemplate={(which, id) => space.putSetting(which === "page" ? PAGE_TEMPLATE : DAILY_TEMPLATE, id ?? false)}
           dailyChoices={space
             .livePages()
             .filter(({ kind, template, parent }) => kind === "page" && !template && (parent === null || space.page(parent)?.kind !== DATABASE))

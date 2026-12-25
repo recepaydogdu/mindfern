@@ -807,7 +807,7 @@ export function BoardView({ page, board, space, host }: Props) {
     <>
     <div
       ref={view}
-      className="board"
+      className="whiteboard"
       tabIndex={0}
       role="application"
       aria-label={t("board.title")}

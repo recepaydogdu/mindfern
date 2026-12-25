@@ -1,4 +1,4 @@
-import { CalendarBlank, GearSix, Graph, GridNine, House, MagnifyingGlass, NotePencil, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
+import { CalendarBlank, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
 import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
 import { PageIcon } from "../ui/PageIcon";
@@ -21,13 +21,15 @@ interface Props extends ComponentProps<typeof PageTree> {
   todayOpen: boolean;
   onMap: () => void;
   mapOpen: boolean;
+  onTemplates: () => void;
+  templatesOpen: boolean;
   onTrash: () => void;
   trashOpen: boolean;
   onSettings: () => void;
   hidden: ReadonlySet<SidebarPart>;
 }
 
-export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onMap, mapOpen, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
+export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, hidden, ...tree }: Props) {
   const t = useTranslate();
   const pinned = tree.space.pinned();
   return (
@@ -57,6 +59,12 @@ export function Sidebar({ onSearch, searchKeys, onNew, onNewDatabase, onNewBoard
           <button type="button" className="row icon-row" aria-current={mapOpen ? "page" : undefined} onClick={onMap}>
             <Graph aria-hidden />
             {t("map.title")}
+          </button>
+        )}
+        {!hidden.has("templates") && (
+          <button type="button" className="row icon-row" aria-current={templatesOpen ? "page" : undefined} onClick={onTemplates}>
+            <SquaresFour aria-hidden />
+            {t("templates.title")}
           </button>
         )}
         {pinned.length > 0 && !hidden.has("pinned") && (

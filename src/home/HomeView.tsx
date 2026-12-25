@@ -57,7 +57,7 @@ export function useOpenTasks(space: Workspace, active: boolean): OpenTask[] {
       clearTimeout(timer);
     };
   }, [space, active, stamp]);
-  return useMemo(() => tasks.filter(({ host }) => space.isLive(host) && isCounted(space.page(host))), [space, tasks, stamp]);
+  return useMemo(() => tasks.filter(({ host }) => space.isLive(host) && !space.inTemplate(host) && isCounted(space.page(host))), [space, tasks, stamp]);
 }
 
 /** Bekleyen her iş; ana sayfa ile kenar çubuğundaki sayı aynı listeden gelir. */
@@ -359,7 +359,7 @@ function OpenNotes({ space, language, onNote }: { space: Workspace; language: La
       );
     return () => void (current = false);
   }, [space]);
-  const shown = notes.filter(({ page }) => space.isLive(page));
+  const shown = notes.filter(({ page }) => space.isLive(page) && !space.inTemplate(page));
   if (!shown.length) return null;
   return (
     <Part title={t("home.part.notes")}>

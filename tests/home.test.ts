@@ -1,3 +1,4 @@
+import { seedOf } from "../src/templates/seed";
 import { describe, expect, it } from "vitest";
 import { Commands } from "../src/commands";
 import { type DateValue, newView, readFields, valueOf } from "../src/database/model";
@@ -64,6 +65,18 @@ describe("hızlı not", () => {
     expect(await text(space, page)).toEqual(["süt", "ekmek"]);
   });
 
+  it("günlük sayfa seçilen şablonla açılır; iki istek aynı günü iki kez açmaz", async () => {
+    const { space, commands, capture } = open();
+    const page = commands.createPage({ title: "Günüm" });
+    space.putContent(page, { v: 1, blocks: [{ id: "a", type: "heading", content: [{ text: "Sabah" }] }] });
+    space.putSetting("dailyTemplate", commands.plant(await seedOf(space, page), { template: true }));
+    const [first, second] = await Promise.all([capture.today("2026-12-25"), capture.today("2026-12-25")]);
+    expect(first).toBe(second);
+    expect(space.page(first)).toMatchObject({ props: { day: "2026-12-25" }, template: false, parent: homesOf(space).daily });
+    expect(space.page(first)!.title).toContain("25 Aralık 2026");
+    expect(await text(space, first)).toEqual(["Sabah"]);
+  });
+
   it("bugünün sayfası tektir ve yazılanlar altına eklenir", async () => {
     const { space, capture } = open();
     const first = await capture.save("bir", "today", { now: NOW });
@@ -73,7 +86,7 @@ describe("hızlı not", () => {
     expect(space.page(first.page)!.title).toContain("25 Aralık 2026");
     expect(space.page(first.page)!.parent).toBe(homesOf(space).daily);
     space.putSetting(DAILY_PARENT, "");
-    expect(space.page(capture.today("2026-12-26"))!.parent).toBeNull();
+    expect(space.page(await capture.today("2026-12-26"))!.parent).toBeNull();
   });
 });
 

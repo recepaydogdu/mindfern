@@ -468,7 +468,7 @@
   font-size: 0.87em;
 }
 
-.hint {
+.block-hint {
   margin: 0;
   color: var(--text-3);
 }
@@ -689,6 +689,11 @@
 :is(.editor, .toolbar, .color-choices) [data-background-color]:not([data-background-color="default"]),
 .editor [data-style-type="backgroundColor"] {
   background: color-mix(in srgb, var(--fill-now, transparent) 24%, transparent);
+}
+
+/* Vurgu kutusunun rengini kutunun kendisi boyar; kitaplığın sarmalayıcıları ikinci kez boyamasın. */
+.editor [data-background-color]:is([data-content-type="callout"], :has(> .callout), :has(> * > .callout), :has(> * > * > .callout), .callout-body :not(.bn-block-group *)):not([data-background-color="default"]) {
+  background: none;
 }
 
 :is([data-text-color="gray"], [data-style-type="textColor"][data-value="gray"]) { --color-now: var(--tag-gray); }

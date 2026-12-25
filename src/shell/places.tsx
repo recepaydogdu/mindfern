@@ -8,7 +8,7 @@ const RECENT_LIMIT = 30;
 export function readRecent(space: Workspace): Page[] {
   const value = space.setting("recent");
   const ids = Array.isArray(value) ? value : [];
-  return ids.filter((id) => typeof id === "string" && space.isLive(id)).map((id) => space.page(id as string)!);
+  return ids.filter((id) => typeof id === "string" && space.isLive(id) && !space.inTemplate(id)).map((id) => space.page(id as string)!);
 }
 
 export function rememberPage(space: Workspace, id: string) {
