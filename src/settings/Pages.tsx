@@ -2,7 +2,7 @@ import type { Language, MessageKey } from "../i18n";
 import { useTranslate } from "../i18n";
 import { type Clock, CLOCKS, type Region, type Week, WEEKS } from "../i18n/region";
 import type { LoginState } from "../shell/system";
-import { SIDEBAR_PARTS, type SidebarPart } from "../shell/sidebarParts";
+import { SIDEBAR_PARTS, SIDEBAR_VIEWS, type SidebarPart, type SidebarView } from "../shell/sidebarParts";
 import { PAGE_FONTS } from "../store/look";
 import { useState } from "react";
 import { Confirm } from "../ui/Confirm";
@@ -18,6 +18,7 @@ export const PAGES_KEYS: MessageKey[] = [
   "settings.newPage.font", "settings.newPage.wide", "settings.newPage.cover", "settings.template.page", "settings.template.daily", "settings.daily", "settings.rows",
   "settings.spellcheck", "settings.wordCount",
   "settings.login", "settings.opening", "settings.trash", "settings.tour",
+  "settings.sidebarView",
   ...SIDEBAR_PARTS.map((part) => `settings.sidebar.${part}` as const),
 ];
 
@@ -54,6 +55,8 @@ export interface PagesProps {
   onTrashDays: (days: TrashDays) => void;
   /** Bu süre seçilirse hemen silinecek sayfa sayısı. */
   expired: (days: TrashDays) => number;
+  sidebarView: SidebarView;
+  onSidebarView: (view: SidebarView) => void;
   sidebarHidden: ReadonlySet<SidebarPart>;
   onSidebarHidden: (parts: SidebarPart[]) => void;
 }
@@ -160,6 +163,9 @@ export function Pages(props: PagesProps) {
 
       <h3 className="settings-group">{t("settings.sidebar")}</h3>
       <ul className="settings-list">
+        <SettingRow label={t("settings.sidebarView")} help={t("settings.sidebarView.help")}>
+          {(id) => <Segments labelId={id} value={props.sidebarView} options={SIDEBAR_VIEWS.map((value) => ({ value, label: t(`settings.sidebarView.${value}`) }))} onChange={props.onSidebarView} />}
+        </SettingRow>
         {SIDEBAR_PARTS.map((part) => (
           <SettingRow key={part} label={t(`settings.sidebar.${part}`)} help={part === "trash" ? t("settings.sidebar.trash.help") : undefined}>
             {(id) => <Switch labelId={id} on={!sidebarHidden.has(part)} onChange={(on) => props.onSidebarHidden(SIDEBAR_PARTS.filter((other) => (other === part ? !on : sidebarHidden.has(other))))} />}

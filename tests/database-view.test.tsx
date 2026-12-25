@@ -11,6 +11,7 @@ import { stretch } from "../src/database/Timeline";
 import { toMarkdown } from "../src/export/markdown";
 import tr from "../src/i18n/tr.json";
 import { Shell } from "../src/shell/Shell";
+import { listedPages } from "../src/shell/NoteList";
 import type { system } from "../src/shell/system";
 import { dropTarget, pageTrail, shownInTree, visibleNodes } from "../src/shell/tree";
 import { Workspace } from "../src/store/workspace";
@@ -36,6 +37,19 @@ describe("ağaç ve dışa aktarma", () => {
     expect(nodes.map(({ page }) => page.title)).toEqual(["İşler", "Sayfa"]);
     expect(dropTarget(space, page, nodes[0]!, "inside")).toEqual({ parent: null, index: 1 });
     expect([shownInTree(space, under), shownInTree(space, page)]).toEqual([id, page]);
+  });
+
+  it("düz listede satırlar yoktur, son düzenlenen üsttedir, ayrı duran sabitlenenler yinelenmez", () => {
+    const { space, commands, id } = setUp();
+    commands.addRow(id, { title: "Satır" });
+    const page = commands.createPage({ title: "Sayfa" });
+    const under = commands.createPage({ parent: page, title: "Alt" });
+    const when = { [id]: 1, [page]: 3, [under]: 2 };
+    for (const [each, edited_at] of Object.entries(when)) Object.assign(space.page(each)!, { edited_at });
+    expect(listedPages(space, true).map(({ title }) => title)).toEqual(["Sayfa", "Alt", "İşler"]);
+    Object.assign(space.page(page)!, { pinned: true });
+    expect(listedPages(space, true).map(({ title }) => title)).toEqual(["Alt", "İşler"]);
+    expect(listedPages(space, false)).toHaveLength(3);
   });
 
   it("üst çubuk en yakın iki üst sayfayı uzaktan yakına gösterir", () => {
@@ -183,6 +197,24 @@ describe("ekranda", () => {
     expect(options[0]!.color).not.toBe(options[1]!.color);
     expect(space.page(rows[0]!)!.props).toMatchObject({ [tags.id]: options.map((option) => option.id) });
     expect(space.children(id)).toHaveLength(1);
+  });
+
+  it("istenirse yandaki ayrıntı seçilen satırı izler", async () => {
+    const { space } = await open(["Bir", "İki"]);
+    const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 200))));
+    await act(async () => $('[data-row] [data-col="title"]')!.focus());
+    await key("ArrowDown");
+    await settle();
+    expect($(".peek")).toBeNull();
+    await act(async () => space.putSetting("rowsOpen", "follow"));
+    await settle();
+    expect($<HTMLTextAreaElement>(".peek textarea")!.value).toBe("İki");
+    await key("ArrowUp");
+    await settle();
+    expect($<HTMLTextAreaElement>(".peek textarea")!.value).toBe("Bir");
+    expect(document.activeElement!.closest(".table-row")).not.toBeNull();
+    await key("Escape");
+    expect($(".peek")).toBeNull();
   });
 
   it("satır yanda açılır, Esc kapatır, büyütünce veritabanına dönülebilir", async () => {

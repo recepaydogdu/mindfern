@@ -7,8 +7,9 @@ export interface NewPage extends Pick<PageStyle, "font" | "wide"> {
   cover: boolean;
 }
 export const ROWS_OPEN = "rowsOpen";
-export const ROWS = ["side", "page"] as const;
+export const ROWS = ["side", "follow", "page"] as const;
 export type RowsOpen = (typeof ROWS)[number];
+export const readRowsOpen = (value: Json | undefined): RowsOpen => ROWS.find((choice) => choice === value) ?? "side";
 
 export function readNewPage(value: Json | undefined): NewPage {
   const { font, wide } = readStyle(value ?? null);

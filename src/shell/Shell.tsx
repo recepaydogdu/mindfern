@@ -128,7 +128,7 @@ import { type PageFacts, PageInfo, PageLinks, usePageFacts } from "./PageLinks";
 import { useIntent, useScrollMemory } from "./gestures";
 import { LinkPreview } from "./LinkPreview";
 import { Resizer } from "./Resizer";
-import { readHidden, SIDEBAR_HIDDEN } from "./sidebarParts";
+import { readHidden, readSidebarView, SIDEBAR_HIDDEN, SIDEBAR_VIEW } from "./sidebarParts";
 import { TabBar } from "./TabBar";
 import { activeTab, closeOthers, closeTab, mapTabs, MOST_TABS, moveTab, nextTab, openTab, readTabs, storeTabs, type Tabs } from "./tabs";
 import { PageView, Paper } from "./PageView";
@@ -152,7 +152,7 @@ import { ToolError } from "../mcp/schema";
 import type { Tools } from "../mcp/tool";
 import { ApprovalCard } from "../mcp/ApprovalCard";
 import { ASK_NOTICE, useMcp } from "../mcp/useMcp";
-import { lookOfNew, NEW_PAGE, readNewPage, ROWS_OPEN, type RowsOpen } from "../settings/newPage";
+import { lookOfNew, NEW_PAGE, readNewPage, ROWS_OPEN, readRowsOpen } from "../settings/newPage";
 import { PROFILE, readProfile } from "../settings/profile";
 import { canPlay, Intro } from "../welcome/Intro";
 import { buildStart, buildSuggested } from "../welcome/startPage";
@@ -329,7 +329,7 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const region = readRegion(space.setting(CLOCK), space.setting(WEEK));
   /** Seçilen saat ya da hafta değişince tarih yazan editörler de yeniden çizilsin. */
   const regionKey = `${region.clock} ${region.week}`;
-  const rowsOpen: RowsOpen = space.setting(ROWS_OPEN) === "page" ? "page" : "side";
+  const rowsOpen = readRowsOpen(space.setting(ROWS_OPEN));
   const newPageLook = () => lookOfNew(readNewPage(space.setting(NEW_PAGE)));
   const login = useLogin(system, overlay?.name === "settings");
   const setMode = (choice: ModeChoice) => space.putSetting("mode", choice);
@@ -1059,6 +1059,10 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
   const peekHost = useMemo(() => hostFor(peek?.id), [actionsForEditor, documents, language, regionKey, spellcheck, peek?.id]);
   const rowActions = useStable({
     peek: openRow,
+    follow: (id: string) => {
+      setPanel(undefined);
+      setPeeked((old) => (old.id === id ? old : { id, title: 0 }));
+    },
     notify: (text: string, undo?: () => void) => setToast({ text, action: undo && { label: t("action.undo"), run: undo } }),
     rowMenu: (id: string, anchor: Anchor) => setOverlay({ name: "rowMenu", id, anchor }),
     save: (name: string, content: string | TextFile[]) =>
@@ -1078,8 +1082,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
     },
   });
   const databaseHost = useMemo<DatabaseHost>(
-    () => ({ ...rowActions, space, commands, calendars, filler, language, openLink: actionsForEditor.openLink, openFile: actionsForEditor.openFile }),
-    [rowActions, actionsForEditor, space, commands, calendars, language, regionKey],
+    () => ({ ...rowActions, follow: rowsOpen === "follow" ? rowActions.follow : undefined, space, commands, calendars, filler, language, openLink: actionsForEditor.openLink, openFile: actionsForEditor.openFile }),
+    [rowActions, rowsOpen, actionsForEditor, space, commands, calendars, language, regionKey],
   );
   // Yazının dışına bırakılan dosya pencerede açılıp uygulamanın yerini almasın.
   useEffect(() => {
@@ -1642,6 +1646,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
               onSettings={run.settings}
               profile={readProfile(space.setting(PROFILE))}
               hidden={readHidden(space.setting(SIDEBAR_HIDDEN))}
+              view={readSidebarView(space.setting(SIDEBAR_VIEW))}
+              language={language}
             />
           </Section>
         </aside>
@@ -2065,6 +2071,8 @@ function ShellBody({ language, space, commands, system = realSystem }: Props) {
             onSpellcheck: (on) => space.putSetting("spellcheck", on),
             wordCount: space.setting(WORD_COUNT) !== false,
             onWordCount: (on) => space.putSetting(WORD_COUNT, on),
+            sidebarView: readSidebarView(space.setting(SIDEBAR_VIEW)),
+            onSidebarView: (view) => space.putSetting(SIDEBAR_VIEW, view),
             sidebarHidden: readHidden(space.setting(SIDEBAR_HIDDEN)),
             onSidebarHidden: (parts) => space.putSetting(SIDEBAR_HIDDEN, parts),
             trashDays,

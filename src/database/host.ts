@@ -18,6 +18,8 @@ export interface DatabaseHost {
   language: Language;
   /** Satırı yanda açar; yeni satırda başlığa odaklanır. */
   peek: (id: string, title?: boolean) => void;
+  /** Tabloda seçilen satırı yanda gösterir; ayarda istenmediyse yoktur. */
+  follow?: (id: string) => void;
   openLink: (href: string) => void;
   openFile: (id: string, name: string) => void;
   /** Dosyaları saklar; saklanamayanları kullanıcıya bildirir. */

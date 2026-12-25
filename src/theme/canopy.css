@@ -63,6 +63,10 @@
   width: calc(100% - 14px);
 }
 
+[data-style="canopy"] .note-row b {
+  font-weight: 800;
+}
+
 [data-style="canopy"] .sidebar .icon-row > svg {
   display: block;
   width: 19px;

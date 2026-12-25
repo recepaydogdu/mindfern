@@ -4,7 +4,9 @@ import { useTranslate } from "../i18n";
 import { type Drag, PageTree } from "./PageTree";
 import { Mark } from "../ui/Mark";
 import type { Profile } from "../settings/profile";
-import type { SidebarPart } from "./sidebarParts";
+import { NoteList } from "./NoteList";
+import type { Language } from "../i18n";
+import type { SidebarPart, SidebarView } from "./sidebarParts";
 
 interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" | "drag" | "setDrag"> {
   onSearch: () => void;
@@ -33,9 +35,11 @@ interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" |
   onSettings: () => void;
   profile: Profile;
   hidden: ReadonlySet<SidebarPart>;
+  view: SidebarView;
+  language: Language;
 }
 
-export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, profile, hidden, ...tree }: Props) {
+export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, onNewBoard, onNewSheet, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, profile, hidden, view, language, ...tree }: Props) {
   const t = useTranslate();
   const [drag, setDrag] = useState<Drag>();
   const split = !hidden.has("pinned") && tree.space.pinned().length > 0;
@@ -103,7 +107,7 @@ export function Sidebar({ onSearch, searchKeys, onNew, newHint, onNewDatabase, o
             <Plus />
           </button>
         </div>
-        {tree.space.children(null).length === 0 ? <p>{t("sidebar.empty")}</p> : <PageTree {...tree} part={split ? "pages" : "whole"} label={t("sidebar.pages")} drag={drag} setDrag={setDrag} />}
+        {tree.space.children(null).length === 0 ? <p>{t("sidebar.empty")}</p> : view === "list" ? <NoteList space={tree.space} openId={tree.openId} onOpen={tree.onOpen} onMenu={tree.onMenu} split={split} language={language} label={t("sidebar.pages")} /> : <PageTree {...tree} part={split ? "pages" : "whole"} label={t("sidebar.pages")} drag={drag} setDrag={setDrag} />}
         {!hidden.has("create") && (
           <>
         <button type="button" className="row icon-row quiet" onClick={onNew}>

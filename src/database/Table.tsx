@@ -74,7 +74,7 @@ export function placeBefore(siblings: readonly Page[], moving: string, before: s
 
 export function TableView({ database, view, fields, shown, rows, editable, naming, onAdd, onFilter }: ViewProps) {
   const t = useTranslate();
-  const { space, commands, notify, peek, rowMenu, language, filler } = useDatabase();
+  const { space, commands, notify, peek, follow, rowMenu, language, filler } = useDatabase();
   useSyncExternalStore(filler?.subscribe ?? NEVER, () => filler?.version ?? 0, () => 0);
   const body = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
@@ -96,6 +96,15 @@ export function TableView({ database, view, fields, shown, rows, editable, namin
   const widthOf = (id: string) =>
     resizing?.field === id ? resizing.width : Math.max(NARROWEST, view.widths[id] ?? (id === TITLE ? TITLE_WIDTH : WIDTH));
   const total = columns.reduce((sum, id) => sum + widthOf(id), 0);
+
+  const chosen = rowLine(cursor?.line)?.row.id;
+  useEffect(() => {
+    // Yandaki sayfanın içindeki tablo kendi sayfasının yerini almaz.
+    if (!follow || !chosen || body.current?.closest(".peek, .side")) return;
+    // Oklarla hızla geçilen satırların hepsi açılmasın.
+    const timer = setTimeout(() => follow(chosen), 120);
+    return () => clearTimeout(timer);
+  }, [follow, chosen]);
 
   const { drag, start } = useDrag<number>(
     (_, y) => {

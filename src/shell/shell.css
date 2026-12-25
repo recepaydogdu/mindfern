@@ -2578,3 +2578,54 @@ textarea.settings-field {
   width: 100%;
   accent-color: var(--ink);
 }
+
+/* Kenar çubuğunun düz listesi */
+.note-list {
+  --note-height: 74px;
+  position: relative;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.note-list li {
+  position: absolute;
+  inset-inline: 0;
+}
+
+.sidebar .note-row {
+  display: grid;
+  align-content: center;
+  height: var(--note-height);
+  line-height: 1.4;
+}
+
+.note-row > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-row b {
+  font-weight: 600;
+}
+
+.note-row span:empty {
+  display: none;
+}
+
+.note-row span {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: var(--text-weight);
+}
+
+.note-row small {
+  color: var(--text-3);
+  font-size: 12px;
+  font-style: var(--aside-style);
+  font-weight: var(--text-weight);
+}
+
+.sidebar .note-row:is(:hover, [aria-current]) :is(span, small) {
+  color: inherit;
+}
