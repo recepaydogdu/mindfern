@@ -24,6 +24,7 @@ import { shiftRefs } from "./parse";
 import { type Area, areaName, areaOf, areaSize, holds, MOST_COLS, MOST_ROWS, readArea, type Spot, spotName } from "./ref";
 import { editText, type Format, FORMATS, show } from "./value";
 import "./sheet.css";
+import { keyText, mainKey, otherKey } from "../actions/modifier";
 
 const CLIPBOARD = "application/x-mindfern-sheet";
 const MORE_ROWS = 100;
@@ -447,7 +448,8 @@ export function SheetView({ page, book, language, notify }: Props) {
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.nativeEvent.isComposing) return;
-    const { key, shiftKey, altKey, ctrlKey, metaKey } = event;
+    const { key, shiftKey, altKey } = event;
+    const [main, other] = [mainKey(event), otherKey(event)];
     const run = (job: () => void) => {
       event.preventDefault();
       event.stopPropagation();
@@ -455,15 +457,15 @@ export function SheetView({ page, book, language, notify }: Props) {
     };
     const arrow = step(key);
     if (editing) {
-      if (suggested.length && !metaKey && !ctrlKey) {
+      if (suggested.length && !main && !other) {
         if (key === "ArrowDown" || key === "ArrowUp") return run(() => setPicked((picked + (key === "ArrowDown" ? 1 : suggested.length - 1)) % suggested.length));
         if (key === "Tab" || (key === "Enter" && !altKey)) return run(() => accept(picked));
       }
       if (key === "Escape") return run(() => (cancel(), input.current!.focus({ preventScroll: true })));
       if (key === "Enter" && altKey) return run(() => { const { selectionStart: a, selectionEnd: b } = event.target as HTMLTextAreaElement; write(`${editing.text.slice(0, a)}\n${editing.text.slice(b)}`, a + 1); });
-      if (key === "Enter") return run(() => finish(shiftKey ? -1 : 1, 0, metaKey));
+      if (key === "Enter") return run(() => finish(shiftKey ? -1 : 1, 0, main));
       if (key === "Tab") return run(() => finish(0, shiftKey ? -1 : 1));
-      if (arrow && !metaKey && !altKey && !ctrlKey && event.target === input.current) {
+      if (arrow && !main && !altKey && !other && event.target === input.current) {
         if (canPoint && (editing.quick || editing.pointed)) {
           return run(() => {
             const now = editing.pointed ?? { from: editing.spot, to: editing.spot };
@@ -476,12 +478,12 @@ export function SheetView({ page, book, language, notify }: Props) {
       return;
     }
     if (event.target !== input.current) return;
-    const command = metaKey && !ctrlKey && !altKey;
-    if (arrow && !altKey && !ctrlKey) {
+    const command = main && !other && !altKey;
+    if (arrow && !altKey && !other) {
       return run(() => {
         lineStart.current = undefined;
         const from = shiftKey ? choice.to : at;
-        go(metaKey ? jump(sheet, from, ...arrow) : { row: from.row + arrow[0], col: from.col + arrow[1] }, shiftKey);
+        go(main ? jump(sheet, from, ...arrow) : { row: from.row + arrow[0], col: from.col + arrow[1] }, shiftKey);
       });
     }
     if (command) {
@@ -498,7 +500,7 @@ export function SheetView({ page, book, language, notify }: Props) {
       if (job && (editable || ["a", "Home", "End"].includes(key))) run(job);
       return;
     }
-    if (ctrlKey || altKey) return;
+    if (other || altKey) return;
     const page = Math.max(1, Math.floor(bodyHeight / ROW) - 1);
     const from = shiftKey ? choice.to : at;
     if (key === "Tab") return run(() => finish(0, shiftKey ? -1 : 1));
@@ -528,9 +530,9 @@ export function SheetView({ page, book, language, notify }: Props) {
     void system.edit(action);
   };
   const clipItems = (): MenuItem[] => [
-    ...(editable ? [item("cut", <Scissors />, t("sheet.cut"), () => edit("cut"), { keys: "⌘X" })] : []),
-    item("copy", <Copy />, t("sheet.copy"), () => edit("copy"), { keys: "⌘C" }),
-    ...(editable ? [item("paste", <Clipboard />, t("sheet.paste"), () => edit("paste"), { keys: "⌘V" })] : []),
+    ...(editable ? [item("cut", <Scissors />, t("sheet.cut"), () => edit("cut"), { keys: keyText("⌘X") })] : []),
+    item("copy", <Copy />, t("sheet.copy"), () => edit("copy"), { keys: keyText("⌘C") }),
+    ...(editable ? [item("paste", <Clipboard />, t("sheet.paste"), () => edit("paste"), { keys: keyText("⌘V") })] : []),
   ];
   const [high, wide] = [area.bottom - area.top + 1, area.right - area.left + 1];
   const lineItems = (): MenuItem[] => [
@@ -677,9 +679,9 @@ export function SheetView({ page, book, language, notify }: Props) {
           {t(`sheet.format.${formatNow}`)}
         </button>
         <hr />
-        {button("bold", <TextB />, `${t("style.bold")} ⌘B`, () => toggle("b"), !!cell?.s?.b)}
-        {button("italic", <TextItalic />, `${t("style.italic")} ⌘I`, () => toggle("i"), !!cell?.s?.i)}
-        {button("strike", <TextStrikethrough />, `${t("style.strike")} ⇧⌘X`, () => toggle("x"), !!cell?.s?.x)}
+        {button("bold", <TextB />, `${t("style.bold")} ${keyText("⌘B")}`, () => toggle("b"), !!cell?.s?.b)}
+        {button("italic", <TextItalic />, `${t("style.italic")} ${keyText("⌘I")}`, () => toggle("i"), !!cell?.s?.i)}
+        {button("strike", <TextStrikethrough />, `${t("style.strike")} ${keyText("⇧⌘X")}`, () => toggle("x"), !!cell?.s?.x)}
         <hr />
         {ALIGNS.map((side) =>
           button(side, { left: <TextAlignLeft />, center: <TextAlignCenter />, right: <TextAlignRight /> }[side], t(`sheet.align.${side}`), () => style({ a: cell?.s?.a === side ? undefined : side }), cell?.s?.a === side),
@@ -880,7 +882,7 @@ export function SheetView({ page, book, language, notify }: Props) {
       {panel?.name === "tab" && <Menu label={sheet.name} anchor={panel.anchor} onClose={() => setPanel(undefined)} items={tabMenu(panel.tab!)} />}
       {panel?.name === "cells" && (
         <Menu label={areaName(area)} anchor={panel.anchor} onClose={() => setPanel(undefined)}
-          items={!editable ? clipItems() : [...clipItems(), "-", ...lineItems(), "-", ...sortItems(), item("down", <ArrowDown />, t("sheet.fillDown"), () => fillFrom("down"), { keys: "⌘D" }), item("right", <ArrowUp style={{ rotate: "90deg" }} />, t("sheet.fillRight"), () => fillFrom("right"), { keys: "⌘R" }), "-", item("clear", <Eraser />, t("sheet.clear"), clear)]} />
+          items={!editable ? clipItems() : [...clipItems(), "-", ...lineItems(), "-", ...sortItems(), item("down", <ArrowDown />, t("sheet.fillDown"), () => fillFrom("down"), { keys: keyText("⌘D") }), item("right", <ArrowUp style={{ rotate: "90deg" }} />, t("sheet.fillRight"), () => fillFrom("right"), { keys: keyText("⌘R") }), "-", item("clear", <Eraser />, t("sheet.clear"), clear)]} />
       )}
       {panel?.name === "functions" && (
         <Menu searchable wide label={t("sheet.functions")} anchor={panel.anchor} onClose={() => setPanel(undefined)}

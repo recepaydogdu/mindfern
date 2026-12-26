@@ -7,6 +7,7 @@ import { Colors } from "./Colors";
 import { ImageButton, saveImage, useImageJob } from "./images";
 import { Layer } from "./Layer";
 import { type Anchor, usePlace } from "./Menu";
+import { abilities } from "../shell/abilities";
 
 interface Props {
   value: Cover | null;
@@ -61,33 +62,37 @@ export function CoverPicker({ value, anchor, onPick, onClose }: Props) {
             />
           </>
         )}
-        <hr />
-        <ImageButton disabled={image.busy} onFile={(file) => void image.start(() => saveImage(file), "image.failed")} />
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (url.trim()) void image.start(() => backend.fetchImage(url.trim()), "image.unreachable");
-          }}
-        >
-          <input
-            className="field"
-            aria-label={t("image.url")}
-            {...PLAIN_TYPING}
-            placeholder={t("image.url")}
-            spellCheck={false}
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-          />
-          <button type="submit" className="button" disabled={image.busy || !url.trim()}>
-            {t("image.add")}
-          </button>
-        </form>
-        {image.problem ? (
-          <p className="problem" role="alert">
-            {t(image.problem)}
-          </p>
-        ) : (
-          <p role="status">{t(image.busy ? "image.busy" : "image.url.help")}</p>
+        {abilities.files && (
+          <>
+            <hr />
+            <ImageButton disabled={image.busy} onFile={(file) => void image.start(() => saveImage(file), "image.failed")} />
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (url.trim()) void image.start(() => backend.fetchImage(url.trim()), "image.unreachable");
+              }}
+            >
+              <input
+                className="field"
+                aria-label={t("image.url")}
+                {...PLAIN_TYPING}
+                placeholder={t("image.url")}
+                spellCheck={false}
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+              />
+              <button type="submit" className="button" disabled={image.busy || !url.trim()}>
+                {t("image.add")}
+              </button>
+            </form>
+            {image.problem ? (
+              <p className="problem" role="alert">
+                {t(image.problem)}
+              </p>
+            ) : (
+              <p role="status">{t(image.busy ? "image.busy" : "image.url.help")}</p>
+            )}
+          </>
         )}
         {value && (
           <button

@@ -13,6 +13,7 @@ import { NoteField } from "../notes/NoteThread";
 import { type Field, readFields, type RollupHow, ROLLUPS, TITLE } from "./model";
 import { originOf } from "./parts";
 import { textOf } from "./values";
+import { mainKey } from "../actions/modifier";
 
 interface Props {
   database: Page;
@@ -164,7 +165,7 @@ function FormulaSetup(props: Props) {
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key !== "Enter" || !event.metaKey) return;
+            if (event.key !== "Enter" || !mainKey(event)) return;
             event.preventDefault();
             save();
           }}

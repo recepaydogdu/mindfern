@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { mainKey } from "../actions/modifier";
 
 export interface Intent {
   /** ⌘ ile tıklama yeni sekmede, ⌥ ile tıklama yanda açar. */
@@ -18,10 +19,11 @@ export function useIntent(): RefObject<Intent> {
   useEffect(() => {
     let timer = 0;
     const read = (event: Event) => {
-      const { metaKey, altKey, key } = event as MouseEvent & KeyboardEvent;
+      const pressed = event as MouseEvent & KeyboardEvent;
+      const { altKey, key } = pressed;
       const plain = event.type === "keydown" && key !== "Enter";
       const from = (event.target as Element | null)?.closest?.("[data-pane=side]") ? "side" : "main";
-      intent.current = { to: plain ? "here" : metaKey ? "tab" : altKey ? "beside" : "here", from };
+      intent.current = { to: plain ? "here" : mainKey(pressed) ? "tab" : altKey ? "beside" : "here", from };
       clearTimeout(timer);
       timer = window.setTimeout(() => (intent.current = NONE));
     };

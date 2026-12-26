@@ -13,6 +13,7 @@ import { lookInto, PreviewCard, WAIT_MS } from "../shell/LinkPreview";
 import { PageIcon } from "../ui/PageIcon";
 import { PLAIN_TYPING } from "../ui/plain";
 import { around, buildGraph, Layout } from "./layout";
+import { commandKey } from "../actions/modifier";
 
 interface Props {
   space: Workspace;
@@ -254,7 +255,7 @@ export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
       const box = surface.getBoundingClientRect();
       const at = { x: event.clientX - box.left, y: event.clientY - box.top };
       now.camera =
-        event.ctrlKey || event.metaKey
+        commandKey(event)
           ? zoomAt(now.camera, at, Math.exp(-event.deltaY * 0.01))
           : { ...now.camera, x: now.camera.x - event.deltaX, y: now.camera.y - event.deltaY };
       wake.current();

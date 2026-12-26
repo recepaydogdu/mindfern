@@ -9,6 +9,7 @@ import { Confirm } from "../ui/Confirm";
 import { Segments, Select, SettingRow, Switch } from "../ui/Controls";
 import { type NewPage, ROWS, type RowsOpen } from "./newPage";
 import { TRASH_CHOICES, type TrashDays } from "./trash";
+import { abilities } from "../shell/abilities";
 
 export type LanguageChoice = "system" | Language;
 const LANGUAGES: LanguageChoice[] = ["system", "tr", "en"];
@@ -17,7 +18,7 @@ export const PAGES_KEYS: MessageKey[] = [
   "settings.language", "settings.clock", "settings.week",
   "settings.newPage.font", "settings.newPage.wide", "settings.newPage.cover", "settings.samples", "settings.template.page", "settings.template.daily", "settings.daily", "settings.rows",
   "settings.spellcheck", "settings.wordCount",
-  "settings.login", "settings.opening", "settings.trash",
+  ...(abilities.login ? (["settings.login"] as const) : []), "settings.opening", "settings.trash",
   "settings.sidebarView",
   ...SIDEBAR_PARTS.map((part) => `settings.sidebar.${part}` as const),
 ];
@@ -140,17 +141,19 @@ export function Pages(props: PagesProps) {
 
       <h3 className="settings-group">{t("settings.start")}</h3>
       <ul className="settings-list">
-        <SettingRow label={t("settings.login")} help={login === "waiting" ? t("settings.login.waiting") : login === "unsupported" ? t("settings.login.unsupported") : t("settings.login.help")}>
-          {(id) =>
-            login === "waiting" ? (
-              <button type="button" className="button" aria-describedby={id} onClick={props.onLoginSettings}>
-                {t("notices.system")}
-              </button>
-            ) : (
-              login && login !== "unsupported" && <Switch labelId={id} on={login === "on"} onChange={props.onLogin} />
-            )
-          }
-        </SettingRow>
+        {abilities.login && (
+          <SettingRow label={t("settings.login")} help={login === "waiting" ? t("settings.login.waiting") : login === "unsupported" ? t("settings.login.unsupported") : t("settings.login.help")}>
+            {(id) =>
+              login === "waiting" ? (
+                <button type="button" className="button" aria-describedby={id} onClick={props.onLoginSettings}>
+                  {t("notices.system")}
+                </button>
+              ) : (
+                login && login !== "unsupported" && <Switch labelId={id} on={login === "on"} onChange={props.onLogin} />
+              )
+            }
+          </SettingRow>
+        )}
         <SettingRow label={t("settings.opening")} help={t("settings.opening.help")}>
           {(id) => <Segments labelId={id} value={props.opening} options={(["home", "last"] as const).map((value) => ({ value, label: t(`settings.opening.${value}`) }))} onChange={props.onOpening} />}
         </SettingRow>

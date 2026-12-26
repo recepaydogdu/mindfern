@@ -4,6 +4,7 @@ import { ACTION_IDS, ACTIONS, type ActionId, type Overrides, type Shortcuts } fr
 import { type Combo, formatCombo, isReserved, type Keymap, sameCombo } from "../actions/keys";
 import { LanguageContext, useTranslate } from "../i18n";
 import { Confirm } from "../ui/Confirm";
+import { commandKey, mainKey, otherKey } from "../actions/modifier";
 
 interface Props {
   shortcuts: Shortcuts;
@@ -41,11 +42,12 @@ export function ShortcutList({ shortcuts, overrides, keymap, onChange, onRecordi
 
   const onKeyDown = (event: KeyboardEvent, id: ActionId) => {
     if (recording !== id) return;
-    if (event.key === "Tab" && !event.metaKey && !event.ctrlKey) return setRecording(undefined);
+    if (event.key === "Tab" && !commandKey(event)) return setRecording(undefined);
     event.preventDefault();
     event.stopPropagation();
     if (MODIFIERS.includes(event.key)) return;
-    const { metaKey: cmd, ctrlKey: ctrl, altKey: alt, shiftKey: shift, code } = event;
+    const { altKey: alt, shiftKey: shift, code } = event;
+    const [cmd, ctrl] = [mainKey(event), otherKey(event)];
     const plain = !cmd && !ctrl && !alt && !shift;
     if (plain && event.key === "Escape") return setRecording(undefined);
     if (plain && (event.key === "Backspace" || event.key === "Delete")) return save(id, null);

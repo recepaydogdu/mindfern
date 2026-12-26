@@ -15,6 +15,7 @@ import {
 import { INK_TOOLS, PALETTE, readTools, storeTools, type Tool, type Tools, withColor } from "./tools";
 import "../board/board.css";
 import "./ink.css";
+import { commandKey, mainKey, otherKey } from "../actions/modifier";
 
 const NEAREST = 5;
 const WIDEST = 980;
@@ -165,7 +166,7 @@ export function InkView({ page, ink, space, inline }: Props) {
     wheel: (event) => {
       if (!active) return;
       const { left, top } = surface.current!.getBoundingClientRect();
-      if (event.ctrlKey || event.metaKey) {
+      if (commandKey(event)) {
         event.preventDefault();
         return zoomAt({ x: event.clientX - left, y: event.clientY - top }, Math.exp(-event.deltaY / 200));
       }
@@ -333,7 +334,7 @@ export function InkView({ page, ink, space, inline }: Props) {
 
   const onKey = (event: KeyboardEvent) => {
     if (event.target !== surface.current || !active) return;
-    const { key, shiftKey, metaKey, ctrlKey, altKey } = event;
+    const { key, shiftKey, altKey } = event;
     const run = (job: () => void) => {
       event.preventDefault();
       event.stopPropagation();
@@ -344,12 +345,12 @@ export function InkView({ page, ink, space, inline }: Props) {
       if (inline) return run(() => inline.onActive(false));
       return;
     }
-    if (metaKey && !ctrlKey && !altKey) {
+    if (mainKey(event) && !otherKey(event) && !altKey) {
       if (key.toLowerCase() === "a") run(() => (setTools({ tool: "lasso" }), ink.choose(now.strokes.map(({ id }) => id))));
       else if (key.toLowerCase() === "d" && chosen.size) run(duplicate);
       return;
     }
-    if (metaKey || ctrlKey || altKey) return;
+    if (commandKey(event) || altKey) return;
     if (chosen.size) {
       const step = shiftKey ? 24 : 4;
       const by = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, [number, number]>)[key];

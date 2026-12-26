@@ -3,6 +3,7 @@ import { PLAIN_TYPING } from "./plain";
 import { type KeyboardEvent, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import { Layer } from "./Layer";
+import { commandKey } from "../actions/modifier";
 
 export type MenuItem =
   | {
@@ -89,7 +90,7 @@ export function Menu({ label, items, anchor, footer, searchable = false, wide = 
       event.preventDefault();
       rows[0]?.click();
       return;
-    } else if (!searchable && event.key.length === 1 && event.key !== " " && !event.metaKey && !event.ctrlKey) {
+    } else if (!searchable && event.key.length === 1 && event.key !== " " && !commandKey(event)) {
       const after = [...rows.slice(at + 1), ...rows.slice(0, at + 1)];
       next = after.find((row) => fold(row.textContent ?? "").startsWith(fold(event.key)));
     } else return;

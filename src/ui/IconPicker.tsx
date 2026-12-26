@@ -8,6 +8,7 @@ import { ImageButton, saveIcon, useImageJob } from "./images";
 import { PAGE_ICONS, type PageIconValue, readIcon } from "./icons";
 import { Layer } from "./Layer";
 import { fold } from "./Menu";
+import { abilities } from "../shell/abilities";
 
 interface Props {
   value: unknown;
@@ -109,7 +110,7 @@ export function IconPicker({ value, drawn, onPick, onClose }: Props) {
         </p>
       )}
       <div className="actions">
-        {!drawn && <ImageButton disabled={image.busy} onFile={(file) => void image.start(() => saveIcon(file), "image.failed")} />}
+        {!drawn && abilities.files && <ImageButton disabled={image.busy} onFile={(file) => void image.start(() => saveIcon(file), "image.failed")} />}
         {value !== null && (
           <button type="button" className="button" onClick={() => pick(null)}>
             {t("icon.remove")}

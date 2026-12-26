@@ -12,6 +12,7 @@ import { KIND_ICONS } from "./CaptureBox";
 import { describe } from "./describe";
 import type { QuickEvents } from "./quickLink";
 import { understand } from "./understand";
+import { keyText, mainKey, otherKey } from "../actions/modifier";
 
 const ICONS = { auto: Sparkle, tasks: CheckSquare, today: CalendarBlank, page: FileText } as const;
 const REPLY_MS = 6000;
@@ -114,7 +115,7 @@ function QuickBody({ language, onLanguage }: { language: Language; onLanguage: (
           event.preventDefault();
           void system.quickHide();
         }
-        const chosen = event.metaKey && !event.altKey && !event.ctrlKey && TARGETS[Number(/^Digit([1-4])$/.exec(event.code)?.[1]) - 1];
+        const chosen = mainKey(event) && !event.altKey && !otherKey(event) && TARGETS[Number(/^Digit([1-4])$/.exec(event.code)?.[1]) - 1];
         if (chosen) {
           event.preventDefault();
           setTarget(chosen);
@@ -166,7 +167,7 @@ function QuickBody({ language, onLanguage }: { language: Language; onLanguage: (
           aria-label={t("quick.target")}
           onKeyDown={(event) => {
             const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-            if (!by || event.metaKey) return;
+            if (!by || mainKey(event)) return;
             event.preventDefault();
             const next = (TARGETS.indexOf(target) + by + TARGETS.length) % TARGETS.length;
             setTarget(TARGETS[next]!);
@@ -176,7 +177,7 @@ function QuickBody({ language, onLanguage }: { language: Language; onLanguage: (
           {TARGETS.map((each, index) => {
             const Icon = ICONS[each];
             return (
-              <button key={each} type="button" role="radio" aria-checked={each === target} tabIndex={each === target ? 0 : -1} title={`⌘${index + 1}`} onClick={() => (setTarget(each), field.current?.focus())}>
+              <button key={each} type="button" role="radio" aria-checked={each === target} tabIndex={each === target ? 0 : -1} title={keyText(`⌘${index + 1}`)} onClick={() => (setTarget(each), field.current?.focus())}>
                 <Icon aria-hidden />
                 {t(`quick.${each}`)}
               </button>

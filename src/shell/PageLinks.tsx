@@ -7,6 +7,7 @@ import type { Mention, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { PageIcon } from "../ui/PageIcon";
 import { timeAgo } from "../ui/time";
+import { abilities } from "./abilities";
 
 const WAIT_MS = 400;
 /** Bundan kısa yazının sözcük sayısı ve okuma süresi gösterilmez. */
@@ -28,7 +29,7 @@ export function usePageFacts(space: Workspace, page: Page | undefined): PageFact
   const refresh = useCallback(() => setRound((now) => now + 1), []);
   // Başka sayfada az önce yazılan bağlantı da sayılsın.
   useEffect(() => {
-    if (id) void space.saver.flush().then(refresh);
+    if (id && abilities.links) void space.saver.flush().then(refresh);
   }, [space, id, refresh]);
   // Önceki sayfanınkiler yeni sayfada bir an bile görünmesin.
   const [known, setKnown] = useState(id);

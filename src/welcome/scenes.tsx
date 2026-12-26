@@ -1,12 +1,16 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Translate } from "../i18n";
+import { abilities } from "../shell/abilities";
 
 /*
  * Tanıtımın küçük canlandırmaları. Hepsi burada, tema renkleriyle çizilir.
  * Çizimin duran hâli son karesidir: hareket yalnız oraya nasıl gelindiğini gösterir.
  */
-export const SCENES = ["write", "search", "add", "database", "boards", "calendar", "voice", "assistant", "claude", "spaces", "backup", "ready"] as const;
-export type Scene = (typeof SCENES)[number];
+const ALL = ["write", "search", "add", "database", "boards", "calendar", "voice", "assistant", "claude", "spaces", "backup", "ready"] as const;
+export type Scene = (typeof ALL)[number];
+/** Sahnesi bir özelliği anlatıyorsa o özellik bu sürümde olmalı. */
+const NEEDS: Partial<Record<Scene, keyof typeof abilities>> = { search: "search", voice: "voice", assistant: "assistant", claude: "apps", spaces: "spaces", backup: "backups" };
+export const SCENES = ALL.filter((scene: Scene) => !NEEDS[scene] || abilities[NEEDS[scene]]);
 
 const at = (seconds: number): CSSProperties => ({ "--at": `${seconds}s` }) as CSSProperties;
 

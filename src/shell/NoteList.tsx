@@ -8,6 +8,8 @@ import type { Workspace } from "../store/workspace";
 import type { Anchor } from "../ui/Menu";
 import { timeAgo } from "../ui/time";
 import { shownInTree } from "./tree";
+import { commandKey } from "../actions/modifier";
+import { abilities } from "./abilities";
 
 interface Props {
   space: Workspace;
@@ -46,7 +48,7 @@ export function NoteList({ space, openId, onOpen, onMenu, split, language, label
   const stale = drawn.filter(({ page }) => page.kind !== "database" && starts.get(page.id)?.at !== page.edited_at).map(({ page }) => page);
   const wanted = stale.map(({ id, edited_at }) => `${id}:${edited_at}`).join();
   useEffect(() => {
-    if (!wanted) return;
+    if (!wanted || !abilities.digest) return;
     let current = true;
     const read = async () => {
       await space.saver.flush();
@@ -72,7 +74,7 @@ export function NoteList({ space, openId, onOpen, onMenu, split, language, label
     list.current?.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus();
   };
   const onKeyDown = (event: KeyboardEvent, at: number) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (commandKey(event) || event.altKey) return;
     const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: pages.length - 1 }[event.key];
     if (next !== undefined) focus(pages[next]?.id);
     else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {

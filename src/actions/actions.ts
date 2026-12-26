@@ -1,4 +1,5 @@
 import type { MessageKey } from "../i18n";
+import { abilities } from "../shell/abilities";
 import { type Combo, codeOf, isCombo, isReserved, type Keymap, sameCombo } from "./keys";
 
 export type ActionId =
@@ -95,7 +96,13 @@ export const ACTIONS: Record<ActionId, Action> = {
   zoomOut: { label: "action.zoomOut", keys: [{ char: "-" }, { code: "Minus" }] },
 };
 
-export const ACTION_IDS = Object.keys(ACTIONS) as ActionId[];
+/** Bu komut hangi özelliğe bağlı? Yazılmayanlar her sürümde vardır. */
+const NEEDS: Partial<Record<ActionId, keyof typeof abilities>> = {
+  quit: "window", closeWindow: "window", updates: "updates", quickNote: "quickNote", newVoice: "voice", map: "links", assistant: "assistant",
+  search: "search", import: "import", actualSize: "zoom", zoomIn: "zoom", zoomOut: "zoom",
+};
+export const isOffered = (id: ActionId) => !NEEDS[id] || abilities[NEEDS[id]];
+export const ACTION_IDS = (Object.keys(ACTIONS) as ActionId[]).filter(isOffered);
 
 export type Shortcuts = Record<ActionId, Combo | null>;
 /** Kullanıcının değiştirdikleri; `null` kısayolun kaldırıldığını söyler. */

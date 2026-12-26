@@ -12,8 +12,10 @@ import { Segments } from "../ui/Controls";
 import { Layer } from "../ui/Layer";
 import { Buddy } from "./Buddy";
 import { suggested } from "./startPage";
+import { abilities } from "../shell/abilities";
 
-const STEPS = ["name", "look", "place"] as const;
+type Step = "name" | "look" | "place";
+const STEPS: Step[] = abilities.place ? ["name", "look", "place"] : ["name", "look"];
 const MODES: ModeChoice[] = ["system", "light", "dark"];
 
 interface Props {

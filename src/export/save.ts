@@ -10,11 +10,13 @@ import { gather, type PaperNames } from "./gather";
 import { toHtml, toPlainText } from "./html";
 import { fileName, toMarkdown, unique } from "./markdown";
 import { loadPictures } from "./pictures";
+import { abilities } from "../shell/abilities";
 
 export type ExportKind = "pdf" | "docx" | "pptx" | "xlsx" | "csv" | "markdown" | "html" | "site" | "print" | "mail";
 
 /** Sayfanın türüne uyan biçimler; en çok işe yarayan başta. */
-export function kindsFor(page: Page): ExportKind[] {
+export const kindsFor = (page: Page) => allKinds(page).filter((kind) => kind !== "pdf" || abilities.pdf);
+function allKinds(page: Page): ExportKind[] {
   if (page.kind === SHEET) return ["xlsx", "csv", "pdf", "docx", "html", "markdown", "print", "mail"];
   if (page.kind === DATABASE) return ["xlsx", "csv", "pdf", "docx", "markdown", "html", "site", "print", "mail"];
   if (page.kind === INK) return ["pdf", "html", "docx", "markdown", "print"];

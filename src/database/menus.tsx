@@ -49,6 +49,7 @@ import { isComputed } from "./compute";
 import { PageIcon } from "../ui/PageIcon";
 import { canGroup, needsValue, OPERATORS } from "./query";
 import { editNumber, formatNumber, parseNumber } from "./values";
+import { abilities } from "../shell/abilities";
 
 export const anchorOf = (element: Element, gap = 4): Anchor => {
   const box = element.getBoundingClientRect();
@@ -78,6 +79,8 @@ function unique(name: string, fields: Field[]) {
   return next;
 }
 
+/** Menülerde seçilebilen türler. */
+const OFFERED = FIELD_TYPES.filter((type) => type !== "files" || abilities.files);
 /** Asistanın sütununa istekten verilen adın uzunluğu. */
 const MOST_NAME = 40;
 
@@ -138,7 +141,7 @@ export function AddFieldMenu({ database, anchor, onAdded, onClose }: { database:
   }
   const made = typeof part === "object" && fields.find(({ id }) => id === part.setup);
   if (made) return <FieldSetup database={page} field={made} anchor={anchor} onClose={onClose} />;
-  const items: MenuItem[] = FIELD_TYPES.map((type) => ({ id: type, icon: <FieldIcon type={type} />, label: t(`field.${type}`), run: () => pick(type) }));
+  const items: MenuItem[] = OFFERED.map((type) => ({ id: type, icon: <FieldIcon type={type} />, label: t(`field.${type}`), run: () => pick(type) }));
   if (filler) {
     items.push("-", {
       id: "ai",
@@ -192,7 +195,7 @@ export function FieldMenu({ database, field, view, anchor, onFilter, onClose }: 
   if (part === "setup" && raw) return <FieldSetup database={database} field={raw} anchor={anchor} onClose={onClose} />;
   if (part === "type" && field) {
     // Başka satırlara bakan türler değer çevirerek kurulamaz; "Alan ekle" ile açılır.
-    const items = FIELD_TYPES.filter((type) => !isComputed(type)).map((type): MenuItem => ({
+    const items = OFFERED.filter((type) => !isComputed(type)).map((type): MenuItem => ({
       id: type,
       icon: <FieldIcon type={type} />,
       label: t(`field.${type}`),

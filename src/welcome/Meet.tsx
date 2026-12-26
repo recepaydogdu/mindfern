@@ -3,13 +3,14 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import { Layer } from "../ui/Layer";
 import { Drawing, SCENES } from "./scenes";
+import { commandKey } from "../actions/modifier";
 
 interface Props {
   /** `finished` değilse yarıda bırakılmıştır. */
   onClose: (finished: boolean) => void;
 }
 
-/** "Mindfern'i tanı": on iki küçük sahne. Yalnız gösterir; hiçbir not yazmaz, hiçbir ayarı değiştirmez. */
+/** "Mindfern'i tanı": küçük sahneler. Yalnız gösterir; hiçbir not yazmaz, hiçbir ayarı değiştirmez. */
 export function Meet({ onClose }: Props) {
   const t = useTranslate();
   const [at, setAt] = useState(0);
@@ -22,7 +23,7 @@ export function Meet({ onClose }: Props) {
     if (!document.activeElement?.closest(".meet")) next.current?.focus();
   }, [at]);
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (commandKey(event) || event.altKey) return;
     if (event.key === "ArrowRight") go(at + 1);
     else if (event.key === "ArrowLeft") go(at - 1);
     else return;

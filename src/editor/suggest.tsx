@@ -12,6 +12,7 @@ import { chooseFiles } from "../ui/files";
 import { FILE_KINDS } from "./media";
 import { VIEW_ICONS } from "../database/parts";
 import type { Editor } from "./schema";
+import { abilities } from "../shell/abilities";
 
 export interface Suggestion {
   id: string;
@@ -201,17 +202,21 @@ export function Suggestions({ editor, host, onWrite }: { editor: Editor; host: H
       run: () => void putBlock(editor, { type: "ink", props: { page: host.createInk() } }),
     },
     ...(host.inside ? [] : DATABASES.map(describeDatabase)),
-    {
-      id: "voice",
-      label: t("block.voice"),
-      group: t("editor.group.media"),
-      icon: <Microphone />,
-      words: "ses kayıt kaydet mikrofon konuşma yazıya çevir voice record microphone dictate transcribe",
-      run: () => void putBlock(editor, { type: "audio" }),
-    },
-    ...FILE_KINDS.map(describeFile),
+    ...(abilities.voice
+      ? [
+        {
+          id: "voice",
+          label: t("block.voice"),
+          group: t("editor.group.media"),
+          icon: <Microphone />,
+          words: "ses kayıt kaydet mikrofon konuşma yazıya çevir voice record microphone dictate transcribe",
+          run: () => void putBlock(editor, { type: "audio" }),
+        },
+        ]
+      : []),
+    ...(abilities.files ? FILE_KINDS.map(describeFile) : []),
     describeAddress("embed", <Browser />, "gömme embed youtube vimeo spotify figma harita maps google docs"),
-    describeAddress("bookmark", <BookmarkSimple />, "yer imi bağlantı kart site bookmark link card"),
+    ...(abilities.sites ? [describeAddress("bookmark", <BookmarkSimple />, "yer imi bağlantı kart site bookmark link card")] : []),
     ...RICH_KINDS.map((kind) => describeKind(kind, "editor.group.layout")),
     ...(host.inside
       ? []

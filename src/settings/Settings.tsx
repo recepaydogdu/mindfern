@@ -22,12 +22,13 @@ import { SPACE_KEYS, SpaceSettings, type SpaceSettingsProps } from "../spaces/Sp
 import { Licenses } from "./Licenses";
 import { UPDATE_KEYS, UpdateSettings, type UpdateSettingsProps } from "../updates/UpdateSettings";
 import { Storage, STORAGE_KEYS, type StorageProps } from "./Storage";
+import { abilities } from "../shell/abilities";
 
 export type Tab = "spaces" | "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "assistant" | "mcp" | "backup" | "profile" | "updates";
 
 /** Sekmeler ve aramada bulunabilmeleri için içlerindeki ayarların adları. */
 const GROUPS = ["app", "notes", "links"] as const;
-const TABS: { id: Tab; group: (typeof GROUPS)[number]; icon: typeof Palette; label: MessageKey; contents: MessageKey[] }[] = [
+const ALL_TABS: { id: Tab; group: (typeof GROUPS)[number]; icon: typeof Palette; label: MessageKey; contents: MessageKey[] }[] = [
   { id: "profile", group: "app", icon: User, label: "profile.title", contents: PROFILE_KEYS },
   { id: "appearance", group: "app", icon: Palette, label: "settings.appearance", contents: APPEARANCE_KEYS },
   { id: "pages", group: "app", icon: Files, label: "settings.pages", contents: PAGES_KEYS },
@@ -43,6 +44,10 @@ const TABS: { id: Tab; group: (typeof GROUPS)[number]; icon: typeof Palette; lab
   { id: "calendars", group: "links", icon: CalendarDots, label: "calendars.title", contents: CALENDAR_KEYS },
   { id: "mail", group: "links", icon: Envelope, label: "mail.title", contents: MAIL_KEYS },
 ];
+const TABS = ALL_TABS.filter(({ id }) => {
+  const needs = { notices: "notices", updates: "updates", spaces: "spaces", storage: "place", backup: "backups", voice: "voice", assistant: "assistant", mcp: "apps", calendars: "calendars" } as const;
+  return !(id in needs) || abilities[needs[id as keyof typeof needs]];
+});
 const MOST_FOUND = 8;
 
 interface Props extends ComponentProps<typeof ShortcutList> {

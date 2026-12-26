@@ -30,6 +30,7 @@ import { homesOf } from "./capture";
 import { Frond } from "./Frond";
 import type { HomePart } from "./parts";
 import type { Kind } from "./understand";
+import { abilities } from "../shell/abilities";
 
 const SHOWN = 5;
 /** Bağlı takvimlerde kaç gün ilerisine bakılır. */
@@ -440,6 +441,7 @@ function OpenNotes({ space, language, onNote }: { space: Workspace; language: La
   const t = useTranslate();
   const [notes, setNotes] = useState<RecentNote[]>([]);
   useEffect(() => {
+    if (!abilities.notes) return;
     let current = true;
     void space.saver
       .flush()

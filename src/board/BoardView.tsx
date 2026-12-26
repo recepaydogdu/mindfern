@@ -115,6 +115,8 @@ import {
 } from "./model";
 import { drawBoard } from "./png";
 import { type Guide, snap } from "./snap";
+import { commandKey, keyText, mainKey, otherKey } from "../actions/modifier";
+import { abilities } from "../shell/abilities";
 
 type Tool = "select" | "hand" | "note" | "text" | "rect" | "oval" | "arrow" | "draw";
 const TOOLS: { id: Tool; key: string; icon: ReactElement }[] = [
@@ -261,7 +263,7 @@ export function BoardView({ page, board, space, host }: Props) {
       cancelAnimationFrame(gliding.current);
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 18 : 1;
       const [dx, dy] = [event.deltaX * unit, event.deltaY * unit];
-      if (event.ctrlKey || event.metaKey) setCamera((now) => now && zoomAt(now, local(event), Math.exp(-Math.max(-60, Math.min(60, dy)) * 0.01)));
+      if (commandKey(event)) setCamera((now) => now && zoomAt(now, local(event), Math.exp(-Math.max(-60, Math.min(60, dy)) * 0.01)));
       else setCamera((now) => now && { ...now, x: now.x - dx, y: now.y - dy });
     };
     // İzleme dörtgeninde iki parmakla kıstırma, WebKit'te ayrı olaylarla gelir.
@@ -471,7 +473,7 @@ export function BoardView({ page, board, space, host }: Props) {
         const fixed = event.shiftKey ? (Math.abs(by.x) > Math.abs(by.y) ? "y" : "x") : undefined;
         if (fixed) by[fixed] = 0;
         let lines: Guide[] = [];
-        if (base.area && !event.metaKey) {
+        if (base.area && !mainKey(event)) {
           const near = snap({ ...base.area, x: base.area.x + by.x, y: base.area.y + by.y }, base.others, NEAR / latest.current!.z);
           lines = near.guides.filter(({ axis }) => axis !== fixed);
           if (fixed !== "x") by.x += near.x;
@@ -681,12 +683,12 @@ export function BoardView({ page, board, space, host }: Props) {
       if (chosen.size) return run(() => board.choose([]));
       return;
     }
-    if (event.metaKey && !event.ctrlKey && !altKey) {
+    if (mainKey(event) && !otherKey(event) && !altKey) {
       if (key.toLowerCase() === "a" && editable) run(() => board.choose(items.map(({ id }) => id)));
       else if (key.toLowerCase() === "d" && editable && chosen.size) run(duplicate);
       return;
     }
-    if (event.metaKey || event.ctrlKey) return;
+    if (commandKey(event)) return;
     if (!editable) return;
     if (key === "]" || key === "[") return run(() => chosen.size && stackTo(key === "]"));
     if (altKey) return;
@@ -781,7 +783,7 @@ export function BoardView({ page, board, space, host }: Props) {
     ...(picked.length === 1 && (isArrow(picked[0]!) || isWritten(picked[0]!) || picked[0]!.type === "page")
       ? [command("edit", <PencilSimple />, isArrow(picked[0]!) ? "board.editLabel" : picked[0]!.type === "page" ? "board.openPage" : "board.editText", () => edit(picked[0]!.id))]
       : []),
-    command("duplicate", <Copy />, "page.duplicate", duplicate, { detail: "⌘D" }),
+    command("duplicate", <Copy />, "page.duplicate", duplicate, { detail: keyText("⌘D") }),
     command("front", <Stack />, "board.front", () => stackTo(true), { detail: "]" }),
     command("back", <StackSimple />, "board.back", () => stackTo(false), { detail: "[" }),
     "-",
@@ -791,12 +793,12 @@ export function BoardView({ page, board, space, host }: Props) {
     ...(editable
       ? [
           command("note", <Note />, "board.note", () => add(newBox("note", boxAround("note", place({ clientX: panel!.anchor.x, clientY: panel!.anchor.y }))), true)),
-          command("all", <SelectionAll />, "menu.selectAll", () => board.choose(items.map(({ id }) => id)), { detail: "⌘A" }),
+          command("all", <SelectionAll />, "menu.selectAll", () => board.choose(items.map(({ id }) => id)), { detail: keyText("⌘A") }),
           command("outline", <TreeStructure />, "board.outline", () => setPanel({ name: "outline", anchor: panel!.anchor })),
         ]
       : []),
     command("fit", <CornersOut />, "board.fit", () => showAll()),
-    command("png", <DownloadSimple />, "board.png", () => void exportImage().catch(() => host.notify(t("export.failed")))),
+    ...(abilities.files ? [command("png", <DownloadSimple />, "board.png", () => void exportImage().catch(() => host.notify(t("export.failed"))))] : []),
   ];
   const pageMenu = (run: (id: string) => void): MenuItem[] =>
     host
@@ -1010,7 +1012,7 @@ export function BoardView({ page, board, space, host }: Props) {
             ))}
             <hr />
             <BarButton label={t("board.page")} icon={<FileText />} onClick={openPanel("page")} />
-            <BarButton label={t("board.image")} icon={<ImageIcon />} onClick={() => void chooseFiles(IMAGES).then((files) => addImages(files, middle()))} />
+            {abilities.files && <BarButton label={t("board.image")} icon={<ImageIcon />} onClick={() => void chooseFiles(IMAGES).then((files) => addImages(files, middle()))} />}
             <hr />
             {host.assistant && <BarButton label={t("board.askDraw")} icon={<Plant />} onClick={() => host.assistant!.ask(undefined, `${t("board.drawOpening")} `)} />}
             <BarButton label={t("board.arrangeAll")} icon={<MagicWand />} disabled={items.length < 2} onClick={openPanel("all")} />
@@ -1030,7 +1032,7 @@ export function BoardView({ page, board, space, host }: Props) {
           </button>
           <BarButton label={t("action.zoomIn")} icon={<Plus />} onClick={() => zoomBy(1.25)} />
           <BarButton label={t("board.fit")} icon={<CornersOut />} disabled={!items.length} onClick={() => showAll()} />
-          <BarButton label={t("board.png")} icon={<DownloadSimple />} disabled={!items.length} onClick={() => void exportImage().catch(() => host.notify(t("export.failed")))} />
+          {abilities.files && <BarButton label={t("board.png")} icon={<DownloadSimple />} disabled={!items.length} onClick={() => void exportImage().catch(() => host.notify(t("export.failed")))} />}
         </div>
       </div>
     </div>

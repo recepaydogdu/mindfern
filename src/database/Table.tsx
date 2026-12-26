@@ -24,6 +24,7 @@ import { FieldIcon, Ghost, originOf, useDrag, useVisible } from "./parts";
 import { summariesOf, summarize, type Summary } from "./query";
 import { dateLabel, formatNumber } from "./values";
 import { isFixed, isTyped, TextBox, TypedCell, ValuePopover, ValueView } from "./cells";
+import { commandKey, mainKey } from "../actions/modifier";
 
 const NEVER = () => () => {};
 /** Satır yüksekliği temadakiyle aynıdır; hangi satırların çizileceği bununla hesaplanır. */
@@ -236,12 +237,12 @@ export function TableView({ database, view, fields, shown, rows, editable, namin
   const onKeyDown = (event: KeyboardEvent) => {
     const found = cellAt(event.target);
     if (!found || event.target !== found.cell || event.nativeEvent.isComposing) return;
-    const { key, metaKey, ctrlKey, altKey, shiftKey } = event;
+    const { key, altKey, shiftKey } = event;
     const { row, col } = found;
     const field = fields.find(({ id }) => id === col);
     const page = Math.max(1, Math.floor(innerHeight / ROW) - 6);
-    if (metaKey && key === "Enter") peek(row);
-    else if (metaKey || ctrlKey || altKey) return;
+    if (mainKey(event) && key === "Enter") peek(row);
+    else if (commandKey(event) || altKey) return;
     else if (key === "ArrowDown") step(found, 1, 0);
     else if (key === "ArrowUp") step(found, -1, 0);
     else if (key === "ArrowRight" || (key === "Tab" && !shiftKey && col !== columns.at(-1))) step(found, 0, 1);

@@ -9,6 +9,7 @@ import type { Anchor } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 import { DATABASE } from "../database/model";
 import { dropTarget, keyboardTarget, type Target, type TreePart, visibleNodes, type Zone } from "./tree";
+import { commandKey } from "../actions/modifier";
 
 interface Props {
   space: Workspace;
@@ -73,7 +74,7 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu, part, l
   };
 
   const onKeyDown = (event: KeyboardEvent, at: number) => {
-    if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey) return;
+    if (event.target !== event.currentTarget || commandKey(event)) return;
     const { page, open, hasChildren, depth } = nodes[at]!;
     const { key } = event;
     if (event.altKey) {

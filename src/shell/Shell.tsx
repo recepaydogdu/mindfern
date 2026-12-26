@@ -128,6 +128,7 @@ import { Toast, type ToastMessage } from "../ui/Toast";
 import { Notes } from "../notes/notes";
 import { NotesPanel } from "../notes/NotesPanel";
 import "../notes/notes.css";
+import { abilities } from "./abilities";
 import { DAILY_TEMPLATE, ownTemplate, PAGE_TEMPLATE, readSeed, type Seed, seedOf, writeSeed } from "../templates/seed";
 import { TemplatesView } from "../templates/TemplatesView";
 import { MapView } from "../map/MapView";
@@ -181,6 +182,7 @@ import { system as realSystem } from "./system";
 import { TrashLook } from "./TrashLook";
 import { TrashView } from "./TrashView";
 import { pageTrail, shownInTree, type Target, treeChildren } from "./tree";
+import { mainKey, otherKey } from "../actions/modifier";
 
 interface Props {
   language: Language;
@@ -572,6 +574,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   };
   const useTemplate = (seed: Seed, parent: string | null = null) => openPage(commands.plant(seed, { parent }));
   const templateSeed = useCallback((id: string) => seedOf(space, id), [space]);
+  const reveal = (path: string) => (abilities.reveal ? { label: t("file.reveal"), run: () => void backend.revealFile(path) } : undefined);
   const failed = (key: "templates.failed" | "templates.badFile") => (error?: unknown) => {
     if (error) console.error("Şablon işi yapılamadı", error);
     setToast({ text: t(key) });
@@ -586,7 +589,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const exportTemplate = (id: string) =>
     void seedOf(space, id)
       .then((seed) => backend.exportText(`${fileName(space.page(id)!.title, t("page.untitled"))}.mindfern`, writeSeed(seed)))
-      .then((path) => setToast({ text: t("templates.exported"), action: { label: t("file.reveal"), run: () => void backend.revealFile(path) } }))
+      .then((path) => setToast({ text: t("templates.exported"), action: reveal(path) }))
       .catch(failed("templates.failed"));
   const importTemplate = async (file: File) => {
     const seed = file.size <= MOST_TEMPLATE ? readSeed(await file.text().catch(() => "")) : undefined;
@@ -826,7 +829,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     return system.showWindow();
   };
 
-  const updatesOn = space.setting(UPDATES) !== false;
+  const updatesOn = abilities.updates && space.setting(UPDATES) !== false;
   const updates = useUpdates(system, updatesOn, async () => {
     settleSheets();
     await voice.recorder.finish();
@@ -838,7 +841,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   useEffect(() => {
     const { version } = packageInfo;
     const seen = space.setting(SEEN_VERSION);
-    if (seen === version) return;
+    if (!abilities.updates || seen === version) return;
     space.putSetting(SEEN_VERSION, version);
     // İlk kurulumda söylenecek bir yenilik yoktur.
     if (seen && changesOf(version, language).length) setToast({ text: t("updates.done", { version }), action: { label: t("updates.what"), run: showUpdates } });
@@ -897,7 +900,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     },
     newTab: () => {
       openInTab(null);
-      setOverlay({ name: "search" });
+      if (abilities.search) setOverlay({ name: "search" });
     },
     closeTab: () => {
       if (side) setBeside(undefined);
@@ -995,7 +998,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     // macOS ⌃Tab'ı menüye vermez, tablo ile editör de Tab'ı kendine alır; bu yüzden önce burada bakılır.
     const pressed = (event: KeyboardEvent) => {
       if (event.code !== "Tab" || !event.ctrlKey || document.querySelector("dialog[open]")) return;
-      const combo = { code: event.code, cmd: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
+      const combo = { code: event.code, cmd: mainKey(event), ctrl: otherKey(event), alt: event.altKey, shift: event.shiftKey };
       const id = (["nextTab", "previousTab"] as const).find((each) => {
         const wanted = keys.current.shortcuts[each];
         return wanted && sameCombo(wanted, combo);
@@ -1062,7 +1065,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   }, [space, system]);
 
   const notify = useCallback((text: string) => setToast({ text }), []);
-  const openTasks = useOpenTasks(space, true);
+  const openTasks = useOpenTasks(space, abilities.digest);
   usePlannedTodos(space, commands, documents, openTasks);
   const todos = useMemo(() => unplanned(openTasks, readItems(space)).filter(({ host }) => space.isLive(host) && !space.inTemplate(host) && isCounted(space.page(host))).map(({ text }) => text || t("page.untitled")), [space, space.version, openTasks, t]);
   const reminders = useReminders({
@@ -1144,7 +1147,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         (path) =>
           setToast({
             text: t("file.saved", { name }),
-            action: { label: t("file.reveal"), run: () => void backend.revealFile(path) },
+            action: reveal(path),
           }),
         () => setToast({ text: t("file.saveFailed") }),
       ),
@@ -1174,7 +1177,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   };
   const hostFor = (id: string | undefined) => ({
     ...actionsForEditor,
-    assistant: helper.host,
+    assistant: abilities.assistant ? helper.host : undefined,
     documents,
     notes,
     language,
@@ -1214,7 +1217,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     },
   });
   const databaseHost = useMemo<DatabaseHost>(
-    () => ({ ...rowActions, follow: rowsOpen === "follow" ? rowActions.follow : undefined, space, commands, calendars, filler, language, openLink: actionsForEditor.openLink, openFile: actionsForEditor.openFile }),
+    () => ({ ...rowActions, follow: rowsOpen === "follow" ? rowActions.follow : undefined, space, commands, calendars, filler: abilities.assistant ? filler : undefined, language, openLink: actionsForEditor.openLink, openFile: actionsForEditor.openFile }),
     [rowActions, rowsOpen, actionsForEditor, space, commands, calendars, language, regionKey],
   );
   // Yazının dışına bırakılan dosya pencerede açılıp uygulamanın yerini almasın.
@@ -1229,7 +1232,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       removeEventListener("drop", stop);
     };
   }, []);
-  const daily = space.setting(BACKUP) !== false;
+  const daily = abilities.backups && space.setting(BACKUP) !== false;
   const backUp = useRef(() => {});
   const backupWarned = useRef(false);
   backUp.current = () => {
@@ -1266,7 +1269,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const saved = (path: string) =>
     setToast({
       text: t("file.saved", { name: path.split(/[/\\]/).at(-1)! }),
-      action: { label: t("file.reveal"), run: () => void backend.revealFile(path) },
+      action: reveal(path),
     });
   const exportNames = { untitled: t("page.untitled"), files: t("export.files"), name: t("field.title"), language, date: (value: string) => longDate(value, language) };
   const exportAs = async (id: string, kind: ExportKind) => {
@@ -1436,9 +1439,9 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             "-" as const,
           ]
         : []),
-      { id: "history", icon: <ClockCounterClockwise />, label: t("history.title"), run: () => showPanel(id, "history") },
-      { id: "notes", icon: <ChatCircleText />, label: t("note.title"), run: () => showPanel(id, "notes") },
-      ...(isWhole(kind) || locked
+      ...(abilities.history ? [{ id: "history", icon: <ClockCounterClockwise />, label: t("history.title"), run: () => showPanel(id, "history") }] : []),
+      ...(abilities.notes ? [{ id: "notes", icon: <ChatCircleText />, label: t("note.title"), run: () => showPanel(id, "notes") }] : []),
+      ...(isWhole(kind) || locked || !abilities.digest
         ? []
         : [
             {
@@ -1449,7 +1452,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               run: () => commands.setStyle(id, { uncounted: isCounted(space.page(id)) || undefined }),
             },
           ]),
-      { id: "map", icon: <GraphIcon />, label: t("map.show"), run: () => (setMapped(id), goTo(MAP)) },
+      ...(abilities.links ? [{ id: "map", icon: <GraphIcon />, label: t("map.show"), run: () => (setMapped(id), goTo(MAP)) }] : []),
       {
         id: "export",
         icon: <DownloadSimple />,
@@ -1502,7 +1505,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
                   },
                 ]),
             ...readFields(space.page(row.parent ?? "")?.fields ?? null)
-              .filter((field) => field.ai && canFill(field))
+              .filter((field) => abilities.assistant && field.ai && canFill(field))
               .map(({ id: field, name }) => ({ id: `ai ${field}`, icon: <Plant />, label: t("ai.again", { name }), run: () => void filler.fill(row.parent!, field, [id]) })),
             ...(underOf(row) ? [{ id: "detach", icon: <ArrowBendUpLeft />, label: t("row.detach"), run: () => commands.detachRow(id) }] : []),
             { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) },
@@ -1636,7 +1639,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       count: notes.unresolved(page.id).length,
       open: notesOpen,
       onToggle: () => (notesOpen ? setPanel(undefined) : showPanel(page.id, "notes")),
-      assistant: pane.trail ? { open: chatOpen, hint: hint("assistant"), onToggle: run.assistant } : undefined,
+      assistant: abilities.assistant && pane.trail ? { open: chatOpen, hint: hint("assistant"), onToggle: run.assistant } : undefined,
     };
     if (isWhole(page.kind)) {
       const frame = { page, commands, sample: sampleBar(page), onMenu, notes: notesButton, tools, focusTitle: focusCount };
@@ -1984,7 +1987,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         <Present space={space} page={overlayPage} host={host} language={language} onFullscreen={system.fullscreen} onClose={closeOverlay} />
       )}
       {overlay?.name === "prompter" && overlayPage && <Prompter space={space} page={overlayPage} onClose={closeOverlay} />}
-      {overlay?.name === "study" && overlayPage && <StudyView space={space} page={overlayPage} assistant={overlayPage.locked ? undefined : helper.host} onAdd={(blocks) => helper.add(overlayPage.id, blocks)} onClose={closeOverlay} />}
+      {overlay?.name === "study" && overlayPage && <StudyView space={space} page={overlayPage} assistant={overlayPage.locked || !abilities.assistant ? undefined : helper.host} onAdd={(blocks) => helper.add(overlayPage.id, blocks)} onClose={closeOverlay} />}
       {timer && (
         <FocusTimer
           timer={timer}
@@ -2077,7 +2080,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           items={[
             { id: "week-review", icon: <CalendarCheck />, label: t("week.title"), run: () => setOverlay({ name: "week" }) },
             "-",
-            ...HOME_PARTS.map((part) => ({
+            ...HOME_PARTS.filter((part) => part !== "notes" || abilities.notes).map((part) => ({
               id: part,
               label: t(`home.part.${part}`),
               checked: !homeHidden.has(part),

@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "web:build": "tsc --noEmit && vite build --mode web",
+    "web": "npm run web:build && npx wrangler@4.177.0 dev --config server/wrangler.jsonc",
     "app": "tauri dev",
     "app:build": "tauri build --bundles app",
     "test": "vitest run && cargo test --manifest-path src-tauri/Cargo.toml",

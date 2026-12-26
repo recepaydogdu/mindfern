@@ -5,6 +5,7 @@ import { fileUrl } from "../store/backend";
 import { Layer } from "../ui/Layer";
 import { HostContext } from "./host";
 import type { Editor } from "./schema";
+import { commandKey } from "../actions/modifier";
 
 interface Picture {
   id: string;
@@ -65,7 +66,7 @@ export function Viewer({ editor, start, onClose }: { editor: Editor; start: stri
       <div
         className="viewer-body"
         onKeyDown={(event) => {
-          if (event.metaKey || event.ctrlKey) return;
+          if (commandKey(event)) return;
           const act = { ArrowLeft: () => go(-1), ArrowRight: () => go(1), "+": () => scale(1), "=": () => scale(1), "-": () => scale(-1) }[event.key];
           if (!act) return;
           event.preventDefault();

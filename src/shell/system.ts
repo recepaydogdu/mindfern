@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Keymap } from "../actions/keys";
 import type { menuSpec } from "../actions/menu";
 import type { QuickEvents } from "../home/quickLink";
@@ -23,6 +24,8 @@ export type LoginState = "on" | "off" | "waiting" | "unsupported";
 
 /** Pencere, menü ve klavye için sistemden istenenler. */
 export const system = {
+  /** Asıl pencere `main`, hızlı not penceresi `quick`. */
+  label: () => getCurrentWebviewWindow().label,
   keymap: () => invoke<Keymap>("keymap"),
   setMenu: (menus: ReturnType<typeof menuSpec>) => invoke<void>("set_menu", { menus }),
   onMenu: (run: (id: string) => void) => listen<string>("menu", (event) => run(event.payload)),

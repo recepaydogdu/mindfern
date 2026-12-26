@@ -1,5 +1,6 @@
 import type { MessageKey } from "../i18n";
-import { ACTIONS, type ActionId, type Shortcuts } from "./actions";
+import { abilities } from "../shell/abilities";
+import { ACTIONS, isOffered, type ActionId, type Shortcuts } from "./actions";
 import type { Keymap } from "./keys";
 
 type NativeName =
@@ -75,7 +76,7 @@ export function menuSpec(
 ) {
   return MENUS.map(({ title, items }) => ({
     title: t(title),
-    items: items.map((item) => {
+    items: items.filter((item) => item === "-" || (typeof item === "object" ? abilities.window : isOffered(item))).map((item) => {
       if (item === "-") return { type: "separator" };
       if (typeof item === "object") return { type: "native", name: item.native, label: t(item.label) };
       const combo = shortcuts[item];

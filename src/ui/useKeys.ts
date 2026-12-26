@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef } from "react";
+import { commandKey } from "../actions/modifier";
 
 /**
  * Bütün ekranı kaplayan pencerelerin tuşları. Odak düşse de çalışır; tuş arkadaki sayfaya geçmez.
@@ -9,7 +10,7 @@ export function useKeys(box: RefObject<HTMLElement | null>, run: (key: string, e
   latest.current = run;
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+      if (commandKey(event) || event.altKey || event.isComposing) return;
       const top = [...document.querySelectorAll("dialog[open]")].at(-1);
       if (top !== box.current?.closest("dialog")) return;
       // Seçili düğmeye boşluk ya da Enter ile basmak o düğmenin işidir.

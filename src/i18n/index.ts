@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext } from "react";
 import en from "./en.json";
 import tr from "./tr.json";
+import web from "./web.json";
+import { WEB } from "../shell/abilities";
 
 export const messages = { tr, en };
 export type Language = keyof typeof messages;
@@ -15,9 +17,12 @@ export function pickLanguage(preferred: readonly string[]): Language {
   return "en";
 }
 
+/** Web sürümünde başka söylenenler; kalan bütün yazılar ortaktır. */
+const words = (language: Language, key: MessageKey): string => (WEB && (web[language] as Partial<Record<MessageKey, string>>)[key]) || messages[language][key];
+
 /** `{ad}` biçimindeki yerlere verilen değerler konur. */
 export function translate(language: Language, key: MessageKey, values: Record<string, string> = {}): string {
-  return messages[language][key].replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
+  return words(language, key).replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
 }
 
 export const LanguageContext = createContext<Language>("en");

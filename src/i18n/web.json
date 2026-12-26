@@ -1,0 +1,40 @@
+{
+  "tr": {
+    "save.failed": "Son değişiklikler henüz kaydedilemedi. Yazdıkların ekranda duruyor ve yeniden deneniyor. Bu sekmeyi şimdi kapatırsan kaybolabilir.",
+    "save.full": "Yer kalmadığı için kaydedilemedi. Yazdıkların ekranda duruyor; yer açılınca kendiliğinden kaydedilecek.",
+    "recover.tooNew.body": "Notların yerinde duruyor. Sayfayı yenileyip yeniden dene.",
+    "recover.other.body": "Notlarına dokunulmadı. Bağlantı kopmuş olabilir, yeniden dene.",
+    "recover.busy.title": "Notların şu an açılamıyor",
+    "recover.busy.body": "Birazdan yeniden dene.",
+    "error.wholeBody": "Notların silinmedi. Yeniden denersen kaldığın yerden sürer.",
+    "home.new.body": "Yukarıya bir satır yaz; tarih, saat ya da tutar geçiyorsa doğru yere konur.",
+    "week.local": "Yalnız kendi notlarından sayılır.",
+    "settings.spellcheck.help": "Tarayıcının sözlüklerini kullanır.",
+    "export.print.help": "Tarayıcının yazdırma penceresi açılır; oradan PDF olarak da kaydedebilirsin",
+    "profile.about": "Adın ve fotoğrafın notlarınla birlikte saklanır, başkasına gösterilmez.",
+    "welcome.name.help": "Yalnız sana seslenmek için. Boş da bırakabilirsin.",
+    "meet.write.body": "Başlık, yapılacak, tablo ve çizim aynı listeden çıkar. Yazdıkların sen uğraşmadan kaydedilir.",
+    "meet.calendar.body": "Ana sayfadaki kutuya yazdığın iş takvimine düşer.",
+    "meet.ready.body": "Buraya Ayarlar'dan yeniden dönebilirsin.",
+    "settings.links": "Bağlantılar"
+  },
+  "en": {
+    "save.failed": "Your latest changes aren't saved yet. They're still on screen and we keep trying. If you close this tab now, they may be lost.",
+    "save.full": "Couldn't save because there's no space left. Your changes are still on screen and will save once there's space.",
+    "recover.tooNew.body": "Your notes are still there. Refresh the page and try again.",
+    "recover.other.body": "Your notes haven't been touched. You may be offline, so try again.",
+    "recover.busy.title": "Your notes can't be opened right now",
+    "recover.busy.body": "Try again in a moment.",
+    "error.wholeBody": "Nothing was deleted. Try again to continue.",
+    "home.new.body": "Write a line above. If it has a date, time or amount it goes to the right place.",
+    "week.local": "Counted from your own notes only.",
+    "settings.spellcheck.help": "Uses the browser's dictionaries.",
+    "export.print.help": "Opens the browser's print dialog, where you can also save a PDF",
+    "profile.about": "Your name and photo are stored with your notes and aren't shown to anyone else.",
+    "welcome.name.help": "Only so we know what to call you. You can leave it blank.",
+    "meet.write.body": "Headings, to-dos, tables and drawings all come from one list. What you write saves itself.",
+    "meet.calendar.body": "What you type in the box on the home page lands in your calendar.",
+    "meet.ready.body": "You can come back here from Settings.",
+    "settings.links": "Connections"
+  }
+}

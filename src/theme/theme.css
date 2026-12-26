@@ -643,3 +643,8 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Tarayıcıda pencere düğmeleri yoktur. */
+:root[data-browser] {
+  --lights-width: 12px;
+}
