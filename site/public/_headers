@@ -1,7 +1,7 @@
 # no-transform: Cloudflare sayfaya kendi ziyaret ölçüm betiğini eklemesin.
 /*
   Cache-Control: public, max-age=0, must-revalidate, no-transform
-  Content-Security-Policy: default-src 'none'; img-src 'self'; media-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; img-src 'self'; media-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src https://mindfern.goatcounter.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()
@@ -9,6 +9,9 @@
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 /site.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/count.js
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 /fonts/*
