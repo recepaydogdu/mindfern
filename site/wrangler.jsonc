@@ -1,9 +1,10 @@
 {
-  // Tanıtım sitesi: yalnız sabit dosyalar, çalışan kod yok.
+  // Tanıtım sitesi: sabit dosyalar. Kod yalnız videoları parça parça verir (video.js).
   "name": "mindfern",
+  "main": "./video.js",
   "compatibility_date": "2026-12-26",
   "routes": [{ "pattern": "mindfern.app", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false,
-  "assets": { "directory": "./public", "not_found_handling": "404-page" }
+  "assets": { "directory": "./public", "not_found_handling": "404-page", "binding": "ASSETS", "run_worker_first": ["/video/*.mp4", "/img/*.mp4"] }
 }

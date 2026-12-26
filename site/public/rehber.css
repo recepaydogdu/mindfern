@@ -1,0 +1,57 @@
+/* Rehber: solda içindekiler, sağda her konunun sahnesi ve adımları */
+main { overflow-x: clip; }
+.guide { display: grid; grid-template-columns: minmax(0, 1fr); }
+.guide > .intro { display: grid; gap: 16px; padding-block: 28px 40px; }
+.intro h1 { font-size: min(clamp(2.6rem, 1.4rem + 3.4vw, 5.2rem), 13vw); }
+.intro p { max-width: 36em; }
+.topics { padding-bottom: 32px; }
+.duo { display: none; }
+.topics h2 { font-size: 1rem; font-weight: 570; letter-spacing: 0; }
+.topics ol { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; list-style: none; }
+.topics a { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 14px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--raised); text-decoration: none; }
+.topics a:hover { border-color: var(--ink); }
+.topic { position: relative; scroll-margin-top: 0; padding-block: clamp(44px, 5vw, 76px); }
+.topic::before { content: ""; position: absolute; z-index: -2; inset: 0 -100vw; background: var(--band, none); }
+.topic > h2 { margin-bottom: 10px; font-size: min(clamp(1.9rem, 1.3rem + 1.7vw, 3.1rem), 10vw); }
+.topic .lead { max-width: 36em; }
+.topic .both { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px 56px; margin-top: 26px; }
+.topic .steps { gap: 12px; margin-block: 0 16px; }
+.topic .steps + .quiet, .topic .quiet + .quiet { margin-top: 10px; }
+.act.calm { display: grid; gap: 14px; } .act .wrong { display: none; } .act.calm .wrong { display: block; padding-bottom: 14px; border-bottom: 1px solid var(--line-strong); }
+.topic .with-film { margin-top: 0; }
+.real figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 44px; margin-top: 10px; font-size: 1rem; color: var(--text-2); } .real .replay { flex: none; min-width: 6.4em; } .real .film { overflow: hidden; border: 1px solid var(--line-strong); border-radius: 6px; } .real video { width: 100%; height: auto; border: 0; border-radius: 0; }
+/* Dar ekranda o anki adım videonun altında da yazar: hepsi üst üste durduğu için yer hiç değişmez. */
+.now { display: none; } .now p { grid-area: 1 / 1; visibility: hidden; display: grid; grid-template-columns: 1.5em minmax(0, 1fr); padding: 10px 14px 12px; font-size: 1rem; line-height: 1.45; } .now p::before { content: attr(data-n); color: var(--ink); font-size: 1.35em; line-height: 1.1; } .now .on { visibility: visible; }
+@media (scripting: enabled) and (max-width: 59.99em), (scripting: enabled) and (max-height: 34em) { .now { display: grid; border-top: 1px solid var(--line-strong); background: var(--raised); } }
+@media (max-height: 34em) { .real { max-width: 84vh; } }
+.steps li { transition: background .15s; } .steps li[aria-current] { border-radius: 4px; background: var(--raised); box-shadow: 0 0 0 8px var(--raised), 0 0 0 10px var(--ink); }
+.guide kbd { padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--raised); font: inherit; font-size: .92em; white-space: nowrap; }
+@media (min-width: 60em) {
+  .topic .both { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; }
+  .topic .act, .topic .real { grid-column: 1; }
+  .topic .how { grid-column: 2; }
+  .with-film .lead { grid-column: 2; grid-row: 1; align-self: center; } .with-film .act { grid-row: 1; } .with-film .real, .with-film .how { grid-row: 2; }
+  .guide > .intro { grid-template-columns: minmax(0, 1fr) auto; column-gap: 40px; padding-block: 12px 0; } .intro > * { grid-column: 1; } .intro h1 { align-self: end; } .intro .duo { display: block; grid-column: 2; grid-row: 1 / 3; width: clamp(320px, 30vw, 480px); height: auto; margin-bottom: -1px; }
+}
+@media (min-width: 72em) {
+  .guide { grid-template-columns: 9.5rem minmax(0, 1fr); column-gap: clamp(36px, 4vw, 80px); }
+  .guide > .intro { grid-column: 1 / 3; }
+  .topics { position: sticky; z-index: 1; top: 0; align-self: start; padding-block: 76px 24px; }
+  .topics ol { display: grid; gap: 0; }
+  .topics a { min-height: 40px; padding: 4px 0 4px 14px; border: 0; border-left: 2px solid var(--line-strong); border-radius: 0; background: none; }
+  .topics a:hover { text-decoration: underline; }
+  .topics a[aria-current] { border-color: var(--ink); font-weight: 570; }
+}
+/* Sahne parçaları */
+:root { --n-0: #ffe08a; --n-1: #bfe8c9; --n-2: #ffcdb0; --n-text: #22392b; }
+.s-dots { fill: none; stroke: var(--s-soft); stroke-width: 3; stroke-linecap: round; }
+.s-note { stroke: #22392b33; stroke-width: 1.5; } .s-note-0 { fill: var(--n-0); } .s-note-1 { fill: var(--n-1); } .s-note-2 { fill: var(--n-2); }
+.dar .s-note-text { font-size: 14px; } .s-note-text { fill: var(--n-text); }
+.s-arrow { fill: none; stroke: var(--s-ink); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.s-big { font-size: 26px; } .s-head { font-size: 15px; } .dar .s-head { font-size: 17px; } .s-small { font-size: 12px; font-weight: 500; } .dar .s-small { font-size: 13px; }
+.s-none { fill: none; } .s-empty { fill: none; stroke: var(--s-ink); stroke-width: 2.5; } .s-field { fill: var(--paper); stroke: var(--s-ink); stroke-width: 2; } .s-pick { fill: var(--s-soft); }
+.s-spine { fill: none; stroke: #22392b66; stroke-width: 3; stroke-linecap: round; } .s-can { fill: none; stroke: var(--s-bin); stroke-width: 5; } .s-drop { fill: #58b4d9; } .s-run { fill: none; stroke: var(--s-title); stroke-width: 2.5; stroke-linecap: round; }
+.s-wave { fill: none; stroke: var(--s-hit); stroke-width: 5; stroke-linecap: round; } .s-bar { fill: none; stroke: var(--s-ink); stroke-width: 4.5; stroke-linecap: round; }
+.s-bed { fill: var(--s-bin); } .s-bed-on { fill: var(--s-ink); } .s-knob { fill: var(--s-paper); }
+@media (scripting: none) { .with-film .lead { grid-column: 1 / -1; } }
+@media (max-width: 20em) { .real figcaption { flex-wrap: wrap; } }

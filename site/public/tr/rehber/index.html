@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="tr" class="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mindfern rehberi: kurulum ve ilk adımlar</title>
+  <meta name="description" content="Mindfern’i kurmak ve kullanmak: her konuda kısa bir sahne, gerçek ekran ve numaralı adımlar.">
+  <meta property="og:title" content="Mindfern rehberi: kurulum ve ilk adımlar">
+  <meta property="og:description" content="Mindfern’i kurmak ve kullanmak: her konuda kısa bir sahne, gerçek ekran ve numaralı adımlar.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://mindfern.app/tr/rehber/">
+  <meta property="og:image" content="https://mindfern.app/img/paylasim-tr.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://mindfern.app/tr/rehber/">
+  <link rel="alternate" hreflang="en" href="https://mindfern.app/guide/">
+  <link rel="alternate" hreflang="tr" href="https://mindfern.app/tr/rehber/">
+  <link rel="alternate" hreflang="x-default" href="https://mindfern.app/guide/">
+  <meta name="theme-color" content="#fbfdf6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#24473a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/tema.js"></script>
+  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/maskot.css">
+  <link rel="stylesheet" href="/rehber.css">
+  <script src="/site.js" defer></script>
+  <script src="/rehber.js" type="module"></script>
+  <script src="/count.js" data-goatcounter="https://mindfern.goatcounter.com/count" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">İçeriğe geç</a>
+  <header class="wide top">
+    <a class="brand" href="/tr/"><img src="/icon.svg" alt="" width="32" height="32">Mindfern</a>
+    <nav aria-label="Ana">
+      <a href="/tr/#indir">İndir</a>
+      <a href="/tr/rehber/" aria-current="page">Rehber</a>
+      <a href="https://github.com/recepaydogdu/mindfern">GitHub</a>
+      <a href="/guide/" hreflang="en" lang="en">English</a>
+      <button type="button" class="theme"><span class="to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z"/></svg>Koyu tema</span><span class="to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M4.900 4.900l1.800 1.800M17.300 17.300l1.800 1.800M4.900 19.100l1.800-1.800M17.300 6.700l1.800-1.800"/></svg>Açık tema</span></button>
+    </nav>
+  </header>
+  <main id="main">
+    <div class="wide guide">
+      <div class="intro">
+        <h1>Mindfern nasıl kullanılır?</h1>
+        <p>Potto işi yanlış yapıyor, Ferni doğrusunu gösteriyor. Altındaki video aynı işi Mindfern’de yapıyor. İstediğin konudan başla.</p>
+        <svg class="duo" viewBox="0 0 400 190" aria-hidden="true"></svg>
+      </div>
+      <nav class="topics" aria-labelledby="topics">
+        <h2 id="topics">Konular</h2>
+        <ol>
+          <li><a href="#kurulum">Kurulum</a></li>
+          <li><a href="#yazma">Yazma</a></li>
+          <li><a href="#arama">Arama</a></li>
+          <li><a href="#tahta">Tahta</a></li>
+          <li><a href="#takvim">Takvim</a></li>
+          <li><a href="#sesli-not">Sesli not</a></li>
+          <li><a href="#kartlar">Kartlar</a></li>
+          <li><a href="#yapay-zeka">Yapay zekâ</a></li>
+          <li><a href="#yedek">Yedek</a></li>
+        </ol>
+      </nav>
+      <div>
+      <section class="topic b-sun" id="kurulum">
+        <h2>Mindfern’i kur</h2>
+        <p class="lead">Potto macOS’in uyarısını görünce uygulamayı çöpe atıyor. Oysa uyarı, Apple’ın Mindfern’i tanımadığını söylüyor; açmanın yolu Sistem Ayarları’nda.</p>
+        <div class="both">
+          <figure class="act" data-scene="kurulum">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto uyarıyı görünce Mindfern’i çöpe götürür. Ferni yaprağıyla bir şaplak atıp onu durdurur ve Yine de Aç düğmesini gösterir. Potto düğmeye basar, uygulama açılır."></svg>
+            <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
+          </figure>
+          <div class="how">
+            <ol class="steps">
+              <li>Mac’ine bak: Apple menüsü &gt; <b>Bu Mac Hakkında</b>. Çip satırında <b>Apple</b> yazmalı, macOS 14 ya da daha yeni olmalı.</li>
+              <li><a class="get-app" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Bağlantıyı Mac’ine gönder" data-copied="Bağlantı kopyalandı.">Mindfern.dmg dosyasını indir</a> (20 MB).</li>
+              <li>İndirilenler klasöründe <b>Mindfern.dmg</b> dosyasına çift tıkla. Açılan pencerede Mindfern’i <b>Uygulamalar</b> klasörüne sürükle.</li>
+              <li>Uygulamalar klasöründen Mindfern’i aç. macOS “Mindfern Açılmadı” der. <b>Bitti</b>’ye bas, <b>Çöp Sepeti’ne Taşı</b>’ya basma.</li>
+              <li><b>Sistem Ayarları &gt; Gizlilik ve Güvenlik</b> bölümünde en aşağı in. Mindfern’in yanındaki <b>Yine de Aç</b> düğmesine bas ve Mac parolanla onayla.</li>
+              <li>Mindfern açılır. Bunu yalnız ilk seferde yaparsın.</li>
+            </ol>
+            <p class="quiet">Yine de Aç düğmesi görünmüyorsa Mindfern’i bir kez daha açmayı dene, sonra yeniden bak.</p>
+            <p class="quiet">Neden? Mindfern Apple’ın ücretli geliştirici programında değil; macOS kimin yaptığını doğrulayamıyor. Ben Recep Aydoğdu, Mindfern’i ben yapıyorum. Kodu açık kaynakta, beraber geliştirebiliriz. <a href="https://recepaydogdu.com.tr/" rel="me author">Bana buradan ulaşabilirsin</a>.</p>
+          </div>
+        </div>
+      </section>
+      <section class="topic" id="yazma">
+        <h2>Boş satıra / yaz</h2>
+        <div class="both with-film">
+          <p class="lead">Potto menü üstüne menü açıp altında kalıyor. Oysa aradığın her şey tek işaretin arkasında: boş satıra / yazarsın, liste açılır.</p>
+          <figure class="act" data-scene="yazma">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto arka arkaya menü açar, menüler üstüne yığılır. Ferni zıplayıp tepeden vurur, menüler dağılır. Sonra boş satıra / yazılır, Yapılacak seçilir ve satıra Süt al yazılır."></svg>
+            <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
+          </figure>
+          <figure class="real">
+            <div class="film">
+              <video class="light" controls muted playsinline preload="none" poster="/video/yazma-tr-light.webp" width="1200" height="800" aria-label="Yazma: Mindfern’de nasıl yapılır, 9 saniyelik sessiz video"><source src="/video/yazma-tr-light.mp4" type="video/mp4"></video>
+              <video class="dark" controls muted playsinline preload="none" poster="/video/yazma-tr-dark.webp" width="1200" height="800" aria-label="Yazma: Mindfern’de nasıl yapılır, 9 saniyelik sessiz video"><source src="/video/yazma-tr-dark.mp4" type="video/mp4"></video>
+              <div class="now" aria-hidden="true">
+                <p data-n="1" class="on"><span>Kenar çubuğunda <b>Ara</b>’nın yanındaki kalemli düğmeye bas. Yeni sayfa açılır; başlığını yaz, <kbd>Enter</kbd>’a bas.</span></p>
+                <p data-n="2"><span>Boş satıra <kbd>/</kbd> yaz. Neler ekleyebileceğini gösteren liste açılır: başlık, yapılacak, tablo, resim.</span></p>
+                <p data-n="3"><span>Birini seç, <b>Yapılacak</b> gibi. Yazmaya devam et; <kbd>Enter</kbd> yeni bir yapılacak açar.</span></p>
+              </div>
+            </div>
+            <figcaption>Mindfern’de böyle görünür. Notlar uydurma. <button type="button" class="replay" data-play="Oynat" data-stop="Durdur" data-name="Yazma" hidden></button></figcaption>
+          </figure>
+          <div class="how">
+            <ol class="steps">
+              <li data-t="0">Kenar çubuğunda <b>Ara</b>’nın yanındaki kalemli düğmeye bas. Yeni sayfa açılır; başlığını yaz, <kbd>Enter</kbd>’a bas.</li>
+              <li data-t="3.2">Boş satıra <kbd>/</kbd> yaz. Neler ekleyebileceğini gösteren liste açılır: başlık, yapılacak, tablo, resim.</li>
+              <li data-t="4.99">Birini seç, <b>Yapılacak</b> gibi. Yazmaya devam et; <kbd>Enter</kbd> yeni bir yapılacak açar.</li>
+            </ol>
+            <p class="quiet">Listeyi daraltmak için devamını yaz: <kbd>/tablo</kbd> yalnız tabloyla ilgili olanları gösterir. Kaydet düğmesi yok, yazdıkların kendiliğinden kaydedilir.</p>
+          </div>
+        </div>
+      </section>
+      <section class="topic b-mint" id="arama">
+        <h2>Aklında kalan sözcüğü ara</h2>
+        <div class="both with-film">
+          <p class="lead">Potto bir not için bütün defterleri yere döküyor. Notun adını hatırlaman gerekmez; içinden tek sözcük yeter.</p>
+          <figure class="act" data-scene="arama">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto defterleri raftan fırlatır. Ferni’nin ilk tokadından eğilip kurtulur, dönüşte yer. Ferni arama kutusuna çadır yazar ve Kamp listesi çıkar."></svg>
+            <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
+          </figure>
+          <figure class="real">
+            <div class="film">
+              <video class="light" controls muted playsinline preload="none" poster="/video/arama-tr-light.webp" width="1200" height="800" aria-label="Arama: Mindfern’de nasıl yapılır, 8 saniyelik sessiz video"><source src="/video/arama-tr-light.mp4" type="video/mp4"></video>
+              <video class="dark" controls muted playsinline preload="none" poster="/video/arama-tr-dark.webp" width="1200" height="800" aria-label="Arama: Mindfern’de nasıl yapılır, 8 saniyelik sessiz video"><source src="/video/arama-tr-dark.mp4" type="video/mp4"></video>
+              <div class="now" aria-hidden="true">
+                <p data-n="1" class="on"><span>Kenar çubuğunda <b>Ara</b>’ya bas ya da <kbd>⌘K</kbd>’ye bas.</span></p>
+                <p data-n="2"><span>Aklında kalan sözcüğü yaz. Mindfern hem başlıklara hem sayfaların içine bakar.</span></p>
+                <p data-n="3"><span>Sonuca tıkla, sayfa açılır.</span></p>
+              </div>
+            </div>
+            <figcaption>Mindfern’de böyle görünür. Notlar uydurma. <button type="button" class="replay" data-play="Oynat" data-stop="Durdur" data-name="Arama" hidden></button></figcaption>
+          </figure>
+          <div class="how">
+            <ol class="steps">
+              <li data-t="0">Kenar çubuğunda <b>Ara</b>’ya bas ya da <kbd>⌘K</kbd>’ye bas.</li>
+              <li data-t="2.39">Aklında kalan sözcüğü yaz. Mindfern hem başlıklara hem sayfaların içine bakar.</li>
+              <li data-t="4.88">Sonuca tıkla, sayfa açılır.</li>
+            </ol>
+            <p class="quiet">Sözcüğün başını yazman yeter: “çad” da “çadır”ı bulur.</p>
+          </div>
+        </div>
+      </section>
+      <section class="topic" id="tahta">
+        <h2>Notları okla bağla</h2>
+        <div class="both with-film">
+          <p class="lead">Potto notları duvara gelişigüzel yapıştırıyor, hepsi düşüyor. Beyaz tahtada notlar koyduğun yerde durur, oklar da neyin neye bağlı olduğunu gösterir.</p>
+          <figure class="act" data-scene="tahta">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto üç notu duvara gelişigüzel yapıştırır; notlar düşer, biri yüzüne konar. Ferni uzaktan yaprağını fırlatır, notları tahtaya dizer ve ilk oku çeker. İkinci oku Potto çeker, beşlik çakarlar."></svg>
+            <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
+          </figure>
+          <figure class="real">
+            <div class="film">
+              <video class="light" controls muted playsinline preload="none" poster="/video/tahta-tr-light.webp" width="1200" height="800" aria-label="Tahta: Mindfern’de nasıl yapılır, 16 saniyelik sessiz video"><source src="/video/tahta-tr-light.mp4" type="video/mp4"></video>
+              <video class="dark" controls muted playsinline preload="none" poster="/video/tahta-tr-dark.webp" width="1200" height="800" aria-label="Tahta: Mindfern’de nasıl yapılır, 16 saniyelik sessiz video"><source src="/video/tahta-tr-dark.mp4" type="video/mp4"></video>
+              <div class="now" aria-hidden="true">
+                <p data-n="1" class="on"><span>Kenar çubuğunda <b>Yeni tahta</b>’ya bas. “Örnekle açılsın mı?” diye sorarsa boş başlamak için <b>Hayır</b>’ı seç.</span></p>
+                <p data-n="2"><span>Boş yere çift tıkla ve notunu yaz. Bitince boş bir yere tıkla.</span></p>
+                <p data-n="3"><span>Aynı biçimde ikinci notu ekle.</span></p>
+                <p data-n="4"><span>Bir nota tıkla. Kenarlarında dört nokta çıkar; birini öbür notun üstüne sürükle. Ok ikisini bağlar.</span></p>
+              </div>
+            </div>
+            <figcaption>Mindfern’de böyle görünür. Notlar uydurma. <button type="button" class="replay" data-play="Oynat" data-stop="Durdur" data-name="Tahta" hidden></button></figcaption>
+          </figure>
+          <div class="how">
+            <ol class="steps">
+              <li data-t="0">Kenar çubuğunda <b>Yeni tahta</b>’ya bas. “Örnekle açılsın mı?” diye sorarsa boş başlamak için <b>Hayır</b>’ı seç.</li>
+              <li data-t="3.47">Boş yere çift tıkla ve notunu yaz. Bitince boş bir yere tıkla.</li>
+              <li data-t="6.35">Aynı biçimde ikinci notu ekle.</li>
+              <li data-t="9.33">Bir nota tıkla. Kenarlarında dört nokta çıkar; birini öbür notun üstüne sürükle. Ok ikisini bağlar.</li>
+            </ol>
+            <p class="quiet">Notu sonra taşısan da ok ona bağlı kalır. Noktayı boş yere bırakırsan ucunda yeni bir not açılır.</p>
+          </div>
+        </div>
+      </section>
+      <section class="topic b-peach" id="takvim">
+        <h2>Tarihi yazman yeter</h2>
+        <div class="both with-film">
+          <p class="lead">Potto dişçinin saatini eline yazıp çiçekleri suluyor; yazı akıp gidiyor. Ana sayfadaki kutuya yazarsan Mindfern tarihi kendisi anlar.</p>
+          <figure class="act" data-scene="takvim">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto saati eline yazar, çiçeği sularken yazı silinir. Ferni ıslak yaprağıyla su sıçratarak vurur, sonra kutuya yarın 15.00 dişçi yazar. Yarının sayfasında 15.00 Dişçi görünür."></svg>
+            <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
+          </figure>
+          <figure class="real">
+            <div class="film">
+              <video class="light" controls muted playsinline preload="none" poster="/video/takvim-tr-light.webp" width="1200" height="800" aria-label="Takvim: Mindfern’de nasıl yapılır, 10 saniyelik sessiz video"><source src="/video/takvim-tr-light.mp4" type="video/mp4"></video>
+              <video class="dark" controls muted playsinline preload="none" poster="/video/takvim-tr-dark.webp" width="1200" height="800" aria-label="Takvim: Mindfern’de nasıl yapılır, 10 saniyelik sessiz video"><source src="/video/takvim-tr-dark.mp4" type="video/mp4"></video>
+              <div class="now" aria-hidden="true">
+                <p data-n="1" class="on"><span><b>Ana sayfa</b>’da, tarihin altındaki kutuya tıkla.</span></p>
+                <p data-n="2"><span>Aklına geldiği gibi yaz: <b>yarın 15.00 dişçi</b>. Kutunun sağında Mindfern’in ne anladığını görürsün: <b>Takvim, Yarın 15:00</b>.</span></p>
+                <p data-n="3"><span><kbd>Enter</kbd>’a bas. Altta nereye eklendiği yazar; <b>Aç</b>’a basarsan kaydı görürsün.</span></p>
+              </div>
+            </div>
+            <figcaption>Mindfern’de böyle görünür. Notlar uydurma. <button type="button" class="replay" data-play="Oynat" data-stop="Durdur" data-name="Takvim" hidden></button></figcaption>
+          </figure>
+          <div class="how">
+            <ol class="steps">
+              <li data-t="0"><b>Ana sayfa</b>’da, tarihin altındaki kutuya tıkla.</li>
+              <li data-t="1.74">Aklına geldiği gibi yaz: <b>yarın 15.00 dişçi</b>. Kutunun sağında Mindfern’in ne anladığını görürsün: <b>Takvim, Yarın 15:00</b>.</li>
+              <li data-t="4.65"><kbd>Enter</kbd>’a bas. Altta nereye eklendiği yazar; <b>Aç</b>’a basarsan kaydı görürsün.</li>
+            </ol>
+            <p class="quiet">Yanlış anladıysa Enter’a basmadan önce sağdaki etikete tıkla ve türünü değiştir.</p>
+          </div>
+        </div>
+      </section>
+      <section class="topic" id="sesli-not">
+        <h2>Konuş, yazıya dönsün</h2>
+        <div class="both with-film">
+          <p class="lead">Potto mikrofona bağırıyor; ses Ferni’nin yaprağını geri büküyor, yaprak da yay gibi dönüyor. Bağırman gerekmez. Kaydın bu Mac’te yazıya döner.</p>
+          <figure class="act" data-scene="sesli">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto mikrofona bağırır, ses Ferni’nin yaprağını geriye büker. Ses kesilince yaprak kendiliğinden geri tepip Potto’ya çarpar. Potto kaydı başlatıp sakince konuşur; ses yazıya döner."></svg>
+            <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
+          </figure>
+          <figure class="real">
+            <div class="film">
+              <video class="light" controls muted playsinline preload="none" poster="/video/sesli-tr-light.webp" width="1200" height="800" aria-label="Sesli not: Mindfern’de nasıl yapılır, 15 saniyelik sessiz video"><source src="/video/sesli-tr-light.mp4" type="video/mp4"></video>
+              <video class="dark" controls muted playsinline preload="none" poster="/video/sesli-tr-dark.webp" width="1200" height="800" aria-label="Sesli not: Mindfern’de nasıl yapılır, 15 saniyelik sessiz video"><source src="/video/sesli-tr-dark.mp4" type="video/mp4"></video>
+              <div class="now" aria-hidden="true">
+                <p data-n="1" class="on"><span>Bir sayfada boş satıra <kbd>/sesli</kbd> yaz ve <b>Sesli not</b>’u seç.</span></p>
+                <p data-n="2"><span><b>Kaydı başlat</b>’a bas ve konuş. macOS ilk seferde mikrofon için izin ister.</span></p>
+                <p data-n="3"><span>Bitince <b>Bitir</b>’e bas. Ses sayfada kalır, istediğinde dinlersin.</span></p>
+                <p data-n="4"><span><b>Yazıya çevir</b>’e bas. Yazı kaydın altında çıkar.</span></p>
+              </div>
+            </div>
+            <figcaption>Mindfern’de böyle görünür. Notlar uydurma. <button type="button" class="replay" data-play="Oynat" data-stop="Durdur" data-name="Sesli not" hidden></button></figcaption>
+          </figure>
+          <div class="how">
+            <ol class="steps">
+              <li data-t="0">Bir sayfada boş satıra <kbd>/sesli</kbd> yaz ve <b>Sesli not</b>’u seç.</li>
+              <li data-t="3.72"><b>Kaydı başlat</b>’a bas ve konuş. macOS ilk seferde mikrofon için izin ister.</li>
+              <li data-t="7.93">Bitince <b>Bitir</b>’e bas. Ses sayfada kalır, istediğinde dinlersin.</li>
+              <li data-t="10.06"><b>Yazıya çevir</b>’e bas. Yazı kaydın altında çıkar.</li>
+            </ol>
+            <p class="quiet">İlk çeviride Mindfern yazıya çevirme modelini indirmek ister (yaklaşık 0,6 GB, bir kez). Sonrası internetsiz çalışır, sesin hiçbir yere gönderilmez.</p>
+          </div>
+        </div>
+      </section>
+      <section class="topic b-mint" id="kartlar">
+        <h2>Notundan çalışma kartı çıkar</h2>
+        <div class="both with-film">
+          <p class="lead">Potto notu alnına yapıştırıp uyuyor. Ferni savuruyor, ama bu kez tokadı kendisi yiyor. Notunu “kavram: anlam” diye yazarsan her satır bir karta dönüşür.</p>
+          <figure class="act" data-scene="kartlar">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto notu alnına yapıştırıp uyur. Ferni savurur, Potto uykuda yana devrilir; yaprak bir tur dönüp Ferni’ye çarpar. Sonra Fotosentez satırı yazılır ve iki yüzlü bir karta dönüşür."></svg>
+            <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
+          </figure>
+          <figure class="real">
+            <div class="film">
+              <video class="light" controls muted playsinline preload="none" poster="/video/kartlar-tr-light.webp" width="1200" height="800" aria-label="Kartlar: Mindfern’de nasıl yapılır, 16 saniyelik sessiz video"><source src="/video/kartlar-tr-light.mp4" type="video/mp4"></video>
+              <video class="dark" controls muted playsinline preload="none" poster="/video/kartlar-tr-dark.webp" width="1200" height="800" aria-label="Kartlar: Mindfern’de nasıl yapılır, 16 saniyelik sessiz video"><source src="/video/kartlar-tr-dark.mp4" type="video/mp4"></video>
+              <div class="now" aria-hidden="true">
+                <p data-n="1" class="on"><span>Bir sayfaya her satıra bir kavram yaz: <b>Fotosentez: Bitkinin ışıkla besin yapması</b>.</span></p>
+                <p data-n="2"><span>Sağ üstteki üç noktadan <b>Sunum ve çalışma… &gt; Kartlarla çalış</b>’ı seç, sonra <b>Çalışmaya başla</b>’ya bas.</span></p>
+                <p data-n="3"><span>Cevabı aklından söyle, <b>Cevabı göster</b>’e bas. Sonra nasıl gittiğini işaretle: <b>Bilemedim</b>, <b>Zorlandım</b> ya da <b>Bildim</b>.</span></p>
+              </div>
+            </div>
+            <figcaption>Mindfern’de böyle görünür. Notlar uydurma. <button type="button" class="replay" data-play="Oynat" data-stop="Durdur" data-name="Kartlar" hidden></button></figcaption>
+          </figure>
+          <div class="how">
+            <ol class="steps">
+              <li data-t="0">Bir sayfaya her satıra bir kavram yaz: <b>Fotosentez: Bitkinin ışıkla besin yapması</b>.</li>
+              <li data-t="4.99">Sağ üstteki üç noktadan <b>Sunum ve çalışma… &gt; Kartlarla çalış</b>’ı seç, sonra <b>Çalışmaya başla</b>’ya bas.</li>
+              <li data-t="11.28">Cevabı aklından söyle, <b>Cevabı göster</b>’e bas. Sonra nasıl gittiğini işaretle: <b>Bilemedim</b>, <b>Zorlandım</b> ya da <b>Bildim</b>.</li>
+            </ol>
+            <p class="quiet">Soru işaretiyle biten bir satır ile altındaki cevap da kart olur.</p>
+          </div>
+        </div>
+      </section>
+      <section class="topic" id="yapay-zeka">
+        <h2>Yapay zekâya izni sen ver</h2>
+        <div class="both with-film">
+          <p class="lead">Potto bütün defteri fırlatıyor, Ferni raket gibi karşılayıp geri yolluyor. Claude ya da ChatGPT gibi bir uygulama yalnız izin verdiğin alanı görür, bir şeyi değiştirmeden önce de sorar.</p>
+          <figure class="act" data-scene="yapay">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto bütün defteri uygulamaya fırlatır. Ferni yaprağıyla defteri geri çevirir, defter Potto’nun başına konar. Sonra yalnız Okul alanına izin verilir; uygulama sayfa eklemeden önce sorar, Potto onaylar."></svg>
+            <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
+          </figure>
+          <figure class="real">
+            <div class="film">
+              <video class="light" controls muted playsinline preload="none" poster="/video/yapay-tr-light.webp" width="1200" height="800" aria-label="Yapay zekâ: Mindfern’de nasıl yapılır, 19 saniyelik sessiz video"><source src="/video/yapay-tr-light.mp4" type="video/mp4"></video>
+              <video class="dark" controls muted playsinline preload="none" poster="/video/yapay-tr-dark.webp" width="1200" height="800" aria-label="Yapay zekâ: Mindfern’de nasıl yapılır, 19 saniyelik sessiz video"><source src="/video/yapay-tr-dark.mp4" type="video/mp4"></video>
+              <div class="now" aria-hidden="true">
+                <p data-n="1" class="on"><span>Paylaşmak istediğin çalışma alanını aç. Kenar çubuğunun altındaki çarka bas, <b>Bağlı uygulamalar</b>’ı seç.</span></p>
+                <p data-n="2"><span>Uygulamanın yanındaki <b>Bağla</b>’ya bas ve onayla. Bu, o an açık olan alana izin verir. Uygulama açıksa kapatıp yeniden aç.</span></p>
+                <p data-n="3"><span><b>Hangi alanı görebilirler?</b> bölümünde öbür alanlarının kapalı olduğuna bak.</span></p>
+                <p data-n="4"><span>Uygulamaya notlarınla ilgili bir iş ver. Bir şey ekleyecek ya da değiştirecekse Mindfern’de sana sorulur: <b>Onayla</b> ya da <b>Reddet</b>.</span></p>
+              </div>
+            </div>
+            <figcaption>Mindfern’de böyle görünür. Notlar uydurma. <button type="button" class="replay" data-play="Oynat" data-stop="Durdur" data-name="Yapay zekâ" hidden></button></figcaption>
+          </figure>
+          <div class="how">
+            <ol class="steps">
+              <li data-t="0">Paylaşmak istediğin çalışma alanını aç. Kenar çubuğunun altındaki çarka bas, <b>Bağlı uygulamalar</b>’ı seç.</li>
+              <li data-t="3.6">Uygulamanın yanındaki <b>Bağla</b>’ya bas ve onayla. Bu, o an açık olan alana izin verir. Uygulama açıksa kapatıp yeniden aç.</li>
+              <li data-t="9.28"><b>Hangi alanı görebilirler?</b> bölümünde öbür alanlarının kapalı olduğuna bak.</li>
+              <li data-t="13.23">Uygulamaya notlarınla ilgili bir iş ver. Bir şey ekleyecek ya da değiştirecekse Mindfern’de sana sorulur: <b>Onayla</b> ya da <b>Reddet</b>.</li>
+            </ol>
+            <p class="quiet">Bağladığın uygulama, okuduğu notları kendi yapay zekâ hizmetine gönderir. Kişisel notlarını ayrı bir alanda tutup o alana izin vermeyebilirsin.</p>
+            <p class="quiet">Tek alanın varsa ikinci adımdaki liste yerine <b>Notlara erişim</b> anahtarını görürsün.</p>
+          </div>
+        </div>
+      </section>
+      <section class="topic b-sun" id="yedek">
+        <h2>Yanlış gideni geri getir</h2>
+        <div class="both with-film">
+          <p class="lead">Potto sayfayı çöpe atıp dört dönüyor ve doğruca Ferni’nin uzattığı yaprağa koşuyor. Telaşa gerek yok: çöpe giden sayfa silinmez, orada bekler.</p>
+          <figure class="act" data-scene="yedek">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto bir sayfayı çöpe atar, sonra telaşla sağa sola koşar ve Ferni’nin uzattığı yaprağa çarpar. Potto Geri yükle düğmesine basar, sayfa çöpten çıkıp yerine döner."></svg>
+            <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
+          </figure>
+          <figure class="real">
+            <div class="film">
+              <video class="light" controls muted playsinline preload="none" poster="/video/yedek-tr-light.webp" width="1200" height="800" aria-label="Yedek: Mindfern’de nasıl yapılır, 9 saniyelik sessiz video"><source src="/video/yedek-tr-light.mp4" type="video/mp4"></video>
+              <video class="dark" controls muted playsinline preload="none" poster="/video/yedek-tr-dark.webp" width="1200" height="800" aria-label="Yedek: Mindfern’de nasıl yapılır, 9 saniyelik sessiz video"><source src="/video/yedek-tr-dark.mp4" type="video/mp4"></video>
+              <div class="now" aria-hidden="true">
+                <p data-n="1" class="on"><span>Bir sayfayı silmek için sağ üstteki üç noktadan <b>Çöpe taşı</b>’yı seçersin. Yanlışlıkla olduysa altta çıkan <b>Geri al</b> yeter.</span></p>
+                <p data-n="2"><span>Sonradan fark ettiysen kenar çubuğunun altındaki <b>Çöp</b>’ü aç.</span></p>
+                <p data-n="3"><span>Sayfanın yanındaki <b>Geri yükle</b>’ye bas. Sayfa eski yerine döner.</span></p>
+              </div>
+            </div>
+            <figcaption>Mindfern’de böyle görünür. Notlar uydurma. <button type="button" class="replay" data-play="Oynat" data-stop="Durdur" data-name="Yedek" hidden></button></figcaption>
+          </figure>
+          <div class="how">
+            <ol class="steps">
+              <li data-t="0">Bir sayfayı silmek için sağ üstteki üç noktadan <b>Çöpe taşı</b>’yı seçersin. Yanlışlıkla olduysa altta çıkan <b>Geri al</b> yeter.</li>
+              <li data-t="3.86">Sonradan fark ettiysen kenar çubuğunun altındaki <b>Çöp</b>’ü aç.</li>
+              <li data-t="6.12">Sayfanın yanındaki <b>Geri yükle</b>’ye bas. Sayfa eski yerine döner.</li>
+            </ol>
+            <p class="quiet">Sayfa duruyor ama içi bozulduysa: üç nokta &gt; <b>Sayfa geçmişi</b>. Eski bir hâlini seç, <b>Bu sürüme dön</b>’e bas.</p>
+          </div>
+        </div>
+      </section>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <div class="wide">
+      <p class="quiet">Mindfern’i <a class="maker" href="https://recepaydogdu.com.tr/" rel="me author">Recep Aydoğdu</a> yapıyor. Ücretsiz ve açık kaynaklı; lisansı MIT.</p>
+      <a href="https://github.com/recepaydogdu/mindfern">GitHub</a>
+      <a href="https://github.com/recepaydogdu/mindfern/issues">Sorun bildir</a>
+      <a href="/tr/gizlilik/">Gizlilik</a>
+      <a href="/guide/" hreflang="en" lang="en">English</a>
+    </div>
+  </footer>
+</body>
+</html>

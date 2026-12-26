@@ -11,6 +11,16 @@
     <xhtml:link rel="alternate" hreflang="tr" href="https://mindfern.app/tr/"/>
   </url>
   <url>
+    <loc>https://mindfern.app/guide/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mindfern.app/guide/"/>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://mindfern.app/tr/rehber/"/>
+  </url>
+  <url>
+    <loc>https://mindfern.app/tr/rehber/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mindfern.app/guide/"/>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://mindfern.app/tr/rehber/"/>
+  </url>
+  <url>
     <loc>https://mindfern.app/privacy/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://mindfern.app/privacy/"/>
     <xhtml:link rel="alternate" hreflang="tr" href="https://mindfern.app/tr/gizlilik/"/>

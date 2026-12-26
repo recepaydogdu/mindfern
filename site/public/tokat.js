@@ -2,9 +2,10 @@
 import { el, at, spring, mix, mascot, frond } from "./maskot.js";
 const WORDS = { tr: ["“Mindfern” açılmadı", "Gizlilik ve Güvenlik", "Yine de Aç", "Şap!"], en: ["“Mindfern” Not Opened", "Privacy & Security", "Open Anyway", "Smack!"] };
 export const LENGTH = 8.6, STILL = 6.15;
-const HIT = 3.0, G = 318, show = (e, on) => e.setAttribute("visibility", on ? "visible" : "hidden"), move = (e, x, y, r = 0, s = 1) => e.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r.toFixed(1)}) scale(${s.toFixed(3)})`);
-const star = (r) => { let d = ""; for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, q = i % 2 ? r * .74 : r * (i % 4 ? 1 : 1.14); d += `${i ? "L" : "M"}${(Math.cos(a) * q * 1.45).toFixed(1)} ${(Math.sin(a) * q).toFixed(1)}`; } return d + "Z"; };
-const text = (s, x, y, cls, anchor = "middle") => el("text", { x, y, class: `s-text ${cls}`, "text-anchor": anchor }, s);
+export const G = 318, show = (e, on) => e.setAttribute("visibility", on ? "visible" : "hidden"), move = (e, x, y, r = 0, s = 1) => e.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r.toFixed(1)}) scale(${s.toFixed(3)})`);
+const HIT = 3.0;
+export const star = (r) => { let d = ""; for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, q = i % 2 ? r * .74 : r * (i % 4 ? 1 : 1.14); d += `${i ? "L" : "M"}${(Math.cos(a) * q * 1.45).toFixed(1)} ${(Math.sin(a) * q).toFixed(1)}`; } return d + "Z"; };
+export const text = (s, x, y, cls, anchor = "middle") => el("text", { x, y, class: `s-text ${cls}`, "text-anchor": anchor }, s);
 
 export function slap(svg, lang, narrow = false) {
   const [title, place, button, shout] = WORDS[lang], P = mascot("potto"), F = mascot("ferni");

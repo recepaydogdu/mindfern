@@ -225,7 +225,8 @@ section { padding-block: clamp(60px, 7vw, 100px); }
 footer { border-top: 1px solid var(--line); padding-block: 28px 44px; }
 footer .wide { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; }
 footer p { margin-right: auto; }
-footer a { display: inline-flex; align-items: center; min-height: 44px; }
+footer a { display: inline-flex; align-items: center; min-height: 44px; } footer .maker { display: inline; padding-block: 11px; }
+.after-download .quiet + .quiet { margin-top: 10px; }
 
 /* Gizlilik ve 404 */
 .lost { display: block; width: 220px; height: 212px; margin-left: -20px; }

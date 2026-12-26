@@ -11,6 +11,8 @@
 
 - [Home](https://mindfern.app/): what the app does and how to install it
 - [Ana sayfa](https://mindfern.app/tr/): the same page in Turkish
+- [Guide](https://mindfern.app/guide/): installing Mindfern and first steps for writing, search, whiteboards, calendar, voice notes, study cards, AI apps and backup
+- [Rehber](https://mindfern.app/tr/rehber/): the guide in Turkish
 - [Privacy](https://mindfern.app/privacy/): what the website and the app do with data
 - [Source code](https://github.com/recepaydogdu/mindfern)
 - [Latest release](https://github.com/recepaydogdu/mindfern/releases/latest)

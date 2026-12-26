@@ -29,6 +29,15 @@
 /maskot.css
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
+/rehber.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/rehber.css
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/sahne/*
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 /count.js
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
@@ -36,6 +45,9 @@
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 /img/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+/video/*
   ! Cache-Control
   Cache-Control: public, max-age=86400
 # Bitkinin renkleri ve açılışı kendi içindeki stilden gelir.
