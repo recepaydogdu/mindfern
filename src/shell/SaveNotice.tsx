@@ -5,7 +5,7 @@ import type { Saver } from "../store/saver";
 import type { Sync } from "../store/sync";
 
 const NOTHING = () => () => {};
-const SAID: Partial<Record<Sync["state"], MessageKey>> = { waiting: "save.waiting", losing: "save.failed", gone: "save.gone", rejected: "save.rejected" };
+const SAID: Partial<Record<Sync["state"], MessageKey>> = { waiting: "save.waiting", losing: "save.failed", gone: "save.gone", signedOut: "save.signedOut", rejected: "save.rejected" };
 
 /** Kaydedilemeyen ya da web'de daha gönderilemeyen yazıların bildirimi. */
 export function SaveNotice({ language, saver, onElsewhere }: { language: Language; saver: Saver; onElsewhere: () => void }) {
@@ -16,7 +16,7 @@ export function SaveNotice({ language, saver, onElsewhere }: { language: Languag
   const rejected = status.state === "failed" ? status.kind === "invalid" : state === "rejected";
   const text = status.state !== "failed" ? said! : rejected ? "save.rejected" : status.kind === "full" ? "save.full" : "save.failed";
   const run = () => {
-    if (status.state !== "failed") return state === "gone" ? onElsewhere() : sync!.retry();
+    if (status.state !== "failed") return state === "gone" ? onElsewhere() : state === "signedOut" ? location.reload() : sync!.retry();
     if (rejected) saver.dismiss();
     else void saver.flush();
   };
@@ -24,7 +24,7 @@ export function SaveNotice({ language, saver, onElsewhere }: { language: Languag
     <div className="notice" role={text === "save.waiting" ? "status" : "alert"}>
       <span>{translate(language, text)}</span>
       <button type="button" className="button-main" onClick={run}>
-        {translate(language, rejected ? "save.dismiss" : text === "save.gone" ? "save.elsewhere" : "save.retry")}
+        {translate(language, rejected ? "save.dismiss" : text === "save.gone" ? "save.elsewhere" : text === "save.signedOut" ? "save.signIn" : "save.retry")}
       </button>
     </div>
   );

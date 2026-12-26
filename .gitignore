@@ -9,3 +9,8 @@ src-tauri/gen/
 *.log
 .env*
 src-tauri/binaries/
+.dev.vars*
+client_secret*.json
+*.pem
+*.key
+*.p12

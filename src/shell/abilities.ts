@@ -33,6 +33,8 @@ export const abilities = {
   // Yalnız web'de:
   /** Her sayfanın tarayıcıda kendi adresi vardır; açık sekmeler tarayıcının sekmesinde saklanır. */
   address: WEB,
+  /** Google ile giriş ve çıkış. */
+  account: WEB,
 
   // Web'e sonra gelecekler; sunucudaki karşılığı yazılınca açılır:
   /** Resim, video, ses ve başka dosyaları saklama. */

@@ -1,8 +1,10 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { MOST_RECORDS, restore } from "../server/src/backup";
 import { fold } from "../server/src/sql";
 import { Store } from "../server/src/store";
+import { MOST_STEPS } from "../src/store/sync";
 import { sqlOf } from "./sqlite";
 
 function open(db = new DatabaseSync(":memory:")) {
@@ -93,6 +95,67 @@ describe("web sunucusunun deposu", () => {
     for (const word of ["ığdır", "igdir", "IŞIĞI", "agri"]) expect(find(word), word).toBe(1);
     store.apply([content("a", "başka")]);
     expect([find("ışığı"), find("başka"), find("ığdır")]).toEqual([0, 1, 1]);
+  });
+
+  it("çok derin değer taşıyan yedeği ve kaydı bütünüyle reddeder, alan açılmaya devam eder", () => {
+    // İç içe diziler; kendini çağıran yazma ve okuma bunda taşar.
+    const deep = (depth: number) => JSON.parse("[".repeat(depth) + "]".repeat(depth)) as unknown;
+    for (const depth of [121, 3000, 200_000]) {
+      const { db, store } = open();
+      store.apply([page("a"), content("a", "sağlam")]);
+      const before = JSON.stringify([store.snapshot(), store.content("a")]);
+      const old = { id: "a", title: "a", trashed_at: null, edited_at: 5 };
+      const files = [
+        { pages: [{ id: "b", title: "b", props: deep(depth) }], contents: [] },
+        { pages: [{ id: "b", title: "b" }], contents: [content("b", "", { page: "b", content: deep(depth) })] },
+        { pages: [old], contents: [content("a", "", { page: "a", content: deep(depth) })] },
+        { pages: [], contents: [], settings: { x: deep(depth) } },
+        { pages: [], contents: [], chats: [{ id: "c", messages: deep(depth) }] },
+      ];
+      for (const [i, file] of files.entries()) expect(problem(() => restore(store, { app: "mindfern", v: 1, ...file })), `${depth} ${i}`).toBe("invalid");
+      expect(problem(() => store.apply([content("a", "", { content: deep(depth) })]))).toBe("invalid");
+      const again = new Store(sqlOf(db));
+      expect(JSON.stringify([again.snapshot(), again.content("a")])).toBe(before);
+      expect(again.ofPage("versions", "a")).toEqual([]);
+    }
+    const { store } = open();
+    restore(store, { app: "mindfern", v: 1, pages: [{ id: "b", title: "b" }], contents: [content("b", "", { page: "b", content: deep(120) })] });
+    expect(store.content("b")).toEqual(deep(120));
+  });
+
+  it("olmayanı silmek iz bırakmaz, olanı silmek bırakır", () => {
+    const { db, store } = open();
+    store.apply([page("a"), page("b")]);
+    const traces = () => db.prepare("SELECT kind, id FROM erased").all().map((row) => Object.values(row));
+    for (const table of ["pages", "comments", "versions", "chats", "settings"]) store.apply([{ op: "erase", table, ids: ["yok", "hiç"] }]);
+    expect(traces()).toEqual([]);
+    store.apply([{ op: "erase", table: "pages", ids: ["a", "yok", "a"] }]);
+    expect([traces(), store.snapshot().pages.map(({ id }) => id)]).toEqual([[["pages", "a"]], ["b"]]);
+  });
+
+  it("bir istekte sınırdan çok adımı hiç yazmadan reddeder", () => {
+    const ids = Array.from({ length: MOST_STEPS }, (_, i) => `k${i}`);
+    const batch = (ops: unknown[], id = "k") => ({ id, tab: "s", ops });
+    const requests = {
+      "çok kimlik": [batch([page("x"), { op: "erase", table: "pages", ids }])],
+      "çok işlem": [batch(ids.map((id) => page(id)))],
+      "çok bağlantı": [batch([page("x"), content("x", "", { links: ids })])],
+      "çok iş": [batch([page("x"), content("x", "", { tasks: ids.map((block) => ({ block, text: "", done: false })) })])],
+      "çok boş kayıt": [...ids, "son"].map((id) => batch([], id)),
+      "bölünmüş": [batch([page("x")]), batch([{ op: "erase", table: "pages", ids: ids.slice(0, MOST_STEPS / 2) }], "l"), batch([{ op: "erase", table: "pages", ids: ids.slice(MOST_STEPS / 2) }], "m")],
+    };
+    for (const [what, batches] of Object.entries(requests)) {
+      const { store } = open();
+      expect(problem(() => store.receive({ since: null, batches } as never, false)), what).toBe("invalid");
+      expect([store.rev(), store.snapshot().pages], what).toEqual([0, []]);
+    }
+  });
+
+  it("günlük hakka sığmayacak yedeği hiç yazmadan reddeder", () => {
+    const { store } = open();
+    const pages = Array.from({ length: MOST_RECORDS + 1 }, (_, i) => ({ id: `k${i}`, title: "" }));
+    expect(problem(() => restore(store, { app: "mindfern", v: 1, pages, contents: [] }))).toBe("full");
+    expect(store.snapshot().pages).toEqual([]);
   });
 
   it("daha yeni bir sürümün verisini açmaz", () => {

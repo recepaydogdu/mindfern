@@ -1,0 +1,13 @@
+{
+  // Girişin sahte Google ile yerelde denenmesi. İnternete yüklenmez.
+  "name": "mindfern-deneme",
+  "main": "./index.ts",
+  "compatibility_date": "2026-12-26",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "dev": { "ip": "127.0.0.1", "port": 8792 },
+  "assets": { "directory": "../../dist-web", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/auth/*", "/sahte-google"] },
+  "durable_objects": { "bindings": [{ "name": "NOTEBOOK", "class_name": "Notebook" }, { "name": "ACCOUNT", "class_name": "Account" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Notebook"] }, { "tag": "v2", "new_sqlite_classes": ["Account"] }]
+}

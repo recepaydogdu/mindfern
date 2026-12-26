@@ -1,5 +1,5 @@
 import { merge, same } from "./merge";
-import type { Changes, Followed, News, Parcel, Received, Sent, SentOp, Sync } from "./sync";
+import { type Changes, type Followed, type News, type Parcel, type Received, type Sent, type SentOp, stepsOf, type Sync } from "./sync";
 import { type Json, type Note, type Op, type Page, type Snapshot, type Task, errorKind } from "./types";
 
 /*
@@ -11,9 +11,13 @@ import { type Json, type Note, type Op, type Page, type Snapshot, type Task, err
 export const SENDING = { delay: 3000, limit: 20_000, lazy: 5 * 60_000 };
 /** Sayfa gezerken kendiliğinden değişen ayarlar; tek başlarına gönderim başlatmazlar. */
 const LAZY = new Set(["recent", "expanded"]);
+/** Kimliği yazılmamış eski kayıtlar giriş gelmeden önceki, yalnız bu bilgisayardaki deneme defterinindir. */
+const NOBODY = "yerel";
 const RETRY = { first: 2000, most: 30_000 };
 /** Bir istekte gönderilen en çok yazı; sunucu 16 MB'a kadar alır. */
 const LOAD = 4_000_000;
+/** Bir istekteki en çok adım; sunucu on katına kadar alır. */
+const STEPS = 1000;
 /** Tarayıcı, sayfa kapanırken süren isteklerin toplam 64 KB'ını tamamlar. */
 const LAST_BREATH = 60_000;
 
@@ -37,8 +41,36 @@ type Fields = Record<string, unknown>;
 const weigh = (value: unknown) => new Blob([JSON.stringify(value)]).size;
 const newId = () => crypto.randomUUID();
 
+/** Tek istekte gidemeyecek kadar çok kimlikli silmeyi böler. */
+function pieces(op: SentOp): SentOp[] {
+  if (op.op !== "erase" || op.ids.length <= STEPS) return [op];
+  const live = op.live && new Set(op.live);
+  return Array.from({ length: Math.ceil(op.ids.length / STEPS) }, (_, i) => {
+    const ids = op.ids.slice(i * STEPS, (i + 1) * STEPS);
+    return { ...op, ids, ...(live && { live: ids.filter((id) => live.has(id)) }) };
+  });
+}
+/** İşlemleri, sırası bozulmadan, birer isteğe sığacak parçalara ayırır. */
+export function partsOf(ops: readonly SentOp[]): SentOp[][] {
+  const parts: SentOp[][] = [[]];
+  let [size, steps] = [0, 0];
+  for (const op of ops.flatMap(pieces)) {
+    const [weight, count] = [weigh(op), stepsOf([op]) - 1];
+    if (parts.at(-1)!.length && (size + weight > LOAD || steps + count > STEPS + 1)) {
+      parts.push([]);
+      [size, steps] = [0, 0];
+    }
+    size += weight;
+    steps += count;
+    parts.at(-1)!.push(op);
+  }
+  return parts;
+}
+
 export class Outbox implements Sync {
   private space = "";
+  /** Bu sekmede açık hesap. */
+  private who = "";
   private since = 0;
   /** Sunucudaki son hâller: neyin üstüne yazıldığı bununla söylenir. */
   private readonly known = new Map<string, Fields>();
@@ -61,6 +93,7 @@ export class Outbox implements Sync {
   private failures = 0;
   private count = 0;
   private gone = false;
+  private signedOut = false;
   private rejected = false;
   private notes: Followed | undefined;
   /** Başka yerde bir şey değişti. */
@@ -83,12 +116,29 @@ export class Outbox implements Sync {
   }
 
   get state(): Sync["state"] {
+    if (this.signedOut) return "signedOut";
     if (this.gone) return "gone";
     if (this.failures && this.pending.length) return this.broken ? "losing" : "waiting";
     return this.rejected ? "rejected" : "ok";
   }
   private get pending(): Parcel[] {
     return this.open ? [...this.frozen, this.open] : this.frozen;
+  }
+
+  /** Sunucuyla konuşulmaz; yazılanlar tarayıcıda saklanmaya devam eder. */
+  private get closed() {
+    return this.gone || this.signedOut;
+  }
+  /** Notlar okunmadan önce: bundan sonra yazılan ve gönderilen her şey bu hesabındır. */
+  enter(who: string) {
+    this.who = who;
+  }
+  /** Oturum kapandı ya da bu tarayıcıda başka hesap açıldı. */
+  signOut() {
+    if (this.signedOut) return;
+    this.signedOut = true;
+    clearTimeout(this.timer);
+    this.changed();
   }
 
   /** Açılan defter. Öncekine ait hiçbir şey kalmaz. */
@@ -178,7 +228,7 @@ export class Outbox implements Sync {
     this.places.clear();
     return (this.open = this.wrap([]));
   }
-  private wrap = (ops: SentOp[], pages: Record<string, Page> = {}): Parcel => ({ id: newId(), tab: this.tab, space: this.space, at: this.now() * 1000 + (this.count++ % 1000), v: 1, ops, pages });
+  private wrap = (ops: SentOp[], pages: Record<string, Page> = {}): Parcel => ({ id: newId(), who: this.who, tab: this.tab, space: this.space, at: this.now() * 1000 + (this.count++ % 1000), v: 1, ops, pages });
 
   private value(table: string, id: string, name: string): unknown {
     const key = keyOf(table, id);
@@ -241,7 +291,7 @@ export class Outbox implements Sync {
   leave() {
     if (!this.pending.length) return;
     if (this.unstored.length) this.shelf.putNow(this.unstored);
-    if (this.gone) return;
+    if (this.closed) return;
     // Gönderilen kayda sonradan bir şey eklenmesin; sunucu aynı kimliği ikinci kez yazmaz.
     if (this.open) this.close();
     const batches = this.pending;
@@ -258,7 +308,7 @@ export class Outbox implements Sync {
   // ——— Gönderme ———
 
   private schedule(urgent: boolean, delay?: number) {
-    if (this.gone) return;
+    if (this.closed) return;
     clearTimeout(this.timer);
     const late = this.began + (urgent || this.hurried ? SENDING.limit : SENDING.lazy) - this.now();
     this.hurried ||= urgent;
@@ -287,14 +337,15 @@ export class Outbox implements Sync {
 
   private async deliver(): Promise<boolean> {
     clearTimeout(this.timer);
-    if (this.gone) return !this.pending.length;
+    if (this.closed) return !this.pending.length;
     while (this.pending.length) {
       if (this.open) this.close();
       const batches: Parcel[] = [];
-      let size = 0;
+      let [size, steps] = [0, 0];
       for (const parcel of this.frozen) {
         size += weigh(parcel.ops);
-        if (batches.length && size > LOAD) break;
+        steps += stepsOf(parcel.ops);
+        if (batches.length && (size > LOAD || steps > STEPS + 2)) break;
         batches.push(parcel);
       }
       let answer: Received;
@@ -306,6 +357,7 @@ export class Outbox implements Sync {
         if (kind === "invalid") this.refuse(batches[0]!);
         else {
           if (kind === "missing") this.gone = true;
+          if (kind === "signedOut") this.signedOut = true;
           this.fail();
           return false;
         }
@@ -320,7 +372,7 @@ export class Outbox implements Sync {
   }
   private fail() {
     const wait = Math.min(RETRY.most, RETRY.first * 2 ** this.failures++);
-    if (!this.gone) this.timer = setTimeout(() => void this.send(), wait);
+    if (!this.closed) this.timer = setTimeout(() => void this.send(), wait);
     this.changed();
   }
 
@@ -329,18 +381,7 @@ export class Outbox implements Sync {
     const { ops, pages, id, v } = this.open!;
     this.open = undefined;
     this.places.clear();
-    const parts: SentOp[][] = [[]];
-    let size = 0;
-    for (const op of ops) {
-      const weight = weigh(op);
-      if (parts.at(-1)!.length && size + weight > LOAD) {
-        parts.push([]);
-        size = 0;
-      }
-      size += weight;
-      parts.at(-1)!.push(op);
-    }
-    const made = parts.map((part) => this.wrap(part, pages));
+    const made = partsOf(ops).map((part) => this.wrap(part, pages));
     // Bölünmeyen kayıt kimliğini korur; saklanan kopyası da geçerlidir.
     if (made.length === 1) made[0] = { ...made[0]!, id, v };
     this.frozen.push(...made);
@@ -355,7 +396,8 @@ export class Outbox implements Sync {
   /** Kurala uymayan tek işlem, yanındaki sağlam işlemleri durdurmasın. */
   private refuse(parcel: Parcel) {
     const at = this.frozen.indexOf(parcel);
-    if (parcel.ops.length > 1) this.frozen.splice(at, 1, ...parcel.ops.map((op) => this.wrap([op], parcel.pages)));
+    const ops = parcel.ops.flatMap(pieces);
+    if (ops.length > 1) this.frozen.splice(at, 1, ...ops.map((op) => this.wrap([op], parcel.pages)));
     else {
       this.frozen.splice(at, 1);
       this.rejected = true;
@@ -409,7 +451,8 @@ export class Outbox implements Sync {
   }
 
   /** Bağlantıdan gelen haber. */
-  hear(news: Changes | { rev: number } | { gone: true }) {
+  hear(news: Changes | { rev: number } | { gone: true } | { signedOut: true }) {
+    if ("signedOut" in news) return this.signOut();
     if ("gone" in news) {
       this.gone = true;
       this.changed();
@@ -469,7 +512,7 @@ export class Outbox implements Sync {
   /** Kapanan sekmelerde gönderilememiş yazıları gönderir. Bir şey gittiyse `true`. */
   async sweep(): Promise<boolean> {
     let sent = false;
-    const left = await this.shelf.left();
+    const left = (await this.shelf.left()).filter(({ who = NOBODY }) => who === this.who);
     const blocked = new Set<string>();
     while (left.length) {
       const parcel = left[0]!;
@@ -499,8 +542,11 @@ export class Outbox implements Sync {
         if (page && !this.isRevived(parcel, page)) {
           const { id: _, ...set } = parcel.pages[page] ?? { id: page, title: "" };
           next = [{ ...parcel, id: newId(), ops: [{ op: "put", table: "pages", id: page, set: { ...set, trashed_at: null } }, ...ops] }];
-        } else if (ops.length > 1) next = ops.map((op) => ({ ...parcel, id: newId(), ops: [op] }));
-        else this.rejected = true;
+        } else {
+          const single = ops.flatMap(pieces);
+          if (single.length > 1) next = single.map((op) => ({ ...parcel, id: newId(), ops: [op] }));
+          else this.rejected = true;
+        }
         if (next.length) await this.shelf.put(next);
         left.unshift(...next);
       }
@@ -508,9 +554,18 @@ export class Outbox implements Sync {
     }
     return sent;
   }
+  /** Kapanmış sekmelerde gönderilememiş yazı var mı? Giriş ekranında sorulur; kimin yazısı olduğuna bakılmaz. */
+  async leftovers(): Promise<boolean> {
+    return (await this.shelf.left()).length > 0;
+  }
+  /** Onları bu tarayıcıdan kalıcı siler; yalnız kişi isteyince. Hepsi silindiyse `true`. */
+  async discard(): Promise<boolean> {
+    this.shelf.drop((await this.shelf.left()).map(({ id }) => id));
+    return !(await this.leftovers());
+  }
   /** Açılıştan sonra kapandığı anlaşılan sekmelerinkini de gönderir, sonucunu ekrana alır. */
   async sweepLate() {
-    if (this.gone || this.failures || !(await this.sweep())) return;
+    if (this.closed || this.failures || !(await this.sweep())) return;
     await this.queue(async () => this.take(await this.wire.changes(this.space, this.since)));
   }
 

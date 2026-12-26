@@ -8,9 +8,17 @@ import * as find from "./search";
 import { FIRST, gone, sharedOf, withShared } from "./spaces";
 import { StoreError } from "./sql";
 import { named, Store } from "./store";
+import type { NotebookWork } from "./works";
 
 /** Bundan büyük haber gönderilmez; sekme değişiklikleri kendisi ister. */
 const LONGEST_NEWS = 500_000;
+
+/** Haber bağlantısını hangi oturumun, ne zamana kadar açtığı. */
+interface Seen {
+  session: string;
+  until: number;
+}
+const seenBy = (socket: WebSocket) => socket.deserializeAttachment() as Seen;
 
 /** Bir çalışma alanının defteri: kendi SQLite veritabanı olan Durable Object. */
 export class Notebook {
@@ -29,21 +37,22 @@ export class Notebook {
       const { pathname, searchParams } = new URL(request.url);
       const [, side, work] = pathname.split("/");
       const [owner, space] = [request.headers.get("x-owner")!, request.headers.get("x-space")!];
-      if (side === "inside") return this.inside(work!);
+      if (side === "inside") return this.inside(work!, (await request.json()) as { session?: string | null });
       if (!this.store) {
         const sql = sqlOf(this.state);
         // Yalnız ilk alan kendiliğinden kurulur; öbürlerini hesap kurar. Silinen alanın yerine boşu açılmaz.
         if (!(space === FIRST && work === "open") && !Store.exists(sql)) throw gone();
         this.store = new Store(sql);
       }
-      if (work === "live") return this.listen(searchParams.get("tab"));
+      if (work === "live") return this.listen(searchParams.get("tab"), request.headers.get("x-session")!, Number(request.headers.get("x-until")));
       const body = ((await request.json()) ?? {}) as Record<string, unknown>;
-      return this.answer(work!, body, owner, space);
+      return this.answer(work as NotebookWork, body, owner, space);
     });
   }
 
   /** Hesabın istediği işler; dışarıdan çağrılamaz. */
-  private async inside(work: string) {
+  private async inside(work: string, { session }: { session?: string | null }) {
+    if (work === "signOut") return this.tell({ signedOut: true }, this.state.getWebSockets().filter((socket) => session === null || seenBy(socket).session === session));
     if (work === "create") this.store = new Store(sqlOf(this.state));
     else if (work === "wipe") {
       this.store = undefined;
@@ -52,7 +61,7 @@ export class Notebook {
     if (work !== "create") this.tell({ gone: true });
   }
 
-  private async answer(work: string, body: Record<string, unknown>, owner: string, space: string): Promise<unknown> {
+  private async answer(work: NotebookWork, body: Record<string, unknown>, owner: string, space: string): Promise<unknown> {
     const store = this.store!;
     const { sql } = store;
     const { id } = body;
@@ -123,18 +132,21 @@ export class Notebook {
   }
 
   /** Açık sekme buradan haber alır. Haber beklerken nesne uyuyabilir. */
-  private listen(tab: string | null): Response {
+  private listen(tab: string | null, session: string, until: number): Response {
     const pair = new WebSocketPair();
+    pair[1].serializeAttachment({ session, until } satisfies Seen);
     this.state.acceptWebSocket(pair[1], [named(tab)]);
     pair[1].send(JSON.stringify({ rev: this.store!.rev() }));
     return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
   }
-  private tell(news: Changes | { rev: number } | { gone: true }, sockets = this.state.getWebSockets()) {
+  private tell(news: Changes | { rev: number } | { gone: true } | { signedOut: true }, sockets = this.state.getWebSockets()) {
     let text = JSON.stringify(news);
     if (text.length > LONGEST_NEWS && "rev" in news) text = JSON.stringify({ rev: news.rev });
     for (const socket of sockets) {
       try {
-        socket.send(text);
+        // Süresi dolan bağlantı haber almaz; sekme yeniden bağlanırken oturumuna yine bakılır.
+        if (seenBy(socket).until > Date.now()) socket.send(text);
+        if ("signedOut" in news || "gone" in news || seenBy(socket).until <= Date.now()) socket.close(1000);
       } catch {
         // Kopmuş sekme yeniden bağlanınca aradakileri kendisi ister.
       }

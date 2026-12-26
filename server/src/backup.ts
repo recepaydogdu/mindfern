@@ -1,11 +1,14 @@
 import { same } from "../../src/store/merge";
 import type { Json } from "../../src/store/types";
-import { invalid, isRecord, isText, type Sql, StoreError } from "./sql";
+import { stepsOf } from "../../src/store/sync";
+import { invalid, isRecord, isText, type Sql, StoreError, tooDeep } from "./sql";
 import type { Row, Store, Table } from "./store";
 
 /* Yedek alma ve geri yükleme; `src-tauri/src/store/backup.rs` ile aynı biçim. Dosyalar daha saklanmadığı için yedeğe girmez. */
 
 const FORMAT = 1;
+/** Yedekteki en çok kayıt. Her biri birkaç satır yazar; bundan büyüğü günlük 100.000 satır hakkına zaten sığmaz. */
+export const MOST_RECORDS = 20_000;
 
 /** Bütün notlar, uygulamanın yedek dosyasındaki biçimde. */
 export function collect(store: Store, now = Date.now()) {
@@ -61,6 +64,8 @@ export function restore(store: Store, backup: unknown): { pages: number; kept: n
   const [pages, written, comments, versions, chats, files] = [list(backup, "pages", true), list(backup, "contents", true), ...["comments", "versions", "chats", "files"].map((name) => list(backup, name))] as [Row[], Row[], Row[], Row[], Row[], Row[]];
   const settings = backup.settings ?? {};
   if (!isRecord(settings)) throw notABackup();
+  const count = [pages, comments, versions, chats, Object.keys(settings)].reduce((sum, { length }) => sum + length, 0) + stepsOf(written.map((content) => ({ ...content, op: "content" })));
+  if (count > MOST_RECORDS) throw new StoreError("full", "yedek çok büyük");
   const { sql } = store;
   const done = { pages: 0, kept: 0, missing_files: files.length };
   store.writing((write) => {
@@ -90,6 +95,7 @@ export function restore(store: Store, backup: unknown): { pages: number; kept: n
         done.pages += Number(visible);
       }
       if (content && !(now.content !== null && same(JSON.parse(now.content as string), content.content))) {
+        if (tooDeep(content.content)) throw invalid("içerik çok derin");
         const time = typeof page.edited_at === "number" ? page.edited_at : 0;
         // Aynı yedek ikinci kez yüklenince geçmişte ikinci bir kopya oluşmaz.
         write.addVersion(`backup-${id}-${time}`, id, isText(page.title) ? page.title : "", JSON.stringify(content.content), time);

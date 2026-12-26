@@ -23,6 +23,11 @@ declare class WebSocketPair {
   0: WebSocket;
   1: WebSocket;
 }
+/** Uyuyan nesnede bağlantının yanında duran küçük bilgi. */
+interface WebSocket {
+  serializeAttachment(value: unknown): void;
+  deserializeAttachment(): unknown;
+}
 interface Fetcher {
   fetch(request: Request): Promise<Response>;
 }

@@ -5,11 +5,59 @@ import { SettingRow, Segments } from "../ui/Controls";
 import { chooseFiles } from "../ui/files";
 import { type Mail, MAIL_APPS } from "./mail";
 import { type Profile, smallPhoto } from "./profile";
+import { abilities } from "../shell/abilities";
+import { account } from "../store/backend";
 
-export const PROFILE_KEYS: MessageKey[] = ["profile.name", "profile.photo"];
+export const PROFILE_KEYS: MessageKey[] = ["profile.name", "profile.photo", ...(abilities.account ? (["account.signedIn", "account.everywhere"] as const) : [])];
 export const MAIL_KEYS: MessageKey[] = ["mail.app", "mail.signature"];
 
-export function ProfileSettings({ profile, onProfile }: { profile: Profile; onProfile: (change: Partial<Profile>) => void }) {
+interface ProfileProps {
+  profile: Profile;
+  onProfile: (change: Partial<Profile>) => void;
+  /** Ekrandaki yazıları sıraya sokar. */
+  onSave: () => Promise<unknown>;
+}
+
+/** Giren hesap ve çıkış düğmeleri; yalnız web'de. */
+function SignedIn({ onSave }: Pick<ProfileProps, "onSave">) {
+  const t = useTranslate();
+  const [state, setState] = useState<"busy" | "account.unsent" | "account.failed">();
+  if (!account?.email) return null;
+  const leave = async (everywhere: boolean) => {
+    setState("busy");
+    await onSave();
+    // Çıkınca sayfa yeniden açılır.
+    await account!.signOut(everywhere).then((left) => !left && setState("account.unsent"), () => setState("account.failed"));
+  };
+  return (
+    <>
+      <h3 className="settings-group">{t("account.title")}</h3>
+      <ul className="settings-list">
+        <SettingRow label={t("account.signedIn")} help={account.email}>
+          {(id) => (
+            <button type="button" className="button" aria-describedby={id} disabled={state === "busy"} onClick={() => void leave(false)}>
+              {t("account.signOut")}
+            </button>
+          )}
+        </SettingRow>
+        <SettingRow label={t("account.everywhere")} help={t("account.everywhere.help")}>
+          {(id) => (
+            <button type="button" className="button" aria-describedby={id} disabled={state === "busy"} onClick={() => void leave(true)}>
+              {t("account.signOutAll")}
+            </button>
+          )}
+        </SettingRow>
+      </ul>
+      {state && state !== "busy" && (
+        <p role="alert" className="problem">
+          {t(state)}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function ProfileSettings({ profile, onProfile, onSave }: ProfileProps) {
   const t = useTranslate();
   const [failed, setFailed] = useState(false);
   const choose = async () => {
@@ -46,6 +94,7 @@ export function ProfileSettings({ profile, onProfile }: { profile: Profile; onPr
           {t("profile.failed")}
         </p>
       )}
+      <SignedIn onSave={onSave} />
     </>
   );
 }

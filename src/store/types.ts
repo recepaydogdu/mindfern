@@ -70,9 +70,9 @@ export interface SpaceList {
   deleted: Space[];
 }
 
-export type ErrorKind = "full" | "corrupt" | "tooNew" | "missing" | "busy" | "invalid" | "other";
+export type ErrorKind = "full" | "corrupt" | "tooNew" | "missing" | "busy" | "invalid" | "signedOut" | "other";
 
-const kinds: readonly unknown[] = ["full", "corrupt", "tooNew", "missing", "busy", "invalid", "other"];
+const kinds: readonly unknown[] = ["full", "corrupt", "tooNew", "missing", "busy", "invalid", "signedOut", "other"];
 
 export function errorKind(error: unknown): ErrorKind {
   const kind = (error as { kind?: unknown } | null)?.kind;

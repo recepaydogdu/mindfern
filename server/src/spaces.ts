@@ -1,5 +1,5 @@
 import type { Json, Space, SpaceList } from "../../src/store/types";
-import { invalid, isRecord, isText, type Sql, StoreError } from "./sql";
+import { invalid, isRecord, isText, type Sql, StoreError, tooDeep } from "./sql";
 
 /*
  * Hesabın çalışma alanları ve bütün alanlarda aynı olan ayarlar. `src-tauri/src/store/spaces.rs` ile aynı kurallar;
@@ -26,7 +26,7 @@ function nameOf(name: unknown): string {
   return text;
 }
 function iconOf(icon: unknown): Json {
-  if (JSON.stringify(icon ?? null).length > LONGEST_ICON) throw invalid("simge çok büyük");
+  if (tooDeep(icon) || JSON.stringify(icon ?? null).length > LONGEST_ICON) throw invalid("simge çok büyük");
   return (icon ?? null) as Json;
 }
 

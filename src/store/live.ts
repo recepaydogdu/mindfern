@@ -2,13 +2,17 @@ import type { Outbox } from "./outbox";
 
 const ASK = 30_000;
 const PATIENCE = 10_000;
+/** Art arda bu kadar bağlanamayınca oturumun açık olup olmadığı sorulur; tarayıcı bağlantının neden kurulamadığını söylemez. */
+const DOUBT = 3;
 const RETRY = { first: 1000, most: 60_000 };
 
 /** Başka sekmelerdeki değişikliklerin haberini getiren bağlantı. Koparsa kendiliğinden yeniden kurulur. */
-export function listen(address: string, outbox: Outbox) {
+export function listen(address: string, outbox: Outbox, check: () => Promise<unknown>) {
   let failures = 0;
   let socket: WebSocket | undefined;
   let again: ReturnType<typeof setTimeout> | undefined;
+
+  const over = () => outbox.state === "gone" || outbox.state === "signedOut";
 
   const connect = () => {
     clearTimeout(again);
@@ -20,7 +24,8 @@ export function listen(address: string, outbox: Outbox) {
       clearTimeout(waiting);
       if (socket !== here) return;
       socket = undefined;
-      if (outbox.state !== "gone") again = setTimeout(connect, Math.min(RETRY.most, RETRY.first * 2 ** failures++));
+      if (failures === DOUBT) void check().catch(() => {});
+      if (!over()) again = setTimeout(connect, Math.min(RETRY.most, RETRY.first * 2 ** failures++));
     };
     here.onopen = () => {
       // Kopan bağlantı her zaman haber vermez; ara sıra sorulur. Sunucu bunu uyanmadan yanıtlar.
@@ -44,7 +49,7 @@ export function listen(address: string, outbox: Outbox) {
   };
   /** Bağlantı gelince ya da sekmeye dönülünce beklemeden yeniden dener. */
   const hurry = () => {
-    if (document.visibilityState === "hidden" || outbox.state === "gone") return;
+    if (document.visibilityState === "hidden" || over()) return;
     failures = 0;
     if (!socket) connect();
     if (outbox.state === "waiting" || outbox.state === "losing") outbox.retry();

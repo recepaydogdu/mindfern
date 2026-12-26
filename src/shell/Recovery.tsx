@@ -3,7 +3,7 @@ import type { ErrorKind } from "../store/types";
 
 interface Props {
   language: Language;
-  kind: ErrorKind;
+  kind: Exclude<ErrorKind, "signedOut">;
   onRetry: () => void;
   onStartFresh: () => void;
 }

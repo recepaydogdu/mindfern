@@ -76,6 +76,13 @@ function runNotes(steps: Step[]) {
   });
 }
 
+/** Bilinen tek fark: Mac hiç olmamış kaydın silinmesine de iz yazar. Sunucu yazmaz; orada her satır günlük haktan gider. */
+const NEVER = "yok";
+const withoutNever = (answer: unknown): unknown => {
+  const { erased } = (answer ?? {}) as { erased?: string[][] };
+  return Array.isArray(erased) ? { ...(answer as object), erased: erased.filter(([, id]) => id !== NEVER) } : answer;
+};
+
 /** Aynı anda yazılanların ve yedekteki listelerin sırası önemli değildir. */
 const sorted = (answer: unknown, step: Step): unknown => {
   const by = (list: unknown, key: (one: Record<string, unknown>) => unknown) => (list as Record<string, unknown>[]).toSorted((a, b) => (JSON.stringify(key(a)) < JSON.stringify(key(b)) ? -1 : 1));
@@ -88,7 +95,7 @@ describe("Mac uygulamasıyla aynı sonuç", () => {
   it.each(cases.notes.map(({ name, steps }) => [name, steps as Step[]] as const))("%s", (name, steps) => {
     const known = (answers.notes as Record<string, unknown[]>)[name]!;
     expect(known).toHaveLength(steps.length);
-    runNotes(steps).forEach((answer, i) => expect(sorted(answer, steps[i]!), `${i + 1}. adım: ${JSON.stringify(steps[i]).slice(0, 200)}`).toEqual(sorted(known[i], steps[i]!)));
+    runNotes(steps).forEach((answer, i) => expect(sorted(answer, steps[i]!), `${i + 1}. adım: ${JSON.stringify(steps[i]).slice(0, 200)}`).toEqual(sorted(withoutNever(known[i]), steps[i]!)));
   });
 
   it("çalışma alanları", () => {

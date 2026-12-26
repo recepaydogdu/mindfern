@@ -2261,6 +2261,44 @@ kbd {
   font: 640 22px / 1.3 var(--font-display);
 }
 
+.sign-in {
+  display: grid;
+  gap: 14px;
+  width: min(400px, 100%);
+}
+
+.sign-in .mark {
+  width: 34px;
+  height: 35px;
+  color: var(--ink);
+}
+
+.sign-in p {
+  margin: 0;
+}
+
+.sign-in small {
+  color: var(--text-2);
+  font-size: var(--ui-size);
+}
+
+.sign-in-left {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.google-button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--text);
+  text-decoration: none;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

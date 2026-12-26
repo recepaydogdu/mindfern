@@ -3,6 +3,7 @@ import { Commands } from "./commands";
 import { type Language, LanguageContext } from "./i18n";
 import { Recovery } from "./shell/Recovery";
 import { Shell } from "./shell/Shell";
+import { SignIn } from "./shell/SignIn";
 import { Skeleton } from "./shell/Skeleton";
 import { backend } from "./store/backend";
 import { type ErrorKind, errorKind, type Snapshot } from "./store/types";
@@ -48,6 +49,7 @@ export function App({ language }: { language: Language }) {
 
   if (state.name === "opening") return <Skeleton />;
   if (state.name === "failed") {
+    if (state.kind === "signedOut") return <SignIn language={language} />;
     return (
       <Recovery
         language={language}

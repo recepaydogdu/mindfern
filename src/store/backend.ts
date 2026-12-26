@@ -24,6 +24,18 @@ const show = (snapshot: Snapshot) => {
 
 /** Kayıt doğrudan diske yazılır; araya giren bir şey yoktur. Web sürümünde vardır. */
 export const sync: Sync | undefined = undefined as Sync | undefined;
+/** Web'deki hesap; Mac uygulamasında yoktur. */
+export const account: Account | undefined = undefined as Account | undefined;
+export interface Account {
+  /** Giren hesap; bilgisayardaki deneme defterinde `null`. */
+  readonly email: string | null;
+  /** Bekleyen yazıları gönderip çıkar. Gönderilemezse çıkmaz ve `false` döner. */
+  signOut(everywhere: boolean): Promise<boolean>;
+  /** Bu tarayıcıda hesabına gönderilememiş yazı kalmış mı? */
+  leftovers(): Promise<boolean>;
+  /** Kalanları kalıcı siler; hepsi silindiyse `true`. */
+  discard(): Promise<boolean>;
+}
 
 /** Rust çekirdeğinin arayüze açtığı depolama işleri. */
 export const backend = {

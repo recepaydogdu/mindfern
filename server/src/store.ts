@@ -1,8 +1,8 @@
 import schema from "../../src-tauri/src/store/schema.sql";
 import { merge, same } from "../../src/store/merge";
-import type { Batch, Changes, Received, Sent } from "../../src/store/sync";
+import { type Batch, type Changes, MOST_STEPS, type Received, type Sent, stepsOf } from "../../src/store/sync";
 import type { Json, Page, Snapshot, Task } from "../../src/store/types";
-import { type Cell, fold, invalid, isRecord, isText, type Sql, StoreError } from "./sql";
+import { type Cell, fold, invalid, isRecord, isText, type Sql, StoreError, tooDeep } from "./sql";
 
 /*
  * Web sürümünün deposu. Davranışı `src-tauri/src/store/mod.rs` ile aynıdır; biri değişirse öbürü de değişir.
@@ -52,7 +52,7 @@ export function named(id: unknown): string {
   return id;
 }
 function cellOf(kind: Kind, value: unknown): Cell | undefined {
-  if (kind === "json") return value === null ? null : value === undefined ? undefined : JSON.stringify(value);
+  if (kind === "json") return value === null ? null : value === undefined || tooDeep(value) ? undefined : JSON.stringify(value);
   if (value === null) return kind === "text?" || kind === "time?" ? null : undefined;
   if (kind === "text" || kind === "text?") return isText(value) ? value : undefined;
   if (kind === "flag") return typeof value === "boolean" ? Number(value) : undefined;
@@ -154,6 +154,8 @@ export class Store {
     const before = this.meta();
     if (since !== null && !Number.isSafeInteger(since)) throw invalid("sıra numarası uygun değil");
     if (!Array.isArray(batches)) throw invalid("kayıtlar okunamadı");
+    // Tek istek günlük satır hakkını bitirmesin. Tarayıcı bunun çok altında böler.
+    if (batches.reduce((sum, batch) => sum + stepsOf(batch?.ops), 0) > MOST_STEPS) throw invalid("bir istekte çok fazla işlem var");
     const all: Touched = { pages: new Set(), settings: new Set(), comments: new Set(), contents: new Set(), erased: [] };
     const conflicts = new Set<string>();
     let settled = true;
@@ -357,6 +359,7 @@ export class Writer {
     if (content === undefined || !isText(text)) throw invalid("içerik okunamadı");
     if (!Array.isArray(links) || !links.every(isText)) throw invalid("bağlantılar okunamadı");
     if (!Array.isArray(tasks) || !tasks.every((task) => isRecord(task) && isText(task.block) && isText(task.text) && typeof task.done === "boolean")) throw invalid("işler okunamadı");
+    if (tooDeep(content)) throw invalid("içerik çok derin");
     const next = JSON.stringify(content);
     if (bytes(next) + bytes(text) > MAX_ROW) throw invalid("sayfa çok büyük");
     if (!this.sql.run("SELECT 1 FROM pages WHERE id = ?", id).length) throw new StoreError("missing", "sayfa bulunamadı", id);
@@ -422,6 +425,8 @@ export class Writer {
 
   /** `live`: silen sekmenin çöpte olmadığını bildiği sayfalar. */
   erase(table: Table, id: string, live?: unknown[]) {
+    // Olmayanın izi de yazılmaz: uydurma kimlikler günlük satır hakkını yerdi.
+    if (!this.sql.run(`SELECT 1 FROM ${table} WHERE id = ?`, id).length) return;
     if (table === "pages") {
       const page = live && this.sql.run("SELECT trashed_at FROM pages WHERE id = ?", id)[0];
       if (page && page.trashed_at === null && !live.includes(id)) {

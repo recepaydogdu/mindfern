@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Store } from "../server/src/store";
 import { merge } from "../src/store/merge";
 import { Outbox, SENDING, type Shelf } from "../src/store/outbox";
-import type { Changes, Parcel } from "../src/store/sync";
+import { type Changes, MOST_STEPS, type Parcel, stepsOf } from "../src/store/sync";
 import type { Json, Op } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 import { sqlOf } from "./sqlite";
@@ -25,7 +25,7 @@ class World {
   deaf = false;
   requests = 0;
 
-  async tab(name: string) {
+  async tab(name: string, who = "yerel") {
     const { store, shelf, alive, tabs } = this;
     const reach = () => {
       this.requests++;
@@ -55,6 +55,7 @@ class World {
       shelfOf,
     );
     alive.add(name);
+    outbox.enter(who);
     await outbox.sweep().catch(() => {});
     outbox.start({ ...structuredClone(store.snapshot()), space: "ilk" });
     tabs.set(name, outbox);
@@ -80,6 +81,7 @@ class World {
       tell: (what, pages) => void said.push([what, pages]),
     });
     return {
+      shelf: shelfOf,
       outbox,
       space,
       said,
@@ -349,6 +351,30 @@ describe("gönderme", () => {
     await one.outbox.send();
     expect([world.store.snapshot().pages.length, world.text("e")!.length, world.shelf.size]).toEqual([5, long.length, 0]);
   });
+
+  it("büyük içe aktarma ve çöpü boşaltma sunucunun adım sınırına takılmaz", async () => {
+    const receive = vi.spyOn(world.store, "receive");
+    const largest = () => Math.max(...receive.mock.calls.map(([{ batches }]) => batches.reduce((sum, { ops }) => sum + stepsOf(ops), 0)));
+    const one = await world.tab("1");
+    const ids = Array.from({ length: MOST_STEPS + 500 }, (_, i) => `satir${i}`);
+    one.outbox.add(ids.map((id): Op => ({ op: "put", table: "pages", id, set: { title: id, trashed_at: 1 } })));
+    await one.outbox.send();
+    expect([world.store.snapshot().pages.length, one.outbox.state, world.shelf.size]).toEqual([ids.length + 1, "ok", 0]);
+    // Biri arada başka yerde geri getirildi; çöpü boşaltırken o yerinde kalır.
+    world.store.apply([{ op: "put", table: "pages", id: ids.at(-1), set: { trashed_at: null } }]);
+    one.outbox.add([{ op: "erase", table: "pages", ids }]);
+    await one.outbox.send();
+    expect([world.store.snapshot().pages.map(({ id }) => id).sort(), one.outbox.state, world.shelf.size]).toEqual([["a", ids.at(-1)], "ok", 0]);
+    expect(largest()).toBeLessThan(MOST_STEPS / 5);
+  });
+
+  it("sınırdan önce saklanmış çok büyük silme de sonraki açılışta gider", async () => {
+    const ids = Array.from({ length: MOST_STEPS + 500 }, (_, i) => `eski${i}`);
+    world.store.apply(ids.map((id) => ({ op: "put", table: "pages", id, set: { trashed_at: 1 } })));
+    world.shelf.set("eski", { id: "eski", tab: "kapalı", space: "ilk", at: 1, v: 1, pages: {}, ops: [{ op: "erase", table: "pages", ids, live: [] }] });
+    const one = await world.tab("1");
+    expect([world.store.snapshot().pages.map(({ id }) => id), one.outbox.state, world.shelf.size]).toEqual([["a"], "ok", 0]);
+  });
 });
 
 it("birleştirme: ayrı yerler birleşir, silinen döner mi diye bakar", () => {
@@ -361,4 +387,66 @@ it("birleştirme: ayrı yerler birleşir, silinen döner mi diye bakar", () => {
   expect(mix([field("1", "a"), field("2", "b")], [field("1", "A"), field("2", "b"), field("3", "c")], [field("2", "b"), field("1", "a")])).toEqual([field("2", "b"), field("1", "A"), field("3", "c")]);
   expect(mix("x", "y", "z")).toBe("z");
   expect(lost).toEqual(["y"]);
+});
+
+describe("aynı tarayıcıda başka hesap", () => {
+  it("bekleyen yazı başka hesaba gitmez, sahibi girince gider", async () => {
+    const ayse = await world.tab("bir", "ayse");
+    world.online = false;
+    await ayse.write("a", "Ayşe'nin yazısı");
+    await ayse.send();
+    ayse.kill();
+    world.online = true;
+    const bora = await world.tab("iki", "bora");
+    await bora.send();
+    expect(world.text("a")).not.toBe("Ayşe'nin yazısı");
+    expect([...world.shelf.values()].map(({ who }) => who)).toEqual(["ayse"]);
+    bora.kill();
+    await world.tab("üç", "ayse");
+    expect([world.text("a"), world.shelf.size]).toEqual(["Ayşe'nin yazısı", 0]);
+  });
+
+  it("oturum kapanınca gönderme durur, yazılan tarayıcıda saklanmaya devam eder", async () => {
+    const tab = await world.tab("bir", "ayse");
+    tab.outbox.hear({ signedOut: true });
+    const { requests } = world;
+    await tab.write("a", "çıktıktan sonra");
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect([tab.outbox.state, world.shelf.size > 0]).toEqual(["signedOut", true]);
+    // Yalnız sayfanın okunması; gönderme yok.
+    expect(world.requests - requests).toBeLessThanOrEqual(1);
+    expect(world.text("a")).not.toBe("çıktıktan sonra");
+    tab.kill();
+    await world.tab("iki", "ayse");
+    expect(world.text("a")).toBe("çıktıktan sonra");
+  });
+
+  it("kalan yazı giriş ekranında söylenir, yalnız istenince silinir, açık sekmeninkine dokunulmaz", async () => {
+    const [closed, open] = [await world.tab("bir", "ayse"), await world.tab("iki", "ayse")];
+    world.online = false;
+    await closed.write("a", "kapanan");
+    await closed.send();
+    const screen = new Outbox("üç", {} as never, open.shelf);
+    expect(await screen.leftovers()).toBe(false);
+    closed.kill();
+    expect([await screen.leftovers(), await screen.leftovers(), world.shelf.size > 0]).toEqual([true, true, true]);
+    await open.write("a", "açık sekme");
+    await open.send();
+    expect([await screen.discard(), await screen.leftovers()]).toEqual([true, false]);
+    expect([...world.shelf.values()].map(({ tab }) => tab)).toEqual(["iki"]);
+  });
+
+  it("girişten önceki kimliksiz kayıt hiçbir hesaba gitmez", async () => {
+    const old = await world.tab("bir");
+    world.online = false;
+    await old.write("a", "deneme defteri");
+    await old.send();
+    old.kill();
+    for (const parcel of world.shelf.values()) delete parcel.who;
+    world.online = true;
+    await world.tab("iki", "ayse");
+    expect(world.shelf.size).toBe(1);
+    await world.tab("üç");
+    expect([world.text("a"), world.shelf.size]).toEqual(["deneme defteri", 0]);
+  });
 });

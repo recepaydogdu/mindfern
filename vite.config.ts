@@ -35,6 +35,8 @@ const sqlText: Plugin = {
 export default defineConfig(({ mode }) => ({
   plugins: [noGlsl, sqlText, ...(mode === "web" ? [webFiles] : []), react()],
   clearScreen: false,
+  // Canlı adresin güvenlik başlıkları ve arama motorlarına kapalı olduğu burada yazar.
+  publicDir: mode === "web" ? "server/public" : "public",
   server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
   build: mode === "web" ? { target: ["safari17", "chrome120", "firefox121"], outDir: "dist-web" } : { target: "safari17" },
   test: { environment: "jsdom", include: ["tests/**/*.test.{ts,tsx}"] },

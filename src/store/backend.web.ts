@@ -1,10 +1,10 @@
 import { readZip } from "../import/zip";
 import { readAddress } from "../shell/address";
 import { never, only } from "./absent";
-import type { backend as desktop, Restored } from "./backend";
+import type { Account, backend as desktop, Restored } from "./backend";
 import { linesFrom } from "./lines";
 import { listen } from "./live";
-import { Outbox } from "./outbox";
+import { Outbox, partsOf } from "./outbox";
 import { tabShelf } from "./shelf";
 import type { Received, Sync } from "./sync";
 import type { FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, SpaceList, Task, Version } from "./types";
@@ -16,13 +16,16 @@ export const MAX_FILE_SIZE = 25 * 1024 * 1024;
 export const fileUrl = (id: string) => `/api/file/${encodeURIComponent(id)}`;
 
 async function post<T>(work: string, body: object = {}, { space = shown, last = false } = {}): Promise<T> {
-  const answer = await fetch(`/api/${work}${space ? `?space=${space}` : ""}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: last });
+  const answer = await fetch(`/api/${work}${space ? `?space=${space}` : ""}`, { method: "POST", headers: { "content-type": "application/json", ...(person && { "x-person": person.who }) }, body: JSON.stringify(body), keepalive: last });
   // Sunucu yerine başka bir şey yanıt verdiyse gövde okunamaz; o da kayıt hatasıdır.
   const said = (await answer.json()) as T;
+  if ((said as { kind?: unknown } | null)?.kind === "signedOut" && answer.status === 401) outbox.signOut();
   if (!answer.ok) throw said;
   return said;
 }
 
+/** Bu sekmenin hesabı. Sunucu her istekte buna bakar: arada başka hesaba geçildiyse istek reddedilir. */
+let person: { who: string; email: string | null } | undefined;
 /** Ekrandaki notların alanı. */
 let shown = "";
 const tab = crypto.randomUUID();
@@ -43,6 +46,8 @@ export const wouldLose = () => outbox.wouldLose();
 
 let listening = false;
 async function open(): Promise<Snapshot> {
+  person = await post<NonNullable<typeof person>>("me");
+  outbox.enter(person.who);
   // Kapanan sekmede kalan yazılar, notlar okunmadan önce yerine ulaşsın.
   await outbox.sweep().catch((error) => console.error("Bekleyen yazılar gönderilemedi", (error as Error).name));
   const snapshot = await post<Snapshot & { rev: number }>("open", {}, { space: readAddress(location.pathname).space ?? "" });
@@ -50,12 +55,31 @@ async function open(): Promise<Snapshot> {
   outbox.start(snapshot);
   if (!listening) {
     listening = true;
-    listen(`${location.origin.replace("http", "ws")}/api/live?space=${shown}&tab=${tab}`, outbox);
+    listen(`${location.origin.replace("http", "ws")}/api/live?space=${shown}&tab=${tab}&who=${person.who}`, outbox, () => post("me"));
     // Yenilenen ya da çöken sekme kilidini geç bırakmış olabilir.
     for (const wait of [5000, 60_000]) setTimeout(() => void outbox.sweepLate().catch(() => {}), wait);
   }
   return snapshot;
 }
+
+export const account: Account = {
+  get email() {
+    return person?.email ?? null;
+  },
+  async signOut(everywhere) {
+    if (!(await outbox.send())) return false;
+    await post("signOut", { everywhere });
+    outbox.signOut();
+    // Açık sayfaların listesi sonraki hesaba kalmasın.
+    sessionStorage.clear();
+    location.replace("/");
+    return true;
+  },
+  leftovers: () => outbox.leftovers(),
+  discard: () => outbox.discard(),
+};
+// Çıktıktan sonra "geri" tuşu eski ekranı bellekten getirmesin.
+addEventListener("pageshow", ({ persisted }) => persisted && location.reload());
 
 /** Bekleyenleri gönderdikten sonra sorar: aranan, az önce yazılmış olabilir. */
 async function settled<T>(work: string, body?: object): Promise<T> {
@@ -114,14 +138,16 @@ async function linksTo(id: string): Promise<string[]> {
 
 /** Kapalı alana yazma; bekletilmez. */
 async function applyTo(space: string, ops: Op[]) {
-  const { results } = await post<Received>("apply", { via: tab, since: null, batches: [{ id: crypto.randomUUID(), tab, ops }] }, { space });
-  const problem = results[0]?.problem;
-  if (problem) throw problem;
+  for (const part of partsOf(ops)) {
+    const { results } = await post<Received>("apply", { via: tab, since: null, batches: [{ id: crypto.randomUUID(), tab, ops: part }] }, { space });
+    const problem = results[0]?.problem;
+    if (problem) throw problem;
+  }
 }
 
 /** Sunucu son açılan alanı bilir; bu sekmede açık olan başka olabilir. */
 const here = (list: SpaceList): SpaceList => (list.list.some(({ id }) => id === shown) ? { ...list, open: shown } : list);
-const account = (work: string, body?: object) => post<SpaceList>(work, body, { space: "" }).then(here);
+const ofAccount = (work: string, body?: object) => post<SpaceList>(work, body, { space: "" }).then(here);
 
 const BACKUP_FILE = "mindfern.json";
 /** Sunucu daha büyüğünü bellekte açamaz. */
@@ -218,9 +244,9 @@ export const backend: Backend = only<Backend>({
   },
   print,
   spaces: {
-    list: () => account("list"),
-    add: (id, name, icon) => account("add", { id, name, icon }),
-    change: (id, change) => account("change", { id, ...change }),
+    list: () => ofAccount("list"),
+    add: (id, name, icon) => ofAccount("add", { id, name, icon }),
+    change: (id, change) => ofAccount("change", { id, ...change }),
     open: async (id) => {
       const list = await post<SpaceList>("enter", { id }, { space: "" });
       // Yazılanlar gitmeden geçilirse eski alanın kaydı yolda kalırdı; giderse gider, gitmezse tarayıcıda bekler.
@@ -229,9 +255,9 @@ export const backend: Backend = only<Backend>({
     },
     look: (id) => post("look", {}, { space: id }),
     apply: applyTo,
-    delete: (id) => account("delete", { id, from: shown }),
-    restore: (id) => account("restoreSpace", { id }),
-    erase: (id) => account("erase", { id: id ?? null }),
+    delete: (id) => ofAccount("delete", { id, from: shown }),
+    restore: (id) => ofAccount("restoreSpace", { id }),
+    erase: (id) => ofAccount("erase", { id: id ?? null }),
   },
   mirror: only<Backend["mirror"]>({ load: async () => null, addFile: (file): Promise<FileInfo> => backend.addFile(file) }),
   voice: only<Backend["voice"]>({ left: async () => null }),

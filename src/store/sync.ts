@@ -11,6 +11,14 @@ export interface Batch {
   tab: string;
   ops: SentOp[];
 }
+/** Sunucunun bir istekte aldığı en çok adım. */
+export const MOST_STEPS = 10_000;
+/** İşlemlerin kaç ayrı kayda dokunabileceği: silmede her kimlik, içerikte her bağlantı ve iş de sayılır. Boş kayıt da bir adımdır. */
+export function stepsOf(ops: unknown): number {
+  if (!Array.isArray(ops)) return 1;
+  const size = (list: unknown) => (Array.isArray(list) ? list.length : 0);
+  return ops.reduce<number>((sum, op) => sum + 1 + (op?.op === "erase" ? size(op.ids) : op?.op === "content" ? size(op.links) + size(op.tasks) : 0), 1);
+}
 export type SentOp = Op & { was?: Record<string, Json>; base?: number; live?: string[] };
 export interface Sent {
   /** Sekmenin gördüğü son değişikliğin numarası. `null` ise yeni değişiklikler istenmez. */
@@ -44,6 +52,8 @@ export interface Received {
 
 /** Tarayıcıda bekleyen kayıt. */
 export interface Parcel extends Batch {
+  /** Yazan hesap. Aynı tarayıcıda başka hesap açılırsa kayıt ona gönderilmez, sahibini bekler. */
+  who?: string;
   space: string;
   /** Hazırlanış sırası. */
   at: number;
@@ -66,8 +76,8 @@ export interface News {
 /** Yazılanların sunucuya gidişi. Mac uygulamasında yoktur: orada kayıt doğrudan diske yazılır. */
 export interface Sync {
   subscribe(listener: () => void): () => void;
-  /** `waiting`: gönderilemeyen yazılar tarayıcıda bekliyor. `losing`: tarayıcı saklayamadı. `gone`: alan silindi. */
-  readonly state: "ok" | "waiting" | "losing" | "gone" | "rejected";
+  /** `waiting`: gönderilemeyen yazılar tarayıcıda bekliyor. `losing`: tarayıcı saklayamadı. `gone`: alan silindi. `signedOut`: oturum kapandı ya da başka hesap açıldı. */
+  readonly state: "ok" | "waiting" | "losing" | "gone" | "signedOut" | "rejected";
   /** Şimdi gönderir ya da reddedilme uyarısını kapatır. */
   retry(): void;
   /** Başka yerden gelen değişiklikleri ekrandaki notlara bağlar. */

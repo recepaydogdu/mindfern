@@ -2335,6 +2335,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           }}
           mail={{ mail: readMail(space.setting(MAIL)), onMail: (change) => space.putSetting(MAIL, { ...readMail(space.setting(MAIL)), ...change }) }}
           profile={{
+            onSave: () => space.saver.flush(),
             profile: readProfile(space.setting(PROFILE)),
             onProfile: (change) => space.putSetting(PROFILE, JSON.parse(JSON.stringify({ ...readProfile(space.setting(PROFILE)), ...change })) as NonNullable<Json>),
           }}

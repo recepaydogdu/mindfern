@@ -1,24 +1,43 @@
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
+import { Sessions } from "./sessions";
 import { Spaces } from "./spaces";
 import { StoreError } from "./sql";
 
-/** Bir kişinin hesabı: çalışma alanlarının listesi. Notlar burada değil, her alanın kendi defterindedir. */
+/** Bir kişinin hesabı: açık oturumları ve çalışma alanlarının listesi. Notlar burada değil, her alanın kendi defterindedir. */
 export class Account {
   private spaces: Spaces | undefined;
+  private readonly sessions: Sessions;
 
   constructor(
     private readonly state: DurableObjectState,
     private readonly env: Env,
-  ) {}
+  ) {
+    this.sessions = new Sessions(sqlOf(state));
+  }
 
   fetch(request: Request): Promise<Response> {
     return answerOf(async () => {
-      this.spaces ??= new Spaces(sqlOf(this.state));
       const owner = request.headers.get("x-owner")!;
       const body = ((await request.json()) ?? {}) as Record<string, unknown>;
-      return this.answer(new URL(request.url).pathname.split("/").at(-1)!, body, owner);
+      const [, side, work] = new URL(request.url).pathname.split("/");
+      if (side === "session") return this.session(work!, body, owner);
+      this.spaces ??= new Spaces(sqlOf(this.state));
+      return this.answer(work ?? side!, body, owner);
     });
+  }
+
+  /** Kapının sorduğu işler; dışarıdan çağrılamaz. */
+  private async session(work: string, { hash, email }: Record<string, unknown>, owner: string): Promise<unknown> {
+    if (work === "check") return this.sessions.check(hash as string);
+    if (work === "enter") return this.sessions.enter(hash as string, email as string);
+    if (work !== "leave") throw new StoreError("missing", "böyle bir iş yok");
+    this.sessions.leave(hash as string | null);
+    // Çıkan sekmelerin açık haber bağlantıları da kapanır.
+    this.spaces ??= new Spaces(sqlOf(this.state));
+    const { list, deleted } = this.spaces.list();
+    // Silinmiş alanın sekmesi de açık kalmış olabilir.
+    await Promise.allSettled([...list, ...deleted].map(({ id }) => this.tell(owner, id, "signOut", { session: hash })));
   }
 
   private async answer(work: string, body: Record<string, unknown>, owner: string): Promise<unknown> {
@@ -54,8 +73,8 @@ export class Account {
     throw new StoreError("missing", "böyle bir iş yok");
   }
 
-  private async tell(owner: string, space: string, work: string) {
-    const answer = await notebookOf(this.env, owner, space).fetch(new Request(`https://defter/inside/${work}`, { method: "POST", headers: { "x-owner": owner, "x-space": space }, body: "{}" }));
+  private async tell(owner: string, space: string, work: string, body: object = {}) {
+    const answer = await notebookOf(this.env, owner, space).fetch(new Request(`https://defter/inside/${work}`, { method: "POST", headers: { "x-owner": owner, "x-space": space }, body: JSON.stringify(body) }));
     if (!answer.ok) throw new StoreError("other", "alan hazırlanamadı");
   }
 }
