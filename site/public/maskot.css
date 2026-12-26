@@ -1,0 +1,18 @@
+/* Potto ile Ferni ve sahneleri */
+:root { --m-limb: #2a7f4a; --m-stem: #2f9a56; --m-leaf: #6cc985; --m-leaf-2: #4db56e; --s-paper: #ffffff; --s-line: #22392b40; --s-soft: #e6dfca; --s-ink: #1a7a43; --s-on: #ffffff; --s-bin: #c8c2aa; --s-hit: #ffc64d; --s-title: #22392b; }
+:root[data-theme="dark"] { --m-limb: #6fcf8e; --m-stem: #6fcf8e; --m-leaf: #b4f2c4; --m-leaf-2: #93e0a8; --s-paper: #315a4a; --s-line: #f6f7ea4d; --s-soft: #4c7564; --s-ink: #a9efbb; --s-on: #173528; --s-bin: #94a893; --s-hit: #ffc64d; --s-title: #f6f7ea; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --m-limb: #6fcf8e; --m-stem: #6fcf8e; --m-leaf: #b4f2c4; --m-leaf-2: #93e0a8; --s-paper: #315a4a; --s-line: #f6f7ea4d; --s-soft: #4c7564; --s-ink: #a9efbb; --s-on: #173528; --s-bin: #94a893; --s-hit: #ffc64d; --s-title: #f6f7ea; } }
+.m-limb { fill: none; stroke: var(--m-limb); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.m-hand { fill: var(--m-limb); }
+.m-stem { fill: var(--m-stem); }
+.m-leaf { fill: var(--m-leaf); }
+.m-leaf-2 { fill: var(--m-leaf-2); }
+.m-clay { fill: #e58a5c; } .m-clay-2 { fill: #d17647; } .m-rim { fill: #f5ab80; }
+.m-jade { fill: #95e0a8; } .m-jade-2 { fill: #bdf0c9; }
+.m-cheek { fill: #f2937c; opacity: .8; }
+.m-ink, .m-mouth { fill: #1f2a21; } .m-shine { fill: #fff; }
+.m-line, .m-mouth { stroke: #1f2a21; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; } .m-line { fill: none; }
+.s-paper { fill: var(--s-paper); stroke: var(--s-line); stroke-width: 1.5; } .s-soft { fill: none; stroke: var(--s-soft); stroke-width: 6; stroke-linecap: round; }
+.s-ground { fill: none; stroke: var(--s-line); stroke-width: 1.5; } .s-ink { fill: var(--s-ink); } .s-on { fill: var(--s-on); } .s-bin { fill: var(--s-bin); } .s-bin-2 { fill: none; stroke: var(--s-paper); stroke-width: 3; stroke-linecap: round; }
+.s-hit { fill: var(--s-hit); } .s-trail { fill: var(--m-leaf); opacity: .35; } .s-text { font: 600 13px Literata, Georgia, serif; } .s-title { fill: var(--s-title); } .dar .s-text { font-size: 15.5px; } .s-shout { font: 700 24px Literata, Georgia, serif; fill: #1f2a21; }
+.s-warn { fill: #df9468; } .s-app { fill: #239050; } .s-app-2 { fill: none; stroke: #d9f7df; stroke-width: 4; stroke-linecap: round; }

@@ -8,7 +8,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -70,6 +70,8 @@ run("tar", ["-czf", join(out, archive), "-C", join(out, "kutu"), "Mindfern.app"]
 run("npx", ["tauri", "signer", "sign", "--app-version", version, join(out, archive)], { TAURI_SIGNING_PRIVATE_KEY_PATH: join(keys, "guncelleme.key"), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "" });
 symlinkSync("/Applications", join(out, "kutu/Applications"));
 run("hdiutil", ["create", "-quiet", "-volname", "Mindfern", "-srcfolder", join(out, "kutu"), "-format", "UDZO", join(out, image)]);
+// Aynı dosyanın sürümsüz adı: sitedeki indirme düğmesi her sürümde aynı adresi kullanır.
+copyFileSync(join(out, image), join(out, "Mindfern.dmg"));
 
 const signature = readFileSync(join(out, `${archive}.sig`), "utf8").trim();
 const release = {
@@ -81,4 +83,4 @@ const release = {
 writeFileSync(join(out, "latest.json"), `${JSON.stringify(release, null, 2)}\n`);
 const lines = (list) => list.map((line) => `- ${line}`).join("\n");
 writeFileSync(join(out, "aciklama.md"), `${lines(news.tr)}\n\n---\n\n${lines(news.en)}\n`);
-console.log(`\nHazır: ${out}\nYayımlamak için bu klasörde:\n  gh release create v${version} ${archive} ${image} latest.json --title "Mindfern ${version}" --notes-file aciklama.md`);
+console.log(`\nHazır: ${out}\nYayımlamak için bu klasörde:\n  gh release create v${version} ${archive} ${image} Mindfern.dmg latest.json --title "Mindfern ${version}" --notes-file aciklama.md`);

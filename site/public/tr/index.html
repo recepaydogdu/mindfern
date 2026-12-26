@@ -18,13 +18,18 @@
   <link rel="alternate" hreflang="en" href="https://mindfern.app/">
   <link rel="alternate" hreflang="tr" href="https://mindfern.app/tr/">
   <link rel="alternate" hreflang="x-default" href="https://mindfern.app/">
-  <meta name="theme-color" content="#f7f5ec" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111d15" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#fbfdf6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#24473a" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/tema.js"></script>
   <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/maskot.css">
+  <link rel="modulepreload" href="/maskot.js">
+  <link rel="modulepreload" href="/tokat.js">
   <script src="/site.js" defer></script>
+  <script src="/canli.js" type="module"></script>
   <script src="/count.js" data-goatcounter="https://mindfern.goatcounter.com/count" defer></script>
 </head>
 <body>
@@ -35,6 +40,7 @@
       <a href="/tr/#indir">İndir</a>
       <a href="https://github.com/recepaydogdu/mindfern">GitHub</a>
       <a href="/" hreflang="en" lang="en">English</a>
+      <button type="button" class="theme"><span class="to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z"/></svg>Koyu tema</span><span class="to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M4.900 4.900l1.800 1.800M17.300 17.300l1.800 1.800M4.900 19.100l1.800-1.800M17.300 6.700l1.800-1.800"/></svg>Açık tema</span></button>
     </nav>
   </header>
   <main id="main">
@@ -43,15 +49,21 @@
         <div class="say">
           <h1>Düşüncelerin kök salsın.</h1>
           <p class="sub">Yapay zekâlar değişse de defterin sende kalır.</p>
-          <p>Mindfern, Mac için ücretsiz bir not uygulaması. İçinde yaz, düzenle, çiz, sesini kaydet. Yardım istediğinde Mac’indeki yapay zekâ uygulamaları da aynı defteri kullansın.</p>
+          <p>Mac için ücretsiz bir not uygulaması. Yaz, çiz, sesini kaydet; Mac’indeki yapay zekâ uygulamaları da aynı defteri kullansın.</p>
           <div class="buttons">
-            <a class="button main" href="https://github.com/recepaydogdu/mindfern/releases/latest">Mac için indir</a>
+            <a class="button main get-app" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Bağlantıyı Mac’ine gönder" data-copied="Bağlantı kopyalandı.">Mac için indir</a>
             <a class="button" href="https://github.com/recepaydogdu/mindfern">GitHub’da gör</a>
           </div>
-          <p class="quiet">macOS 14 ve üstü, Apple Silicon. macOS ilk seferde durdurur; <a href="#indir">nasıl açılacağı burada</a>.</p>
+          <p class="quiet req">20 MB. Apple Silicon, macOS 14 ve üstü.</p>
+        </div>
+        <div class="write">
+          <label for="thought">Aklındaki bir şeyi yaz</label>
+          <input id="thought" type="text" maxlength="80" autocomplete="off" autocapitalize="sentences" spellcheck="false" placeholder="Buraya yaz" enterkeyhint="done" aria-describedby="stays">
+          <div class="examples" role="group" aria-label="Örnek cümleler"><button type="button">Yarın Defne’yi ara</button><button type="button">Rizom ne demekti?</button><button type="button">Balkona nane dik</button></div>
+          <p class="quiet" id="stays">Yazdığın bu sayfadan çıkmaz. <span class="said" role="status" data-done="Yaprağın açıldı, kökü deftere uzandı."></span></p>
         </div>
         <div class="plant">
-          <img src="/img/egrelti.svg" width="620" height="844" fetchpriority="high" alt="Yeşil bir defterden büyüyen eğrelti. Kökleri toprağın altında defteri sarıyor; eski bir yaprağı kurumuş, yeni bir filizi açılıyor.">
+          <picture><source media="(prefers-color-scheme: dark)" srcset="/img/egrelti-koyu.svg"><img src="/img/egrelti-acik.svg" width="620" height="844" fetchpriority="high" alt="Yeşil bir defterden büyüyen eğrelti. Kökleri toprağın altında defteri sarıyor; eski bir yaprağı kurumuş, yeni bir filizi açılıyor."></picture>
           <ul aria-label="Bağlayabileceğin yapay zekâ uygulamalarından bazıları">
             <li>Claude</li>
             <li>Claude Code</li>
@@ -59,224 +71,197 @@
             <li>Cursor</li>
             <li>Gemini CLI</li>
           </ul>
-        </div>
-        <div class="legend">
-          <p>Toprağın üstünde: notlarına bağlayabileceğin yapay zekâ uygulamaları. Eski yaprak kurur, yenisi açılır.</p>
-          <p>Altında: Mac’indeki bir klasörde duran defterin.</p>
+          <p class="thought" aria-hidden="true"></p>
         </div>
       </div>
     </div>
 
-    <section class="after-hero">
-      <div class="wide pair">
-        <div class="text">
-          <h2>Tek defter, birçok yapay zekâ</h2>
-          <p>Aynı Mac’teki Claude, Claude Code, Codex ya da başka bir uygulamayı bağla; hepsi aynı defterde çalışır. Birinden öbürüne geçtiğinde notların yerinde durur.</p>
-          <p>Sen bir uygulama bağlayana kadar erişim kapalıdır. Bağladığında notlarını okuyabilir, her değişiklikten önce sana sorar. İstersen biri yalnız okur, öbürü sormadan yazar.</p>
-          <p>Bağladığın uygulama, okuduğu notları kendi yapay zekâ hizmetine gönderir.</p>
-          <p class="quiet">Bunlar da bağlanır:</p>
-          <ul class="names quiet"><li>Cursor</li><li>VS Code</li><li>GitHub Copilot CLI</li><li>Windsurf</li><li>Kiro</li><li>Cline</li><li>Zed</li><li>OpenCode</li><li>Qwen Code</li><li>Jan</li><li>LM Studio</li><li>Gemini CLI</li><li>Antigravity</li></ul>
-        </div>
-        <figure>
+    <section class="after-hero band b-mint" data-root="right">
+      <div class="wide same">
+        <h2>Yapay zekâ değişir, defter yerinde durur</h2>
+        <div class="text about">
+          <p>Mac’indeki Claude, ChatGPT / Codex ya da Cursor gibi bir uygulamayı bağla. Birinden öbürüne geçince notların yerinde kalır.</p>
+          <p>Sen bağlayana kadar erişim kapalı. Bağlayınca notlarını okur, her değişiklikten önce sorar. İzinleri sen belirlersin.</p>
           <div class="shot"><picture>
-            <source media="(prefers-color-scheme: dark)" srcset="/img/bagli-tr-dark-680.webp 680w, /img/bagli-tr-dark-1348.webp 1348w" sizes="(min-width: 77.5em) 650px, (min-width: 60em) 52vw, calc(100vw - 48px)">
-            <img src="/img/bagli-tr-light-680.webp" srcset="/img/bagli-tr-light-680.webp 680w, /img/bagli-tr-light-1348.webp 1348w" sizes="(min-width: 77.5em) 650px, (min-width: 60em) 52vw, calc(100vw - 48px)" width="1348" height="1276" loading="lazy" alt="Ayarlar, Bağlı uygulamalar: Claude ve Claude Code bağlı, her değişikliği soruyor; ChatGPT / Codex yalnız okuyor. Cursor, Zed ve Gemini CLI bağlı değil.">
+            <source media="(prefers-color-scheme: dark)" srcset="/img/izin-tr-dark-640.webp 640w, /img/izin-tr-dark-1180.webp 1180w" sizes="(min-width: 60em) 38vw, calc(100vw - 48px)">
+            <img src="/img/izin-tr-light-640.webp" srcset="/img/izin-tr-light-640.webp 640w, /img/izin-tr-light-1180.webp 1180w" sizes="(min-width: 60em) 38vw, calc(100vw - 48px)" width="1180" height="506" loading="lazy" alt="Ayarlar, Uygulamalar: Claude ve Claude Code bağlı, her değişiklikte soruyor; ChatGPT / Codex yalnız okuyor.">
           </picture></div>
-          <figcaption>Hangi uygulamanın ne yapabileceğine sen karar verirsin.</figcaption>
-        </figure>
+        </div>
+        <fieldset class="ai">
+          <legend>Deftere kim baksın?</legend>
+          <div class="picks">
+            <input type="radio" name="ai" id="ai-1" checked><label for="ai-1">Claude</label>
+            <input type="radio" name="ai" id="ai-2"><label for="ai-2">ChatGPT / Codex</label>
+            <input type="radio" name="ai" id="ai-3"><label for="ai-3">Yerel model</label>
+          </div>
+          <div class="stage">
+            <div class="fronds"></div>
+            <div class="talk">
+            <div class="say-1">
+              <p class="who">Claude</p>
+              <p class="ask">Etiketleri kim yazacak?</p>
+              <p class="answer">Listende duruyor: etiketleri Defne yazacak.</p>
+              <p class="where quiet">Aynı Mac’te çalışır. Okuduğu notları kendi hizmetine gönderir.</p>
+            </div>
+            <div class="say-2">
+              <p class="who">ChatGPT / Codex</p>
+              <p class="ask">Sergi ne zaman açılıyor?</p>
+              <p class="answer">6 Kasım, saat 14.00’te.</p>
+              <p class="where quiet">Aynı Mac’te çalışır. Okuduğu notları kendi hizmetine gönderir.</p>
+            </div>
+            <div class="say-3">
+              <p class="who">Yerel model</p>
+              <p class="ask">Girişe ne asacaktık?</p>
+              <p class="answer">Vadinin haritasını.</p>
+              <p class="where quiet">Mindfern’in içindeki asistan. Model bir kez iner; soruların ve notların Mac’inden çıkmaz.</p>
+            </div>
+            </div>
+            <div class="notebook" data-touch=".6">
+              <p class="title">Okul sergisi</p>
+              <ul><li>Açılış: 6 Kasım, 14.00</li><li>Girişe vadinin haritası</li><li>Etiketler: Defne</li></ul>
+            </div>
+          </div>
+          <p class="quiet">Örnek bir sayfa.</p>
+        </fieldset>
       </div>
     </section>
 
-    <section>
+    <section data-root="mid">
       <div class="wide">
-        <div class="text">
-          <h2>Yaz, düzenle, çiz, konuş</h2>
-          <p>Defne, okulu için bir eğrelti sergisi hazırlıyor. Kişi ve notlar uydurma, ekranlar uygulamanın kendisi.</p>
-        </div>
-        <div class="do">
-          <figure class="film">
+        <div class="film-row">
+          <div class="text">
+            <h2>Yaz, düzenle, çiz, konuş</h2>
+            <p>Kişi ve notlar uydurma, ekranlar gerçek.</p>
+            <p class="voice"><b>Konuş.</b> Ses modelini bir kez indir; kaydın Mac’inde yazıya dönsün.</p>
+          </div>
+          <div class="film">
             <video class="light" controls muted playsinline preload="none" poster="/img/tanitim-tr-light.webp" width="1180" height="788" aria-label="Mindfern’in 15 saniyelik tanıtımı, sessiz"><source src="/img/tanitim-tr-light.mp4" type="video/mp4"></video>
             <video class="dark" controls muted playsinline preload="none" poster="/img/tanitim-tr-dark.webp" width="1180" height="788" aria-label="Mindfern’in 15 saniyelik tanıtımı, sessiz"><source src="/img/tanitim-tr-dark.mp4" type="video/mp4"></video>
-            <figcaption>15 saniyede, sessiz: Defne yarına bir toplantı ekliyor, eğrelti kayıtlarını açıyor, sonra uygulamanın görünümünü değiştiriyor.</figcaption>
+          </div>
+        </div>
+        <div class="sheets" data-mid>
+          <figure data-touch>
+            <figcaption><h3>Yaz</h3><p>Yapılacaklar, tablolar, formüller, resimler.</p></figcaption>
+            <div class="shot"><picture>
+              <source media="(prefers-color-scheme: dark)" srcset="/img/yaz-tr-dark-640.webp 640w, /img/yaz-tr-dark-1180.webp 1180w" sizes="(min-width: 60em) 45vw, calc(100vw - 48px)">
+              <img src="/img/yaz-tr-light-640.webp" srcset="/img/yaz-tr-light-640.webp 640w, /img/yaz-tr-light-1180.webp 1180w" sizes="(min-width: 60em) 45vw, calc(100vw - 48px)" width="1180" height="901" loading="lazy" alt="Vadi defteri sayfası: biten ve bekleyen işler, yeşil bir not kutusu ve tablo.">
+            </picture></div>
           </figure>
-          <div>
-            <div class="text">
-              <h3>Yaz</h3>
-              <p>Boş bir sayfayla başla, ne gerekiyorsa ekle: yapılacaklar, tablo, formül, kod, resim, dosya. Sayfaları birbirine bağla, kenara not düş, sayfanın eski hâline dön.</p>
-            </div>
-            <figure>
-          <div class="shot"><picture>
-            <source media="(max-width: 40em) and (prefers-color-scheme: dark)" srcset="/img/editor-tr-dark-dar.webp" width="800" height="800">
-            <source media="(max-width: 40em)" srcset="/img/editor-tr-light-dar.webp" width="800" height="800">
-            <source media="(prefers-color-scheme: dark)" srcset="/img/editor-tr-dark-900.webp 900w, /img/editor-tr-dark-1800.webp 1800w" sizes="(min-width: 77.5em) 1190px, calc(100vw - 48px)">
-            <img src="/img/editor-tr-light-900.webp" srcset="/img/editor-tr-light-900.webp 900w, /img/editor-tr-light-1800.webp 1800w" sizes="(min-width: 77.5em) 1190px, calc(100vw - 48px)" width="1800" height="1154" loading="lazy" alt="Vadi defteri sayfası: eğrelti çizimli kapak, biten ve bekleyen işler, yeşil bir not kutusu ve tablo; solda sayfa ağacı.">
-          </picture></div>
-        </figure>
-          </div>
-          <div>
-            <div class="text">
-              <h3>Düzenle</h3>
-              <p>Aynı kayıtlara tablo, pano, takvim, zaman çizelgesi, liste, galeri ya da grafik olarak bak. Hesap için hesap tablosu var.</p>
-            </div>
-            <figure>
-          <div class="shot"><picture>
-            <source media="(max-width: 40em) and (prefers-color-scheme: dark)" srcset="/img/veritabani-tr-dark-dar.webp" width="800" height="800">
-            <source media="(max-width: 40em)" srcset="/img/veritabani-tr-light-dar.webp" width="800" height="800">
-            <source media="(prefers-color-scheme: dark)" srcset="/img/veritabani-tr-dark-900.webp 900w, /img/veritabani-tr-dark-1800.webp 1800w" sizes="(min-width: 77.5em) 1190px, calc(100vw - 48px)">
-            <img src="/img/veritabani-tr-light-900.webp" srcset="/img/veritabani-tr-light-900.webp 900w, /img/veritabani-tr-light-1800.webp 1800w" sizes="(min-width: 77.5em) 1190px, calc(100vw - 48px)" width="1800" height="1154" loading="lazy" alt="Eğrelti kayıtları pano olarak: Aranıyor, Çiziliyor ve Kaydedildi sütunlarında çizimli kartlar.">
-          </picture></div>
-        </figure>
-          </div>
-          <div>
-            <div class="text">
-              <h3>Çiz</h3>
-              <p>Düşünceni beyaz tahtaya yay ya da elinle yaz.</p>
-            </div>
-            <div class="pair even">
-              <figure>
-          <div class="shot"><picture>
-            <source media="(prefers-color-scheme: dark)" srcset="/img/tahta-tr-dark-640.webp 640w, /img/tahta-tr-dark-1200.webp 1200w" sizes="(min-width: 77.5em) 575px, (min-width: 60em) 46vw, calc(100vw - 48px)">
-            <img src="/img/tahta-tr-light-640.webp" srcset="/img/tahta-tr-light-640.webp 640w, /img/tahta-tr-light-1200.webp 1200w" sizes="(min-width: 77.5em) 575px, (min-width: 60em) 46vw, calc(100vw - 48px)" width="1200" height="937" loading="lazy" alt="Beyaz tahta: ortada “Eğrelti duvarı”, çevresinde oklarla bağlı renkli notlar ve bir sayfa kartı.">
-          </picture></div>
-        </figure>
-              <figure>
-          <div class="shot"><picture>
-            <source media="(prefers-color-scheme: dark)" srcset="/img/elyazisi-tr-dark-640.webp 640w, /img/elyazisi-tr-dark-1200.webp 1200w" sizes="(min-width: 77.5em) 575px, (min-width: 60em) 46vw, calc(100vw - 48px)">
-            <img src="/img/elyazisi-tr-light-640.webp" srcset="/img/elyazisi-tr-light-640.webp 640w, /img/elyazisi-tr-light-1200.webp 1200w" sizes="(min-width: 77.5em) 575px, (min-width: 60em) 46vw, calc(100vw - 48px)" width="1200" height="937" loading="lazy" alt="El yazısı sayfası: kalemle çizilmiş kral eğreltisi, yanında oklu el yazısı notlar.">
-          </picture></div>
-        </figure>
-            </div>
-          </div>
-          <div class="text voice">
-            <h3>Konuş</h3>
-            <p>Sesli not al, kaydın istediğin anına bir not düş. Ses modelini bir kez indirdiğinde Mindfern kaydı Mac’inde yazıya çevirir.</p>
-          </div>
+          <figure data-touch>
+            <figcaption><h3>Düzenle</h3><p>Aynı kayıtlar tablo, pano, takvim ya da grafik olur.</p></figcaption>
+            <div class="shot"><picture>
+              <source media="(prefers-color-scheme: dark)" srcset="/img/duzenle-tr-dark-640.webp 640w, /img/duzenle-tr-dark-1180.webp 1180w" sizes="(min-width: 60em) 45vw, calc(100vw - 48px)">
+              <img src="/img/duzenle-tr-light-640.webp" srcset="/img/duzenle-tr-light-640.webp 640w, /img/duzenle-tr-light-1180.webp 1180w" sizes="(min-width: 60em) 45vw, calc(100vw - 48px)" width="1180" height="901" loading="lazy" alt="Eğrelti kayıtları pano olarak: Aranıyor, Çiziliyor ve Kaydedildi sütunlarında çizimli kartlar.">
+            </picture></div>
+          </figure>
+          <figure data-touch>
+            <figcaption><h3>Çiz</h3><p>Düşünceni beyaz tahtaya yay.</p></figcaption>
+            <div class="shot"><picture>
+              <source media="(prefers-color-scheme: dark)" srcset="/img/ciz-tr-dark-640.webp 640w, /img/ciz-tr-dark-1180.webp 1180w" sizes="(min-width: 60em) 45vw, calc(100vw - 48px)">
+              <img src="/img/ciz-tr-light-640.webp" srcset="/img/ciz-tr-light-640.webp 640w, /img/ciz-tr-light-1180.webp 1180w" sizes="(min-width: 60em) 45vw, calc(100vw - 48px)" width="1180" height="836" loading="lazy" alt="Beyaz tahta: ortada “Eğrelti duvarı”, çevresinde oklarla bağlı renkli notlar ve bir sayfa kartı.">
+            </picture></div>
+          </figure>
+          <figure data-touch>
+            <figcaption><h3>Elinle yaz</h3><p>Kalemle çiz, yanına not düş.</p></figcaption>
+            <div class="shot"><picture>
+              <source media="(prefers-color-scheme: dark)" srcset="/img/elle-tr-dark-640.webp 640w, /img/elle-tr-dark-1180.webp 1180w" sizes="(min-width: 60em) 45vw, calc(100vw - 48px)">
+              <img src="/img/elle-tr-light-640.webp" srcset="/img/elle-tr-light-640.webp 640w, /img/elle-tr-light-1180.webp 1180w" sizes="(min-width: 60em) 45vw, calc(100vw - 48px)" width="1180" height="808" loading="lazy" alt="El yazısı sayfası: kalemle çizilmiş kral eğreltisi, yanında oklu el yazısı notlar.">
+            </picture></div>
+          </figure>
         </div>
       </div>
     </section>
 
-    <section>
-      <div class="wide">
-        <div class="pair">
-          <div class="text">
-            <h2>Kendi notlarından öğren</h2>
-            <p>Bir soru yazıp altına yanıtını ekle ya da bir kavramı anlamıyla yaz. Mindfern bu satırlardan çalışma kartı çıkarır. Bilemediklerin aynı gün yeniden sorulur.</p>
-            <p>Hazır olduğunda aynı sayfadan sınav ol.</p>
-          </div>
-          <ul class="lines" aria-label="Ders notundan satırlar">
-            <li>Eğreltiler neyle çoğalır?<br>Sporla. Çiçek de tohum da yapmazlar.</li>
+    <section class="band b-peach" data-root="left">
+      <div class="wide learn">
+        <div class="text">
+          <h2>Kendi notlarından öğren</h2>
+          <p>Bir kavramı ve anlamını ya da bir soru ve yanıtını yaz. Mindfern bundan çalışma kartı ve sınav çıkarır.</p>
+          <ul class="lines" aria-label="Ders notundan satırlar" data-touch>
             <li>Kıvrık filiz: Açılmamış genç yaprak</li>
-            <li>Rizom: Toprağın altında yatay uzayan gövde</li>
           </ul>
         </div>
-        <div class="cards">
-          <figure>
+        <div class="deck">
           <div class="shot"><picture>
-            <source media="(prefers-color-scheme: dark)" srcset="/img/kart-tr-dark-560.webp 560w, /img/kart-tr-dark-1120.webp 1120w" sizes="(min-width: 77.5em) 575px, (min-width: 60em) 46vw, calc(100vw - 48px)">
-            <img src="/img/kart-tr-light-560.webp" srcset="/img/kart-tr-light-560.webp 560w, /img/kart-tr-light-1120.webp 1120w" sizes="(min-width: 77.5em) 575px, (min-width: 60em) 46vw, calc(100vw - 48px)" width="1120" height="973" loading="lazy" alt="Çalışma kartı: bir kavram ve anlamı; altında Bilemedim, Zorlandım ve Bildim düğmeleri.">
+            <source media="(prefers-color-scheme: dark)" srcset="/img/kart-tr-dark-560.webp 560w, /img/kart-tr-dark-1120.webp 1120w" sizes="(min-width: 60em) 33vw, 78vw">
+            <img src="/img/kart-tr-light-560.webp" srcset="/img/kart-tr-light-560.webp 560w, /img/kart-tr-light-1120.webp 1120w" sizes="(min-width: 60em) 33vw, 78vw" width="1120" height="973" loading="lazy" alt="Çalışma kartı: bir kavram ve anlamı; altında Bilemedim, Zorlandım ve Bildim düğmeleri.">
           </picture></div>
-          <figcaption>Yukarıdaki nottan bir kart</figcaption>
-        </figure>
-          <figure>
           <div class="shot"><picture>
-            <source media="(prefers-color-scheme: dark)" srcset="/img/sinav-tr-dark-560.webp 560w, /img/sinav-tr-dark-1120.webp 1120w" sizes="(min-width: 77.5em) 575px, (min-width: 60em) 46vw, calc(100vw - 48px)">
-            <img src="/img/sinav-tr-light-560.webp" srcset="/img/sinav-tr-light-560.webp 560w, /img/sinav-tr-light-1120.webp 1120w" sizes="(min-width: 77.5em) 575px, (min-width: 60em) 46vw, calc(100vw - 48px)" width="1120" height="973" loading="lazy" alt="Dört seçenekli bir sınav sorusu: yanlış seçilen kırmızı, doğrusu yeşil.">
+            <source media="(prefers-color-scheme: dark)" srcset="/img/sinav-tr-dark-560.webp 560w, /img/sinav-tr-dark-1120.webp 1120w" sizes="(min-width: 60em) 33vw, 78vw">
+            <img src="/img/sinav-tr-light-560.webp" srcset="/img/sinav-tr-light-560.webp 560w, /img/sinav-tr-light-1120.webp 1120w" sizes="(min-width: 60em) 33vw, 78vw" width="1120" height="973" loading="lazy" alt="Dört seçenekli bir sınav sorusu: yanlış seçilen kırmızı, doğrusu yeşil.">
           </picture></div>
-          <figcaption>Aynı sayfadan sınav</figcaption>
-        </figure>
         </div>
       </div>
     </section>
 
-    <section>
-      <div class="wide">
+    <section data-root="left">
+      <div class="wide out">
         <div class="text">
           <h2>Mac’inden ne çıkıyor, bil</h2>
-          <p>Notların Mac’inde bir klasörde durur. Hesap açman gerekmez, not yazmak için internet de gerekmez. Mindfern başlıca şu durumlarda internete bağlanır:</p>
+          <p>Notların Mac’inde bir klasörde durur. Hesap açmazsın, yazmak için internet gerekmez. Mindfern başlıca şunlar için bağlanır:</p>
         </div>
         <dl class="ledger">
-        <div>
-          <dt>Yeni sürüm denetimi. Baştan açık, kapatabilirsin.</dt>
-          <dd>GitHub’a son sürüm sorulur. Notlarından bir şey gitmez.</dd>
-        </div>
-        <div>
-          <dt>Bağladığın yapay zekâ uygulaması</dt>
-          <dd>Uygulama, okuduğu notları kendi hizmetine gönderir.</dd>
-        </div>
-        <div>
-          <dt>İçindeki asistan, internetteki bir hizmeti seçersen</dt>
-          <dd>Soruların ve okuduğu notlar o hizmete gider. Zamanladığın işler bunları kendiliğinden gönderir. Mac’indeki bir modeli seçersen Mac’inde kalır.</dd>
-        </div>
-        <div>
-          <dt>Sesi yazıya çevirme</dt>
-          <dd>Ses modeli bir kez Hugging Face’ten iner. Kayıtların Mac’inde kalır.</dd>
-        </div>
-        <div>
-          <dt>Eklediğin takvim, yer imi ve gömülü videolar</dt>
-          <dd>Yazdığın adres açılır; orada o sitenin kuralları geçer.</dd>
-        </div>
+          <div data-touch=".5"><dt>Yeni sürüm denetimi</dt><dd>GitHub’a sorulur, notlarından bir şey gitmez. Kapatabilirsin.</dd></div>
+          <div data-touch=".5"><dt>Bağladığın uygulama</dt><dd>Okuduğu notları kendi hizmetine gönderir.</dd></div>
+          <div data-touch=".5"><dt>Asistanda internetteki bir hizmet</dt><dd>Soruların ve okuduğu notlar oraya gider; zamanladığın işler bunları kendiliğinden gönderir.</dd></div>
+          <div data-touch=".5"><dt>Sesi yazıya çevirme</dt><dd>Model Hugging Face’ten iner. Kayıtların Mac’inde kalır.</dd></div>
+          <div data-touch=".5"><dt>Eklediğin takvim, yer imi ve videolar</dt><dd>Yazdığın adres açılır.</dd></div>
         </dl>
-        <p class="quiet"><a href="https://github.com/recepaydogdu/mindfern#gizlilik">Tam liste GitHub’da</a>. Mindfern notlarını ayrıca şifrelemez; diskini macOS’in FileVault özelliğiyle koruyabilirsin.</p>
+        <p class="quiet"><a href="https://github.com/recepaydogdu/mindfern#gizlilik">Tam liste GitHub’da</a>. Mindfern notlarını ayrıca şifrelemez; FileVault diskini korur.</p>
       </div>
     </section>
 
-    <section>
+    <section data-root="right">
       <div class="wide">
-        <div class="text">
-          <h2>Üç görünüm</h2>
-          <p>Her birinin altı renk takımı, her takımın açığı ve koyusu var.</p>
-        </div>
         <fieldset class="looks">
-          <legend class="quiet">Görmek istediğini seç</legend>
+          <legend>Görmek istediğini seç</legend>
+          <h2>Üç görünüm</h2>
+          <p>Her birinin altı renk takımı var.</p>
           <input type="radio" name="look" id="look-1" checked><label for="look-1">Herbaryum</label>
           <input type="radio" name="look" id="look-2"><label for="look-2">Gölgelik</label>
           <input type="radio" name="look" id="look-3"><label for="look-3">Ferah</label>
           <figure class="look-1">
-            <figcaption>Bitki defteri gibi: kitap yazısı ve ince çizgiler.</figcaption>
             <div class="shot"><picture>
-            <source media="(prefers-color-scheme: dark)" srcset="/img/ana-tr-dark-900.webp 900w, /img/ana-tr-dark-1800.webp 1800w" sizes="(min-width: 77.5em) 1190px, calc(100vw - 48px)">
-            <img src="/img/ana-tr-light-900.webp" srcset="/img/ana-tr-light-900.webp 900w, /img/ana-tr-light-1800.webp 1800w" sizes="(min-width: 77.5em) 1190px, calc(100vw - 48px)" width="1800" height="1154" loading="lazy" alt="Herbaryum’da ana sayfa: büyük tarih, bekleyen işler, yaklaşanlar ve sağda bir eğrelti.">
-          </picture></div>
+              <source media="(prefers-color-scheme: dark)" srcset="/img/ana-tr-dark-900.webp 900w, /img/ana-tr-dark-1800.webp 1800w" sizes="92vw">
+              <img src="/img/ana-tr-light-900.webp" srcset="/img/ana-tr-light-900.webp 900w, /img/ana-tr-light-1800.webp 1800w" sizes="92vw" width="1800" height="1154" loading="lazy" alt="Herbaryum’da ana sayfa: büyük tarih, bekleyen işler, yaklaşanlar ve sağda bir eğrelti.">
+            </picture></div>
           </figure>
           <figure class="look-2">
-            <figcaption>Geniş renk yüzeyleri, kalın ve yuvarlak yazı.</figcaption>
             <div class="shot"><picture>
-            <source media="(prefers-color-scheme: dark)" srcset="/img/ana-golgelik-tr-dark-900.webp 900w, /img/ana-golgelik-tr-dark-1800.webp 1800w" sizes="(min-width: 77.5em) 1190px, calc(100vw - 48px)">
-            <img src="/img/ana-golgelik-tr-light-900.webp" srcset="/img/ana-golgelik-tr-light-900.webp 900w, /img/ana-golgelik-tr-light-1800.webp 1800w" sizes="(min-width: 77.5em) 1190px, calc(100vw - 48px)" width="1800" height="1152" loading="lazy" alt="Gölgelik’te ana sayfa: koyu yeşil kenar çubuğu, geniş açık yeşil alan ve yuvarlak kartlar.">
-          </picture></div>
+              <source media="(prefers-color-scheme: dark)" srcset="/img/ana-golgelik-tr-dark-900.webp 900w, /img/ana-golgelik-tr-dark-1800.webp 1800w" sizes="92vw">
+              <img src="/img/ana-golgelik-tr-light-900.webp" srcset="/img/ana-golgelik-tr-light-900.webp 900w, /img/ana-golgelik-tr-light-1800.webp 1800w" sizes="92vw" width="1800" height="1152" loading="lazy" alt="Gölgelik’te ana sayfa: koyu yeşil kenar çubuğu, geniş açık yeşil alan ve yuvarlak kartlar.">
+            </picture></div>
           </figure>
           <figure class="look-3">
-            <figcaption>Yumuşak zeminde açık bir kâğıt, düz yazı ve bol boşluk.</figcaption>
             <div class="shot"><picture>
-            <source media="(prefers-color-scheme: dark)" srcset="/img/ana-ferah-tr-dark-900.webp 900w, /img/ana-ferah-tr-dark-1800.webp 1800w" sizes="(min-width: 77.5em) 1190px, calc(100vw - 48px)">
-            <img src="/img/ana-ferah-tr-light-900.webp" srcset="/img/ana-ferah-tr-light-900.webp 900w, /img/ana-ferah-tr-light-1800.webp 1800w" sizes="(min-width: 77.5em) 1190px, calc(100vw - 48px)" width="1800" height="1154" loading="lazy" alt="Ferah’ta ana sayfa: soluk yeşil zeminde yuvarlak köşeli bir kâğıt.">
-          </picture></div>
+              <source media="(prefers-color-scheme: dark)" srcset="/img/ana-ferah-tr-dark-900.webp 900w, /img/ana-ferah-tr-dark-1800.webp 1800w" sizes="92vw">
+              <img src="/img/ana-ferah-tr-light-900.webp" srcset="/img/ana-ferah-tr-light-900.webp 900w, /img/ana-ferah-tr-light-1800.webp 1800w" sizes="92vw" width="1800" height="1154" loading="lazy" alt="Ferah’ta ana sayfa: soluk yeşil zeminde yuvarlak köşeli bir kâğıt.">
+            </picture></div>
           </figure>
         </fieldset>
       </div>
     </section>
 
-    <section>
-      <div class="wide"><div class="text">
-        <h2>Yakında</h2>
-        <p>Sırada tarayıcıda açılan Mindfern var; bilgisayarda da telefonda da. Ardından Windows uygulaması gelecek. Şimdilik tarih vermiyoruz.</p>
-      </div></div>
-    </section>
-
-    <section class="get" id="indir">
-      <div class="wide pair">
+    <section class="get band b-sun" id="indir" data-root="right" data-end>
+      <div class="wide">
         <div class="text">
           <h2>Mindfern’i indir</h2>
-          <p>Apple Silicon işlemcili, macOS 14 ve üstü Mac’ler için. Uygulama Türkçe ve İngilizce.</p>
-          <div class="buttons"><a class="button main" href="https://github.com/recepaydogdu/mindfern/releases/latest">Mac için indir</a></div>
-          <p class="quiet">Uyarı neden çıkıyor? Mindfern, Apple’ın ücretli geliştirici programına kayıtlı değil; macOS bu yüzden kimin yaptığını doğrulayamıyor. Kodun tamamı GitHub’da açık.</p>
+          <div class="buttons"><a class="button main get-app" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Bağlantıyı Mac’ine gönder" data-copied="Bağlantı kopyalandı.">Mac için indir</a></div>
         </div>
-        <ol class="steps">
-          <li>Yayın sayfasından <b>.dmg</b> ile biten dosyayı indir.</li>
-          <li>Dosyayı aç, Mindfern’i <b>Uygulamalar</b> klasörüne sürükle.</li>
-          <li>Mindfern’i aç. macOS ilk seferde durdurur; uyarıyı kapat.</li>
-          <li><b>Sistem Ayarları &gt; Gizlilik ve Güvenlik</b> bölümünde aşağı in, Mindfern’in yanındaki <b>Yine de Aç</b> düğmesine bas ve Mac parolanla onayla.</li>
-        </ol>
+        <div class="after-download">
+          <h3 tabindex="-1">İndikten sonra</h3>
+          <ol class="steps">
+            <li><b>Mindfern.dmg</b> dosyasını aç, Mindfern’i <b>Uygulamalar</b> klasörüne sürükle.</li>
+            <li>Mindfern’i aç. macOS ilk seferde durdurur; uyarıyı kapat.</li>
+            <li><b>Sistem Ayarları &gt; Gizlilik ve Güvenlik</b> bölümünde aşağı in, <b>Yine de Aç</b> düğmesine bas ve Mac parolanla onayla.</li>
+          </ol>
+          <p class="quiet">Neden? Mindfern Apple’ın ücretli geliştirici programında değil; macOS kimin yaptığını doğrulayamıyor. Kodu açık.</p>
+        </div>
+        <figure class="act">
+          <svg data-touch=".909" class="sahne" id="scene" viewBox="0 0 700 350" role="img" aria-label="Potto uyarıyı görünce Mindfern’i çöpe götürür. Ferni yaprağıyla bir şaplak atıp onu durdurur ve Yine de Aç düğmesini gösterir. Potto düğmeye basar, uygulama açılır."></svg>
+          <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
+        </figure>
+        <p class="soon"><b>Yakında:</b> tarayıcıda ve telefonda Mindfern, ardından Windows.</p>
       </div>
     </section>
   </main>

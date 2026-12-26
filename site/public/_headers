@@ -11,6 +11,24 @@
 /site.js
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
+/tema.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/canli.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/maskot.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/tokat.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/kayip.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/maskot.css
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 /count.js
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
@@ -20,7 +38,10 @@
 /img/*
   ! Cache-Control
   Cache-Control: public, max-age=86400
-# Resmin açık ve koyu rengi kendi içindeki stilden gelir.
-/img/egrelti.svg
+# Bitkinin renkleri ve açılışı kendi içindeki stilden gelir.
+/img/egrelti-acik.svg
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'
+/img/egrelti-koyu.svg
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'
