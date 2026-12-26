@@ -1,20 +1,30 @@
-import { type Language, translate } from "../i18n";
+import { useSyncExternalStore } from "react";
+import { type Language, type MessageKey, translate } from "../i18n";
+import { sync } from "../store/backend";
 import type { Saver } from "../store/saver";
+import type { Sync } from "../store/sync";
 
-export function SaveNotice({ language, saver }: { language: Language; saver: Saver }) {
+const NOTHING = () => () => {};
+const SAID: Partial<Record<Sync["state"], MessageKey>> = { waiting: "save.waiting", losing: "save.failed", gone: "save.gone", rejected: "save.rejected" };
+
+/** Kaydedilemeyen ya da web'de daha gönderilemeyen yazıların bildirimi. */
+export function SaveNotice({ language, saver, onElsewhere }: { language: Language; saver: Saver; onElsewhere: () => void }) {
+  const state = useSyncExternalStore(sync?.subscribe ?? NOTHING, () => sync?.state, () => sync?.state);
   const { status } = saver;
-  if (status.state !== "failed") return null;
-  const rejected = status.kind === "invalid";
-  const text = rejected ? "save.rejected" : status.kind === "full" ? "save.full" : "save.failed";
+  const said = state && SAID[state];
+  if (status.state !== "failed" && !said) return null;
+  const rejected = status.state === "failed" ? status.kind === "invalid" : state === "rejected";
+  const text = status.state !== "failed" ? said! : rejected ? "save.rejected" : status.kind === "full" ? "save.full" : "save.failed";
+  const run = () => {
+    if (status.state !== "failed") return state === "gone" ? onElsewhere() : sync!.retry();
+    if (rejected) saver.dismiss();
+    else void saver.flush();
+  };
   return (
-    <div className="notice" role="alert">
+    <div className="notice" role={text === "save.waiting" ? "status" : "alert"}>
       <span>{translate(language, text)}</span>
-      <button
-        type="button"
-        className="button-main"
-        onClick={() => (rejected ? saver.dismiss() : void saver.flush())}
-      >
-        {translate(language, rejected ? "save.dismiss" : "save.retry")}
+      <button type="button" className="button-main" onClick={run}>
+        {translate(language, rejected ? "save.dismiss" : text === "save.gone" ? "save.elsewhere" : "save.retry")}
       </button>
     </div>
   );

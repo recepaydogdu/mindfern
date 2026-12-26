@@ -9,7 +9,6 @@ import type { Anchor } from "../ui/Menu";
 import { timeAgo } from "../ui/time";
 import { shownInTree } from "./tree";
 import { commandKey } from "../actions/modifier";
-import { abilities } from "./abilities";
 
 interface Props {
   space: Workspace;
@@ -48,7 +47,7 @@ export function NoteList({ space, openId, onOpen, onMenu, split, language, label
   const stale = drawn.filter(({ page }) => page.kind !== "database" && starts.get(page.id)?.at !== page.edited_at).map(({ page }) => page);
   const wanted = stale.map(({ id, edited_at }) => `${id}:${edited_at}`).join();
   useEffect(() => {
-    if (!wanted || !abilities.digest) return;
+    if (!wanted) return;
     let current = true;
     const read = async () => {
       await space.saver.flush();

@@ -3,6 +3,7 @@ import { type StoredContent, summarize } from "../editor/format";
 import { ACTIVITY, logActivity, readActivity } from "../home/activity";
 import { hasOwn, isSample, ownContent, samplesOf } from "../samples/mark";
 import { Saver } from "./saver";
+import type { News } from "./sync";
 import type { Json, Op, Page, PagePatch, Snapshot, Task } from "./types";
 
 const BLANK: Omit<Page, "id"> = {
@@ -283,6 +284,29 @@ export class Workspace {
     this.drafts.delete(id);
     this.saver.push(this.contentOps(id, content));
     this.notify();
+  }
+
+  /** Başka sekmeden gelen değişiklikler; kayıt kuyruğuna girmez. */
+  take({ pages, settings, erased }: News) {
+    for (const page of pages) this.pages.set(page.id, page);
+    Object.assign(this.settings, settings);
+    for (const id of erased.settings) delete this.settings[id];
+    for (const id of erased.pages) {
+      this.pages.delete(id);
+      this.drafts.delete(id);
+      this.drop(id);
+    }
+    this.notify();
+  }
+  /** Başka yerde yazılan içerik bu sekmede de son hâl olur; oradaki işaretler yeni bitirilmiş sayılmaz. */
+  adopt(id: string, content: Json) {
+    this.contents.set(id, content);
+    this.ticked.delete(id);
+  }
+  /** İçerik bir daha istendiğinde yeniden okunur. */
+  drop(id: string) {
+    this.contents.delete(id);
+    this.ticked.delete(id);
   }
 
   private contentOps(id: string, content: Json): Op[] {

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Commands } from "./commands";
 import { type Language, LanguageContext } from "./i18n";
-import { abilities } from "./shell/abilities";
 import { Recovery } from "./shell/Recovery";
 import { Shell } from "./shell/Shell";
 import { Skeleton } from "./shell/Skeleton";
@@ -24,7 +23,7 @@ export function App({ language }: { language: Language }) {
     try {
       const space = new Workspace(await read(), backend);
       // Liste okunamasa da notlar açılır; yalnız alan değiştirme görünmez.
-      const list = abilities.spaces && (await backend.spaces.list().catch((error) => console.error("Alan listesi okunamadı", error)));
+      const list = await backend.spaces.list().catch((error) => console.error("Alan listesi okunamadı", error));
       setState({ name: "open", space, commands: new Commands(space), ...(list && { spaces: new Spaces(list) }) });
     } catch (error) {
       setState({ name: "failed", kind: errorKind(error) });

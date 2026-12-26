@@ -2,12 +2,6 @@
 export const WEB = import.meta.env.MODE === "web";
 const desktop = !WEB;
 
-/**
- * Yazmaya ara verilince ne kadar beklenir, hiç durulmazsa en geç ne zaman kaydedilir.
- * Web'de her kayıt sunucunun günlük satır hakkından yer; bu yüzden daha seyrektir.
- */
-export const SAVING = WEB ? { delay: 3000, limit: 20_000 } : { delay: 450, limit: 5000 };
-
 /*
  * Bu sürümde neyin olduğunu söyleyen tek liste. Olmayan özelliğin düğmesi, menüsü ve ayarı gösterilmez.
  * Başka yerde `WEB` diye sorulmaz (yazıların ve tuşların farkı dışında); yeni bir fark çıkarsa buraya adı eklenir.
@@ -36,21 +30,16 @@ export const abilities = {
   /** Kaydedilen dosyayı klasöründe gösterme. */
   reveal: desktop,
 
+  // Yalnız web'de:
+  /** Her sayfanın tarayıcıda kendi adresi vardır; açık sekmeler tarayıcının sekmesinde saklanır. */
+  address: WEB,
+
   // Web'e sonra gelecekler; sunucudaki karşılığı yazılınca açılır:
-  search: desktop,
-  history: desktop,
-  notes: desktop,
-  /** Sayfaların arasındaki bağlantılar ve harita. */
-  links: desktop,
-  /** Bütün sayfaların içinden toplananlar: bekleyen yapılacaklar ve sayfa başları. */
-  digest: desktop,
-  spaces: desktop,
   /** Resim, video, ses ve başka dosyaları saklama. */
   files: desktop,
   voice: desktop,
   /** Yer imi: sitenin başlığını ve resmini okuma. */
   sites: desktop,
-  /** Günlük yedek ve yedekten dönme. */
-  backups: desktop,
-  import: desktop,
+  /** Her gün kendiliğinden alınan yedek. */
+  dailyBackups: desktop,
 } satisfies Record<string, boolean>;

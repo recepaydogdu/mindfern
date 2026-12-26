@@ -171,6 +171,18 @@ describe("açık tahtalar", () => {
   const stored = (...items: Item[]) => ({ v: 1, items }) as never;
   const open = (content: never) => new Boards(new Workspace({ pages: [], settings: {} }, { apply: async () => {}, content: async () => content }));
 
+  it("başka sekmede çizilen açık tahtaya kaydedilmeden gelir, geri alma onu silmez", async () => {
+    const space = new Workspace({ pages: [], settings: {} }, { apply: async () => {}, content: async () => stored(box("a")) });
+    const boards = new Boards(space);
+    const board = await boards.get("t");
+    await boards.refresh("t", stored(box("a"), box("b")));
+    expect([board.items.map(({ id }) => id), space.saver.status.state === "pending"]).toEqual([["a", "b"], false]);
+    board.undo();
+    expect(board.items).toHaveLength(2);
+    await boards.refresh("kapalı", stored(box("c")));
+    expect([boards.isOpen("t"), boards.isOpen("kapalı")]).toEqual([true, false]);
+  });
+
   it("geri dönünce aynı tahta gelir; eski sürüm geri alınabilir", async () => {
     const boards = open(stored(box("a")));
     const board = await boards.get("t");

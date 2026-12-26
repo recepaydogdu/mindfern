@@ -75,6 +75,17 @@ export class Notes {
     return () => this.put(gone);
   }
 
+  /** Başka sekmede yazılan ve silinen notlar; okunmamış sayfanınki zaten okunurken gelir. */
+  take(changed: Note[], erased: string[]) {
+    const gone = new Set(erased);
+    for (const [page, list] of this.lists) {
+      const fresh = changed.filter((note) => note.page === page);
+      const replaced = new Set(fresh.map(({ id }) => id));
+      if (fresh.length || list.some(({ id }) => gone.has(id))) this.lists.set(page, [...list.filter(({ id }) => !gone.has(id) && !replaced.has(id)), ...fresh]);
+    }
+    this.notify();
+  }
+
   setActive(id: string | undefined) {
     if (this.active === id) return;
     this.active = id;

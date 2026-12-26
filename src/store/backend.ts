@@ -1,5 +1,6 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Sync } from "./sync";
 import type { ChatRecord, FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, SpaceList, Version } from "./types";
 
 /** `base64` verilirse parça yazı değil, onun açılmış hâlidir. */
@@ -20,6 +21,9 @@ const show = (snapshot: Snapshot) => {
   shown = snapshot.space ?? "";
   return snapshot;
 };
+
+/** Kayıt doğrudan diske yazılır; araya giren bir şey yoktur. Web sürümünde vardır. */
+export const sync: Sync | undefined = undefined as Sync | undefined;
 
 /** Rust çekirdeğinin arayüze açtığı depolama işleri. */
 export const backend = {

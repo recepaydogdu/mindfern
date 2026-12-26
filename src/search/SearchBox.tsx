@@ -14,6 +14,7 @@ import { fold } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 import { PLAIN_TYPING } from "../ui/plain";
 import { timeAgo } from "../ui/time";
+import { abilities } from "../shell/abilities";
 import { type Meaning, NEAR_SHOWN, sharedMeaning, SHORTEST } from "./meaning";
 
 const RECENT_SHOWN = 12;
@@ -142,7 +143,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
     .filter(({ id }) => space.isLive(id) && !space.inTemplate(id) && !found.some(({ page }) => page.id === id))
     .slice(0, NEAR_SHOWN)
     .map((hit) => ({ page: space.page(hit.id)!, hit, near: true }));
-  const canOffer = canNear && meaning.ready === false && meaning.loading === undefined;
+  const canOffer = abilities.meaning && canNear && meaning.ready === false && meaning.loading === undefined;
   const rows: Entry[] = [...found, ...(canCreate ? ["create" as const] : []), ...near, ...(canOffer ? ["offer" as const] : [])];
   const count = rows.length;
   const picked = rows[at];

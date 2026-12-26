@@ -30,7 +30,6 @@ import { homesOf } from "./capture";
 import { Frond } from "./Frond";
 import type { HomePart } from "./parts";
 import type { Kind } from "./understand";
-import { abilities } from "../shell/abilities";
 
 const SHOWN = 5;
 /** Bağlı takvimlerde kaç gün ilerisine bakılır. */
@@ -47,13 +46,12 @@ const WAIT_MS = 300;
 type Task = { id: string; title: string; host: Page; block?: OpenTask; item?: Item };
 
 /** Sayfalardaki işaretlenmemiş yapılacaklar; sayfalar değiştikçe yenilenir. */
-export function useOpenTasks(space: Workspace, active: boolean): OpenTask[] {
+export function useOpenTasks(space: Workspace): OpenTask[] {
   const [tasks, setTasks] = useState<OpenTask[]>([]);
   // Yalnız yazılan ya da çöpe giden sayfa listeyi değiştirebilir; ayarlar ve kayıt durumu değil.
   let stamp = 0;
-  if (active) for (const { edited_at, style } of space.livePages()) stamp += edited_at + (style ? 1 : 0);
+  for (const { edited_at, style } of space.livePages()) stamp += edited_at + (style ? 1 : 0);
   useEffect(() => {
-    if (!active) return;
     let current = true;
     const timer = setTimeout(() => {
       void space.saver
@@ -68,7 +66,7 @@ export function useOpenTasks(space: Workspace, active: boolean): OpenTask[] {
       current = false;
       clearTimeout(timer);
     };
-  }, [space, active, stamp]);
+  }, [space, stamp]);
   return useMemo(() => tasks.filter(({ host }) => space.isLive(host) && !space.inTemplate(host) && isCounted(space.page(host))), [space, tasks, stamp]);
 }
 
@@ -441,7 +439,6 @@ function OpenNotes({ space, language, onNote }: { space: Workspace; language: La
   const t = useTranslate();
   const [notes, setNotes] = useState<RecentNote[]>([]);
   useEffect(() => {
-    if (!abilities.notes) return;
     let current = true;
     void space.saver
       .flush()

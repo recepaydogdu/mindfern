@@ -8,7 +8,7 @@ import type { Target } from "./html";
 import type { Source } from "./zip";
 
 /** Dosyanın alınmama nedeni. */
-export type Reason = "type" | "empty" | "broken" | "tooBig" | "pdf" | "old" | "locked" | "missing" | "hidden" | "unused" | "backup" | "part" | "trashed" | "settings" | "routine" | "repeat" | "form" | "filter" | "version";
+export type Reason = "type" | "empty" | "broken" | "tooBig" | "pdf" | "old" | "locked" | "missing" | "hidden" | "unused" | "backup" | "part" | "trashed" | "settings" | "routine" | "repeat" | "form" | "filter" | "version" | "noFiles";
 export interface Skipped {
   path: string;
   reason: Reason;

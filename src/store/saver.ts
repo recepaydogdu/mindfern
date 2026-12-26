@@ -1,11 +1,10 @@
-import { SAVING } from "../shell/abilities";
 import { type ErrorKind, errorKind, type Op } from "./types";
 
 export type SaveStatus = { state: "saved" } | { state: "pending" } | { state: "failed"; kind: ErrorKind };
 
-export const SAVE_DELAY = SAVING.delay;
+export const SAVE_DELAY = 450;
 /** Hiç durmadan yazılsa bile en geç bu kadar sonra kaydedilir. */
-export const SAVE_LIMIT = SAVING.limit;
+export const SAVE_LIMIT = 5000;
 export const RETRY_DELAY = 5000;
 
 /** Değişiklikleri sırayla biriktirir ve yazar. Yazılamayan hiçbir şeyi atmaz. */

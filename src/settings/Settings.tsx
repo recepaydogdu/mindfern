@@ -45,7 +45,7 @@ const ALL_TABS: { id: Tab; group: (typeof GROUPS)[number]; icon: typeof Palette;
   { id: "mail", group: "links", icon: Envelope, label: "mail.title", contents: MAIL_KEYS },
 ];
 const TABS = ALL_TABS.filter(({ id }) => {
-  const needs = { notices: "notices", updates: "updates", spaces: "spaces", storage: "place", backup: "backups", voice: "voice", assistant: "assistant", mcp: "apps", calendars: "calendars" } as const;
+  const needs = { notices: "notices", updates: "updates", storage: "place", voice: "voice", assistant: "assistant", mcp: "apps", calendars: "calendars" } as const;
   return !(id in needs) || abilities[needs[id as keyof typeof needs]];
 });
 const MOST_FOUND = 8;

@@ -16,6 +16,10 @@ export class Steps<T> {
     this.before = [...this.before, state].slice(-this.most);
     this.after = [];
   }
+  clear() {
+    this.before = [];
+    this.after = [];
+  }
   /** Şu anki hâli verip dönülecek hâli alır. */
   travel(side: "undo" | "redo", now: T): T | undefined {
     const [from, to] = side === "undo" ? [this.before, this.after] : [this.after, this.before];

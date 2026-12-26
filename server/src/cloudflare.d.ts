@@ -5,7 +5,23 @@ interface SqlCursor {
   readonly rowsWritten: number;
 }
 interface DurableObjectState {
-  storage: { sql: { exec(sql: string, ...values: (string | number | null)[]): SqlCursor; readonly databaseSize: number }; transactionSync<T>(work: () => T): T };
+  storage: {
+    sql: { exec(sql: string, ...values: (string | number | null)[]): SqlCursor; readonly databaseSize: number };
+    transactionSync<T>(work: () => T): T;
+    deleteAll(): Promise<void>;
+  };
+  /** Uyuyabilen bağlantı: haber beklerken nesne bellekte durmaz. */
+  acceptWebSocket(socket: WebSocket, tags: string[]): void;
+  getWebSockets(): WebSocket[];
+  getTags(socket: WebSocket): string[];
+  setWebSocketAutoResponse(pair: WebSocketRequestResponsePair): void;
+}
+declare class WebSocketRequestResponsePair {
+  constructor(request: string, response: string);
+}
+declare class WebSocketPair {
+  0: WebSocket;
+  1: WebSocket;
 }
 interface Fetcher {
   fetch(request: Request): Promise<Response>;

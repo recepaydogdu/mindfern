@@ -18,7 +18,6 @@ import { Suggestions } from "./suggest";
 import { makeSynced } from "./synced";
 import { TableTools } from "./tables";
 import { Toolbars } from "./toolbar";
-import { abilities } from "../shell/abilities";
 
 /** Yazılmakta olan not: bir blok ya da seçili yazı. */
 type NewNote = { block: string; anchor: Anchor; range?: { from: number; to: number }; quote: string };
@@ -167,7 +166,7 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
         {editable && (
           <>
             <Suggestions editor={editor} host={context} onWrite={(name) => setDraft({ name, after: editor.getTextCursorPosition().block.id, anchor: under() })} />
-            <Toolbars editor={editor} onCopy={host.copy} onNote={inside || !abilities.notes ? undefined : noteSelection} assistant={host.assistant} onRewrite={rewriteSelection} />
+            <Toolbars editor={editor} onCopy={host.copy} onNote={inside ? undefined : noteSelection} assistant={host.assistant} onRewrite={rewriteSelection} />
             <TableTools editor={editor} />
             {!inside && <SideMenuController sideMenu={sideMenu} />}
           </>

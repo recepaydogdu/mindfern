@@ -462,6 +462,34 @@ describe("eşzamanlı blok ve çoğaltma", () => {
     return { space, commands: new Commands(space), documents: new Documents(space, "tr") };
   };
 
+  it("başka sekmede yazılan açık sayfaya kaydedilmeden gelir; imleç ve aynı kalan bloklar yerinde durur", async () => {
+    const { space, commands, documents } = setup();
+    const id = commands.createPage();
+    space.putContent(id, page(text("a", "bir"), text("b", "iki"), text("c", "üç")) as unknown as Json);
+    const editor = await documents.open(id);
+    mount(editor);
+    await space.saver.flush();
+    editor.setTextCursorPosition("c", "end");
+    const kept = editor.prosemirrorState.doc.firstChild!.child(0);
+    for (const next of [
+      [text("a", "bir"), text("b", "yeni"), text("c", "üç")],
+      [text("a", "bir"), text("x", "araya"), text("b", "yeni"), text("c", "üç")],
+      [text("a", "bir"), text("c", "üç"), text("d", "sona")],
+    ]) {
+      await documents.refresh(id, page(...next) as unknown as Json);
+      expect(lines(editor)).toEqual(next.map(({ content }) => (content as { text: string }[])[0]!.text));
+      expect(editor.getTextCursorPosition().block.id).toBe("c");
+      expect(editor.prosemirrorState.doc.firstChild!.child(0)).toBe(kept);
+    }
+    expect(space.saver.status.state).not.toBe("pending");
+    editor.undo();
+    expect(lines(editor)).toEqual(["bir", "üç", "sona"]);
+    await documents.refresh(id, null);
+    expect(lines(editor).join("")).toBe("");
+    editor.insertBlocks([{ type: "paragraph", content: "yine yazılıyor" }], editor.document[0]!, "before");
+    expect(space.saver.status.state).toBe("pending");
+  });
+
   it("sayfa değiştirilirken yalnız farklı bloklar yenilenir", async () => {
     const { space, commands, documents } = setup();
     const id = commands.createPage();

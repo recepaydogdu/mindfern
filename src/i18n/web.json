@@ -1,6 +1,6 @@
 {
   "tr": {
-    "save.failed": "Son değişiklikler henüz kaydedilemedi. Yazdıkların ekranda duruyor ve yeniden deneniyor. Bu sekmeyi şimdi kapatırsan kaybolabilir.",
+    "save.failed": "Son yazdıkların gönderilemedi ve bu tarayıcı onları saklayamıyor. Ekranda duruyorlar ve yeniden deneniyor. Bu sekmeyi şimdi kapatırsan kaybolabilir.",
     "save.full": "Yer kalmadığı için kaydedilemedi. Yazdıkların ekranda duruyor; yer açılınca kendiliğinden kaydedilecek.",
     "recover.tooNew.body": "Notların yerinde duruyor. Sayfayı yenileyip yeniden dene.",
     "recover.other.body": "Notlarına dokunulmadı. Bağlantı kopmuş olabilir, yeniden dene.",
@@ -16,10 +16,17 @@
     "meet.write.body": "Başlık, yapılacak, tablo ve çizim aynı listeden çıkar. Yazdıkların sen uğraşmadan kaydedilir.",
     "meet.calendar.body": "Ana sayfadaki kutuya yazdığın iş takvimine düşer.",
     "meet.ready.body": "Buraya Ayarlar'dan yeniden dönebilirsin.",
-    "settings.links": "Bağlantılar"
+    "settings.links": "Bağlantılar",
+    "backup.export.help": "Tek zip: Markdown sayfaları ve geri yüklenebilir yedek.",
+    "backup.full": "Bu yedek web sürümünde açılamayacak kadar büyük.",
+    "import.reason.pdf": "PDF düzenlenebilir sayfaya çevrilemiyor.",
+    "spaces.help": "Her alanın sayfaları, araması, takvimi, çöpü ve yedekleri ayrıdır. Görünüm, dil ve kısayollar hepsinde ortaktır.",
+    "spaces.deleteBody": "İçindeki sayfalar görünmez olur. Alan 30 gün boyunca Ayarlar'daki Silinen alanlar bölümünde durur; oradan geri getirebilirsin.",
+    "spaces.eraseBody": "Alandaki bütün notlar silinir. Mindfern artık onları geri getiremez.",
+    "meet.backup.body": "Sayfaların eski hâline dönebilir, sildiğini çöpten çıkarabilirsin. Bütün notlarını tek dosyada indirebilirsin."
   },
   "en": {
-    "save.failed": "Your latest changes aren't saved yet. They're still on screen and we keep trying. If you close this tab now, they may be lost.",
+    "save.failed": "Your latest changes couldn't be sent and this browser can't store them. They're still on screen and we keep trying. If you close this tab now, they may be lost.",
     "save.full": "Couldn't save because there's no space left. Your changes are still on screen and will save once there's space.",
     "recover.tooNew.body": "Your notes are still there. Refresh the page and try again.",
     "recover.other.body": "Your notes haven't been touched. You may be offline, so try again.",
@@ -35,6 +42,13 @@
     "meet.write.body": "Headings, to-dos, tables and drawings all come from one list. What you write saves itself.",
     "meet.calendar.body": "What you type in the box on the home page lands in your calendar.",
     "meet.ready.body": "You can come back here from Settings.",
-    "settings.links": "Connections"
+    "settings.links": "Connections",
+    "backup.export.help": "One zip: Markdown pages and a backup you can restore.",
+    "backup.full": "This backup is too large to open on the web.",
+    "import.reason.pdf": "PDFs can't be turned into editable pages.",
+    "spaces.help": "Each space has its own pages, search, calendar, trash and backups. Appearance, language and shortcuts are shared.",
+    "spaces.deleteBody": "Its pages disappear from view. The space stays in Settings under Deleted spaces for 30 days, where you can bring it back.",
+    "spaces.eraseBody": "All notes in the space are deleted. Mindfern can't bring them back.",
+    "meet.backup.body": "You can go back to an older version of a page or bring one back from the trash. You can also download all your notes in one file."
   }
 }

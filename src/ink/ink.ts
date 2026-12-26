@@ -72,6 +72,14 @@ export class Ink {
     if (held) this.put(held);
   }
 
+  /** Başka sekmede yazılan hâl. */
+  refresh(drawing: Drawing) {
+    this.held = undefined;
+    this.lastKey = undefined;
+    this.steps.clear();
+    this.put(drawing);
+  }
+
   undo() {
     this.travel("undo");
   }
@@ -98,6 +106,9 @@ export class Inks extends Opened<Ink> {
   }
   protected restore(ink: Ink, content: Json) {
     ink.change(parse(content));
+  }
+  protected refreshed(ink: Ink, content: Json) {
+    ink.refresh(parse(content));
   }
 }
 function parse(content: Json): Drawing {

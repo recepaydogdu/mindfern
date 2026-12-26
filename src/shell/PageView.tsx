@@ -9,7 +9,6 @@ import type { Json, Page } from "../store/types";
 import { CoverArt } from "../ui/CoverArt";
 import type { Anchor } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
-import { abilities } from "./abilities";
 
 /** Sayfanın kâğıdı: üst çubuk, kaydırma ve üst çubukta beliren ad. */
 export function Paper(props: {
@@ -153,7 +152,7 @@ export function PageTools({ page, commands, onMenu, notes }: { page: Page; comma
           <path d="M0 0H16V46L8 39L0 46Z" />
         </svg>
       </button>
-      {abilities.notes && <button
+      <button
         type="button"
         className="icon-button notes-button"
         aria-label={notes.count ? `${t("note.title")} (${notes.count})` : t("note.title")}
@@ -163,7 +162,7 @@ export function PageTools({ page, commands, onMenu, notes }: { page: Page; comma
       >
         <ChatCircleText />
         {notes.count > 0 && <span aria-hidden>{notes.count}</span>}
-      </button>}
+      </button>
       {notes.assistant && (
         <button type="button" className="icon-button" aria-label={t("assistant.title")} title={notes.assistant.hint} aria-pressed={notes.assistant.open} onClick={notes.assistant.onToggle}>
           <Plant />

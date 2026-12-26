@@ -32,6 +32,14 @@ export abstract class Opened<T> {
     return opening;
   }
 
+  /** Başka sekmede yazılan hâli gösterir; kayda girmez. Eski adımlara dönmek o yazıyı silerdi, geri alma sıfırlanır. */
+  protected abstract refreshed(opened: T, content: Json): void;
+  isOpen = (id: string) => this.open.has(id);
+  async refresh(id: string, content: Json) {
+    const opened = await this.open.get(id);
+    if (opened) this.refreshed(opened, content);
+  }
+
   /** Belge ekranda durduğu sürece önbellekte kalır; iki yerde aynı belge gösterilir. */
   hold(id: string): () => void {
     this.held.set(id, (this.held.get(id) ?? 0) + 1);

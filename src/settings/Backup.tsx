@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
+import { abilities } from "../shell/abilities";
 import { backend, type Restored } from "../store/backend";
 import { errorKind } from "../store/types";
 import { chooseFiles } from "../ui/files";
@@ -7,7 +8,7 @@ import { Confirm } from "../ui/Confirm";
 import { Select, SettingRow, Switch } from "../ui/Controls";
 
 export const BACKUP = "backup";
-export const BACKUP_KEYS: MessageKey[] = ["backup.daily", "backup.day", "backup.file", "backup.export", "import.title"];
+export const BACKUP_KEYS: MessageKey[] = [...(abilities.dailyBackups ? (["backup.daily", "backup.day"] as const) : []), "backup.file", "backup.export", "import.title"];
 
 export interface BackupProps {
   language: Language;
@@ -56,10 +57,12 @@ export function Backup({ language, space, daily, onDaily, onRestore, onExport, o
     <>
       {space && <p className="calendar-note">{t("backup.space", { space })}</p>}
       <ul className="settings-list" aria-busy={busy}>
-        <SettingRow label={t("backup.daily")} help={t("backup.daily.help")}>
-          {(id) => <Switch labelId={id} on={daily} onChange={onDaily} />}
-        </SettingRow>
-        <SettingRow label={t("backup.day")} help={t("backup.day.help")}>
+        {abilities.dailyBackups && (
+          <SettingRow label={t("backup.daily")} help={t("backup.daily.help")}>
+            {(id) => <Switch labelId={id} on={daily} onChange={onDaily} />}
+          </SettingRow>
+        )}
+        {abilities.dailyBackups && <SettingRow label={t("backup.day")} help={t("backup.day.help")}>
           {(id) =>
             days?.length ? (
               <>
@@ -77,7 +80,7 @@ export function Backup({ language, space, daily, onDaily, onRestore, onExport, o
               days && <small>{t("backup.noDays")}</small>
             )
           }
-        </SettingRow>
+        </SettingRow>}
         <SettingRow label={t("backup.file")} help={t("backup.file.help")}>
           {() => (
             <button

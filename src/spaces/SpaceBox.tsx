@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { useTranslate } from "../i18n";
+import { abilities } from "../shell/abilities";
 import type { Json, Space } from "../store/types";
 import { Switch } from "../ui/Controls";
 import { IconPicker } from "../ui/IconPicker";
@@ -62,13 +63,15 @@ export function SpaceBox({ space, icon: first = null, seen: seenNow, onSave, onD
           </button>
           <input data-autofocus className="field" aria-label={t("spaces.name")} {...PLAIN_TYPING} placeholder={t("spaces.name.hint")} maxLength={LONGEST_NAME} value={name} onChange={(event) => setName(event.target.value)} />
         </div>
-        <div className="space-seen">
-          <span className="settings-name">
-            <span id={label}>{t("spaces.seen")}</span>
-            <small>{t(seen ? "spaces.seen.on" : "spaces.seen.off")}</small>
-          </span>
-          <Switch labelId={label} on={seen} onChange={setSeen} />
-        </div>
+        {abilities.apps && (
+          <div className="space-seen">
+            <span className="settings-name">
+              <span id={label}>{t("spaces.seen")}</span>
+              <small>{t(seen ? "spaces.seen.on" : "spaces.seen.off")}</small>
+            </span>
+            <Switch labelId={label} on={seen} onChange={setSeen} />
+          </div>
+        )}
         {failed && (
           <p role="alert" className="problem">
             {t("spaces.failed")}

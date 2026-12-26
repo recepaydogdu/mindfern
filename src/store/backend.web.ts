@@ -1,6 +1,13 @@
+import { readZip } from "../import/zip";
+import { readAddress } from "../shell/address";
 import { never, only } from "./absent";
-import type { backend as desktop } from "./backend";
-import type { FileInfo, Json, Op, Snapshot } from "./types";
+import type { backend as desktop, Restored } from "./backend";
+import { linesFrom } from "./lines";
+import { listen } from "./live";
+import { Outbox } from "./outbox";
+import { tabShelf } from "./shelf";
+import type { Received, Sync } from "./sync";
+import type { FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, SpaceList, Task, Version } from "./types";
 import { zipOf } from "./zip";
 
 type Backend = typeof desktop;
@@ -8,41 +15,129 @@ type Backend = typeof desktop;
 export const MAX_FILE_SIZE = 25 * 1024 * 1024;
 export const fileUrl = (id: string) => `/api/file/${encodeURIComponent(id)}`;
 
-/** Tarayıcı, sayfa kapanırken süren isteklerin toplam 64 KB'ını tamamlar. */
-const LAST_BREATH = 60_000;
-let light = 0;
-/** Sayfa kapanırsa yarıda kalacak kayıtlar. */
-let heavy = 0;
-let failed = false;
-/** Sayfa şimdi kapanırsa yazılan bir şey kaybolur mu? */
-export const wouldLose = () => heavy > 0 || failed;
-
-export const isSaving = () => light + heavy > 0;
-
-async function post<T>(path: string, body: object, keepalive = false): Promise<T> {
-  const answer = await fetch(`/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive });
+async function post<T>(work: string, body: object = {}, { space = shown, last = false } = {}): Promise<T> {
+  const answer = await fetch(`/api/${work}${space ? `?space=${space}` : ""}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: last });
   // Sunucu yerine başka bir şey yanıt verdiyse gövde okunamaz; o da kayıt hatasıdır.
   const said = (await answer.json()) as T;
   if (!answer.ok) throw said;
   return said;
 }
 
-async function apply(ops: Op[]): Promise<void> {
-  // Türkçe harfler iki bayttır; uzunluk harfle değil baytla ölçülür.
-  const size = new Blob([JSON.stringify(ops)]).size;
-  const kept = light + size < LAST_BREATH;
-  if (kept) light += size;
-  else heavy++;
-  try {
-    await post("apply", { ops }, kept);
-    failed = false;
-  } catch (error) {
-    failed = (error as { kind?: unknown }).kind !== "invalid";
-    throw error;
-  } finally {
-    if (kept) light -= size;
-    else heavy--;
+/** Ekrandaki notların alanı. */
+let shown = "";
+const tab = crypto.randomUUID();
+const outbox = new Outbox(
+  tab,
+  {
+    send: (space, body, last) => post("apply", body, { space, last }),
+    changes: (space, since) => post("changes", { since }, { space }),
+    content: (space, id) => post("content", { id }, { space }),
+  },
+  tabShelf(tab),
+);
+export const sync: Sync = outbox;
+/** Sayfa kapanıyor ya da arkaya geçiyor. */
+export const leave = () => outbox.leave();
+/** Sayfa şimdi kapanırsa yazılan bir şey kaybolur mu? */
+export const wouldLose = () => outbox.wouldLose();
+
+let listening = false;
+async function open(): Promise<Snapshot> {
+  // Kapanan sekmede kalan yazılar, notlar okunmadan önce yerine ulaşsın.
+  await outbox.sweep().catch((error) => console.error("Bekleyen yazılar gönderilemedi", (error as Error).name));
+  const snapshot = await post<Snapshot & { rev: number }>("open", {}, { space: readAddress(location.pathname).space ?? "" });
+  shown = snapshot.space!;
+  outbox.start(snapshot);
+  if (!listening) {
+    listening = true;
+    listen(`${location.origin.replace("http", "ws")}/api/live?space=${shown}&tab=${tab}`, outbox);
+    // Yenilenen ya da çöken sekme kilidini geç bırakmış olabilir.
+    for (const wait of [5000, 60_000]) setTimeout(() => void outbox.sweepLate().catch(() => {}), wait);
   }
+  return snapshot;
+}
+
+/** Bekleyenleri gönderdikten sonra sorar: aranan, az önce yazılmış olabilir. */
+async function settled<T>(work: string, body?: object): Promise<T> {
+  await outbox.send();
+  return post<T>(work, body);
+}
+
+/*
+ * Bekleyen yapılacaklar her kayıttan sonra yeniden sorulur. Sunucuya yalnız başka yerde bir şey değişince gidilir;
+ * bu sekmede yazılanlar son yanıtın üstüne konur.
+ */
+let todos: { asked: Promise<OpenTask[]>; at: number } | undefined;
+const TODOS_KEPT = 5 * 60_000;
+const wrote = new Map<string, { links: string[]; tasks: Task[] }>();
+outbox.onNews = () => void (todos = undefined);
+
+async function openTasks(): Promise<OpenTask[]> {
+  if (!todos || Date.now() - todos.at > TODOS_KEPT) {
+    for (const id of [...wrote.keys()]) if (!outbox.contentOf(id)) wrote.delete(id);
+    const asked = post<OpenTask[]>("openTasks");
+    todos = { asked, at: Date.now() };
+    asked.catch(() => (todos = undefined));
+  }
+  const old = await todos.asked;
+  if (!wrote.size) return old;
+  const hosts = new Map(old.map(({ page, host }) => [page, host]));
+  // Eşzamanlı içerik, onu gösteren sayfanın adıyla listelenir.
+  for (const [id, { links }] of wrote) for (const link of links) if (outbox.pageOf(link)?.kind === "synced") hosts.set(link, id);
+  const mine = [...wrote].flatMap(([page, { tasks }]) => {
+    const host = outbox.pageOf(page)?.kind === "synced" ? hosts.get(page) : page;
+    return host ? tasks.filter(({ done, text }) => !done && text.trim()).map(({ block, text }) => ({ host, page, block, text })) : [];
+  });
+  const edited = (id: string) => outbox.pageOf(id)?.edited_at ?? 0;
+  return [...mine, ...old.filter(({ page }) => !wrote.has(page))].sort((a, b) => edited(b.host) - edited(a.host) || (a.host < b.host ? -1 : a.host > b.host ? 1 : 0));
+}
+
+async function recentNotes(): Promise<RecentNote[]> {
+  const found = new Map((await post<RecentNote[]>("recentNotes")).map((note) => [note.id, note]));
+  for (const [id, note] of outbox.notesNow()) {
+    if (note?.text !== undefined && note.parent === null && note.resolved_at === null) found.set(id, note);
+    else found.delete(id);
+  }
+  return [...found.values()].sort((a, b) => b.created_at - a.created_at).slice(0, 4);
+}
+
+/** Bekleyen yazılardaki bağlantılara göre düzeltilmiş hâli. */
+async function linksTo(id: string): Promise<string[]> {
+  const found = new Set(await post<string[]>("linksTo", { id }));
+  for (const page of outbox.writtenPages) {
+    if (page === id || outbox.pageOf(page)?.kind === "synced") continue;
+    if (outbox.contentOf(page)!.links.includes(id)) found.add(page);
+    else found.delete(page);
+  }
+  return [...found];
+}
+
+/** Kapalı alana yazma; bekletilmez. */
+async function applyTo(space: string, ops: Op[]) {
+  const { results } = await post<Received>("apply", { via: tab, since: null, batches: [{ id: crypto.randomUUID(), tab, ops }] }, { space });
+  const problem = results[0]?.problem;
+  if (problem) throw problem;
+}
+
+/** Sunucu son açılan alanı bilir; bu sekmede açık olan başka olabilir. */
+const here = (list: SpaceList): SpaceList => (list.list.some(({ id }) => id === shown) ? { ...list, open: shown } : list);
+const account = (work: string, body?: object) => post<SpaceList>(work, body, { space: "" }).then(here);
+
+const BACKUP_FILE = "mindfern.json";
+/** Sunucu daha büyüğünü bellekte açamaz. */
+const MAX_BACKUP = 32_000_000;
+async function restoreFile(file: Blob): Promise<Restored> {
+  let backup: Json;
+  try {
+    const packed = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+    const inside = packed[0] === 0x50 && packed[1] === 0x4b ? (await readZip(file)).find(({ path }) => path === BACKUP_FILE) : undefined;
+    backup = JSON.parse(new TextDecoder().decode(inside ? await inside.read() : new Uint8Array(await file.arrayBuffer()))) as Json;
+  } catch {
+    throw { kind: "invalid", message: "dosya bir Mindfern yedeği değil" };
+  }
+  if (new Blob([JSON.stringify(backup)]).size > MAX_BACKUP) throw { kind: "full", message: "yedek çok büyük" };
+  if (!(await outbox.send())) throw { kind: "other", message: "bekleyen kayıt gönderilemedi" };
+  return post("restore", { backup });
 }
 
 /** Dosyayı tarayıcının indirme yoluyla verir. */
@@ -81,34 +176,63 @@ function print(html: string): Promise<null> {
   });
 }
 
-/**
- * Web sürümünün deposu: `backend.ts` ile aynı işler, sunucuya sorularak. `npm run web:build` onun yerine bunu koyar.
- * Boş yanıt verenler ekran açılırken kendiliğinden sorulanlardır; sunucudaki karşılıkları sonra yazılacak.
- */
+/** Web sürümünün deposu: `backend.ts` ile aynı işler, sunucuya sorularak. `npm run web:build` onun yerine bunu koyar. */
 export const backend: Backend = only<Backend>({
-  open: () => post<Snapshot>("open", {}),
-  apply,
-  content: (id) => post<Json>("content", { id }),
-  // Paket 2-2'de sunucuya bağlanacaklar.
-  search: async () => [],
-  pageStart: async () => [],
-  linksTo: async () => [],
-  mentionsOf: async () => [],
-  graph: async () => [],
-  openTasks: async () => [],
-  recentNotes: async () => [],
-  notes: async () => [],
-  versions: async () => [],
-  clean: async () => {},
+  open,
+  // Yazılan önce tarayıcıda saklanır; sunucuya gidişi `outbox.ts` izler.
+  apply: async (ops) => {
+    for (const op of ops) if (op.op === "content") wrote.set(op.id, op);
+    outbox.add(ops);
+  },
+  content: async (id) => {
+    const { content, rev } = await post<{ content: Json; rev: number }>("content", { id });
+    outbox.readContent(id, rev);
+    return content;
+  },
+  search: (query) => settled<Hit[]>("search", { query }),
+  pageStart: async (id) => {
+    const waiting = outbox.contentOf(id);
+    return waiting ? linesFrom(waiting.text) : post<string[]>("pageStart", { id });
+  },
+  linksTo,
+  mentionsOf: async (id) => {
+    const found = await post<Mention[]>("mentionsOf", { id });
+    // Az önce bağlantıya çevrilen anma listede kalmasın.
+    return found.filter((mention) => !outbox.contentOf(mention.id)?.links.includes(id));
+  },
+  graph: () => settled("graph"),
+  openTasks,
+  recentNotes,
+  notes: (id) => settled<Note[]>("notes", { id }),
+  versions: (id) => settled<Version[]>("versions", { id }),
+  clean: () => post("clean"),
   backUp: async () => false,
   backups: async () => [],
+  restoreFile,
   exportText: async (name, text) => download(name, new Blob([text], { type: "text/plain" })),
-  exportZip: async (name, texts) => {
+  exportZip: async (name, texts, _, all) => {
     const encode = new TextEncoder();
-    return download(name, zipOf(texts.map(({ path, text, base64 }) => ({ path, bytes: base64 ? Uint8Array.from(atob(text), (char) => char.charCodeAt(0)) : encode.encode(text) }))));
+    const files = texts.map(({ path, text, base64 }) => ({ path, bytes: base64 ? Uint8Array.from(atob(text), (char) => char.charCodeAt(0)) : encode.encode(text) }));
+    if (all) files.push({ path: BACKUP_FILE, bytes: encode.encode(JSON.stringify(await settled<Json>("backup"))) });
+    return download(name, zipOf(files));
   },
   print,
-  spaces: only<Backend["spaces"]>({}),
+  spaces: {
+    list: () => account("list"),
+    add: (id, name, icon) => account("add", { id, name, icon }),
+    change: (id, change) => account("change", { id, ...change }),
+    open: async (id) => {
+      const list = await post<SpaceList>("enter", { id }, { space: "" });
+      // Yazılanlar gitmeden geçilirse eski alanın kaydı yolda kalırdı; giderse gider, gitmezse tarayıcıda bekler.
+      await outbox.send();
+      return list;
+    },
+    look: (id) => post("look", {}, { space: id }),
+    apply: applyTo,
+    delete: (id) => account("delete", { id, from: shown }),
+    restore: (id) => account("restoreSpace", { id }),
+    erase: (id) => account("erase", { id: id ?? null }),
+  },
   mirror: only<Backend["mirror"]>({ load: async () => null, addFile: (file): Promise<FileInfo> => backend.addFile(file) }),
   voice: only<Backend["voice"]>({ left: async () => null }),
   speech: only<Backend["speech"]>({ model: async () => ({ ready: false, loading: false, size: 0 }), onLoad: never, onPart: never }),

@@ -1,32 +1,27 @@
 import schema from "../../src-tauri/src/store/schema.sql";
-import type { ErrorKind, Json, Snapshot, Task } from "../../src/store/types";
+import { merge, same } from "../../src/store/merge";
+import type { Batch, Changes, Received, Sent } from "../../src/store/sync";
+import type { Json, Page, Snapshot, Task } from "../../src/store/types";
+import { type Cell, fold, invalid, isRecord, isText, type Sql, StoreError } from "./sql";
 
 /*
  * Web sürümünün deposu. Davranışı `src-tauri/src/store/mod.rs` ile aynıdır; biri değişirse öbürü de değişir.
- * Cloudflare'e bağlı değildir: SQLite'ı dışarıdan alır, sınamalar Node'un SQLite'ıyla çalışır.
+ * `tests/fixtures/shared` içindeki örnekler ikisinde de çalışır ve sonuçları karşılaştırılır.
+ * Yalnız burada olan: aynı deftere birkaç sekmeden yazılırken hiçbir yazının kaybolmaması.
  */
-export type Cell = string | number | null;
-export interface Sql {
-  /** Çalıştırır ve bütün satırları verir. */
-  run(sql: string, ...values: Cell[]): Record<string, Cell>[];
-  /** Ya bütünüyle yazılır ya da hiç. */
-  whole<T>(work: () => T): T;
-}
-
-export class StoreError extends Error {
-  constructor(
-    readonly kind: ErrorKind,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-const invalid = (message: string) => new StoreError("invalid", message);
 
 /** Yeni bir sürüm gerektiğinde sona eklenir; eski satırlar değişmez. */
-const MIGRATIONS = [schema];
+const MIGRATIONS = [
+  schema,
+  // İçeriğin son yazılışı ve yazan sekme; başka yerde değiştiği bununla anlaşılır.
+  "ALTER TABLE contents ADD COLUMN rev INTEGER NOT NULL DEFAULT 0; ALTER TABLE contents ADD COLUMN tab TEXT NOT NULL DEFAULT '';",
+];
 const VERSION_GAP = 10 * 60 * 1000;
 const VERSIONS_KEPT = 40;
+/** Bir günden eski olmayan eşzamanlı içerik, geri alınabilir diye silinmez. */
+const LOOSE_AGE = 24 * 60 * 60 * 1000;
+/** Yanıtı yolda kaybolan kayıt ikinci kez gelirse tanınsın diye son kayıtların kimlikleri tutulur. */
+const BATCHES_KEPT = 40;
 /** Durable Object'te bir satır en çok 8 MB olabilir; öbür sütunlara da yer kalır. */
 export const MAX_ROW = 7_500_000;
 
@@ -42,20 +37,17 @@ const COLUMNS = {
   chats: { title: "text", page: "text?", messages: "json", created_at: "time", edited_at: "time" },
   settings: { value: "json" },
 } as const satisfies Record<string, Record<string, Kind>>;
-type Table = keyof typeof COLUMNS;
+export type Table = keyof typeof COLUMNS;
+export type Row = { id: string } & Record<string, Json>;
 
-/** Aramada fark sayılmayan harfleri eşitler: İ, I ve ı → i; ş → s; ğ → g; é → e. Rust'taki `fold` ile aynıdır. */
-export const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").replace(/Σ/g, "σ").toLowerCase().replace(/ı/g, "i");
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const isText = (value: unknown): value is string => typeof value === "string";
 const bytes = (text: string) => new TextEncoder().encode(text).length;
+const newId = () => crypto.randomUUID().replaceAll("-", "");
 
 function known(table: unknown): Table {
   if (!isText(table) || !Object.hasOwn(COLUMNS, table)) throw invalid("böyle bir tablo yok");
   return table as Table;
 }
-function named(id: unknown): string {
+export function named(id: unknown): string {
   if (!isText(id) || !id || id.length > 200) throw invalid("kimlik uygun değil");
   return id;
 }
@@ -66,18 +58,27 @@ function cellOf(kind: Kind, value: unknown): Cell | undefined {
   if (kind === "flag") return typeof value === "boolean" ? Number(value) : undefined;
   return Number.isSafeInteger(value) ? (value as number) : undefined;
 }
+const valueOf = (kind: Kind, cell: Cell): Json => (cell === null ? null : kind === "json" ? (JSON.parse(cell as string) as Json) : kind === "flag" ? cell !== 0 : cell);
+
+/** Bir kayıtta dokunulan her şey. */
+interface Touched {
+  pages: Set<string>;
+  settings: Set<string>;
+  comments: Set<string>;
+  contents: Set<string>;
+  erased: [string, string][];
+}
 
 export class Store {
   constructor(
-    private readonly sql: Sql,
+    readonly sql: Sql,
     private readonly now: () => number = Date.now,
   ) {
     this.migrate();
   }
 
   private migrate() {
-    const made = this.sql.run("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'meta'").length > 0;
-    const version = made ? Number(this.sql.run("SELECT value FROM meta WHERE key = 'schema'")[0]?.value ?? 0) : 0;
+    const version = Store.exists(this.sql) ? Number(this.sql.run("SELECT value FROM meta WHERE key = 'schema'")[0]?.value ?? 0) : 0;
     if (version > MIGRATIONS.length) throw new StoreError("tooNew", `veri sürümü ${version}`);
     if (version === MIGRATIONS.length) return;
     this.sql.whole(() => {
@@ -86,72 +87,199 @@ export class Store {
     });
   }
 
-  snapshot(): Snapshot {
-    const settings = Object.fromEntries(this.sql.run("SELECT id, value FROM settings").map(({ id, value }) => [id, JSON.parse(value as string) as Json]));
-    const columns = Object.entries(COLUMNS.pages);
-    const pages = this.sql.run(`SELECT id, ${columns.map(([name]) => name).join(", ")} FROM pages ORDER BY position, id`).map((row) => ({
-      id: row.id,
-      ...Object.fromEntries(
-        columns.map(([name, kind]) => {
-          const value = row[name]!;
-          return [name, value === null ? null : kind === "json" ? JSON.parse(value as string) : kind === "flag" ? value !== 0 : value];
-        }),
-      ),
-    }));
-    return { pages, settings } as unknown as Snapshot;
+  /** Bu veritabanında daha önce defter kurulmuş mu? */
+  static exists = (sql: Sql) => sql.run("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'meta'").length > 0;
+
+  records(table: Table, where = "", ...values: Cell[]): Row[] {
+    const columns = Object.entries(COLUMNS[table]) as [string, Kind][];
+    const order = table === "pages" ? "position, id" : table === "settings" ? "id" : "created_at, id";
+    return this.sql
+      .run(`SELECT id, ${columns.map(([name]) => name).join(", ")} FROM ${table} ${where && `WHERE ${where}`} ORDER BY ${order}`, ...values)
+      .map((row) => ({ id: row.id as string, ...Object.fromEntries(columns.map(([name, kind]) => [name, valueOf(kind, row[name]!)])) }));
+  }
+  ofPage = (table: "comments" | "versions", page: unknown) => this.records(table, "page = ?", named(page));
+
+  snapshot(): Snapshot & { rev: number } {
+    const settings = Object.fromEntries(this.records("settings").map(({ id, value }) => [id, value!]));
+    return { pages: this.records("pages") as unknown as Page[], settings, rev: this.meta().rev };
   }
 
   content(page: unknown): Json {
-    const row = this.sql.run("SELECT content FROM contents WHERE page = ?", named(page))[0];
-    return row ? (JSON.parse(row.content as string) as Json) : null;
+    return this.contentAt(page).content;
+  }
+  contentAt(page: unknown): { content: Json; rev: number } {
+    const row = this.sql.run("SELECT content, rev FROM contents WHERE page = ?", named(page))[0];
+    return row ? { content: JSON.parse(row.content as string) as Json, rev: row.rev as number } : { content: null, rev: 0 };
+  }
+
+  rev = () => this.meta().rev;
+
+  private meta() {
+    const meta = Object.fromEntries(this.sql.run("SELECT key, value FROM meta").map(({ key, value }) => [key, String(value)]));
+    // Numaranın yanında son kayıtların kimlikleri de durur; ayrı satırda dursalar her kayıt bir satır fazla yazardı.
+    const [rev, ...batches] = meta.rev!.split(" ");
+    return { device: meta.device!, rev: Number(rev), batches };
+  }
+
+  /** İşi tek seferde yapar: ya bütünüyle yazılır ya da hiç. */
+  writing<T>(work: (writer: Writer) => T, batch?: Batch): T {
+    try {
+      return this.sql.whole(() => {
+        const { device, rev, batches } = this.meta();
+        const writer = new Writer(this.sql, device, rev, this.now, batch?.tab);
+        const done = work(writer);
+        const kept = batch ? [batch.id, ...batches].slice(0, BATCHES_KEPT) : batches;
+        this.sql.run("UPDATE meta SET value = ? WHERE key = 'rev'", [writer.rev, ...kept].join(" "));
+        return done;
+      });
+    } catch (error) {
+      // Tablonun kuralına uymayan kayıt yeniden denense de yazılmaz.
+      if (error instanceof Error && /constraint/i.test(error.message)) throw invalid("kayıt tablonun kuralına uymuyor");
+      throw error;
+    }
   }
 
   /** Bütün işlemleri tek seferde yazar. Biri bile olmazsa hiçbiri yazılmaz. */
   apply(ops: unknown) {
     if (!Array.isArray(ops)) throw invalid("işlem listesi bekleniyor");
-    this.sql.whole(() => {
-      const meta = Object.fromEntries(this.sql.run("SELECT key, value FROM meta").map(({ key, value }) => [key, value]));
-      const writer = new Writer(this.sql, String(meta.device), Number(meta.rev), this.now);
-      for (const op of ops) writer.write(op);
-      this.sql.run("UPDATE meta SET value = ? WHERE key = 'rev'", String(writer.rev));
-    });
+    this.writing((writer) => ops.forEach((op) => writer.write(op)));
+  }
+
+  /**
+   * Bir sekmenin biriktirdiği kayıtları sırayla yazar. Yazılamayan kayıtta durur: arkasındakiler onun önüne geçerse
+   * sekme onu düzeltip yeniden gönderince yeni yazının üstüne eskisi yazılırdı.
+   * `others`, öbür sekmelere haber verilecek değişikliktir; yalnız istenirse toplanır.
+   */
+  receive({ since, batches }: Sent, tell: boolean): { answer: Received; others?: Changes } {
+    const before = this.meta();
+    if (since !== null && !Number.isSafeInteger(since)) throw invalid("sıra numarası uygun değil");
+    if (!Array.isArray(batches)) throw invalid("kayıtlar okunamadı");
+    const all: Touched = { pages: new Set(), settings: new Set(), comments: new Set(), contents: new Set(), erased: [] };
+    const conflicts = new Set<string>();
+    let settled = true;
+    const results: Received["results"] = [];
+    for (const batch of batches) {
+      const id = named(batch?.id);
+      if (this.meta().batches.includes(id)) {
+        results.push({ id });
+        continue;
+      }
+      try {
+        if (!isText(batch.tab) || !batch.tab || batch.tab.length > 60 || id.includes(" ") || !Array.isArray(batch.ops)) throw invalid("kayıt okunamadı");
+        const writer = this.writing((writer) => (batch.ops.forEach((op) => writer.write(op)), writer), batch);
+        for (const page of writer.conflicts) conflicts.add(page);
+        if (writer.adjusted) settled = false;
+        for (const name of ["pages", "settings", "comments", "contents"] as const) for (const each of writer.touched[name]) all[name].add(each);
+        all.erased.push(...writer.touched.erased);
+        results.push({ id });
+      } catch (error) {
+        if (!(error instanceof StoreError)) throw error;
+        results.push({ id, problem: { kind: error.kind, message: error.message, ...(error.page && { page: error.page }) } });
+        break;
+      }
+    }
+    const { rev } = this.meta();
+    const wrote = rev !== before.rev;
+    const own = !wrote || (settled && !tell) ? undefined : this.collect(before.rev, rev, all, [...conflicts]);
+    const written = [...all.contents].flatMap((page) => this.sql.run("SELECT page, rev FROM contents WHERE page = ?", page).map((row): [string, number] => [row.page as string, row.rev as number]));
+    // Sekme geride kalmışsa aradakilerin hepsi, kalmamışsa yalnız sunucunun değiştirdikleri gider.
+    const news = since === null ? undefined : since !== before.rev ? this.changes(since) : settled ? undefined : own;
+    return { answer: { rev, results, written, conflicts: [...conflicts], ...(news && { news }) }, ...(tell && wrote && { others: own }) };
+  }
+
+  /** Verilen numaradan sonra değişen her şey. */
+  changes(since: unknown): Changes {
+    if (!Number.isSafeInteger(since)) throw invalid("sıra numarası uygun değil");
+    const from = since as number;
+    return {
+      from,
+      rev: this.meta().rev,
+      pages: this.records("pages", "rev > ?", from) as unknown as Page[],
+      settings: Object.fromEntries(this.records("settings", "rev > ?", from).map(({ id, value }) => [id, value!])),
+      comments: this.records("comments", "rev > ?", from) as never,
+      contents: this.sql.run("SELECT page, rev, tab FROM contents WHERE rev > ?", from).map(({ page, rev, tab }) => [page as string, rev as number, tab as string]),
+      erased: this.sql.run("SELECT kind, id FROM erased WHERE rev > ?", from).map(({ kind, id }) => [kind as string, id as string]),
+      conflicts: [],
+    };
+  }
+
+  private collect(from: number, rev: number, { pages, settings, comments, contents, erased }: Touched, conflicts: string[]): Changes {
+    const one = (table: "pages" | "comments" | "settings", ids: Set<string>) => [...ids].flatMap((id) => this.records(table, "id = ?", id));
+    return {
+      from,
+      rev,
+      pages: one("pages", pages) as unknown as Page[],
+      settings: Object.fromEntries(one("settings", settings).map(({ id, value }) => [id, value!])),
+      comments: one("comments", comments) as never,
+      contents: [...contents].flatMap((id) => this.sql.run("SELECT page, rev, tab FROM contents WHERE page = ?", id).map(({ page, rev, tab }): [string, number, string] => [page as string, rev as number, tab as string])),
+      erased,
+      conflicts,
+    };
+  }
+
+  /** Hiçbir sayfada, geçmişte ve çöpte kalmamış eşzamanlı içerikleri siler; bütün yazıları okuduğu için günde bir kez. */
+  clean() {
+    const day = String(Math.floor(this.now() / LOOSE_AGE));
+    if (this.sql.run("SELECT value FROM meta WHERE key = 'cleaned'")[0]?.value === day) return;
+    // Eşzamanlı içerik yoksa sayfalar okunur, yazılar okunmaz.
+    const loose = this.sql.run(
+      `SELECT id FROM pages p WHERE kind = 'synced' AND changed_at < ?1
+       AND NOT EXISTS (SELECT 1 FROM links l WHERE l.target = p.id AND l.source <> p.id)
+       AND NOT EXISTS (SELECT 1 FROM contents c WHERE c.page <> p.id AND instr(c.content, p.id))
+       AND NOT EXISTS (SELECT 1 FROM versions v WHERE v.page <> p.id AND instr(v.content, p.id))`,
+      this.now() - LOOSE_AGE,
+    );
+    if (loose.length) this.apply([{ op: "erase", table: "pages", ids: loose.map(({ id }) => id) }]);
+    this.sql.run("INSERT OR REPLACE INTO meta VALUES ('cleaned', ?)", day);
   }
 }
 
-class Writer {
+export class Writer {
   private time = 0;
+  readonly touched: Touched = { pages: new Set(), settings: new Set(), comments: new Set(), contents: new Set(), erased: [] };
+  /** Başka yerde de değişmiş, eski hâli geçmişe konmuş sayfalar. */
+  readonly conflicts = new Set<string>();
+  /** Yazılan, gönderilenden başka mı? */
+  adjusted = false;
 
   constructor(
     private readonly sql: Sql,
     private readonly device: string,
     public rev: number,
     private readonly now: () => number,
-  ) {}
+    /** Yazan sekme. Yoksa (geri yükleme gibi) çakışmaya bakılmaz. */
+    private readonly tab = "",
+  ) {
+    this.time = now();
+  }
 
   write(op: unknown) {
     if (!isRecord(op)) throw invalid("işlem okunamadı");
     this.rev++;
     this.time = this.now();
-    if (op.op === "put") return this.put(known(op.table), named(op.id), op.set);
+    if (op.op === "put") return this.put(known(op.table), named(op.id), op.set, op.was);
     if (op.op === "content") return this.content(named(op.id), op);
-    if (op.op === "keep") return this.keep(named(op.id));
+    if (op.op === "keep") return void this.keep(named(op.id));
     if (op.op === "erase") {
       const table = known(op.table);
       if (!Array.isArray(op.ids)) throw invalid("silinecekler okunamadı");
-      for (const id of op.ids) this.erase(table, named(id));
+      const live = Array.isArray(op.live) ? op.live : undefined;
+      for (const id of op.ids) this.erase(table, named(id), live);
       return;
     }
     throw invalid("böyle bir işlem yok");
   }
 
-  private put(table: Table, id: string, set: unknown) {
-    if (!isRecord(set)) throw invalid("değerler okunamadı");
+  put(table: Table, id: string, given: unknown, was?: unknown) {
+    if (!isRecord(given)) throw invalid("değerler okunamadı");
     const columns: Record<string, Kind> = COLUMNS[table];
+    for (const name of Object.keys(given)) if (!Object.hasOwn(columns, name)) throw invalid(`${table} tablosunda böyle bir alan yok`);
+    const set = isRecord(was) && (table === "pages" || table === "settings") ? this.settle(table, id, given, was) : given;
+    if (!set) return;
     const assigned = ["rev = ?", "changed_at = ?", "device = ?"];
     const values: Cell[] = [this.rev, this.time, this.device];
     let size = 0;
     for (const [name, value] of Object.entries(set)) {
-      if (!Object.hasOwn(columns, name)) throw invalid(`${table} tablosunda böyle bir alan yok`);
       const cell = cellOf(columns[name]!, value);
       if (cell === undefined) throw invalid(`${name} değeri uygun değil`);
       if (isText(cell)) size += bytes(cell);
@@ -159,12 +287,58 @@ class Writer {
       values.push(cell);
     }
     if (size > MAX_ROW) throw invalid("kayıt çok büyük");
+    // Başka yerde kalıcı silinmiş sayfaya yazılan not kaybolmasın diye sekme sayfayı geri ister.
+    if ((table === "comments" || table === "versions") && isText(set.page) && !this.sql.run("SELECT 1 FROM pages WHERE id = ?", set.page).length) throw new StoreError("missing", "sayfa bulunamadı", set.page);
     this.sql.run(`INSERT INTO ${table} (id) VALUES (?) ON CONFLICT (id) DO NOTHING`, id);
     this.sql.run(`UPDATE ${table} SET ${assigned.join(", ")} WHERE id = ?`, ...values, id);
     this.sql.run("DELETE FROM erased WHERE kind = ? AND id = ?", table, id);
+    if (table !== "versions" && table !== "chats") this.touched[table].add(id);
     if (table !== "pages") return;
     if (set.parent != null) this.rejectLoop(id);
     if ("title" in set) this.index(id);
+  }
+
+  /** Gönderen, kaydın `was` hâlini görüyordu. Arada başka yerde değiştiyse ikisi birleşir; üstüne yazılan yazı geçmişe girer. */
+  private settle(table: "pages" | "settings", id: string, set: Record<string, unknown>, was: Record<string, unknown>): Record<string, unknown> | undefined {
+    const columns: Record<string, Kind> = COLUMNS[table];
+    const names = Object.keys(set).filter((name) => Object.hasOwn(was, name));
+    if (!names.length) return set;
+    const now = this.sql.run(`SELECT ${names.join(", ")} FROM ${table} WHERE id = ?`, id)[0];
+    if (!now) {
+      if (table === "settings") return set;
+      // Sayfa başka yerde kalıcı silinmiş. Yazı taşıyan değişiklik sayfayı geri ister, öbürleri düşer.
+      if (["title", "props", "fields"].some((name) => name in set)) throw new StoreError("missing", "sayfa silinmiş", id);
+      this.touched.erased.push(["pages", id]);
+      this.adjusted = true;
+      return undefined;
+    }
+    const settled = { ...set };
+    const lost: { title?: string; values: [string, string][] } = { values: [] };
+    for (const name of names) {
+      const here = valueOf(columns[name]!, now[name]!);
+      const next = merge(was[name], here, set[name], (path, old) => {
+        if (table !== "pages") return;
+        if (name === "title") lost.title = old;
+        else if (name === "props" && path[0]) lost.values.push([path[0], old]);
+      });
+      if (!same(next, set[name])) this.adjusted = true;
+      settled[name] = next;
+    }
+    if (lost.title !== undefined || lost.values.length) this.keepLost(id, lost);
+    return settled;
+  }
+
+  /** Üstüne yazılan başlığı ya da satır değerlerini sayfanın geçmişine koyar. */
+  private keepLost(id: string, { title, values }: { title?: string; values: [string, string][] }) {
+    const page = this.sql.run("SELECT p.title, p.edited_at, c.content, up.fields FROM pages p LEFT JOIN contents c ON c.page = p.id LEFT JOIN pages up ON up.id = p.parent WHERE p.id = ?", id)[0]!;
+    const content = (page.content === null ? null : JSON.parse(page.content as string)) as { blocks?: unknown[] } | null;
+    const fields = JSON.parse((page.fields as string | null) ?? "null") as unknown;
+    const nameOf = (field: string) => (Array.isArray(fields) ? (fields as { id?: unknown; name?: unknown }[]).find((each) => each?.id === field)?.name : undefined);
+    const lines = values.map(([field, old]) => ({ id: newId(), type: "text", content: [{ text: [nameOf(field), old].filter(isText).join(": ") }] }));
+    const blocks = content === null ? [] : content.blocks;
+    const kept = Array.isArray(blocks) ? { v: 1, ...content, blocks: [...lines, ...blocks] } : content;
+    this.addVersion(newId(), id, title ?? (page.title as string), JSON.stringify(kept), page.edited_at as number);
+    this.conflicts.add(id);
   }
 
   /** Sayfa kendi alt sayfasının içine taşınamaz; yoksa ağaçtan kaybolur. */
@@ -179,15 +353,24 @@ class Writer {
     if (looped.length) throw invalid("sayfa kendi içine taşınamaz");
   }
 
-  private content(id: string, { content, text, links, tasks }: Record<string, unknown>) {
+  content(id: string, { content, text, links, tasks, base }: Record<string, unknown>) {
     if (content === undefined || !isText(text)) throw invalid("içerik okunamadı");
     if (!Array.isArray(links) || !links.every(isText)) throw invalid("bağlantılar okunamadı");
     if (!Array.isArray(tasks) || !tasks.every((task) => isRecord(task) && isText(task.block) && isText(task.text) && typeof task.done === "boolean")) throw invalid("işler okunamadı");
     const next = JSON.stringify(content);
     if (bytes(next) + bytes(text) > MAX_ROW) throw invalid("sayfa çok büyük");
-    if (!this.sql.run("SELECT 1 FROM pages WHERE id = ?", id).length) throw new StoreError("missing", "sayfa bulunamadı");
-    this.keep(id, next);
-    this.sql.run("INSERT INTO contents VALUES (?, ?, ?) ON CONFLICT (page) DO UPDATE SET content = excluded.content, text = excluded.text", id, next, text);
+    if (!this.sql.run("SELECT 1 FROM pages WHERE id = ?", id).length) throw new StoreError("missing", "sayfa bulunamadı", id);
+    const now = this.sql.run("SELECT content, rev, tab FROM contents WHERE page = ?", id)[0];
+    const elsewhere = this.tab && now && now.tab !== this.tab && Number(now.rev) > (Number.isSafeInteger(base) ? (base as number) : 0) && !same(JSON.parse(now.content as string), content);
+    if (elsewhere) {
+      // Bu sekmenin görmediği bir hâlin üstüne yazılıyor: süresine bakılmadan geçmişe girer.
+      if (this.keep(id)) this.conflicts.add(id);
+    } else this.keep(id, next);
+    this.sql.run(
+      "INSERT INTO contents (page, content, text, rev, tab) VALUES (?, ?, ?, ?, ?) ON CONFLICT (page) DO UPDATE SET content = excluded.content, text = excluded.text, rev = excluded.rev, tab = excluded.tab",
+      id, next, text, this.rev, this.tab,
+    );
+    this.touched.contents.add(id);
     // Rust hepsini silip yeniden yazar. Burada yalnız değişen yazılır: günlük satır sınırı en dar yerdir.
     const targets = new Set(links);
     for (const { target } of this.sql.run("SELECT target FROM links WHERE source = ?", id)) if (!targets.delete(target as string)) this.sql.run("DELETE FROM links WHERE source = ? AND target = ?", id, target!);
@@ -202,25 +385,34 @@ class Writer {
     for (const { block, text, done } of jobs.values())
       this.sql.run("INSERT INTO tasks VALUES (?, ?, ?, ?) ON CONFLICT (page, block) DO UPDATE SET text = excluded.text, done = excluded.done", id, block, text, Number(done));
     this.sql.run("UPDATE pages SET edited_at = ?1, changed_at = ?1, rev = ?2, device = ?3 WHERE id = ?4", this.time, this.rev, this.device, id);
+    this.touched.pages.add(id);
     this.index(id);
   }
 
-  /** Yerine `next` gelecek içeriği geçmişe ekler. `next` yoksa son sürümün zamanına bakılmaz. */
-  private keep(id: string, next?: string) {
+  /**
+   * Yerine `next` gelecek içeriği geçmişe ekler. `next` yoksa son sürümün zamanına bakılmaz.
+   * Eski hâl geçmişte duruyorsa `true` döner; boş sayfanın saklanacak bir hâli yoktur.
+   */
+  keep(id: string, next?: string): boolean {
     const old = this.sql.run("SELECT title, content, edited_at, text = '' AND length(content) < 200 AS blank FROM contents JOIN pages ON id = page WHERE page = ?", id)[0];
-    // Yeni açılmış boş sayfanın saklanacak bir hâli yok.
-    if (!old || old.blank || old.content === next) return;
+    if (!old || old.blank) return false;
+    if (old.content === next) return true;
     const last = this.sql.run("SELECT content, changed_at FROM versions WHERE page = ? ORDER BY changed_at DESC, rev DESC LIMIT 1", id)[0];
     if (last) {
       // Saat geri alınmışsa aradaki süre eksi çıkar; o zaman da saklanır.
       const past = this.time - Number(last.changed_at);
-      if (last.content === old.content || (next !== undefined && past >= 0 && past < VERSION_GAP)) return;
+      if (last.content === old.content || (next !== undefined && past >= 0 && past < VERSION_GAP)) return true;
     }
+    this.addVersion(newId(), id, old.title as string, old.content as string, old.edited_at as number);
+    return true;
+  }
+
+  addVersion(id: string, page: string, title: string, content: string, time: number) {
     this.sql.run(
-      "INSERT INTO versions (id, page, title, content, created_at, rev, changed_at, device) VALUES (lower(hex(randomblob(16))), ?, ?, ?, ?, ?, ?, ?)",
-      id, old.title!, old.content!, old.edited_at!, this.rev, this.time, this.device,
+      "INSERT OR IGNORE INTO versions (id, page, title, content, created_at, rev, changed_at, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      id, page, title, content, time, this.rev, this.time, this.device,
     );
-    this.sql.run("DELETE FROM versions WHERE page = ?1 AND id NOT IN (SELECT id FROM versions WHERE page = ?1 ORDER BY changed_at DESC, rev DESC LIMIT ?2)", id, VERSIONS_KEPT);
+    this.sql.run("DELETE FROM versions WHERE page = ?1 AND id NOT IN (SELECT id FROM versions WHERE page = ?1 ORDER BY changed_at DESC, rev DESC LIMIT ?2)", page, VERSIONS_KEPT);
   }
 
   private index(id: string) {
@@ -228,9 +420,23 @@ class Writer {
     this.sql.run("INSERT OR REPLACE INTO search (rowid, title, body) VALUES (?, ?, ?)", n!, fold(title as string), fold(text as string));
   }
 
-  private erase(table: Table, id: string) {
-    if (table === "pages") this.sql.run("DELETE FROM search WHERE rowid = (SELECT n FROM pages WHERE id = ?)", id);
+  /** `live`: silen sekmenin çöpte olmadığını bildiği sayfalar. */
+  erase(table: Table, id: string, live?: unknown[]) {
+    if (table === "pages") {
+      const page = live && this.sql.run("SELECT trashed_at FROM pages WHERE id = ?", id)[0];
+      if (page && page.trashed_at === null && !live.includes(id)) {
+        // Çöpteyken silinmek istendi ama başka yerde geri getirilmiş; yerinde kalır.
+        this.touched.pages.add(id);
+        this.adjusted = true;
+        return;
+      }
+      this.sql.run("DELETE FROM search WHERE rowid = (SELECT n FROM pages WHERE id = ?)", id);
+      this.touched.pages.delete(id);
+      this.touched.contents.delete(id);
+    }
+    if (table === "comments" || table === "settings") this.touched[table].delete(id);
     this.sql.run(`DELETE FROM ${table} WHERE id = ?`, id);
     this.sql.run("INSERT OR REPLACE INTO erased VALUES (?, ?, ?, ?, ?)", table, id, this.rev, this.time, this.device);
+    this.touched.erased.push([table, id]);
   }
 }

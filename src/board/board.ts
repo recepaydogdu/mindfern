@@ -100,6 +100,15 @@ export class Board {
     this.notify();
   }
 
+  /** Başka sekmede yazılan hâl. */
+  refresh(items: readonly Item[]) {
+    this.cancel();
+    this.before = [];
+    this.after = [];
+    this.lastKey = undefined;
+    this.put(items);
+  }
+
   undo() {
     this.travel(this.before, this.after);
   }
@@ -127,6 +136,9 @@ export class Boards extends Opened<Board> {
   }
   protected restore(board: Board, content: Json) {
     board.change(parse(content));
+  }
+  protected refreshed(board: Board, content: Json) {
+    board.refresh(parse(content));
   }
 }
 

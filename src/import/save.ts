@@ -3,6 +3,7 @@ import { swapIds } from "../templates/seed";
 import { backend, MAX_FILE_SIZE } from "../store/backend";
 import type { Json } from "../store/types";
 import type { Workspace } from "../store/workspace";
+import { abilities } from "../shell/abilities";
 import { DAILY_PARENT } from "../home/capture";
 import { bringProgress } from "../study/cards";
 import type { Haul, Skipped } from "./haul";
@@ -25,6 +26,11 @@ export async function saveHaul(haul: Haul, space: Workspace, commands: Commands,
   const failed = new Set<string>();
   let done = 0;
   for (const { id, name, path, read } of haul.files.values()) {
+    if (!abilities.files) {
+      haul.skip(path, "noFiles");
+      failed.add(id);
+      continue;
+    }
     try {
       const bytes = await read();
       if (bytes.length > MAX_FILE_SIZE) {

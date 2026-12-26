@@ -1,44 +1,148 @@
-import { type Cell, type Sql, Store, StoreError } from "./store";
+import type { Json } from "../../src/store/types";
+import type { Changes, Sent } from "../../src/store/sync";
+import { accountOf } from "./account";
+import { collect, restore } from "./backup";
+import { answerOf, sqlOf } from "./durable";
+import type { Env } from "./index";
+import * as find from "./search";
+import { FIRST, gone, sharedOf, withShared } from "./spaces";
+import { StoreError } from "./sql";
+import { named, Store } from "./store";
 
-/** Durable Object'in SQLite'ı; okunan ve yazılan satırları da sayar. */
-export function sqlOf({ storage }: DurableObjectState, count = { read: 0, written: 0 }): Sql {
-  return {
-    run(sql: string, ...values: Cell[]) {
-      const cursor = storage.sql.exec(sql, ...values);
-      const rows = cursor.toArray();
-      count.read += cursor.rowsRead;
-      count.written += cursor.rowsWritten;
-      return rows;
-    },
-    whole: (work) => storage.transactionSync(work),
-  };
-}
+/** Bundan büyük haber gönderilmez; sekme değişiklikleri kendisi ister. */
+const LONGEST_NEWS = 500_000;
 
-/** Bir kişinin defteri: kendi SQLite veritabanı olan Durable Object. */
+/** Bir çalışma alanının defteri: kendi SQLite veritabanı olan Durable Object. */
 export class Notebook {
   private store: Store | undefined;
 
-  constructor(private readonly state: DurableObjectState) {}
+  constructor(
+    private readonly state: DurableObjectState,
+    private readonly env: Env,
+  ) {
+    // Sekmenin "orada mısın" sorusu uyuyan nesneyi uyandırmadan yanıtlanır.
+    state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("?", "!"));
+  }
 
-  async fetch(request: Request): Promise<Response> {
-    try {
-      this.store ??= new Store(sqlOf(this.state));
-      const body = (await request.json()) as { id?: unknown; ops?: unknown } | null;
-      return Response.json(this.answer(new URL(request.url).pathname, body ?? {}) ?? null);
-    } catch (error) {
-      const known = error instanceof StoreError;
-      // Kayda not içeriği girmez: yalnız hatanın türü yazılır.
-      if (!known) console.error("defter hatası", (error as Error).name);
-      const kind = known ? error.kind : error instanceof SyntaxError ? "invalid" : "other";
-      return Response.json({ kind, message: known ? error.message : "" }, { status: known || kind === "invalid" ? 422 : 500 });
+  fetch(request: Request): Promise<Response> {
+    return answerOf(async () => {
+      const { pathname, searchParams } = new URL(request.url);
+      const [, side, work] = pathname.split("/");
+      const [owner, space] = [request.headers.get("x-owner")!, request.headers.get("x-space")!];
+      if (side === "inside") return this.inside(work!);
+      if (!this.store) {
+        const sql = sqlOf(this.state);
+        // Yalnız ilk alan kendiliğinden kurulur; öbürlerini hesap kurar. Silinen alanın yerine boşu açılmaz.
+        if (!(space === FIRST && work === "open") && !Store.exists(sql)) throw gone();
+        this.store = new Store(sql);
+      }
+      if (work === "live") return this.listen(searchParams.get("tab"));
+      const body = ((await request.json()) ?? {}) as Record<string, unknown>;
+      return this.answer(work!, body, owner, space);
+    });
+  }
+
+  /** Hesabın istediği işler; dışarıdan çağrılamaz. */
+  private async inside(work: string) {
+    if (work === "create") this.store = new Store(sqlOf(this.state));
+    else if (work === "wipe") {
+      this.store = undefined;
+      await this.state.storage.deleteAll();
+    }
+    if (work !== "create") this.tell({ gone: true });
+  }
+
+  private async answer(work: string, body: Record<string, unknown>, owner: string, space: string): Promise<unknown> {
+    const store = this.store!;
+    const { sql } = store;
+    const { id } = body;
+    switch (work) {
+      case "open":
+      case "look": {
+        const shared = body.shared as Record<string, Json> | null;
+        const { settings, ...rest } = store.snapshot();
+        // İlk açılışta ortak ayarlar bu alandan alınır.
+        if (!shared) await this.share(owner, sharedOf(settings));
+        return { ...rest, settings: shared ? withShared(settings, shared) : settings, space, ...(work === "look" && { tasks: find.openTasks(sql) }) };
+      }
+      case "apply": {
+        const via = body.via as string;
+        const sockets = this.state.getWebSockets().filter((socket) => !this.state.getTags(socket).includes(via));
+        const { answer, others } = store.receive(body as unknown as Sent, sockets.length > 0);
+        if (others) this.tell(others, sockets);
+        const shared = this.sharedIn(body as unknown as Sent, answer.results);
+        if (Object.keys(shared).length) await this.share(owner, shared);
+        return answer;
+      }
+      case "changes":
+        return store.changes(body.since);
+      case "content":
+        return store.contentAt(id);
+      case "search":
+        return find.search(sql, String(body.query ?? "").slice(0, 1000));
+      case "pageStart":
+        return find.pageStart(sql, named(id));
+      case "linksTo":
+        return find.linksTo(sql, named(id));
+      case "mentionsOf":
+        return find.mentionsOf(sql, named(id));
+      case "graph":
+        return find.graph(sql);
+      case "openTasks":
+        return find.openTasks(sql);
+      case "recentNotes":
+        return find.recentNotes(sql);
+      case "notes":
+        return store.ofPage("comments", id);
+      case "versions":
+        return store.ofPage("versions", id);
+      case "clean":
+        return store.clean();
+      case "backup":
+        return collect(store);
+      case "restore": {
+        const done = restore(store, body.backup);
+        this.tell({ rev: store.rev() });
+        return done;
+      }
+    }
+    throw new StoreError("missing", "böyle bir iş yok");
+  }
+
+  /** Yazılan ayarların bütün alanlarda aynı olanları. */
+  private sharedIn({ batches }: Sent, results: { problem?: unknown }[]): Record<string, Json> {
+    const written: Record<string, Json> = {};
+    batches.forEach(({ ops }, i) => {
+      if (results[i]!.problem) return;
+      for (const op of ops) if (op.op === "put" && op.table === "settings" && "value" in op.set) written[op.id] = op.set.value as Json;
+    });
+    return sharedOf(written);
+  }
+  private async share(owner: string, values: Record<string, Json>) {
+    await accountOf(this.env, owner).fetch(new Request("https://hesap/share", { method: "POST", headers: { "x-owner": owner }, body: JSON.stringify({ values }) }));
+  }
+
+  /** Açık sekme buradan haber alır. Haber beklerken nesne uyuyabilir. */
+  private listen(tab: string | null): Response {
+    const pair = new WebSocketPair();
+    this.state.acceptWebSocket(pair[1], [named(tab)]);
+    pair[1].send(JSON.stringify({ rev: this.store!.rev() }));
+    return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
+  }
+  private tell(news: Changes | { rev: number } | { gone: true }, sockets = this.state.getWebSockets()) {
+    let text = JSON.stringify(news);
+    if (text.length > LONGEST_NEWS && "rev" in news) text = JSON.stringify({ rev: news.rev });
+    for (const socket of sockets) {
+      try {
+        socket.send(text);
+      } catch {
+        // Kopmuş sekme yeniden bağlanınca aradakileri kendisi ister.
+      }
     }
   }
 
-  private answer(path: string, { id, ops }: { id?: unknown; ops?: unknown }) {
-    const store = this.store!;
-    if (path === "/api/open") return store.snapshot();
-    if (path === "/api/apply") return store.apply(ops);
-    if (path === "/api/content") return store.content(id);
-    throw new StoreError("missing", "böyle bir iş yok");
+  webSocketMessage() {}
+  webSocketClose(socket: WebSocket, code: number) {
+    socket.close(code === 1005 || code === 1006 ? 1000 : code);
   }
 }

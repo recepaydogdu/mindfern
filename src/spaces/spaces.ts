@@ -3,6 +3,8 @@ import { Commands } from "../commands";
 import { waitingTodos } from "../home/agenda";
 import type { Translate } from "../i18n";
 import { readAccess, writeAccess } from "../mcp/access";
+import { abilities } from "../shell/abilities";
+import { addressOf } from "../shell/address";
 import type { Mode } from "../theme/mode";
 import { backend } from "../store/backend";
 import type { Json, OpenTask, Space, SpaceList } from "../store/types";
@@ -101,6 +103,7 @@ export class Spaces {
 
   /** Bağlı uygulamalar bu alanı, açık olduğunda görebilir mi? Okunamayan alan için bilinmez. */
   isSeen(id: string, openNotes: Workspace): boolean | undefined {
+    if (!abilities.apps) return undefined;
     const notes = id === this.state.open ? openNotes : this.closed?.find((each) => each.id === id)?.notes;
     return notes && readAccess(notes).on;
   }
@@ -128,9 +131,10 @@ export interface Arrival {
   /** Gösterilecek kısa bildirim. */
   say?: string;
 }
-export function leaveFor(arrival: Arrival) {
+export function leaveFor(arrival: Arrival, space: string) {
   sessionStorage.setItem(ARRIVE, JSON.stringify(arrival));
-  location.reload();
+  if (abilities.address) location.assign(addressOf(space, arrival.page ?? null, true));
+  else location.reload();
 }
 /** Sayfa yüklenirken bir kez okunur. */
 export const arrival: Arrival | undefined = (() => {

@@ -1,0 +1,5404 @@
+{
+ "notes": [
+  {
+   "name": "yaz ve yeniden oku",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "title": "Ağaçlar",
+        "icon": {
+         "emoji": "🌳"
+        },
+        "pinned": true,
+        "position": "a1",
+        "created_at": 5
+       }
+      },
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ışık"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "ışık",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "settings",
+       "id": "mode",
+       "set": {
+        "value": "dark"
+       }
+      },
+      {
+       "op": "put",
+       "table": "settings",
+       "id": "nesne",
+       "set": {
+        "value": {
+         "b": [
+          1,
+          2.5,
+          null,
+          true
+         ],
+         "a": "ç"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "b",
+       "set": {
+        "parent": "a",
+        "kind": "database",
+        "trashed_at": 5,
+        "fields": [
+         {
+          "id": "f1",
+          "name": "Ad"
+         }
+        ],
+        "views": [],
+        "props": {
+         "f1": "x"
+        },
+        "locked": true,
+        "template": true,
+        "cover": {
+         "c": 1
+        },
+        "style": {
+         "wide": true
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ask": "content",
+     "with": "a"
+    },
+    {
+     "ask": "content",
+     "with": "yok"
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "yalnız verilen alan değişir",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "title": "Bir",
+        "icon": {
+         "name": "leaf"
+        },
+        "position": "a3"
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "title": "İki"
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "icon": null
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {}
+      }
+     ]
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "biri olmazsa hiçbiri yazılmaz",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "title": "var"
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "title": "yeni"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "b",
+       "set": {
+        "olmayan": 1
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "c",
+       "set": {}
+      },
+      {
+       "op": "content",
+       "id": "yok",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "yok-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "x"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "x",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "d",
+       "set": {
+        "title": 3
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "d",
+       "set": {
+        "pinned": 1
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "d",
+       "set": {
+        "edited_at": "x"
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "",
+       "set": {}
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "settings",
+       "id": "s",
+       "set": {
+        "value": null
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "e",
+       "set": {}
+      },
+      {
+       "op": "content",
+       "id": "e",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "e-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "x"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "x",
+       "links": [],
+       "tasks": [
+        {
+         "block": "1",
+         "text": "a",
+         "done": false
+        },
+        {
+         "block": "1",
+         "text": "b",
+         "done": false
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "n1",
+       "set": {
+        "text": "sayfasız"
+       }
+      }
+     ]
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "sayfa kendi içine taşınmaz",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {}
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "b",
+       "set": {
+        "parent": "a"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "c",
+       "set": {
+        "parent": "b"
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "parent": "c"
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "parent": "a"
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "c",
+       "set": {
+        "parent": null
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "b",
+       "set": {
+        "parent": "c"
+       }
+      }
+     ]
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "bağlantı ve işlerin son hâli kalır",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {}
+      },
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "x"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "x",
+       "links": [
+        "b",
+        "c",
+        "b"
+       ],
+       "tasks": [
+        {
+         "block": "1",
+         "text": "bir",
+         "done": false
+        },
+        {
+         "block": "2",
+         "text": "iki",
+         "done": false
+        },
+        {
+         "block": "3",
+         "text": "üç",
+         "done": false
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ask": "all"
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "y"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "y",
+       "links": [
+        "c",
+        "d"
+       ],
+       "tasks": [
+        {
+         "block": "2",
+         "text": "iki!",
+         "done": true
+        },
+        {
+         "block": "4",
+         "text": "dört",
+         "done": false
+        },
+        {
+         "block": "3",
+         "text": "üç",
+         "done": false
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "ask": "all"
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": ""
+           }
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "eski hâl en az on dakika arayla saklanır",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "title": "Ad"
+       }
+      },
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "bir"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "bir",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "ask": "versions",
+     "with": "a"
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "iki"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "iki",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "ask": "versions",
+     "with": "a"
+    },
+    {
+     "wait": 60000
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "üç"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "üç",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "ask": "versions",
+     "with": "a"
+    },
+    {
+     "wait": 600000
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "title": "Yeni ad"
+       }
+      },
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "dört"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "dört",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "ask": "versions",
+     "with": "a"
+    },
+    {
+     "wait": 1200000
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "dört"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "dört",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "ask": "versions",
+     "with": "a"
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "beş"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "beş",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "altı"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "altı",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "ask": "versions",
+     "with": "a"
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "boş sayfanın saklanacak hâli yok",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {}
+      },
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": []
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "dolu"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "dolu",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "yok"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "ask": "versions",
+     "with": "a"
+    }
+   ]
+  },
+  {
+   "name": "en çok kırk hâl kalır",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {}
+      },
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "0"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "0",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "1"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "1",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "2"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "2",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "3"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "3",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "4"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "4",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "5"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "5",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "6"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "6",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "7"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "7",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "8"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "8",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "9"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "9",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "10"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "10",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "11"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "11",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "12"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "12",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "13"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "13",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "14"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "14",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "15"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "15",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "16"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "16",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "17"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "17",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "18"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "18",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "19"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "19",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "20"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "20",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "21"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "21",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "22"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "22",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "23"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "23",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "24"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "24",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "25"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "25",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "26"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "26",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "27"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "27",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "28"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "28",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "29"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "29",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "30"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "30",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "31"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "31",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "32"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "32",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "33"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "33",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "34"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "34",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "35"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "35",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "36"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "36",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "37"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "37",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "38"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "38",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "39"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "39",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "40"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "40",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "41"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "41",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "42"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "42",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "43"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "43",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "44"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "44",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "keep",
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "45"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "45",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "ask": "versions",
+     "with": "a"
+    }
+   ]
+  },
+  {
+   "name": "silinenin izi kalır, kendisi kalmaz",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "title": "Elma"
+       }
+      },
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ağaç"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "ağaç",
+       "links": [
+        "b"
+       ],
+       "tasks": [
+        {
+         "block": "1",
+         "text": "sula",
+         "done": false
+        }
+       ]
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "b",
+       "set": {
+        "title": "b"
+       }
+      },
+      {
+       "op": "content",
+       "id": "b",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "b-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "elma"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "elma",
+       "links": [
+        "a"
+       ],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "n",
+       "set": {
+        "page": "a",
+        "text": "not",
+        "created_at": 3
+       }
+      },
+      {
+       "op": "keep",
+       "id": "a"
+      },
+      {
+       "op": "put",
+       "table": "settings",
+       "id": "x",
+       "set": {
+        "value": 1
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "erase",
+       "table": "pages",
+       "ids": [
+        "a",
+        "yok"
+       ]
+      },
+      {
+       "op": "erase",
+       "table": "settings",
+       "ids": [
+        "x"
+       ]
+      }
+     ]
+    },
+    {
+     "ask": "all"
+    },
+    {
+     "ask": "search",
+     "with": "elma"
+    },
+    {
+     "ask": "graph"
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "title": "Geri"
+       }
+      }
+     ]
+    },
+    {
+     "ask": "all"
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "m",
+       "set": {
+        "page": "b",
+        "text": "iki",
+        "created_at": 4
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "erase",
+       "table": "comments",
+       "ids": [
+        "m"
+       ]
+      }
+     ]
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "arama",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "exact",
+       "set": {
+        "title": "Işık"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "start",
+       "set": {
+        "title": "Işıklar"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "word",
+       "set": {
+        "title": "Gece ışığı"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "inside",
+       "set": {
+        "title": "Parışık"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "both",
+       "set": {
+        "title": "Bahçe ve ışık"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "body",
+       "set": {
+        "title": "Boş"
+       }
+      },
+      {
+       "op": "content",
+       "id": "body",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "body-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "giriş\nbahçede Işıklar yandı\nson satır\n"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "giriş\nbahçede Işıklar yandı\nson satır\n",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "gone",
+       "set": {
+        "title": "Işık çöpte",
+        "trashed_at": 1
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "shared",
+       "set": {
+        "kind": "synced"
+       }
+      },
+      {
+       "op": "content",
+       "id": "shared",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "shared-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ortak ışık yazısı"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "ortak ışık yazısı",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "host",
+       "set": {
+        "title": "Ev"
+       }
+      },
+      {
+       "op": "content",
+       "id": "host",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "host-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "kapı"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "kapı",
+       "links": [
+        "shared"
+       ],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "sample",
+       "set": {
+        "title": "Işık örneği",
+        "style": {
+         "sample": true
+        }
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tmpl",
+       "set": {
+        "title": "Işık şablonu",
+        "template": true
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "quote",
+       "set": {
+        "title": "\"tırnak\" AND ışık*"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "cafe",
+       "set": {
+        "title": "Café Noël ﬁn"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "emoji",
+       "set": {
+        "title": "🌳🌳 orman 🌳"
+       }
+      },
+      {
+       "op": "content",
+       "id": "emoji",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "emoji-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "👩‍👩‍👧 aile çççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççç hedef 🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "👩‍👩‍👧 aile çççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççç hedef 🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿🌿",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "crlf",
+       "set": {
+        "title": "Satır"
+       }
+      },
+      {
+       "op": "content",
+       "id": "crlf",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "crlf-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "bir\r\niki kuzu\r\n\r\nüç"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "bir\r\niki kuzu\r\n\r\nüç",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "long",
+       "set": {
+        "title": "Uzun"
+       }
+      },
+      {
+       "op": "content",
+       "id": "long",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "long-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "satır 0\nsatır 1\nsatır 2\nsatır 3\nsatır 4\nsatır 5\nsatır 6\nsatır 7\nsatır 8\nsatır 9\nsatır 10\nsatır 11\nsatır 12\nsatır 13\nsatır 14\nsatır 15\nsatır 16\nsatır 17\nsatır 18\nsatır 19\nsatır 20\nsatır 21\nsatır 22\nsatır 23\nsatır 24\nsatır 25\nsatır 26\nsatır 27\nsatır 28\nsatır 29\nsatır 30\nsatır 31\nsatır 32\nsatır 33\nsatır 34\nsatır 35\nsatır 36\nsatır 37\nsatır 38\nsatır 39\nköstebek\nson"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "satır 0\nsatır 1\nsatır 2\nsatır 3\nsatır 4\nsatır 5\nsatır 6\nsatır 7\nsatır 8\nsatır 9\nsatır 10\nsatır 11\nsatır 12\nsatır 13\nsatır 14\nsatır 15\nsatır 16\nsatır 17\nsatır 18\nsatır 19\nsatır 20\nsatır 21\nsatır 22\nsatır 23\nsatır 24\nsatır 25\nsatır 26\nsatır 27\nsatır 28\nsatır 29\nsatır 30\nsatır 31\nsatır 32\nsatır 33\nsatır 34\nsatır 35\nsatır 36\nsatır 37\nsatır 38\nsatır 39\nköstebek\nson",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "greek",
+       "set": {
+        "title": "ΟΔΟΣ Σίσυφος"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "exact",
+       "set": {
+        "edited_at": 100
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "start",
+       "set": {
+        "edited_at": 101
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "word",
+       "set": {
+        "edited_at": 102
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "inside",
+       "set": {
+        "edited_at": 103
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "both",
+       "set": {
+        "edited_at": 104
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "body",
+       "set": {
+        "edited_at": 105
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "gone",
+       "set": {
+        "edited_at": 106
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "shared",
+       "set": {
+        "edited_at": 107
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "host",
+       "set": {
+        "edited_at": 108
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "sample",
+       "set": {
+        "edited_at": 109
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tmpl",
+       "set": {
+        "edited_at": 110
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "quote",
+       "set": {
+        "edited_at": 111
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "cafe",
+       "set": {
+        "edited_at": 112
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "emoji",
+       "set": {
+        "edited_at": 113
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "crlf",
+       "set": {
+        "edited_at": 114
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "long",
+       "set": {
+        "edited_at": 115
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "greek",
+       "set": {
+        "edited_at": 116
+       }
+      }
+     ]
+    },
+    {
+     "ask": "search",
+     "with": "ışık"
+    },
+    {
+     "ask": "search",
+     "with": "IŞIK"
+    },
+    {
+     "ask": "search",
+     "with": "isik"
+    },
+    {
+     "ask": "search",
+     "with": "ışı"
+    },
+    {
+     "ask": "search",
+     "with": "ı"
+    },
+    {
+     "ask": "search",
+     "with": "ış bah"
+    },
+    {
+     "ask": "search",
+     "with": "bahçe ışık"
+    },
+    {
+     "ask": "search",
+     "with": "ışık bahçe"
+    },
+    {
+     "ask": "search",
+     "with": "işıklar"
+    },
+    {
+     "ask": "search",
+     "with": ""
+    },
+    {
+     "ask": "search",
+     "with": "   "
+    },
+    {
+     "ask": "search",
+     "with": "yoktur"
+    },
+    {
+     "ask": "search",
+     "with": "\"tırnak\""
+    },
+    {
+     "ask": "search",
+     "with": "tırnak\" OR"
+    },
+    {
+     "ask": "search",
+     "with": "ışık*"
+    },
+    {
+     "ask": "search",
+     "with": "AND"
+    },
+    {
+     "ask": "search",
+     "with": "cafe"
+    },
+    {
+     "ask": "search",
+     "with": "CAFÉ noel"
+    },
+    {
+     "ask": "search",
+     "with": "fin"
+    },
+    {
+     "ask": "search",
+     "with": "🌳"
+    },
+    {
+     "ask": "search",
+     "with": "🌳🌳"
+    },
+    {
+     "ask": "search",
+     "with": "orman"
+    },
+    {
+     "ask": "search",
+     "with": "hedef"
+    },
+    {
+     "ask": "search",
+     "with": "aile hedef"
+    },
+    {
+     "ask": "search",
+     "with": "kuzu"
+    },
+    {
+     "ask": "search",
+     "with": "köstebek"
+    },
+    {
+     "ask": "search",
+     "with": "satır 1"
+    },
+    {
+     "ask": "search",
+     "with": "son satir"
+    },
+    {
+     "ask": "search",
+     "with": "kapı"
+    },
+    {
+     "ask": "search",
+     "with": "ortak"
+    },
+    {
+     "ask": "search",
+     "with": "οδοσ"
+    },
+    {
+     "ask": "search",
+     "with": "σισυφοσ"
+    },
+    {
+     "ask": "search",
+     "with": "a"
+    },
+    {
+     "ask": "search",
+     "with": "ab"
+    },
+    {
+     "ask": "search",
+     "with": "ç"
+    },
+    {
+     "ask": "search",
+     "with": "g ı ş"
+    },
+    {
+     "ask": "search",
+     "with": "ev"
+    },
+    {
+     "ask": "search",
+     "with": " ışık gece"
+    },
+    {
+     "ask": "search",
+     "with": "satır\tson"
+    },
+    {
+     "ask": "pageStart",
+     "with": "body"
+    },
+    {
+     "ask": "pageStart",
+     "with": "long"
+    },
+    {
+     "ask": "pageStart",
+     "with": "emoji"
+    },
+    {
+     "ask": "pageStart",
+     "with": "crlf"
+    },
+    {
+     "ask": "pageStart",
+     "with": "exact"
+    },
+    {
+     "ask": "pageStart",
+     "with": "yok"
+    },
+    {
+     "ask": "pageStart",
+     "with": "host"
+    }
+   ]
+  },
+  {
+   "name": "bağlantılar, anılanlar ve harita",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "elma",
+       "set": {
+        "title": "Işıklı Elma"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "linked",
+       "set": {
+        "title": "Bağlı"
+       }
+      },
+      {
+       "op": "content",
+       "id": "linked",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "linked-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ışıklı elma burada"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "ışıklı elma burada",
+       "links": [
+        "elma"
+       ],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "named",
+       "set": {
+        "title": "Anan"
+       }
+      },
+      {
+       "op": "content",
+       "id": "named",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "named-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ilk satır\nDün IŞIKLI ELMA'yı gördüm"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "ilk satır\nDün IŞIKLI ELMA'yı gördüm",
+       "links": [
+        "linked",
+        "named"
+       ],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "longer",
+       "set": {
+        "title": "Uzun"
+       }
+      },
+      {
+       "op": "content",
+       "id": "longer",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "longer-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ışıklı elmalar"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "ışıklı elmalar",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "twice",
+       "set": {
+        "title": "İki"
+       }
+      },
+      {
+       "op": "content",
+       "id": "twice",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "twice-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "xışıklı elma yok\nşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş (ışıklı elma) zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "xışıklı elma yok\nşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş (ışıklı elma) zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "shared",
+       "set": {
+        "kind": "synced"
+       }
+      },
+      {
+       "op": "content",
+       "id": "shared",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "shared-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ışıklı elma ortak"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "ışıklı elma ortak",
+       "links": [
+        "linked"
+       ],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "host",
+       "set": {
+        "title": "Ev"
+       }
+      },
+      {
+       "op": "content",
+       "id": "host",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "host-1",
+          "type": "text",
+          "content": [
+           {
+            "text": ""
+           }
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [
+        "shared"
+       ],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "gone",
+       "set": {
+        "title": "Giden"
+       }
+      },
+      {
+       "op": "content",
+       "id": "gone",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "gone-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ışıklı elma"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "ışıklı elma",
+       "links": [
+        "elma"
+       ],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "gone",
+       "set": {
+        "trashed_at": 1
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "short",
+       "set": {
+        "title": "ab"
+       }
+      },
+      {
+       "op": "content",
+       "id": "short",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "short-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ab ab"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "ab ab",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "t",
+       "set": {
+        "title": "Şablon",
+        "template": true
+       }
+      },
+      {
+       "op": "content",
+       "id": "t",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "t-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ışıklı elma"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "ışıklı elma",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "s",
+       "set": {
+        "title": "Örnek",
+        "style": {
+         "sample": true
+        }
+       }
+      },
+      {
+       "op": "content",
+       "id": "s",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "s-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ışıklı elma"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "ışıklı elma",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "q",
+       "set": {
+        "title": " \"a\" b* "
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "qq",
+       "set": {
+        "title": "Q"
+       }
+      },
+      {
+       "op": "content",
+       "id": "qq",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "qq-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "işte \"a\" b* burada"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "işte \"a\" b* burada",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "elma",
+       "set": {
+        "edited_at": 1
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "linked",
+       "set": {
+        "edited_at": 2
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "named",
+       "set": {
+        "edited_at": 3
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "longer",
+       "set": {
+        "edited_at": 4
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "twice",
+       "set": {
+        "edited_at": 5
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "shared",
+       "set": {
+        "edited_at": 6
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "host",
+       "set": {
+        "edited_at": 7
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "gone",
+       "set": {
+        "edited_at": 8
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "short",
+       "set": {
+        "edited_at": 9
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "t",
+       "set": {
+        "edited_at": 10
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "s",
+       "set": {
+        "edited_at": 11
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "q",
+       "set": {
+        "edited_at": 12
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "qq",
+       "set": {
+        "edited_at": 13
+       }
+      }
+     ]
+    },
+    {
+     "ask": "linksTo",
+     "with": "elma"
+    },
+    {
+     "ask": "linksTo",
+     "with": "linked"
+    },
+    {
+     "ask": "linksTo",
+     "with": "shared"
+    },
+    {
+     "ask": "linksTo",
+     "with": "short"
+    },
+    {
+     "ask": "linksTo",
+     "with": "q"
+    },
+    {
+     "ask": "linksTo",
+     "with": "yok"
+    },
+    {
+     "ask": "mentionsOf",
+     "with": "elma"
+    },
+    {
+     "ask": "mentionsOf",
+     "with": "linked"
+    },
+    {
+     "ask": "mentionsOf",
+     "with": "shared"
+    },
+    {
+     "ask": "mentionsOf",
+     "with": "short"
+    },
+    {
+     "ask": "mentionsOf",
+     "with": "q"
+    },
+    {
+     "ask": "mentionsOf",
+     "with": "yok"
+    },
+    {
+     "ask": "graph"
+    }
+   ]
+  },
+  {
+   "name": "yapılacaklar ve son notlar",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "old",
+       "set": {
+        "title": "old"
+       }
+      },
+      {
+       "op": "content",
+       "id": "old",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "z"
+         },
+         {
+          "id": "a"
+         },
+         {
+          "id": "b"
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": [
+        {
+         "block": "z",
+         "text": "önce",
+         "done": false
+        },
+        {
+         "block": "a",
+         "text": "sonra",
+         "done": false
+        },
+        {
+         "block": "b",
+         "text": "bitti",
+         "done": true
+        }
+       ]
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "shared",
+       "set": {
+        "kind": "synced"
+       }
+      },
+      {
+       "op": "content",
+       "id": "shared",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "s"
+         },
+         {
+          "id": "t"
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": [
+        {
+         "block": "s",
+         "text": "ortak",
+         "done": false
+        },
+        {
+         "block": "t",
+         "text": " ",
+         "done": false
+        }
+       ]
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "host",
+       "set": {
+        "title": "host"
+       }
+      },
+      {
+       "op": "content",
+       "id": "host",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "host-1",
+          "type": "text",
+          "content": [
+           {
+            "text": ""
+           }
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [
+        "shared"
+       ],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "gone",
+       "set": {
+        "title": "gone"
+       }
+      },
+      {
+       "op": "content",
+       "id": "gone",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "gone-1",
+          "type": "text",
+          "content": [
+           {
+            "text": ""
+           }
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": [
+        {
+         "block": "g",
+         "text": "çöpte",
+         "done": false
+        }
+       ]
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "gone",
+       "set": {
+        "trashed_at": 1
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tm",
+       "set": {
+        "title": "tm",
+        "template": true
+       }
+      },
+      {
+       "op": "content",
+       "id": "tm",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "tm-1",
+          "type": "text",
+          "content": [
+           {
+            "text": ""
+           }
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": [
+        {
+         "block": "m",
+         "text": "şablon",
+         "done": false
+        }
+       ]
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "old",
+       "set": {
+        "edited_at": 1
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "shared",
+       "set": {
+        "edited_at": 3
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "host",
+       "set": {
+        "edited_at": 5
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "gone",
+       "set": {
+        "edited_at": 9
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tm",
+       "set": {
+        "edited_at": 10
+       }
+      },
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "n1",
+       "set": {
+        "page": "old",
+        "text": "ilk",
+        "created_at": 1
+       }
+      },
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "n2",
+       "set": {
+        "page": "old",
+        "text": "ikinci",
+        "created_at": 2,
+        "anchor": {
+         "block": "z",
+         "quote": "ö"
+        }
+       }
+      },
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "n3",
+       "set": {
+        "page": "old",
+        "text": "yanıt",
+        "parent": "n1",
+        "created_at": 3
+       }
+      },
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "n4",
+       "set": {
+        "page": "old",
+        "text": "çözüldü",
+        "created_at": 4,
+        "resolved_at": 5
+       }
+      },
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "n5",
+       "set": {
+        "page": "gone",
+        "text": "çöpte",
+        "created_at": 6
+       }
+      },
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "m0",
+       "set": {
+        "page": "host",
+        "text": "m0",
+        "created_at": 10
+       }
+      },
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "m1",
+       "set": {
+        "page": "host",
+        "text": "m1",
+        "created_at": 11
+       }
+      },
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "m2",
+       "set": {
+        "page": "host",
+        "text": "m2",
+        "created_at": 12
+       }
+      },
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "m3",
+       "set": {
+        "page": "host",
+        "text": "m3",
+        "created_at": 13
+       }
+      },
+      {
+       "op": "put",
+       "table": "comments",
+       "id": "m4",
+       "set": {
+        "page": "host",
+        "text": "m4",
+        "created_at": 14
+       }
+      }
+     ]
+    },
+    {
+     "ask": "openTasks"
+    },
+    {
+     "ask": "recentNotes"
+    },
+    {
+     "ask": "notes",
+     "with": "old"
+    },
+    {
+     "apply": [
+      {
+       "op": "erase",
+       "table": "comments",
+       "ids": [
+        "m4",
+        "m3"
+       ]
+      }
+     ]
+    },
+    {
+     "ask": "recentNotes"
+    }
+   ]
+  },
+  {
+   "name": "yedekten dönüş bugünkü notları ezmez",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {
+        "title": "Yeni ad",
+        "edited_at": 50
+       }
+      },
+      {
+       "op": "content",
+       "id": "a",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "a-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "bugün yazılan"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "bugün yazılan",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "c",
+       "set": {
+        "title": "Çöpte",
+        "trashed_at": 7
+       }
+      },
+      {
+       "op": "content",
+       "id": "c",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "c-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "çöp"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "çöp",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "e2",
+       "set": {
+        "title": "x"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "same",
+       "set": {
+        "title": "same"
+       }
+      },
+      {
+       "op": "content",
+       "id": "same",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "same-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "aynı"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "aynı",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "settings",
+       "id": "mode",
+       "set": {
+        "value": "light"
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "d",
+       "set": {
+        "title": "d"
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "e",
+       "set": {
+        "title": "e",
+        "trashed_at": 3
+       }
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "d",
+       "set": {
+        "parent": "e"
+       }
+      }
+     ]
+    },
+    {
+     "restore": {
+      "app": "mindfern",
+      "v": 1,
+      "created_at": 9,
+      "pages": [
+       {
+        "id": "a",
+        "kind": "page",
+        "title": "Eski ad",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "b",
+        "kind": "page",
+        "title": "Alt",
+        "icon": null,
+        "cover": null,
+        "parent": "a",
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "c",
+        "kind": "page",
+        "title": "Çöpten",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "s",
+        "kind": "synced",
+        "title": "s",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "e",
+        "kind": "page",
+        "title": "Üstü altına taşınmış",
+        "icon": null,
+        "cover": null,
+        "parent": "d",
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "same",
+        "kind": "page",
+        "title": "same",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "z",
+        "kind": "page",
+        "title": "z",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": 4
+       }
+      ],
+      "contents": [
+       {
+        "page": "a",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "a-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "eski yazı"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "eski yazı",
+        "links": [],
+        "tasks": []
+       },
+       {
+        "page": "b",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "b-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "alt yazı"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "alt yazı",
+        "links": [
+         "a"
+        ],
+        "tasks": [
+         {
+          "block": "1",
+          "text": "yap",
+          "done": false
+         }
+        ]
+       },
+       {
+        "page": "c",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "c-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "çöp"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "çöp",
+        "links": [],
+        "tasks": []
+       },
+       {
+        "page": "s",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "s-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "ortak"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "ortak",
+        "links": [],
+        "tasks": []
+       },
+       {
+        "page": "same",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "same-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "aynı"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "aynı",
+        "links": [],
+        "tasks": []
+       }
+      ],
+      "comments": [
+       {
+        "id": "n1",
+        "page": "b",
+        "parent": null,
+        "anchor": null,
+        "text": "not",
+        "created_at": 3,
+        "resolved_at": null
+       },
+       {
+        "id": "n2",
+        "page": "a",
+        "parent": null,
+        "anchor": null,
+        "text": "var olan sayfanın",
+        "created_at": 3,
+        "resolved_at": null
+       }
+      ],
+      "versions": [
+       {
+        "id": "v1",
+        "page": "b",
+        "title": "Daha eski",
+        "content": [
+         1
+        ],
+        "created_at": 1
+       },
+       {
+        "id": "v2",
+        "page": "a",
+        "title": "x",
+        "content": [
+         2
+        ],
+        "created_at": 1
+       }
+      ],
+      "chats": [
+       {
+        "id": "k",
+        "title": "sohbet",
+        "page": null,
+        "messages": [],
+        "created_at": 1,
+        "edited_at": 1
+       }
+      ],
+      "settings": {
+       "mode": "dark",
+       "x": 1
+      },
+      "files": [
+       {
+        "id": "0000000000000000000000000000000000000000000000000000000000000000",
+        "name": "r.png",
+        "mime": "image/png",
+        "size": 3
+       }
+      ]
+     }
+    },
+    {
+     "ask": "versions",
+     "with": "a"
+    },
+    {
+     "ask": "all"
+    },
+    {
+     "ask": "search",
+     "with": "alt"
+    },
+    {
+     "ask": "openTasks"
+    },
+    {
+     "restore": {
+      "app": "mindfern",
+      "v": 1,
+      "created_at": 9,
+      "pages": [
+       {
+        "id": "a",
+        "kind": "page",
+        "title": "Eski ad",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "b",
+        "kind": "page",
+        "title": "Alt",
+        "icon": null,
+        "cover": null,
+        "parent": "a",
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "c",
+        "kind": "page",
+        "title": "Çöpten",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "s",
+        "kind": "synced",
+        "title": "s",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "e",
+        "kind": "page",
+        "title": "Üstü altına taşınmış",
+        "icon": null,
+        "cover": null,
+        "parent": "d",
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "same",
+        "kind": "page",
+        "title": "same",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "z",
+        "kind": "page",
+        "title": "z",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": 4
+       }
+      ],
+      "contents": [
+       {
+        "page": "a",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "a-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "eski yazı"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "eski yazı",
+        "links": [],
+        "tasks": []
+       },
+       {
+        "page": "b",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "b-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "alt yazı"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "alt yazı",
+        "links": [
+         "a"
+        ],
+        "tasks": [
+         {
+          "block": "1",
+          "text": "yap",
+          "done": false
+         }
+        ]
+       },
+       {
+        "page": "c",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "c-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "çöp"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "çöp",
+        "links": [],
+        "tasks": []
+       },
+       {
+        "page": "s",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "s-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "ortak"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "ortak",
+        "links": [],
+        "tasks": []
+       },
+       {
+        "page": "same",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "same-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "aynı"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "aynı",
+        "links": [],
+        "tasks": []
+       }
+      ],
+      "comments": [
+       {
+        "id": "n1",
+        "page": "b",
+        "parent": null,
+        "anchor": null,
+        "text": "not",
+        "created_at": 3,
+        "resolved_at": null
+       },
+       {
+        "id": "n2",
+        "page": "a",
+        "parent": null,
+        "anchor": null,
+        "text": "var olan sayfanın",
+        "created_at": 3,
+        "resolved_at": null
+       }
+      ],
+      "versions": [
+       {
+        "id": "v1",
+        "page": "b",
+        "title": "Daha eski",
+        "content": [
+         1
+        ],
+        "created_at": 1
+       },
+       {
+        "id": "v2",
+        "page": "a",
+        "title": "x",
+        "content": [
+         2
+        ],
+        "created_at": 1
+       }
+      ],
+      "chats": [
+       {
+        "id": "k",
+        "title": "sohbet",
+        "page": null,
+        "messages": [],
+        "created_at": 1,
+        "edited_at": 1
+       }
+      ],
+      "settings": {
+       "mode": "dark",
+       "x": 1
+      },
+      "files": [
+       {
+        "id": "0000000000000000000000000000000000000000000000000000000000000000",
+        "name": "r.png",
+        "mime": "image/png",
+        "size": 3
+       }
+      ]
+     }
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "yedek boş deftere bütünüyle döner",
+   "steps": [
+    {
+     "restore": {
+      "app": "mindfern",
+      "v": 1,
+      "created_at": 9,
+      "pages": [
+       {
+        "id": "a",
+        "kind": "page",
+        "title": "Eski ad",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "b",
+        "kind": "page",
+        "title": "Alt",
+        "icon": null,
+        "cover": null,
+        "parent": "a",
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "c",
+        "kind": "page",
+        "title": "Çöpten",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "s",
+        "kind": "synced",
+        "title": "s",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "e",
+        "kind": "page",
+        "title": "Üstü altına taşınmış",
+        "icon": null,
+        "cover": null,
+        "parent": "d",
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "same",
+        "kind": "page",
+        "title": "same",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": null
+       },
+       {
+        "id": "z",
+        "kind": "page",
+        "title": "z",
+        "icon": null,
+        "cover": null,
+        "parent": null,
+        "position": "a0",
+        "props": null,
+        "fields": null,
+        "views": null,
+        "style": null,
+        "pinned": false,
+        "locked": false,
+        "template": false,
+        "created_at": 1,
+        "edited_at": 2,
+        "trashed_at": 4
+       }
+      ],
+      "contents": [
+       {
+        "page": "a",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "a-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "eski yazı"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "eski yazı",
+        "links": [],
+        "tasks": []
+       },
+       {
+        "page": "b",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "b-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "alt yazı"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "alt yazı",
+        "links": [
+         "a"
+        ],
+        "tasks": [
+         {
+          "block": "1",
+          "text": "yap",
+          "done": false
+         }
+        ]
+       },
+       {
+        "page": "c",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "c-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "çöp"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "çöp",
+        "links": [],
+        "tasks": []
+       },
+       {
+        "page": "s",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "s-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "ortak"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "ortak",
+        "links": [],
+        "tasks": []
+       },
+       {
+        "page": "same",
+        "content": {
+         "v": 1,
+         "blocks": [
+          {
+           "id": "same-1",
+           "type": "text",
+           "content": [
+            {
+             "text": "aynı"
+            }
+           ]
+          }
+         ]
+        },
+        "text": "aynı",
+        "links": [],
+        "tasks": []
+       }
+      ],
+      "comments": [
+       {
+        "id": "n1",
+        "page": "b",
+        "parent": null,
+        "anchor": null,
+        "text": "not",
+        "created_at": 3,
+        "resolved_at": null
+       },
+       {
+        "id": "n2",
+        "page": "a",
+        "parent": null,
+        "anchor": null,
+        "text": "var olan sayfanın",
+        "created_at": 3,
+        "resolved_at": null
+       }
+      ],
+      "versions": [
+       {
+        "id": "v1",
+        "page": "b",
+        "title": "Daha eski",
+        "content": [
+         1
+        ],
+        "created_at": 1
+       },
+       {
+        "id": "v2",
+        "page": "a",
+        "title": "x",
+        "content": [
+         2
+        ],
+        "created_at": 1
+       }
+      ],
+      "chats": [
+       {
+        "id": "k",
+        "title": "sohbet",
+        "page": null,
+        "messages": [],
+        "created_at": 1,
+        "edited_at": 1
+       }
+      ],
+      "settings": {
+       "mode": "dark",
+       "x": 1
+      },
+      "files": [
+       {
+        "id": "0000000000000000000000000000000000000000000000000000000000000000",
+        "name": "r.png",
+        "mime": "image/png",
+        "size": 3
+       }
+      ]
+     }
+    },
+    {
+     "ask": "all"
+    },
+    {
+     "backup": true
+    }
+   ]
+  },
+  {
+   "name": "yedek olmayan dosya",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "a",
+       "set": {}
+      }
+     ]
+    },
+    {
+     "restore": {
+      "app": "baska"
+     }
+    },
+    {
+     "restore": {
+      "app": "mindfern",
+      "v": 9,
+      "created_at": 1,
+      "pages": [],
+      "contents": []
+     }
+    },
+    {
+     "restore": []
+    },
+    {
+     "restore": {
+      "app": "mindfern",
+      "v": 1,
+      "created_at": 1,
+      "pages": [
+       {
+        "title": "kimliksiz"
+       }
+      ],
+      "contents": []
+     }
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  }
+ ],
+ "spaces": [
+  [
+   "add",
+   "is",
+   "İş",
+   {
+    "name": "briefcase"
+   }
+  ],
+  [
+   "add",
+   "is",
+   "Yine",
+   null
+  ],
+  [
+   "add",
+   "Büyük",
+   "x",
+   null
+  ],
+  [
+   "add",
+   "x",
+   "  ",
+   null
+  ],
+  [
+   "add",
+   "x",
+   "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+   null
+  ],
+  [
+   "add",
+   "okul",
+   "  Okul ",
+   null
+  ],
+  [
+   "change",
+   "is",
+   "İşler",
+   null
+  ],
+  [
+   "change",
+   "is",
+   null,
+   {
+    "name": "leaf"
+   }
+  ],
+  [
+   "change",
+   "ilk",
+   "Ev",
+   null
+  ],
+  [
+   "change",
+   "yok",
+   "a",
+   null
+  ],
+  [
+   "delete",
+   "ilk"
+  ],
+  [
+   "open",
+   "yok"
+  ],
+  [
+   "open",
+   "okul"
+  ],
+  [
+   "delete",
+   "okul"
+  ],
+  [
+   "delete",
+   "is"
+  ],
+  [
+   "add",
+   "is",
+   "tekrar",
+   null
+  ],
+  [
+   "delete",
+   "ilk"
+  ],
+  [
+   "delete",
+   "okul"
+  ],
+  [
+   "erase",
+   "yok"
+  ],
+  [
+   "erase",
+   "okul"
+  ],
+  [
+   "restore",
+   "ilk"
+  ],
+  [
+   "restore",
+   "is"
+  ],
+  [
+   "restore",
+   "is"
+  ],
+  [
+   "open",
+   "is"
+  ],
+  [
+   "delete",
+   "ilk"
+  ],
+  [
+   "erase",
+   "ilk"
+  ]
+ ],
+ "shared": [
+  "language",
+  "mode",
+  "zoom",
+  "recent",
+  "activity",
+  "tabs",
+  "expanded",
+  "profile",
+  "welcomed",
+  "sidebar",
+  "dailyParent",
+  "homes",
+  "sideWidth",
+  "x"
+ ]
+}

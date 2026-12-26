@@ -4,7 +4,7 @@ import { abilities } from "./abilities";
 const PARTS = ["today", "assistant", "map", "templates", "pinned", "create", "trash"] as const;
 export type SidebarPart = (typeof PARTS)[number];
 /** Kenar çubuğunda gizlenebilen bölümler; bu sürümde olmayanlar hep gizlidir. */
-export const SIDEBAR_PARTS = PARTS.filter((part) => (part === "assistant" ? abilities.assistant : part !== "map" || abilities.links));
+export const SIDEBAR_PARTS = PARTS.filter((part) => part !== "assistant" || abilities.assistant);
 
 /** Sayfalar iç içe ağaç ya da son düzenlenen üstte olan düz bir liste olarak durur. */
 export const SIDEBAR_VIEWS = ["tree", "list"] as const;

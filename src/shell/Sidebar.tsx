@@ -12,7 +12,6 @@ import type { Profile } from "../settings/profile";
 import { NoteList } from "./NoteList";
 import type { Language } from "../i18n";
 import type { SidebarPart, SidebarView } from "./sidebarParts";
-import { abilities } from "./abilities";
 
 interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" | "drag" | "setDrag"> {
   /** Açık alan ve alanlar menüsü. */
@@ -78,18 +77,16 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
           Mindfern
         </div>
       )}
-      {abilities.search && (
-        <div className="sidebar-find">
-          <button type="button" className="sidebar-search" onClick={onSearch}>
-            <MagnifyingGlass aria-hidden />
-            <span>{t("action.search")}</span>
-            {searchKeys && <span aria-hidden>{searchKeys}</span>}
-          </button>
-          <button type="button" className="sidebar-new" aria-label={t("action.newPage")} title={newHint} onClick={onNew}>
-            <NotePencil aria-hidden />
-          </button>
-        </div>
-      )}
+      <div className="sidebar-find">
+        <button type="button" className="sidebar-search" onClick={onSearch}>
+          <MagnifyingGlass aria-hidden />
+          <span>{t("action.search")}</span>
+          {searchKeys && <span aria-hidden>{searchKeys}</span>}
+        </button>
+        <button type="button" className="sidebar-new" aria-label={t("action.newPage")} title={newHint} onClick={onNew}>
+          <NotePencil aria-hidden />
+        </button>
+      </div>
       <div className="sidebar-scroll" data-scroll>
         <button type="button" className="row icon-row" aria-current={homeOpen ? "page" : undefined} onClick={onHome}>
           <House aria-hidden />

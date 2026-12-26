@@ -1,0 +1,364 @@
+// @vitest-environment node
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Store } from "../server/src/store";
+import { merge } from "../src/store/merge";
+import { Outbox, SENDING, type Shelf } from "../src/store/outbox";
+import type { Changes, Parcel } from "../src/store/sync";
+import type { Json, Op } from "../src/store/types";
+import { Workspace } from "../src/store/workspace";
+import { sqlOf } from "./sqlite";
+
+/* İki sekme, gerçek sunucu deposuna karşı: yazılan hiçbir şey kaybolmamalı. */
+
+const written = (text: string): Json => ({ v: 1, blocks: [{ id: "b1", type: "text", content: [{ text }] }] });
+const wordsOf = (content: Json) => (content as { blocks: { content: { text: string }[] }[] } | null)?.blocks.map(({ content }) => content[0]!.text).join("|");
+
+/** Sunucu ve tarayıcının saklama yeri; sekmeler bunları paylaşır. */
+class World {
+  readonly store = new Store(sqlOf(new DatabaseSync(":memory:")));
+  readonly shelf = new Map<string, Parcel>();
+  readonly alive = new Set<string>();
+  readonly tabs = new Map<string, Outbox>();
+  online = true;
+  /** Yazar ama yanıtı yolda kaybolur. */
+  deaf = false;
+  requests = 0;
+
+  async tab(name: string) {
+    const { store, shelf, alive, tabs } = this;
+    const reach = () => {
+      this.requests++;
+      if (!this.online) throw new TypeError("bağlantı yok");
+    };
+    const said: [string, string[]][] = [];
+    const seen: Record<string, Json> = {};
+    const shelfOf: Shelf = {
+      put: async (parcels) => parcels.forEach((parcel) => shelf.set(parcel.id, structuredClone(parcel))),
+      putNow: (parcels) => (parcels.forEach((parcel) => shelf.set(parcel.id, structuredClone(parcel))), true),
+      drop: (ids) => ids.forEach((id) => shelf.delete(id)),
+      left: async () => [...shelf.values()].filter(({ tab }) => !alive.has(tab)).sort((a, b) => a.at - b.at),
+    };
+    const outbox: Outbox = new Outbox(
+      name,
+      {
+        send: async (_, body) => {
+          reach();
+          const { answer, others } = structuredClone(store.receive(structuredClone(body), true));
+          if (others) for (const [other, box] of tabs) if (other !== name) box.hear(others as Changes);
+          if (this.deaf) throw new TypeError("yanıt gelmedi");
+          return answer;
+        },
+        changes: async (_, since) => (reach(), structuredClone(store.changes(since))),
+        content: async (_, id) => (reach(), structuredClone(store.contentAt(id))),
+      },
+      shelfOf,
+    );
+    alive.add(name);
+    await outbox.sweep().catch(() => {});
+    outbox.start({ ...structuredClone(store.snapshot()), space: "ilk" });
+    tabs.set(name, outbox);
+    const space = new Workspace(structuredClone(store.snapshot()), {
+      apply: async (ops: Op[]) => outbox.add(ops),
+      content: async (id) => {
+        const { content, rev } = structuredClone(store.contentAt(id));
+        outbox.readContent(id, rev);
+        return content;
+      },
+    });
+    outbox.follow({
+      drain: () => space.saver.flush(),
+      take: (news) => {
+        space.take(news);
+        for (const id of news.contents)
+          void outbox.fresh(id).then((found) => {
+            if (!found) return;
+            space.adopt(id, found.content);
+            seen[id] = found.content;
+          });
+      },
+      tell: (what, pages) => void said.push([what, pages]),
+    });
+    return {
+      outbox,
+      space,
+      said,
+      seen,
+      /** Editörde yazılmış gibi. */
+      write: async (id: string, text: string) => {
+        await space.content(id);
+        space.putContent(id, written(text));
+        await space.saver.flush();
+      },
+      send: async () => (await space.saver.flush(), outbox.send()),
+      /** Sekme bir anda kapanır; tarayıcıda saklananlar kalır. */
+      kill: () => {
+        alive.delete(name);
+        tabs.delete(name);
+      },
+    };
+  }
+  text = (id: string) => wordsOf(this.store.content(id));
+  history = (id: string) => this.store.ofPage("versions", id).map(({ content }) => wordsOf(content!));
+}
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+let world: World;
+beforeEach(() => {
+  vi.useFakeTimers();
+  world = new World();
+  world.store.apply([
+    { op: "put", table: "pages", id: "a", set: { title: "Sayfa", position: "a0" } },
+    { op: "content", id: "a", content: written("ilk"), text: "ilk", links: [], tasks: [] },
+  ]);
+});
+afterEach(() => vi.useRealTimers());
+
+describe("aynı sayfa iki sekmede", () => {
+  it("birinde yazılan öbüründe kendiliğinden görünür, geçmişe gereksiz kopya girmez", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    await two.space.content("a");
+    await one.write("a", "ilk ve sonrası");
+    one.space.putPages([{ id: "a", set: { title: "Yeni ad" } }]);
+    await one.send();
+    await settle();
+    expect([wordsOf(await two.space.content("a")), wordsOf(two.seen.a!), two.space.page("a")!.title]).toEqual(["ilk ve sonrası", "ilk ve sonrası", "Yeni ad"]);
+    // Öbür sekme görüp üstüne yazınca çakışma değildir.
+    await two.write("a", "ilk ve sonrası, devamı");
+    await two.send();
+    await settle();
+    expect([one.said, two.said, world.text("a"), wordsOf(await one.space.content("a"))]).toEqual([[], [], "ilk ve sonrası, devamı", "ilk ve sonrası, devamı"]);
+  });
+
+  it("ikisi birden yazarsa son yazan kalır, öbürünün yazısı geçmişe girer ve ikisine de söylenir", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    await one.write("a", "birinin yazısı");
+    await two.write("a", "ikincinin yazısı");
+    await one.send();
+    await settle();
+    // Bekleyen yazısı olan sekmenin ekranı ezilmez.
+    expect(wordsOf(await two.space.content("a"))).toBe("ikincinin yazısı");
+    await two.send();
+    await settle();
+    expect(world.text("a")).toBe("ikincinin yazısı");
+    expect(world.history("a")).toContain("birinin yazısı");
+    expect([one.said, two.said]).toEqual([[["clash", ["a"]]], [["clash", ["a"]]]]);
+    expect(wordsOf(await one.space.content("a"))).toBe("ikincinin yazısı");
+  });
+
+  it("sürekli aynı anda yazarken üstüne yazılan her hâl geçmişe girer", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    for (let i = 0; i < 6; i++) {
+      await one.write("a", `bir ${i}`);
+      await two.write("a", `iki ${i}`);
+      await one.send();
+      await two.send();
+      await settle();
+    }
+    expect(world.history("a")).toEqual(expect.arrayContaining(Array.from({ length: 6 }, (_, i) => `bir ${i}`)));
+    expect([one.said.length, two.said.length]).toEqual([6, 6]);
+  });
+
+  it("satırın ayrı alanları birleşir; aynı alana yazılanın eskisi geçmişte durur", async () => {
+    world.store.apply([
+      { op: "put", table: "pages", id: "db", set: { kind: "database", fields: [{ id: "f1", name: "Yer" }] } },
+      { op: "put", table: "pages", id: "row", set: { parent: "db", title: "Satır", props: { f1: "Ankara", f2: 1 } } },
+    ]);
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    one.space.putPages([{ id: "row", set: { props: { f1: "Ankara", f2: 2 } } }]);
+    two.space.putPages([{ id: "row", set: { props: { f1: "İzmir", f2: 1 } } }]);
+    await one.send();
+    await two.send();
+    await settle();
+    expect(world.store.snapshot().pages.find(({ id }) => id === "row")!.props).toEqual({ f1: "İzmir", f2: 2 });
+    expect([one.space.page("row")!.props, two.space.page("row")!.props]).toEqual([{ f1: "İzmir", f2: 2 }, { f1: "İzmir", f2: 2 }]);
+    expect(one.said).toEqual([]);
+
+    one.space.putPages([{ id: "row", set: { props: { f1: "Bursa", f2: 2 }, title: "Birinin adı" } }]);
+    two.space.putPages([{ id: "row", set: { props: { f1: "Van", f2: 2 }, title: "İkincinin adı" } }]);
+    await one.send();
+    await two.send();
+    expect(world.store.ofPage("versions", "row")).toMatchObject([{ title: "Birinin adı", content: { blocks: [{ content: [{ text: "Yer: Bursa" }] }] } }]);
+    expect(two.said).toEqual([["clash", ["row"]]]);
+  });
+
+  it("bir ayarın ayrı yerleri birleşir", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    one.space.putSetting("look", { style: "airy" });
+    two.space.putSetting("look", { warm: true });
+    await one.send();
+    await two.send();
+    await settle();
+    expect(world.store.snapshot().settings.look).toEqual({ style: "airy", warm: true });
+    expect(one.space.setting("look")).toEqual({ style: "airy", warm: true });
+  });
+
+  it("başka yerde kalıcı silinen sayfaya yazılan, sayfayı geri getirir", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    await two.write("a", "silinirken yazılan");
+    one.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+    one.space.erasePages(["a"]);
+    await one.send();
+    expect(world.store.snapshot().pages).toEqual([]);
+    await two.send();
+    expect([world.text("a"), world.store.snapshot().pages[0]!.title, two.said]).toEqual(["silinirken yazılan", "Sayfa", [["revived", ["a"]]]]);
+  });
+
+  it("çöpten geri getirilen sayfayı, öbür sekmenin geç gelen kalıcı silmesi silmez", async () => {
+    world.store.apply([{ op: "put", table: "pages", id: "a", set: { trashed_at: 5 } }]);
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    one.space.erasePages(["a"]);
+    await one.space.saver.flush();
+    two.space.putPages([{ id: "a", set: { trashed_at: null } }]);
+    await two.send();
+    await one.send();
+    await settle();
+    expect([world.text("a"), one.space.page("a")?.trashed_at]).toEqual(["ilk", null]);
+  });
+
+  it("silinen sayfa ve not öbür sekmeden de kalkar", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    one.space.erasePages(["a"]);
+    await one.send();
+    await settle();
+    expect(two.space.page("a")).toBeUndefined();
+  });
+});
+
+describe("bağlantı yokken", () => {
+  it("yazılanlar saklanır, sekme kapansa da sonraki açılışta gönderilir", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    await one.write("a", "bağlantısız");
+    one.space.putPages([{ id: "yeni", set: { title: "Yeni sayfa" } }]);
+    expect(await one.send()).toBe(false);
+    expect([one.outbox.state, world.text("a")]).toEqual(["waiting", "ilk"]);
+    await one.write("a", "bağlantısız, devamı");
+    await settle();
+    one.kill();
+    world.online = true;
+    const two = await world.tab("2");
+    expect([world.text("a"), two.space.page("yeni")?.title, wordsOf(await two.space.content("a")), world.shelf.size]).toEqual(["bağlantısız, devamı", "Yeni sayfa", "bağlantısız, devamı", 0]);
+  });
+
+  it("arada başka yerde yazılan, kapalı sekmede bekleyen yazının altında kaybolmaz", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    await one.write("a", "eski sekmenin yazısı");
+    await one.send();
+    one.kill();
+    world.online = true;
+    world.store.receive({ since: null, batches: [{ id: "x", tab: "telefon", ops: [{ op: "content", id: "a", content: written("telefonda yazılan"), text: "telefonda yazılan", links: [], tasks: [], base: 99 }] }] }, false);
+    await world.tab("2");
+    expect([world.text("a"), world.history("a")]).toEqual(["eski sekmenin yazısı", expect.arrayContaining(["telefonda yazılan"])]);
+  });
+
+  it("artan aralıkla yeniden dener, bağlantı gelince kendiliğinden gönderir", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    await one.write("a", "bekleyen");
+    await vi.advanceTimersByTimeAsync(SENDING.delay + 100_000);
+    expect(world.requests).toBeLessThan(12);
+    world.online = true;
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect([world.text("a"), one.outbox.state, world.shelf.size]).toEqual(["bekleyen", "ok", 0]);
+  });
+
+  it("yanıtı yolda kaybolan kayıt ikinci kez yazılmaz", async () => {
+    const one = await world.tab("1");
+    world.deaf = true;
+    await one.write("a", "bir");
+    await one.send();
+    const rev = world.store.rev();
+    world.deaf = false;
+    await one.send();
+    expect([world.store.rev(), world.text("a"), one.said]).toEqual([rev, "bir", []]);
+    await one.write("a", "iki");
+    await one.send();
+    expect([world.text("a"), one.said]).toEqual(["iki", []]);
+  });
+
+  it("kapanırken gönderilen kayda sonradan yazılan da ulaşır", async () => {
+    const one = await world.tab("1");
+    await one.write("a", "kapanırken");
+    one.outbox.leave();
+    await one.write("a", "kapanmadı, sürüyor");
+    await one.send();
+    expect(world.text("a")).toBe("kapanmadı, sürüyor");
+  });
+
+  it("tarayıcı saklayamıyorsa kaybolabilir der", async () => {
+    const one = await world.tab("1");
+    const box = new Outbox("3", { send: () => Promise.reject(new TypeError()), changes: () => Promise.reject(), content: () => Promise.reject() }, { put: () => Promise.reject(new Error("dolu")), putNow: () => false, drop: () => {}, left: async () => [] });
+    box.start({ pages: [], settings: {}, rev: 0 });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    box.add([{ op: "put", table: "settings", id: "x", set: { value: 1 } }]);
+    await box.send();
+    expect([box.wouldLose(), box.state, one.outbox.wouldLose()]).toEqual([true, "losing", false]);
+  });
+});
+
+describe("gönderme", () => {
+  it("yazmaya ara verilince 3 saniyede, durulmazsa 20 saniyede gider", async () => {
+    const one = await world.tab("1");
+    await one.write("a", "x");
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(world.text("a")).toBe("ilk");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(world.text("a")).toBe("x");
+    const before = world.requests;
+    for (let i = 0; i < 38; i++) {
+      await one.write("a", `x${i}`);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    expect(world.requests - before).toBe(1);
+  });
+
+  it("gezinirken değişen ayar tek başına gönderim başlatmaz, değişmeyen değer hiç yazılmaz", async () => {
+    const one = await world.tab("1");
+    const before = world.requests;
+    one.space.putSetting("recent", ["a"]);
+    await one.space.saver.flush();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(world.requests).toBe(before);
+    expect(world.shelf.size).toBe(1);
+    await one.send();
+    one.space.putSetting("recent", ["a"]);
+    one.space.putPages([{ id: "a", set: { title: "Sayfa" } }]);
+    await one.send();
+    expect(world.requests).toBe(before + 1);
+  });
+
+  it("kurala uymayan tek işlem öbürlerini durdurmaz, reddedildiği söylenir", async () => {
+    const one = await world.tab("1");
+    one.outbox.add([
+      { op: "put", table: "pages", id: "b", set: { title: "sağlam" } },
+      { op: "put", table: "pages", id: "a", set: { parent: "a" } },
+      { op: "put", table: "pages", id: "c", set: { title: "bu da" } },
+    ]);
+    await one.outbox.send();
+    expect([world.store.snapshot().pages.map(({ title }) => title).sort(), one.outbox.state, world.shelf.size]).toEqual([["Sayfa", "bu da", "sağlam"], "rejected", 0]);
+    one.outbox.retry();
+    expect(one.outbox.state).toBe("ok");
+  });
+
+  it("çok büyük kayıt parçalara bölünür, sırası bozulmaz", async () => {
+    const one = await world.tab("1");
+    const long = "ş".repeat(1_500_000);
+    one.outbox.add([..."bcde"].flatMap((id): Op[] => [{ op: "put", table: "pages", id, set: { title: id } }, { op: "content", id, content: written(long), text: "", links: [], tasks: [] }]));
+    await one.outbox.send();
+    expect([world.store.snapshot().pages.length, world.text("e")!.length, world.shelf.size]).toEqual([5, long.length, 0]);
+  });
+});
+
+it("birleştirme: ayrı yerler birleşir, silinen döner mi diye bakar", () => {
+  const lost: string[] = [];
+  const mix = (was: Json, now: Json, mine: Json) => merge(was, now, mine, (_, old) => void lost.push(old));
+  expect(mix({ a: 1, b: 1 }, { a: 2, b: 1 }, { a: 1 })).toEqual({ a: 2 });
+  expect(mix({ a: 1 }, {}, { a: 2 })).toEqual({ a: 2 });
+  expect(mix({ a: 1 }, {}, { a: 1, b: 1 })).toEqual({ b: 1 });
+  const field = (id: string, name: string) => ({ id, name });
+  expect(mix([field("1", "a"), field("2", "b")], [field("1", "A"), field("2", "b"), field("3", "c")], [field("2", "b"), field("1", "a")])).toEqual([field("2", "b"), field("1", "A"), field("3", "c")]);
+  expect(mix("x", "y", "z")).toBe("z");
+  expect(lost).toEqual(["y"]);
+});

@@ -9,7 +9,7 @@ import { abilities } from "../shell/abilities";
 const ALL = ["write", "search", "add", "database", "boards", "calendar", "voice", "assistant", "claude", "spaces", "backup", "ready"] as const;
 export type Scene = (typeof ALL)[number];
 /** Sahnesi bir özelliği anlatıyorsa o özellik bu sürümde olmalı. */
-const NEEDS: Partial<Record<Scene, keyof typeof abilities>> = { search: "search", voice: "voice", assistant: "assistant", claude: "apps", spaces: "spaces", backup: "backups" };
+const NEEDS: Partial<Record<Scene, keyof typeof abilities>> = { voice: "voice", assistant: "assistant", claude: "apps" };
 export const SCENES = ALL.filter((scene: Scene) => !NEEDS[scene] || abilities[NEEDS[scene]]);
 
 const at = (seconds: number): CSSProperties => ({ "--at": `${seconds}s` }) as CSSProperties;

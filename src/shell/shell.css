@@ -797,6 +797,10 @@ button {
 .toast-place {
   display: contents;
 }
+/* Kayıt uyarısı uzun süre durabilir; kısa haber onun üstünde çıkar. */
+.toast-place:has(+ .notice) .notice {
+  bottom: 104px;
+}
 
 .notice {
   position: fixed;

@@ -95,6 +95,12 @@ export class Book {
     this.notify();
   }
 
+  /** Başka sekmede yazılan hâl; seçim yerinde kalır. */
+  refresh(sheets: readonly Sheet[]) {
+    this.steps.clear();
+    this.put({ sheets, active: this.active, choice: this.choice });
+  }
+
   undo() {
     this.travel("undo");
   }
@@ -132,6 +138,9 @@ export class Books extends Opened<Book> {
   }
   protected restore(book: Book, content: Json) {
     book.change(parse(content, this.firstName));
+  }
+  protected refreshed(book: Book, content: Json) {
+    book.refresh(parse(content, this.firstName));
   }
 }
 

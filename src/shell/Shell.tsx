@@ -82,7 +82,8 @@ import { useReminders } from "../reminders/useReminders";
 import { HistoryPanel } from "../history/HistoryPanel";
 import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
-import { backend, fileUrl, type Restored, type TextFile } from "../store/backend";
+import { backend, fileUrl, type Restored, sync, type TextFile } from "../store/backend";
+import type { Followed } from "../store/sync";
 import { errorKind } from "../store/types";
 import { dayId } from "../editor/dates";
 import { writeAtTop } from "../editor/blocks";
@@ -129,6 +130,7 @@ import { Notes } from "../notes/notes";
 import { NotesPanel } from "../notes/NotesPanel";
 import "../notes/notes.css";
 import { abilities } from "./abilities";
+import { tabsFromAddress, useAddress } from "./address";
 import { DAILY_TEMPLATE, ownTemplate, PAGE_TEMPLATE, readSeed, type Seed, seedOf, writeSeed } from "../templates/seed";
 import { TemplatesView } from "../templates/TemplatesView";
 import { MapView } from "../map/MapView";
@@ -280,7 +282,13 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   useSyncExternalStore(spaces?.subscribe ?? NOTHING, () => spaces?.version, () => spaces?.version);
   useSyncExternalStore(space.subscribe, () => space.version, () => space.version);
   const t = useTranslate();
+  const here = spaces?.open.id ?? "";
   const [tabs, setTabs] = useState(() => {
+    if (abilities.address) {
+      const found = tabsFromAddress(here, (id) => space.isLive(id));
+      const last = space.setting(OPENING) === "last" && location.pathname === "/" && found.list.length === 1 && readRecent(space)[0];
+      return last ? mapTabs(found, () => ({ places: [last.id], at: 0 })) : found;
+    }
     const saved = readTabs(space.setting(TABS), (id) => space.isLive(id));
     const last = space.setting(OPENING) === "last" && saved.list.length === 1 && readRecent(space)[0];
     return last ? mapTabs(saved, () => ({ places: [last.id], at: 0 })) : saved;
@@ -341,6 +349,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const side = besideId && besideId !== page?.id && space.isLive(besideId) ? space.page(besideId) : undefined;
   documents.kept = side?.id;
   const missing = place !== null && !alive(place);
+  const browse = useAddress(here, spaces?.many ?? false, tabs, setTabs);
   const back = step(history, -1, alive);
   const forward = step(history, 1, alive);
   const sidebar = space.setting("sidebar") !== false;
@@ -674,7 +683,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       console.error("Alan işi yapılamadı", error);
       arrive = { say: t("spaces.workFailed") };
     });
-    leaveFor({ ...arrive, mode: shownMode, look: savedLook });
+    leaveFor({ ...arrive, mode: shownMode, look: savedLook }, id);
   };
   const deleteSpace = (id: string) => {
     if (!spaces) return;
@@ -900,7 +909,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     },
     newTab: () => {
       openInTab(null);
-      if (abilities.search) setOverlay({ name: "search" });
+      setOverlay({ name: "search" });
     },
     closeTab: () => {
       if (side) setBeside(undefined);
@@ -955,11 +964,11 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     toggleMode: () => setMode(shownMode === "dark" ? "light" : "dark"),
     back: () => {
       closePeek();
-      if (back) setHistory(back);
+      if (back && !browse(-1, back)) setHistory(back);
     },
     forward: () => {
       closePeek();
-      if (forward) setHistory(forward);
+      if (forward && !browse(1, forward)) setHistory(forward);
     },
     actualSize: () => boardZoom("actualSize") || changeZoom(1),
     zoomIn: () => boardZoom("zoomIn") || changeZoom(zoom * ZOOM_STEP),
@@ -1065,7 +1074,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   }, [space, system]);
 
   const notify = useCallback((text: string) => setToast({ text }), []);
-  const openTasks = useOpenTasks(space, abilities.digest);
+  const openTasks = useOpenTasks(space);
   usePlannedTodos(space, commands, documents, openTasks);
   const todos = useMemo(() => unplanned(openTasks, readItems(space)).filter(({ host }) => space.isLive(host) && !space.inTemplate(host) && isCounted(space.page(host))).map(({ text }) => text || t("page.untitled")), [space, space.version, openTasks, t]);
   const reminders = useReminders({
@@ -1232,7 +1241,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       removeEventListener("drop", stop);
     };
   }, []);
-  const daily = abilities.backups && space.setting(BACKUP) !== false;
+  const daily = abilities.dailyBackups && space.setting(BACKUP) !== false;
   const backUp = useRef(() => {});
   const backupWarned = useRef(false);
   backUp.current = () => {
@@ -1310,6 +1319,42 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     await put(content);
     setToast({ text: t("history.restored"), action: { label: t("action.undo"), run: () => void put(before) } });
   };
+  const clashed = useRef<Followed["tell"]>(() => {});
+  clashed.current = (what, pages) => {
+    const page = pages.map((id) => space.page(id)).find((each) => each?.trashed_at === null);
+    if (!page) return;
+    const title = page.title || t("page.untitled");
+    if (what === "revived") return setToast({ text: t("sync.revived", { title }) });
+    setToast({ text: t(pages.length > 1 ? "sync.clashes" : "sync.clash", { title, count: String(pages.length) }), action: { label: t("history.title"), run: () => showPanel(page.id, "history") } });
+  };
+  useEffect(
+    () =>
+      sync?.follow({
+        drain: () => space.saver.flush(),
+        take: (news) => {
+          space.take(news);
+          notes.take(news.comments, news.erased.comments);
+          for (const id of news.contents) {
+            const open = [documents, boards, books, inks].filter((each) => each.isOpen(id));
+            if (!open.length) {
+              space.drop(id);
+              sync!.forget(id);
+              continue;
+            }
+            sync!.fresh(id).then(
+              async (found) => {
+                if (!found) return;
+                space.adopt(id, found.content);
+                await Promise.all(open.map((each) => each.refresh(id, found.content)));
+              },
+              (error) => console.error("Başka sekmedeki yazı alınamadı", (error as Error).name),
+            );
+          }
+        },
+        tell: (what, pages) => clashed.current(what, pages),
+      }),
+    [space, documents, boards, books, inks, notes],
+  );
   const mirror = useMirror(
     space,
     commands,
@@ -1330,7 +1375,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
 
   const stored = JSON.stringify(storeTabs(tabs));
   useEffect(() => {
-    if (JSON.stringify(space.setting(TABS) ?? {}) !== stored) space.putSetting(TABS, JSON.parse(stored) as NonNullable<Json>);
+    if (!abilities.address && JSON.stringify(space.setting(TABS) ?? {}) !== stored) space.putSetting(TABS, JSON.parse(stored) as NonNullable<Json>);
   }, [space, stored]);
   // Kip kapanınca "açık" diyen bildirim ekranda kalmasın.
   useEffect(() => {
@@ -1439,9 +1484,9 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             "-" as const,
           ]
         : []),
-      ...(abilities.history ? [{ id: "history", icon: <ClockCounterClockwise />, label: t("history.title"), run: () => showPanel(id, "history") }] : []),
-      ...(abilities.notes ? [{ id: "notes", icon: <ChatCircleText />, label: t("note.title"), run: () => showPanel(id, "notes") }] : []),
-      ...(isWhole(kind) || locked || !abilities.digest
+      { id: "history", icon: <ClockCounterClockwise />, label: t("history.title"), run: () => showPanel(id, "history") },
+      { id: "notes", icon: <ChatCircleText />, label: t("note.title"), run: () => showPanel(id, "notes") },
+      ...(isWhole(kind) || locked
         ? []
         : [
             {
@@ -1452,7 +1497,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               run: () => commands.setStyle(id, { uncounted: isCounted(space.page(id)) || undefined }),
             },
           ]),
-      ...(abilities.links ? [{ id: "map", icon: <GraphIcon />, label: t("map.show"), run: () => (setMapped(id), goTo(MAP)) }] : []),
+      { id: "map", icon: <GraphIcon />, label: t("map.show"), run: () => (setMapped(id), goTo(MAP)) },
       {
         id: "export",
         icon: <DownloadSimple />,
@@ -2080,7 +2125,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           items={[
             { id: "week-review", icon: <CalendarCheck />, label: t("week.title"), run: () => setOverlay({ name: "week" }) },
             "-",
-            ...HOME_PARTS.filter((part) => part !== "notes" || abilities.notes).map((part) => ({
+            ...HOME_PARTS.map((part) => ({
               id: part,
               label: t(`home.part.${part}`),
               checked: !homeHidden.has(part),
@@ -2387,7 +2432,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             { id: "manage", icon: <GearSix />, label: t("spaces.manage"), run: () => setOverlay({ name: "settings", first: "spaces" }) },
           ]}
           wide
-          footer={t("spaces.menu")}
+          footer={abilities.apps ? t("spaces.menu") : undefined}
           onClose={closeOverlay}
         />
       )}
@@ -2435,7 +2480,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       <ApprovalCard gate={gate} />
       <WarmLight when={look.warm} />
       <Toast message={toast} onClose={closeToast} />
-      <SaveNotice language={language} saver={space.saver} />
+      <SaveNotice language={language} saver={space.saver} onElsewhere={() => location.assign("/")} />
     </div>
     </InkContext>
     </VoiceContext>

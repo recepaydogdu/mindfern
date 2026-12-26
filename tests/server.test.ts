@@ -1,28 +1,10 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { type Cell, fold, type Sql, Store } from "../server/src/store";
+import { fold } from "../server/src/sql";
+import { Store } from "../server/src/store";
+import { sqlOf } from "./sqlite";
 
-/** Node'un SQLite'ı; Durable Object'inkinin yerine geçer. */
-function sqlOf(db: DatabaseSync): Sql {
-  return {
-    run(sql: string, ...values: Cell[]) {
-      if (!values.length && sql.includes(";")) return db.exec(sql), [];
-      return db.prepare(sql).all(...values) as Record<string, Cell>[];
-    },
-    whole(work) {
-      db.exec("BEGIN");
-      try {
-        const answer = work();
-        db.exec("COMMIT");
-        return answer;
-      } catch (error) {
-        db.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  };
-}
 function open(db = new DatabaseSync(":memory:")) {
   const clock = { now: 1_000_000 };
   return { db, clock, store: new Store(sqlOf(db), () => clock.now) };

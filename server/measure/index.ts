@@ -1,5 +1,7 @@
-import { sqlOf } from "../src/notebook";
-import { fold, Store } from "../src/store";
+import { sqlOf } from "../src/durable";
+import { fold } from "../src/sql";
+import { Store } from "../src/store";
+import type { SentOp } from "../../src/store/sync";
 
 /** Her adımın kaç satır okuyup yazdığını sayar. Örnek yazıyla çalışır, notlara dokunmaz. */
 export class Measure {
@@ -51,6 +53,25 @@ export class Measure {
           save(`p${words}`, words + i, 0, 0, i);
         }
       });
+    // Tarayıcının gerçek yolu: aynı kayıt `receive` ile, sekme ve sürüm bilgisiyle.
+    let sent = 0;
+    const send = (ops: SentOp[]) => store.receive({ since: null, batches: [{ id: `kayit${sent++}`, tab: "sekme", ops }] }, true).answer;
+    const page = (i: number): SentOp[] => [
+      { op: "content", id: "p300", ...body(300 + (i % 50), 5, i), base: store.rev() },
+      { op: "put", table: "pages", id: "p300", set: { edited_at: time } },
+      { op: "put", table: "settings", id: "activity", set: { value: { [String(time)]: i } } },
+    ];
+    step("gönderim: sayfa kaydı", () => send(page(0)));
+    step("gönderim: aynı kayıt yine (yanıtı kaybolmuş)", () => void store.receive({ since: null, batches: [{ id: `kayit${sent - 1}`, tab: "sekme", ops: page(0) }] }, true));
+    step("gönderim: kayıt + son açılanlar + açık dallar", () => send([...page(1), { op: "put", table: "settings", id: "recent", set: { value: ["p300", String(time)] } }, { op: "put", table: "settings", id: "expanded", set: { value: ["p300"] } }]));
+    step("gönderim: çakışan kayıt (eskisi geçmişe)", () => send([{ op: "content", id: "p300", ...body(290, 5, 9), base: 1 }]));
+    step("200 gönderim toplamı, 300 sözcük, 20 sn arayla", () => {
+      for (let i = 0; i < 200; i++) {
+        time += 20_000;
+        send(page(i));
+      }
+    });
+    step("canlı haber: değişenleri okuma", () => void store.changes(store.rev() - 1));
     step("ayar", () => store.apply([{ op: "put", table: "settings", id: "expanded", set: { value: [] } }]));
     step("geçmişe ekle (keep)", () => store.apply([{ op: "keep", id: "p300" }]));
     step("kalıcı sil", () => store.apply([{ op: "erase", table: "pages", ids: ["p1000"] }]));

@@ -98,8 +98,8 @@ export const ACTIONS: Record<ActionId, Action> = {
 
 /** Bu komut hangi özelliğe bağlı? Yazılmayanlar her sürümde vardır. */
 const NEEDS: Partial<Record<ActionId, keyof typeof abilities>> = {
-  quit: "window", closeWindow: "window", updates: "updates", quickNote: "quickNote", newVoice: "voice", map: "links", assistant: "assistant",
-  search: "search", import: "import", actualSize: "zoom", zoomIn: "zoom", zoomOut: "zoom",
+  quit: "window", closeWindow: "window", updates: "updates", quickNote: "quickNote", newVoice: "voice", assistant: "assistant",
+  actualSize: "zoom", zoomIn: "zoom", zoomOut: "zoom",
 };
 export const isOffered = (id: ActionId) => !NEEDS[id] || abilities[NEEDS[id]];
 export const ACTION_IDS = (Object.keys(ACTIONS) as ActionId[]).filter(isOffered);

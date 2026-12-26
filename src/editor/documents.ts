@@ -1,13 +1,14 @@
 import { BlockNoteEditor, createExtension } from "@blocknote/core";
 import { SyntaxHighlightingExtension } from "@blocknote/core/extensions";
-import { Fragment, type Mark, type Node, Slice } from "@tiptap/pm/model";
-import { NodeSelection, Plugin, Selection, TextSelection } from "@tiptap/pm/state";
+import { Fragment, type Mark, type Node, type ResolvedPos, Slice } from "@tiptap/pm/model";
+import { NodeSelection, Plugin, Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { CellSelection } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import * as locales from "@blocknote/core/locales";
 import { translate, type Language } from "../i18n";
 import { putBlock } from "./blocks";
 import { TAG_COLORS } from "../store/look";
+import { same } from "../store/merge";
 import type { Json } from "../store/types";
 import { notesIn } from "../notes/mark";
 import type { Workspace } from "../store/workspace";
@@ -217,12 +218,35 @@ const KEPT = 6;
 
 const without = (props: StoredBlock["props"], name: string) => Object.fromEntries(Object.entries(props ?? {}).filter(([key]) => key !== name)) as StoredBlock["props"];
 
-/** Alanların sırası önemli değil; veritabanı onları harf sırasıyla verir. */
-function same(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
-  const [one, two] = [Object.entries(a), b as Record<string, unknown>];
-  return one.length === Object.keys(two).length && one.every(([key, value]) => key in two && same(value, two[key]));
+/** Editördeki blokları `next` ile aynı yapar; başta ve sonda aynı kalanlara dokunulmaz. */
+function renew(editor: Editor, next: EditorBlock[]) {
+  const store = (blocks: EditorBlock[]) => toStored(blocks).blocks;
+  const [now, then] = [store(editor.document as EditorBlock[]), store(next)];
+  let head = 0;
+  while (head < now.length && head < then.length && same(now[head], then[head])) head++;
+  let tail = 0;
+  while (tail < now.length - head && tail < then.length - head && same(now.at(-1 - tail), then.at(-1 - tail))) tail++;
+  const old = now.slice(head, now.length - tail).map(({ id }) => id);
+  const fresh = next.slice(head, next.length - tail);
+  if (old.length === fresh.length && old.every((id, i) => id === fresh[i]!.id))
+    old.forEach((id, i) => !same(now[head + i], then[head + i]) && editor.replaceBlocks([id], [fresh[i] as never]));
+  else if (old.length) editor.replaceBlocks(old, fresh as never);
+  else if (fresh.length) editor.insertBlocks(fresh as never, now[head ? head - 1 : 0]!.id, head ? "after" : "before");
+}
+
+/** İmlecin hangi blokta, kaçıncı harfte olduğu. */
+function spotOf(at: ResolvedPos): { block: string; offset: number } | undefined {
+  for (let depth = at.depth; depth > 0; depth--) if (at.node(depth).type.name === "blockContainer") return { block: at.node(depth).attrs.id as string, offset: at.pos - at.before(depth) };
+  return undefined;
+}
+function standAt(tr: Transaction, { block, offset }: { block: string; offset: number }) {
+  tr.doc.descendants((node, pos) => {
+    if (node.type.name !== "blockContainer" || node.attrs.id !== block) return true;
+    // Blok kısaldıysa sonunda durur; alt bloklarına geçmez.
+    const end = pos + 1 + (node.firstChild?.nodeSize ?? 1) - 1;
+    tr.setSelection(Selection.near(tr.doc.resolve(Math.min(pos + offset, end)), -1));
+    return false;
+  });
 }
 
 /** Açık sayfalar. Yazılanı kayıt kuyruğuna bağlar. */
@@ -285,6 +309,29 @@ export class Documents {
       });
     } finally {
       this.following.delete(copy);
+    }
+  }
+
+  isOpen = (id: string) => this.editors.has(id) || this.copies.has(id);
+  /**
+   * Başka sekmede yazılan hâli açık editörlerde gösterir; kayda ve geri alma geçmişine girmez.
+   * Yalnız değişen bloklar yenilenir, imleç durduğu blokta kalır.
+   */
+  async refresh(id: string, content: Json) {
+    const open = await this.editors.get(id);
+    const next = fromStored(content);
+    for (const editor of [...(open ? [open] : []), ...(this.copies.get(id) ?? [])]) {
+      this.following.add(editor);
+      try {
+        editor.transact((tr) => {
+          tr.setMeta("addToHistory", false);
+          const spot = spotOf(tr.selection.$from);
+          renew(editor, next.length ? next : fromStored({ v: 1, blocks: [{ id: editor.document[0]!.id, type: "text" }] } as unknown as Json));
+          if (spot) standAt(tr, spot);
+        });
+      } finally {
+        this.following.delete(editor);
+      }
     }
   }
 
@@ -390,7 +437,9 @@ export class Documents {
   private async load(id: string): Promise<Editor> {
     const editor = createEditor(fromStored(await this.space.content(id)), this.language, (href) => this.onLink(href), this.addFiles);
     const read = () => toStored(editor.document as EditorBlock[]) as unknown as Json;
-    editor.onChange(() => this.space.touchContent(id, read));
+    editor.onChange(() => {
+      if (!this.following.has(editor)) this.space.touchContent(id, read);
+    });
     return editor;
   }
 }

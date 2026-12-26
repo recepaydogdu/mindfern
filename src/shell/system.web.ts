@@ -1,7 +1,7 @@
 import { US_KEYMAP } from "../actions/keys";
 import { mainKey, otherKey } from "../actions/modifier";
 import { never, only } from "../store/absent";
-import { isSaving, wouldLose } from "../store/backend.web";
+import { leave, wouldLose } from "../store/backend.web";
 import type { system as desktop } from "./system";
 
 type System = typeof desktop;
@@ -46,20 +46,23 @@ export const system: System = only<System>({
     };
   },
   onCloseRequested: async (save) => {
-    const hidden = () => document.visibilityState === "hidden" && save();
-    const leaving = (event: BeforeUnloadEvent) => {
-      // Süren bir kayıt varsa sonrakiler onun bitmesini bekler; sayfa kapanırsa hiç gitmezler.
-      const waiting = isSaving();
+    // Önce ekrandaki yazılar sıraya girer, sonra bekleyenlerin hepsi saklanır ve gönderilir.
+    const away = () => {
       save();
-      // Kaybolacak bir şey varsa tarayıcı "ayrılmak istiyor musun" diye sorar.
-      if (waiting || wouldLose()) event.preventDefault();
+      leave();
+    };
+    const hidden = () => document.visibilityState === "hidden" && away();
+    const leaving = (event: BeforeUnloadEvent) => {
+      save();
+      // Tarayıcı saklayamadıysa "ayrılmak istiyor musun" diye sorar.
+      if (wouldLose()) event.preventDefault();
     };
     document.addEventListener("visibilitychange", hidden);
-    addEventListener("pagehide", save);
+    addEventListener("pagehide", away);
     addEventListener("beforeunload", leaving);
     return () => {
       document.removeEventListener("visibilitychange", hidden);
-      removeEventListener("pagehide", save);
+      removeEventListener("pagehide", away);
       removeEventListener("beforeunload", leaving);
     };
   },
