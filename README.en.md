@@ -1,8 +1,10 @@
 <p align="right"><a href="README.md">Türkçe</a> · <b>English</b></p>
 
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/kapak-en-dark.webp"><img src="docs/gorseller/kapak-en-light.webp" alt="Mindfern: notes that stay on your own Mac" width="100%"></picture></h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/kapak-en-dark.webp"><img src="docs/gorseller/kapak-en-light.webp" alt="Mindfern: let your thoughts take root" width="100%"></picture></h1>
 
-A free, open source note app that keeps your writing, tables, drawings and voice recordings on your own Mac. You don't need an account, and you don't need the internet to take notes.
+**AIs come and go. Your notebook stays with you.**
+
+Mindfern is a free, open source note app for Mac: write, organize, draw, record your voice and, if you like, connect the AI apps on the same Mac. Your notes are in a folder on your Mac. You don't need an account, and you don't need the internet to take notes.
 
 <p align="center">
   <a href="https://github.com/recepaydogdu/mindfern/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/indir-en-dark.webp"><img src="docs/gorseller/indir-en-light.webp" alt="Download Mindfern" width="300"></picture></a>
@@ -196,6 +198,7 @@ npm run app           # development window
 | `src/i18n/` | Turkish and English text |
 | `src-tauri/` | App core: Rust, Tauri 2 and SQLite |
 | `tests/` | Interface tests |
+| `site/` | Website: plain HTML and CSS |
 | `licenses/` | Licenses of the parts used |
 
 Code comments are in Turkish. To prepare a release, set the version in `package.json` and `src-tauri/Cargo.toml` and write the changes in `src/updates/news.json`. `npm run release` prepares the files but does not publish them; see the top of `scripts/release.mjs`.

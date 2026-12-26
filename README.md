@@ -1,8 +1,10 @@
 <p align="right"><b>Türkçe</b> · <a href="README.en.md">English</a></p>
 
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/kapak-tr-dark.webp"><img src="docs/gorseller/kapak-tr-light.webp" alt="Mindfern: notların kendi Mac’inde durur" width="100%"></picture></h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/kapak-tr-dark.webp"><img src="docs/gorseller/kapak-tr-light.webp" alt="Mindfern: düşüncelerin kök salsın" width="100%"></picture></h1>
 
-Yazılarını, tablolarını, çizimlerini ve ses kayıtlarını kendi Mac'inde tutan, ücretsiz ve açık kaynaklı bir not uygulaması. Hesap açman gerekmez, not yazmak için internet de gerekmez.
+**Yapay zekâlar değişse de defterin sende kalır.**
+
+Mindfern, Mac için ücretsiz ve açık kaynaklı bir not uygulaması: yaz, düzenle, çiz, sesini kaydet, istersen aynı Mac'teki yapay zekâ uygulamalarını bağla. Notların Mac'indeki bir klasörde durur. Hesap açman gerekmez, not yazmak için internet de gerekmez.
 
 <p align="center">
   <a href="https://github.com/recepaydogdu/mindfern/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/indir-tr-dark.webp"><img src="docs/gorseller/indir-tr-light.webp" alt="Mindfern’i indir" width="300"></picture></a>
@@ -196,6 +198,7 @@ npm run app           # geliştirme penceresi
 | `src/i18n/` | Türkçe ve İngilizce metinler |
 | `src-tauri/` | Uygulama çekirdeği: Rust, Tauri 2 ve SQLite |
 | `tests/` | Arayüz testleri |
+| `site/` | Tanıtım sitesi: düz HTML ve CSS |
 | `licenses/` | Kullanılan parçaların lisansları |
 
 Yeni sürüm hazırlamak için sürüm adı `package.json` ve `src-tauri/Cargo.toml` içinde, yenilikler `src/updates/news.json` içinde yazılır. `npm run release` dosyaları hazırlar ama yayımlamaz; ayrıntısı `scripts/release.mjs` başındadır.

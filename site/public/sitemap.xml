@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://mindfern.app/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mindfern.app/"/>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://mindfern.app/tr/"/>
+  </url>
+  <url>
+    <loc>https://mindfern.app/tr/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mindfern.app/"/>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://mindfern.app/tr/"/>
+  </url>
+  <url>
+    <loc>https://mindfern.app/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mindfern.app/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://mindfern.app/tr/gizlilik/"/>
+  </url>
+  <url>
+    <loc>https://mindfern.app/tr/gizlilik/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mindfern.app/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://mindfern.app/tr/gizlilik/"/>
+  </url>
+</urlset>

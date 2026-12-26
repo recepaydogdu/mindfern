@@ -1,0 +1,6 @@
+{
+  // Tanıtım sitesi: yalnız sabit dosyalar, çalışan kod yok.
+  "name": "mindfern",
+  "compatibility_date": "2026-12-26",
+  "assets": { "directory": "./public", "not_found_handling": "404-page" }
+}

@@ -1,0 +1,17 @@
+# Mindfern
+
+> A free, open source (MIT) note app for Mac. It keeps notes in a folder on the user's Mac. AI apps on the same Mac can be connected to it through MCP.
+
+- Requires macOS 14 or later and Apple Silicon. The interface is in English and Turkish.
+- Pages, databases, spreadsheets, whiteboards, handwriting, voice notes, study cards and tests.
+- Connected apps are off by default. When connected, an app can read notes and asks before each change; the user can change this for each app. A connected app sends the notes it reads to its own AI service.
+- Only apps on the same Mac can connect. There is no web, phone or Windows version yet.
+
+## Links
+
+- [Home](/): what the app does and how to install it
+- [Ana sayfa](/tr/): the same page in Turkish
+- [Privacy](/privacy/): what the website and the app do with data
+- [Source code](https://github.com/recepaydogdu/mindfern)
+- [Latest release](https://github.com/recepaydogdu/mindfern/releases/latest)
+- [Every network connection the app makes](https://github.com/recepaydogdu/mindfern/blob/main/README.en.md#privacy)
