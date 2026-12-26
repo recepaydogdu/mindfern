@@ -2,6 +2,9 @@
 // Yazılan söz yalnız bu sayfanın belleğinde durur: hiçbir yere gönderilmez, saklanmaz, adrese yazılmaz.
 import { el, mascot } from "./maskot.js";
 import { slap, player, LENGTH, STILL } from "./tokat.js";
+import { notebook } from "./defter.js";
+import { trip } from "./yolculuk.js";
+import { smooth, tube, wander, rootlets, onBook } from "./kok.js";
 
 const $ = (q, from = document) => from.querySelector(q), all = (q, from = document) => [...from.querySelectorAll(q)];
 const { sin, cos, min, max, abs, PI } = Math, RAD = PI / 180, f = (n) => n.toFixed(1), TR = document.documentElement.lang === "tr";
@@ -27,7 +30,7 @@ const mix = (a, b, u) => a + (b - a) * u;
 /** Değerleri hedefe yumuşakça götürür; varınca durur, boşta hiçbir şey çalışmaz. */
 function glide(state, draw, speed = 7) {
   let goal = { ...state }, last = 0, id = 0;
-  const tick = (now) => { const u = 1 - Math.exp(-speed * min(.05, (now - last) / 1000)); last = now; let far = 0; for (const k in goal) { const gap = goal[k] - state[k]; state[k] += gap * u; far = max(far, abs(gap) / (abs(goal[k]) + 1)); } if (far < .002) { Object.assign(state, goal); id = 0; } else id = requestAnimationFrame(tick); draw(state); };
+  const tick = (now) => { const u = 1 - Math.exp(-speed * max(0, min(.05, (now - last) / 1000))); last = now; let far = 0; for (const k in goal) { const gap = goal[k] - state[k]; state[k] += gap * u; far = max(far, abs(gap) / (abs(goal[k]) + 1)); } if (far < .002) { Object.assign(state, goal); id = 0; } else id = requestAnimationFrame(tick); draw(state); };
   return (next, jump = still.matches) => { goal = { ...goal, ...next }; if (jump) { cancelAnimationFrame(id); id = 0; Object.assign(state, goal); draw(state); } else if (!id) { last = performance.now(); id = requestAnimationFrame(tick); } };
 }
 /** Aynı yazı hep aynı sayıları verir. */
@@ -36,26 +39,49 @@ const paint = (paths, d) => paths.forEach((p, i) => p.setAttribute("d", d[i])), 
 
 /* 1. Yaz, yaprağın açılsın */
 {
-  const plant = $(".plant"), input = $("#thought"), tag = $(".thought"), said = $(".said"), roots = ["r-main", "r-side", "r-side"].map((c) => el("path", { class: c, pathLength: 1, "stroke-dasharray": "1 2" })), parts = leaves();
-  const svg = el("svg", { viewBox: "0 -14 620 844", "aria-hidden": "true", class: "live" }, ...roots, ...parts); plant.append(svg); plant.append(tag);
-  const shape = (text) => {
+  const plant = $(".plant"), input = $("#thought"), tag = $(".thought"), said = $(".said"), lights = el("g"), bodyOf = el("path", { class: "k-body" }), vein = el("path", { fill: "url(#k-line)" }), shade = el("linearGradient", { id: "k-line", gradientUnits: "userSpaceOnUse" }, el("stop", { offset: 0, class: "g-ink" }), el("stop", { offset: .45, class: "g-ink" }), el("stop", { offset: .82, class: "g-root" })), parts = leaves();
+  const crown = el("g", {}, ...parts), svg = el("svg", { viewBox: "0 -14 620 844", "aria-hidden": "true", class: "live" }, el("radialGradient", { id: "k-glow" }, el("stop", { offset: 0, "stop-color": "#ffd75a" }), el("stop", { offset: .35, "stop-color": "#ffb21f", "stop-opacity": .75 }), el("stop", { offset: 1, "stop-color": "#ff9d0a", "stop-opacity": 0 })), shade, bodyOf, vein, lights, crown); plant.append(svg); const book = notebook(plant, wide, still); plant.append(tag);
+  let typed = "", full = false, opened = false;
+  const n = (text) => [...text].length, shape = (text) => {
     const n = [...text].length, first = seeds([...text.toLocaleLowerCase()].slice(0, 3).join("")), r = seeds(text), s = first() < .5 ? -1 : 1, open = min(1, n / 18);
-    return { length: n ? 190 + 280 * (1 - Math.exp(-n / 20)) + r() * 26 : 30, tilt: -90 + s * (4 + first() * 20 + r() * 7), droop: s * (12 + r() * 40), coil: 1 - open, width: .74 + r() * .42, lobes: 6 + Math.floor(r() * 3), taper: 1.1 + r() * .9, root: min(1, n / 14), on: n ? 1 : 0 };
+    return { length: n ? 190 + 280 * (1 - Math.exp(-n / 20)) + r() * 26 : 30, tilt: -90 + s * (4 + first() * 20 + r() * 7), droop: s * (12 + r() * 40), coil: 1 - open, width: .74 + r() * .42, lobes: 6 + Math.floor(r() * 3), taper: 1.1 + r() * .9, on: n ? 1 : 0 };
   };
   const draw = (p) => {
-    const { paths, tip } = fern(310, 520, { ...p, lobes: Math.round(p.lobes) }); paint(parts, paths); svg.style.opacity = tag.style.opacity = min(1, p.on * 1.6);
+    const { paths, tip } = fern(310, 520, { ...p, lobes: Math.round(p.lobes) }); paint(parts, paths); crown.style.opacity = tag.style.opacity = min(1, p.on * 1.6);
     const k = plant.clientWidth / 620, half = tag.offsetWidth / 2; tag.style.left = `${max(half, min(plant.clientWidth - half, tip[0] * k))}px`; tag.style.top = `${(tip[1] + 14) * k}px`;
-    roots.forEach((q, i) => { const u = max(0, min(1, i ? p.root * 2 - 1 : p.root * 1.4)); q.setAttribute("stroke-dashoffset", 1 - u); q.setAttribute("visibility", u > .01 ? "visible" : "hidden"); });
   };
-  // Geniş ekranda kök, yazı satırından çıkıp deftere sarılır; dar ekranda bitkinin dibinden iner.
+  // Yazı satırının yeşil çizgisi köke dönüşür: satır boyunca kalınlaşır, ucundan çıkıp defterin sırtına girer. Dar ekranda sağ kenardan iner.
+  let lines = [];
   const route = () => {
-    const a = plant.getBoundingClientRect(), b = input.getBoundingClientRect(), k = 620 / a.width;
-    if (wide.matches) { const x = (b.right - a.left) * k + 4, y = (b.bottom - a.top) * k - 14; roots[0].setAttribute("d", `M${f(x)} ${f(y)}C${f(mix(x, 240, .3))} ${f(y + 6)} ${f(mix(x, 240, .45))} ${f(y + 78)} ${f(mix(x, 240, .72))} 706S250 676 300 700S352 742 372 734`); roots[1].setAttribute("d", `M${f(mix(x, 240, .5))} ${f(mix(y, 706, .72))}q40 40 96 36t70 26`); roots[2].setAttribute("d", "M262 690Q300 664 330 676T372 652"); }
-    else { roots[0].setAttribute("d", "M308 522C276 566 222 590 226 640S262 726 312 742"); roots[1].setAttribute("d", "M314 522C352 566 398 600 392 660S352 736 326 752"); roots[2].setAttribute("d", "M232 668Q262 676 282 704T318 716"); }
+    const a = plant.getBoundingClientRect(), b = input.getBoundingClientRect(), k = 620 / a.width, big = wide.matches, x0 = (b.left - a.left) * k, x = (b.right - a.left) * k, y = (b.bottom - a.top) * k - 15, plug = (big ? [[214, 742], [238, 736], [252, 740]] : [[408, 716], [384, 722], [370, 718]]).map(onBook), [bx, by] = plug[0], at = (u, v) => [mix(x, bx, u), mix(y, by, v)];
+    const edge = min(x + 17, (innerWidth - 7 - a.left) * k), lead = big ? [[x, y], at(.2, .2), at(.45, .62), at(.72, .98)] : [[x, y], [mix(x, edge, .55), y + 5], [edge - 2, y + 26], [edge, y + 60], [edge - 3, mix(y, 560, .5)], [edge - 4, 560], [edge - 26, 610], [mix(edge, bx, .5), 668], [mix(edge, bx, .8), 700]];
+    const flat = wander([[x0, y], [mix(x0, x, .5), y], [x, y]], 1.6, 3), rest = wander(smooth([...lead, ...plug], 12), big ? 9 : 4, 11), main = [...flat, ...rest.slice(1)], cut = flat.length / main.length;
+    for (const [q, v] of [["x1", x0], ["y1", y], ["x2", x], ["y2", y + (x - x0) * .4]]) shade.setAttribute(q, f(v));
+    lines = [[main, (u) => (u < cut ? mix(3, 8, (u / cut) ** 1.6) : mix(8, 4.5, (u - cut) / (1 - cut))), 4, 0, 5], ...rootlets(rest, 4, { every: big ? 34 : 46, len: big ? 92 : 40, w: 3.2 }).filter(([p]) => big || p[0][1] > 540).map(([p, w, u]) => [p, w, .5, cut + u * (1 - cut), 14])];
   };
+  // Söz, kökün içinden altın bir ışık olarak akar: her yazışta satırdan yeni bir ışık çıkar, defter ilk ışık varınca açılır.
+  let ready = 0, beams = [], beamId = 0, beamAt = 0, sent = 0;
+  const arrive = () => { if (!typed) return; full = true; if (!opened) { opened = true; book.set(true, typed); } else book.pulse(); };
+  const shine = (now) => {
+    const dt = max(0, min(.05, (now - beamAt) / 1000)), way = lines[0]?.[0]; beamAt = now;
+    beams = beams.filter((b) => {
+      b.u += dt / b.time; const reached = b.u >= 1, end = min(1, ready); if (reached || !typed || !way) { b.g.remove(); if (reached && ready >= .99) arrive(); return false; }
+      const m = way.length - 1, head = b.u * end * m, tail = max(0, head - m * .24), i = Math.floor(head), q = way[i], z = way[min(m, i + 1)], k = head % 1, x = mix(q[0], z[0], k), y = mix(q[1], z[1], k), part = way.slice(Math.floor(tail), i + 1), fade = min(1, b.u * 8);
+      b.trail.setAttribute("d", part.length > 2 ? tube(part, 1, 9 * b.size, { tip: 0, seed: 1, rough: .05 }) : ""); b.halo.setAttribute("transform", `translate(${f(x)} ${f(y)}) scale(${(fade * b.size * (1 + .12 * sin(now / 60))).toFixed(3)})`); b.core.setAttribute("transform", `translate(${f(x)} ${f(y)}) scale(${(fade * b.size).toFixed(3)})`); return true;
+    });
+    beamId = beams.length ? requestAnimationFrame(shine) : 0;
+  };
+  const send = (size = 1) => { if (still.matches || !typed) return; sent = performance.now(); const trail = el("path", { class: "k-trail" }), halo = el("circle", { r: 40, fill: "url(#k-glow)" }), core = el("circle", { r: 7.5, class: "k-core" }), g = el("g", {}, halo, trail, core); lights.append(g); beams.push({ u: 0, time: wide.matches ? 1.6 : 1.7, size, g, trail, halo, core }); if (!beamId) { beamAt = sent; beamId = requestAnimationFrame(shine); } };
+  // Kök, ışığın önünden uzar.
+  const reach = glide({ root: 0 }, (p) => {
+    const grown = p.root * 1.3, d = lines.map(([line, w0, w1, from, tip], i) => { const u = max(0, min(1, i ? (grown - from) / .3 : grown)); return u > .02 ? tube(line, w0, w1, { u, tip: u < 1 ? 14 : tip, seed: i + 3 }) : ""; }); vein.setAttribute("d", d[0] ?? ""); bodyOf.setAttribute("d", d.slice(1).join(""));
+    ready = grown; if (still.matches && grown >= .99) arrive(); book.peek(grown >= .99);
+  }, 3.2);
   const go = glide({ ...shape(""), on: 0 }, draw); let told = 0;
-  const grow = () => { const text = input.value.trim(); if (text) tag.textContent = text; document.body.classList.toggle("wrote", !!text); route(); go(shape(text)); clearTimeout(told); told = setTimeout(() => { said.textContent = text ? said.dataset.done : ""; }, 900); };
-  input.addEventListener("input", grow); addEventListener("resize", () => { if (input.value) { route(); go({}, true); } });
+  // Satıra girince çizgi kök olur; boş bırakıp çıkınca yeniden çizgiye döner.
+  const root = () => { const on = !!typed || document.activeElement === input; document.body.classList.toggle("rooted", on); reach({ root: on ? 1 : 0 }); };
+  const grow = () => { const text = input.value.trim(); if (text) tag.textContent = text; document.body.classList.toggle("wrote", !!text); typed = text; if (text) book.load(); else if (full) { full = opened = false; book.set(false, ""); } route(); go(shape(text)); root(); if (full) book.set(true, text); if (text && performance.now() - sent > 380) send(full ? .75 : 1); clearTimeout(told); told = setTimeout(() => { if (text && !full) send(); said.textContent = text ? said.dataset.done : ""; route(); reach({}, still.matches || ready >= 1); }, 700); };
+  input.addEventListener("input", grow); input.addEventListener("focus", () => { book.load(); route(); root(); }); input.addEventListener("blur", () => root()); addEventListener("resize", () => { if (input.value || document.activeElement === input) { route(); go({}, true); reach({}, true); book.lay(); } });
   for (const b of all(".examples button")) b.addEventListener("click", () => { input.value = b.textContent; grow(); });
   // Tarayıcı geri dönünce eski yazıyı geri koymasın.
   input.value = "";
@@ -76,26 +102,27 @@ const paint = (paths, d) => paths.forEach((p, i) => p.setAttribute("d", d[i])), 
 
 /* 3. Kök: hero'daki defterden çıkar, her bölümde anlatılan şeye dokunur */
 {
-  const main = $("main"), svg = el("svg", { class: "root", "aria-hidden": "true" }); main.append(svg); let bits = [];
-  const add = (d, cls, y0, y1, w) => { const p = el("path", { d, class: cls, "stroke-width": f(w), pathLength: 1, "stroke-dasharray": "1 2" }); svg.append(p); bits.push([p, y0, y1, -1]); };
-  const grow = () => { const line = still.matches ? 1e9 : scrollY + innerHeight * .78 - top; const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4; for (const b of bits) { const u = end ? 1 : max(0, min(1, (line - b[1]) / max(40, b[2] - b[1]))); if (u === b[3]) continue; b[3] = u; b[0].setAttribute("stroke-dashoffset", f((1 - u) * 1000) / 1000); b[0].setAttribute("visibility", u > .004 ? "visible" : "hidden"); } }; let top = 0;
+  const main = $("main"), svg = el("svg", { class: "root", "aria-hidden": "true" }); main.append(svg); let bits = [], track = []; const pals = trip(main, TR ? "tr" : "en");
+  const add = (line, from, to, y0, y1, tip = 0) => { const p = el("path", { class: "k-body" }); svg.append(p); bits.push({ p, line, from, to, y0, y1, tip, u: -1, seed: bits.length % 97 }); };
+  const grow = () => { const line = still.matches ? 1e9 : scrollY + innerHeight * .78 - top; const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4; for (const b of bits) { const u = end ? 1 : max(0, min(1, (line - b.y0) / max(40, b.y1 - b.y0))); if (u === b.u) continue; b.u = u; b.p.setAttribute("d", u > .004 ? tube(b.line, b.from, b.to, { u, tip: u < 1 ? 12 : b.tip, seed: b.seed }) : ""); } pals.move(scrollY + innerHeight * .78 - top, still.matches); }; let top = 0;
   const lay = () => {
     if (getComputedStyle(svg).position !== "absolute") return;
     const m = main.getBoundingClientRect(), W = m.width, big = wide.matches, r = seeds("kök"), at = (e) => { const q = e.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top - m.top, b: q.bottom - m.top }; };
-    top = m.top + scrollY; svg.replaceChildren(); bits = []; svg.setAttribute("viewBox", `0 0 ${f(W)} ${f(m.height)}`); svg.setAttribute("width", f(W)); svg.setAttribute("height", f(m.height));
-    const plant = at($(".plant")), secs = all("[data-root]"); let x = big ? mix(plant.l, plant.r, .5) : 9, y = big ? plant.b - 26 : at($(".hero")).b - 10, w = big ? 9 : 5;
+    top = m.top + scrollY; svg.replaceChildren(); bits = []; track = []; svg.setAttribute("viewBox", `0 0 ${f(W)} ${f(m.height)}`); svg.setAttribute("width", f(W)); svg.setAttribute("height", f(m.height));
+    const plant = at($(".plant")), secs = all("[data-root]"); let x = big ? mix(plant.l, plant.r, .5) : 9, y = big ? plant.b - 26 : at($(".hero")).b - 10, w = big ? 8 : 4.2;
     secs.forEach((s, k) => {
       const q = at(s), box = at($(".wide", s)), pad = parseFloat(getComputedStyle($(".wide", s)).paddingLeft), way = big ? s.dataset.root : "left", mid = way === "mid" && $("[data-mid]", s), g = way === "right" ? min(W - 8, box.r - pad + 26) : mid ? (at(mid).l + at(mid).r) / 2 : max(9, box.l + pad - 26);
       const y0 = mid ? at(mid).t - 6 : q.t + parseFloat(getComputedStyle(s).paddingTop) * .8, goals = all("[data-touch]", s).map((e) => ({ e, ...at(e) })), stop = s.dataset.end !== undefined, y1 = stop ? max(...goals.map((a) => a.t + (+a.e.dataset.touch || .5) * (a.b - a.t))) - 40 : (mid ? at(mid).b : q.b - parseFloat(getComputedStyle(s).paddingBottom) * .8);
       // Bölümler arasındaki boşlukta karşıya geçer, metnin üstüne binmez.
-      if (mid) { const c = y0 - 92; add(`M${f(x)} ${f(y)}C${f(x + 9)} ${f(mix(y, c, .3))} ${f(x - 9)} ${f(mix(y, c, .7))} ${f(x)} ${f(c)}`, "r-main", y, c, w); add(`M${f(x)} ${f(c)}C${f(x)} ${f(c + 78)} ${f(g)} ${f(c + 14)} ${f(g)} ${f(y0)}`, "r-main", c, y0 + 40, w); }
-      else add(`M${f(x)} ${f(y)}C${f(x)} ${f(mix(y, y0, .75))} ${f(g)} ${f(mix(y, y0, .25))} ${f(g)} ${f(y0)}`, "r-main", y, y0, w);
-      const steps = max(1, Math.round((y1 - y0) / 150)), sway = big ? 7 : 2.5; let d = `M${f(g)} ${f(y0)}`, py = y0;
-      for (let i = 1; i <= steps; i++) { const ny = mix(y0, y1, i / steps), e = i % 2 ? sway : -sway; d += `C${f(g + e)} ${f(mix(py, ny, .33))} ${f(g + e * .8)} ${f(mix(py, ny, .66))} ${f(g)} ${f(ny)}`; if (big) { const hy = mix(py, ny, .3 + r() * .4), t = way === "right" ? 1 : way === "left" ? -1 : 0, z = 12 + r() * 14; if (t) add(`M${f(g)} ${f(hy)}q${f(t * z * .5)} ${f(z * .2)} ${f(t * z)} ${f(z * 1.5)}`, "r-side", hy, hy + 90, 1.4); } py = ny; }
-      if (y1 > y0 + 4) add(d, "r-main", y0, y1, w);
-      for (const a of goals) { const ty = min(a.b - 14, a.t + (a.e.dataset.touch ? +a.e.dataset.touch : .5) * (a.b - a.t)), ex = g < a.l ? a.l : g > a.r ? a.r : null; if (ex === null) continue; const sy = max(y0, ty - 46); add(`M${f(g)} ${f(sy)}Q${f(g)} ${f(ty)} ${f(ex)} ${f(ty)}`, "r-main", sy, ty + 30, max(2, w * .5)); }
-      x = g; y = y1; w = max(big ? 3 : 2.4, w - (big ? 1 : .4));
-    }); grow();
+      const thin = max(big ? 3 : 2.2, w - (big ? .8 : .4)), sway = big ? 9 : 2.6, span = y1 - y0, line = (pts, amp) => wander(smooth(pts, 14), amp, k * 7 + pts.length, 8, big ? 118 : 90), hair = (l, a0, a1, way) => { for (const [p, z, u] of rootlets(l, k + 2, { every: big ? 74 : 150, len: big ? 48 : 9, w: big ? 2.6 : 1.2, way })) { const t = mix(a0, a1, u); if (big || p.length > 3) add(p.map(([a, b]) => [min(W - 2, max(1, a)), b]), z, .4, t, t + 110, 14); } };
+      const c = mid ? y0 - 92 : y0, over = mid ? [[x, y], [x + 6, mix(y, c, .4)], [x - 4, mix(y, c, .8)], [x - 2, c + 14], [mix(x, g, .1), c + 38], [mix(x, g, .5), c + 54], [mix(x, g, .88), c + 68], [g, y0 + 6]] : abs(g - x) < 30 ? [[x, y], [mix(x, g, .5), mix(y, y0, .5)], [g, y0]] : [[x, y], [mix(x, g, .06), mix(y, y0, .24)], [mix(x, g, .3), mix(y, y0, .42)], [mix(x, g, .7), mix(y, y0, .56)], [mix(x, g, .94), mix(y, y0, .76)], [g, y0]];
+      const road = line(over, big ? 7 : 2), band = way === "right" ? W - box.r + pad : box.l + pad, room = !big ? .25 : mid ? .42 : min(.6, max(.27, band / 150)), side = mid ? 1 : way === "right" ? 1 : big ? -1 : 1; add(road, w, w, y, y0);
+      const cut = mid ? road.findIndex((p) => p[1] > c + 16) : 0; if (cut > 1) track.push({ line: road.slice(0, cut + 1), y0: y, y1: c, talk: -1, dir: 0, side: 1, room: min(.6, max(.27, (W - x) / 75)) });
+      track.push({ line: road.slice(max(0, cut)), y0: cut > 1 ? c : y, y1: y0, talk: [0, 1, 2, -1, 3, -1][k] ?? -1, dir: abs(g - x) < 30 ? 0 : g > x ? 1 : -1, side, room });
+      if (y1 > y0 + 4) { const l = line([[g, mid ? y0 + 6 : y0], [g, mix(y0, y1, .5)], [g, y1]], sway); add(l, w, thin, y0, y1); track.push({ line: l, y0, y1, talk: -1, dir: 0, side, room }); if (!mid) hair(l, y0, y1, way === "right" ? 1 : -1); }
+      for (const a of goals) { const ty = min(a.b - 14, a.t + (+a.e.dataset.touch || .5) * (a.b - a.t)), ex = g < a.l ? a.l : g > a.r ? a.r : null; if (ex === null) continue; const gap = abs(ex - g), sy = max(y0, ty - min(120, 34 + gap * .5)); add(line([[g, sy], [mix(g, ex, .16), mix(sy, ty, .5)], [mix(g, ex, .55), mix(sy, ty, .86)], [ex, ty]], min(5, gap * .06)), max(2.2, w * .55), 1.4, sy, ty + 30); }
+      x = g; y = y1; w = thin;
+    }); pals.lay({ track, W, big, end: at(secs.at(-1)).t + 40 }); grow();
   };
   onScroll(grow); still.addEventListener("change", grow); new ResizeObserver(lay).observe(main);
 }

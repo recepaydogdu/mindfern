@@ -1,5 +1,5 @@
 // Tarayıcının dili Türkçeyse Türkçe bağlantısını öne çıkarır; kimseyi yönlendirmez, bir şey saklamaz.
-if (/^tr\b/i.test(navigator.language)) document.querySelector("nav a[hreflang=tr]")?.classList.add("yours");
+if (/^tr\b/i.test(navigator.language)) document.querySelector(".langs a[hreflang=tr]")?.classList.add("yours");
 
 // İndirme başlayınca açma adımlarını gösterir. Telefonda dosya işe yaramaz: bağlantıyı Mac'e gönderir.
 const phone = /Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);

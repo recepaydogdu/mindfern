@@ -23,6 +23,18 @@
 /tokat.js
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
+/yolculuk.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/surpriz.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/defter.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/kok.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 /kayip.js
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate

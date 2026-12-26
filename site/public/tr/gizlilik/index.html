@@ -20,7 +20,8 @@
   <link rel="alternate" hreflang="x-default" href="https://mindfern.app/privacy/">
   <meta name="theme-color" content="#fbfdf6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#24473a" media="(prefers-color-scheme: dark)">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/potto-96.png" sizes="96x96" type="image/png">
+  <link rel="icon" href="/potto.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/tema.js"></script>
@@ -30,16 +31,18 @@
 </head>
 <body>
   <a class="skip" href="#main">İçeriğe geç</a>
-  <header class="wide top">
-    <a class="brand" href="/tr/"><img src="/icon.svg" alt="" width="32" height="32">Mindfern</a>
+  <header class="top"><div class="wide">
+    <a class="brand" href="/tr/"><img src="/potto.svg" alt="" width="34" height="34">Mindfern</a>
     <nav aria-label="Ana">
       <a href="/tr/#indir">İndir</a>
       <a href="/tr/rehber/">Rehber</a>
-      <a href="https://github.com/recepaydogdu/mindfern">GitHub</a>
-      <a href="/privacy/" hreflang="en" lang="en">English</a>
-      <button type="button" class="theme"><span class="to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z"/></svg>Koyu tema</span><span class="to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M4.900 4.900l1.800 1.800M17.300 17.300l1.800 1.800M4.900 19.100l1.800-1.800M17.300 6.700l1.800-1.800"/></svg>Açık tema</span></button>
+      <a href="https://recepaydogdu.com.tr/projeler/#mindfern" rel="author">Yapımcı</a>
     </nav>
-  </header>
+    <div class="prefs" role="group" aria-label="Dil ve tema">
+      <div class="langs"><span class="on" aria-current="true"><span aria-hidden="true">TR</span><span class="sr">Türkçe</span></span><a href="/privacy/" hreflang="en" lang="en" aria-label="ENG, English">ENG</a></div>
+      <button type="button" class="theme"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6"/><path d="M12 2.200V4.400M12 19.600V21.800M2.200 12H4.400M19.600 12H21.800M5.070 5.070L6.620 6.620M17.380 17.380L18.930 18.930M5.070 18.930L6.620 17.380M17.380 6.620L18.930 5.070"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 14.700A8.200 8.200 0 0 1 9.300 4.500A8.200 8.200 0 1 0 19.500 14.700Z"/><path class="star" d="M17.200 3.200L18 5.700L20.500 6.500L18 7.300L17.200 9.800L16.400 7.300L13.900 6.500L16.400 5.700Z"/></svg><span class="sr to-dark">Koyu temaya geç</span><span class="sr to-light">Açık temaya geç</span></button>
+    </div>
+  </div></header>
   <main id="main">
     <div class="wide page">
       <div class="text">

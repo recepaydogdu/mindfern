@@ -20,7 +20,8 @@
   <link rel="alternate" hreflang="x-default" href="https://mindfern.app/">
   <meta name="theme-color" content="#fbfdf6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#24473a" media="(prefers-color-scheme: dark)">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/potto-96.png" sizes="96x96" type="image/png">
+  <link rel="icon" href="/potto.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/tema.js"></script>
@@ -34,16 +35,18 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="wide top">
-    <a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32">Mindfern</a>
+  <header class="top"><div class="wide">
+    <a class="brand" href="/"><img src="/potto.svg" alt="" width="34" height="34">Mindfern</a>
     <nav aria-label="Main">
       <a href="/#download">Download</a>
       <a href="/guide/">Guide</a>
-      <a href="https://github.com/recepaydogdu/mindfern">GitHub</a>
-      <a href="/tr/" hreflang="tr" lang="tr">Türkçe</a>
-      <button type="button" class="theme"><span class="to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z"/></svg>Dark theme</span><span class="to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M4.900 4.900l1.800 1.800M17.300 17.300l1.800 1.800M4.900 19.100l1.800-1.800M17.300 6.700l1.800-1.800"/></svg>Light theme</span></button>
+      <a href="https://recepaydogdu.com.tr/en/projects/#mindfern" rel="author">Maker</a>
     </nav>
-  </header>
+    <div class="prefs" role="group" aria-label="Language and theme">
+      <div class="langs"><a href="/tr/" hreflang="tr" lang="tr" aria-label="TR, Türkçe">TR</a><span class="on" aria-current="true"><span aria-hidden="true">ENG</span><span class="sr">English</span></span></div>
+      <button type="button" class="theme"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6"/><path d="M12 2.200V4.400M12 19.600V21.800M2.200 12H4.400M19.600 12H21.800M5.070 5.070L6.620 6.620M17.380 17.380L18.930 18.930M5.070 18.930L6.620 17.380M17.380 6.620L18.930 5.070"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 14.700A8.200 8.200 0 0 1 9.300 4.500A8.200 8.200 0 1 0 19.500 14.700Z"/><path class="star" d="M17.200 3.200L18 5.700L20.500 6.500L18 7.300L17.200 9.800L16.400 7.300L13.900 6.500L16.400 5.700Z"/></svg><span class="sr to-dark">Switch to dark theme</span><span class="sr to-light">Switch to light theme</span></button>
+    </div>
+  </div></header>
   <main id="main">
     <div class="hero">
       <div class="wide">
@@ -61,11 +64,11 @@
           <label for="thought">Write something on your mind</label>
           <input id="thought" type="text" maxlength="80" autocomplete="off" autocapitalize="sentences" spellcheck="false" placeholder="Type here" enterkeyhint="done" aria-describedby="stays">
           <div class="examples" role="group" aria-label="Example sentences"><button type="button">Call Defne tomorrow</button><button type="button">What was a rhizome?</button><button type="button">Plant some mint</button></div>
-          <p class="quiet" id="stays">What you write never leaves this page. <span class="said" role="status" data-done="Your frond has opened and its root has reached the notebook."></span></p>
+          <p class="quiet" id="stays">What you write never leaves this page. <span class="said" role="status" data-done="Your leaf opened, and your words are in the notebook."></span></p>
         </div>
         <div class="plant">
           <picture><source media="(prefers-color-scheme: dark)" srcset="/img/egrelti-koyu.svg"><img src="/img/egrelti-acik.svg" width="620" height="844" fetchpriority="high" alt="A fern growing out of a green notebook. Its roots wrap the notebook under the ground, one old frond has dried and a new one is uncurling."></picture>
-          <ul aria-label="Some of the AI apps you can connect">
+          <ul class="tags" aria-label="Some of the AI apps you can connect">
             <li>Claude</li>
             <li>Claude Code</li>
             <li>Codex</li>
@@ -247,7 +250,7 @@
       <div class="wide">
         <div class="text">
           <h2>Download Mindfern</h2>
-          <div class="buttons"><a class="button main get-app" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Send the link to your Mac" data-copied="Link copied.">Download for Mac</a></div>
+          <div class="buttons"><a class="button main get-app" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Send the link to your Mac" data-copied="Link copied.">Download for Mac</a><a class="button" href="https://github.com/recepaydogdu/mindfern">View on GitHub</a></div>
         </div>
         <div class="after-download">
           <h3 tabindex="-1">After the download</h3>

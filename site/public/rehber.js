@@ -2,7 +2,9 @@
 import { mascot } from "./maskot.js";
 import { player } from "./tokat.js";
 const lang = document.documentElement.lang === "tr" ? "tr" : "en", media = (q) => matchMedia(q), still = media("(prefers-reduced-motion: reduce)"), narrow = media("(max-width: 40em)"), slim = media("(max-width: 59.99em), (max-height: 34em)");
-const REST = 1600, topics = [];
+const REST = 1600, topics = [], top = document.querySelector(".top"), style = getComputedStyle(top);
+// Üstte sabit duran satırın örttüğü pay: altında kalan şey görünüyor sayılmaz.
+const bar = style.position === "sticky" ? Math.round(top.offsetHeight + parseFloat(style.top)) : 0, sees = { threshold: Array.from({ length: 21 }, (_, i) => i / 20), rootMargin: `-${bar}px 0px 0px` };
 
 // Sıra: ekranın ortasındaki konu; onda görünen bir şey yoksa oynamakta olan, o da yoksa görünen ilk konu.
 let now = null, asked = null, askedAt = null, focus = null;
@@ -25,7 +27,7 @@ const press = (item) => {
 };
 const label = (item, on) => { const b = item.button; b.textContent = on ? b.dataset.stop : b.dataset.play; if (b.dataset.name) b.setAttribute("aria-label", `${b.textContent}: ${b.dataset.name}`); };
 // Görünen pay: öğe ekrandan büyükse ekranın ne kadarını doldurduğu.
-const share = (e) => (e.isIntersecting ? e.intersectionRect.height / Math.min(e.boundingClientRect.height, e.rootBounds.height) : 0), fine = Array.from({ length: 21 }, (_, i) => i / 20);
+const share = (e) => (e.isIntersecting ? e.intersectionRect.height / Math.min(e.boundingClientRect.height, e.rootBounds.height) : 0);
 
 async function load(scene, act) {
   let file; try { file = await import(`./sahne/${act.dataset.scene}.js`); } catch { scene.done = true; return turn(); }
@@ -48,7 +50,7 @@ function filmOf(topic, real) {
   const film = { topic, seen: false, held: false, part: 0, button: real.querySelector(".replay") }, on = () => all.find((v) => getComputedStyle(v).display !== "none"); let video = on(), rest = 0, near = false, listPart = 0;
   for (const v of all) v.controls = false; // JavaScript yokken tarayıcının kendi çubuğu kalır.
   // Geniş ekranda yanan adım videonun yanındadır; o ekrandan çıktıysa video da durur.
-  const lost = () => { const li = !slim.matches && asked !== film && steps.find((s) => s.hasAttribute("aria-current")); if (!li) return false; const r = li.getBoundingClientRect(), y = (r.top + r.bottom) / 2; return y < 24 || y > innerHeight - 24; };
+  const lost = () => { const li = !slim.matches && asked !== film && steps.find((s) => s.hasAttribute("aria-current")); if (!li) return false; const r = li.getBoundingClientRect(), y = (r.top + r.bottom) / 2; return y < bar + 12 || y > innerHeight - 24; };
   // Oynayan karenin adımı işaretlenir; son karede beklerken son adım yanık kalır.
   const mark = () => {
     const i = steps.findLastIndex((li) => +li.dataset.t <= video.currentTime + .05);
@@ -65,8 +67,8 @@ function filmOf(topic, real) {
   const fetchIt = () => { if (near && !still.matches && video.preload === "none") { video.preload = "auto"; video.load(); } };
   film.dress = () => { const to = on(); if (to === video) return; const at = video.currentTime; clearTimeout(rest); video.pause(); video = to; fetchIt(); if (at) video.currentTime = at; if (now === film) roll(); };
   const look = () => { const both = slim.matches ? film.part : Math.min(film.part, listPart); film.seen = film.part >= .55 && (film.seen ? !lost() : both >= .9); turn(); };
-  new IntersectionObserver((l) => { film.part = share(l.at(-1)); look(); }, { threshold: fine }).observe(box);
-  new IntersectionObserver((l) => { listPart = share(l.at(-1)); look(); }, { threshold: fine }).observe(list);
+  new IntersectionObserver((l) => { film.part = share(l.at(-1)); look(); }, sees).observe(box);
+  new IntersectionObserver((l) => { listPart = share(l.at(-1)); look(); }, sees).observe(list);
   new IntersectionObserver((l, o) => { if (l.at(-1).isIntersecting) { near = true; o.disconnect(); fetchIt(); } }, { rootMargin: "500px 0px" }).observe(box);
   still.addEventListener("change", fetchIt); label(film, false); film.button.hidden = false; film.button.addEventListener("click", () => press(film));
   return film;
@@ -77,7 +79,7 @@ for (const section of document.querySelectorAll(".topic")) {
   const act = section.querySelector(".act"), real = section.querySelector(".real"), topic = { section, held: false }, scene = topic.scene = { topic, svg: act.querySelector("svg"), button: act.querySelector(".replay"), seen: false, done: false, ready: false, part: 0 };
   topics.push(topic); if (real) topic.film = filmOf(topic, real);
   scene.button.addEventListener("click", () => press(scene));
-  new IntersectionObserver((l) => { scene.part = share(l.at(-1)); scene.seen = scene.part >= .55; turn(); }, { threshold: fine }).observe(scene.svg);
+  new IntersectionObserver((l) => { scene.part = share(l.at(-1)); scene.seen = scene.part >= .55; turn(); }, sees).observe(scene.svg);
   new IntersectionObserver((l, o) => { if (l.at(-1).isIntersecting) { o.disconnect(); load(scene, act); } }, { rootMargin: "500px 0px" }).observe(act);
   middle.observe(section);
 }
