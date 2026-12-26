@@ -2,5 +2,8 @@
   // Tanıtım sitesi: yalnız sabit dosyalar, çalışan kod yok.
   "name": "mindfern",
   "compatibility_date": "2026-12-26",
+  "routes": [{ "pattern": "mindfern.app", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": { "directory": "./public", "not_found_handling": "404-page" }
 }

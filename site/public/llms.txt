@@ -9,9 +9,9 @@
 
 ## Links
 
-- [Home](/): what the app does and how to install it
-- [Ana sayfa](/tr/): the same page in Turkish
-- [Privacy](/privacy/): what the website and the app do with data
+- [Home](https://mindfern.app/): what the app does and how to install it
+- [Ana sayfa](https://mindfern.app/tr/): the same page in Turkish
+- [Privacy](https://mindfern.app/privacy/): what the website and the app do with data
 - [Source code](https://github.com/recepaydogdu/mindfern)
 - [Latest release](https://github.com/recepaydogdu/mindfern/releases/latest)
 - [Every network connection the app makes](https://github.com/recepaydogdu/mindfern/blob/main/README.en.md#privacy)
