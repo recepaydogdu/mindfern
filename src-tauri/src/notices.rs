@@ -479,11 +479,16 @@ mod system {
         let (Some(base), Ok(program)) = (crate::mcp::base(), std::env::current_exe()) else {
             return;
         };
+        let icon = program.with_file_name("mindfern.png");
         let program = program.display();
         let named = write(
             &format!("Software\\Classes\\AppUserModelId\\{IDENTITY}"),
             Some("DisplayName"),
             "Mindfern",
+        ) && write(
+            &format!("Software\\Classes\\AppUserModelId\\{IDENTITY}"),
+            Some("IconUri"),
+            &icon.to_string_lossy(),
         );
         let kind = ADDRESS.trim_end_matches(':');
         let opens = write(&format!("Software\\Classes\\{kind}"), None, "Mindfern")

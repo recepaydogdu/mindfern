@@ -649,6 +649,12 @@
   --lights-width: 12px;
 }
 
+/* Windows'un kalın gri kaydırma çubuğu yerine ince ve temanın renginde. Kendi kuralı olan yer onu korur. */
+:where(:root[data-windows], :root[data-windows] *) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
 /* Zihin haritası anlatımındaki Ferni'nin kendi renkleri; koyuda uzuvları ve yaprakları açılır. */
 :root {
   --ferni-ink: #1f2a21;

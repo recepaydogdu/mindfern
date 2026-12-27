@@ -22,6 +22,7 @@ const language = pickLanguage(navigator.languages);
 document.documentElement.lang = language;
 // Mac pencere düğmelerine ayrılan yer tarayıcıda ve Windows'ta boş kalmasın.
 if (!abilities.window || WINDOWS) document.documentElement.dataset.browser = "";
+if (WINDOWS) document.documentElement.dataset.windows = "";
 followDevice(document.documentElement);
 // Notlar okunana kadar öntanımlı görünüm durur.
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;

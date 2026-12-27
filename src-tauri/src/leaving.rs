@@ -61,7 +61,10 @@ mod session {
         core::w,
         Win32::{
             Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-            System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy},
+            System::{
+                Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy},
+                Threading::SetProcessShutdownParameters,
+            },
             UI::{
                 Shell::{DefSubclassProc, SetWindowSubclass},
                 WindowsAndMessaging::{
@@ -75,11 +78,19 @@ mod session {
     /// Windows yanıt vermeyen uygulamayı beş saniyede kapatır.
     const PATIENCE: Duration = Duration::from_millis(4500);
 
+    /// Uygulamalara ayrılan aralığın en önü. Arayüz WebView2'nin ayrı süreçlerinde çalışır; Windows
+    /// önce onları kapatırsa kaydedecek kimse kalmaz.
+    const FIRST: u32 = 0x3FF;
+
     static APP: OnceLock<AppHandle> = OnceLock::new();
     static KEPT: AtomicBool = AtomicBool::new(true);
 
     pub fn listen(app: &AppHandle) {
         let _ = APP.set(app.clone());
+        // SAFETY: yalnız bu sürecin kapanış sırasını değiştirir.
+        if let Err(error) = unsafe { SetProcessShutdownParameters(FIRST, 0) } {
+            eprintln!("Kapanış sırası istenemedi: {error}");
+        }
         if let Some(Ok(window)) = app.get_webview_window("main").map(|window| window.hwnd()) {
             // SAFETY: pencere uygulama boyunca yaşar; işlev yalnız iki iletiye bakar.
             let _ = unsafe { SetWindowSubclass(window, Some(hear), 1, 0) };

@@ -71,6 +71,8 @@ pub fn run() {
             mcp::listen(app.handle(), &dir);
             app.manage(cloud::account::Cloud::for_app(app.handle(), &dir));
             app.manage(Data::new(dir));
+            #[cfg(windows)]
+            win::fit(app.handle());
             // Pencere ayar dosyasında gizli kurulur; istekle açılan Mindfern öne çıkmaz.
             if !std::env::args().any(|arg| arg == mcp::QUIET) {
                 menu::show_window(app.handle());
