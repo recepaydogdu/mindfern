@@ -5,7 +5,7 @@
 - Requires macOS 14 or later and Apple Silicon. The interface is in English and Turkish.
 - Pages, databases, spreadsheets, whiteboards, handwriting, voice notes, study cards and tests.
 - Connected apps are off by default. When connected, an app can read notes and asks before each change; the user can change this for each app. A connected app sends the notes it reads to its own AI service.
-- The web version needs a Google account and also works in phone browsers. Its notes are stored on Cloudflare in the user's account, with daily limits; they are not end-to-end encrypted. AI apps cannot connect to it. Everything can be downloaded, and the account deleted, in Settings > Profile.
+- The web version is open to everyone and free. It needs a Google account and also works in phone browsers; the number of accounts is limited, so new sign-ups may stop when it is full. Its notes are stored on Cloudflare in the user's account, with daily limits; they are not end-to-end encrypted. AI apps cannot connect to it. Everything can be downloaded, and the account deleted, in Settings > Profile.
 - Sync between the Mac app and the web version is optional, off by default and chosen for each workspace; it sends that workspace's notes to the server. The current public download (0.2.0) does not have it yet; it will come with the next version.
 - Only apps on the same Mac can connect. There is no Windows version yet.
 
