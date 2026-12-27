@@ -75,8 +75,8 @@ jobs:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: kurulum-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.run_id }}
-          restore-keys: kurulum-${{ hashFiles('src-tauri/Cargo.lock') }}-
+          key: kurulum-${{ hashFiles('src-tauri/Cargo.lock', '.github/workflows/windows.yml') }}-${{ github.run_id }}
+          restore-keys: kurulum-${{ hashFiles('src-tauri/Cargo.lock', '.github/workflows/windows.yml') }}-
       - name: Yerel modelin programı (önbellek)
         id: llama
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -87,7 +87,17 @@ jobs:
         if: steps.llama.outputs.cache-hit != 'true'
         run: ./scripts/llama.ps1
       - name: Kurulum dosyasını yap
+        env:
+          # `cmake` paketi Windows'ta bu bayrakları kendi yazar ve /O2'yi düşürür; ses motoru kat kat yavaşlar.
+          CMAKE_C_FLAGS_RELEASE: /nologo /MT /O2 /Ob2 /DNDEBUG
+          CMAKE_CXX_FLAGS_RELEASE: /nologo /MT /O2 /Ob2 /DNDEBUG /EHsc /utf-8
         run: npx tauri build --ci
+      - name: Ses motorunun hızlı derlendiğini denetle
+        run: |
+          $found = @(Get-ChildItem src-tauri\target\release\build\whisper-rs-sys-*\out\build\CMakeCache.txt)
+          $flags = $found | Select-String '^CMAKE_CX*_FLAGS_RELEASE:|^GGML_(NATIVE|AVX2|FMA):'
+          $flags.Line
+          if (@($flags.Line -match '_RELEASE:.*/O2').Count -ne 2 * $found.Count -or -not $found) { throw 'Ses motoru hızlı derlenmedi' }
       - name: Önbelleği sakla
         if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
