@@ -730,6 +730,17 @@ fn file_kinds_ranges_and_names_are_safe() {
     assert_eq!(safe_name(" .. "), "dosya");
     assert!(can_open("rapor.PDF") && can_open("a.docx"));
     assert!(!can_open("kur.command") && !can_open("a.App") && !can_open("uzantısız"));
+    for name in [
+        "a.img",
+        "a.rdp",
+        "a.pyz",
+        "a.pyzw",
+        "a.msu",
+        "a.themepack",
+        "a.deskthemepack",
+    ] {
+        assert_eq!(can_open(name), !cfg!(windows), "{name}");
+    }
 
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("kaynak");
@@ -801,6 +812,26 @@ fn connected_apps_read_only_open_places() {
         assert!(read_shared(&home, &home.join(bad)).is_err(), "{bad}");
     }
     assert!(read_shared(&home, "Belgeler/not.md".as_ref()).is_err());
+    // Windows'ta ağ ve aygıt yollarına hiç bakılmaz; bakmak bile oturum bilgisini karşıya gönderir.
+    #[cfg(windows)]
+    {
+        let real = home.join("Belgeler/not.md");
+        let real = real.display();
+        for bad in [
+            r"\\127.0.0.1\yok\not.md".to_owned(),
+            "//127.0.0.1/yok/not.md".into(),
+            r"\\?\UNC\127.0.0.1\yok\not.md".into(),
+            format!(r"\\?\{real}"),
+            format!(r"\\.\{real}"),
+        ] {
+            let error = read_shared(&home, bad.as_ref()).unwrap_err();
+            assert!(
+                error.message.contains("not open"),
+                "{bad}: {}",
+                error.message
+            );
+        }
+    }
 }
 
 #[test]
@@ -1374,7 +1405,9 @@ fn unsuitable_folders_are_refused() {
         fit("Library/Mobile Documents/com~apple~CloudDocs/Mindfern"),
         Fit::Cloud
     );
-    assert_eq!(fit("Dropbox (İş)/Mindfern"), Fit::Cloud);
+    for cloud in ["Dropbox (İş)", "iCloudDrive", "My Drive", "Drive'ım"] {
+        assert_eq!(fit(&format!("{cloud}/Mindfern")), Fit::Cloud, "{cloud}");
+    }
     assert_eq!(
         place::fit(
             &base,

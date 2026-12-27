@@ -690,6 +690,12 @@ impl Meaning {
         drop(hold(&self.engine).take());
     }
 
+    /// Kapanış yarıda kaldı; `finish` ile duran iş yeniden yapılabilir.
+    #[cfg(windows)]
+    pub fn resume(&self) {
+        self.halt.store(false, SeqCst);
+    }
+
     /// Az önceki başarısızlığın nedeni; süresi dolunca yeniden denenir.
     fn trouble(&self) -> Option<Trouble> {
         let failed = hold(&self.failed).clone();

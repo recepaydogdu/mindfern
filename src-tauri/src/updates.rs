@@ -6,6 +6,8 @@ use serde_json::Value;
 #[cfg(not(windows))]
 use std::process::Command;
 use std::{path::Path, sync::Mutex, time::Duration};
+#[cfg(windows)]
+use tauri::Manager;
 use tauri::{ipc::Channel, AppHandle, State};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
@@ -93,7 +95,8 @@ pub async fn update_check(
             .endpoints(vec![address.parse().map_err(Error::from)?])?,
         _ => builder,
     };
-    // Windows'ta kurulum programı başlayınca Mindfern çıkış olayı beklenmeden kapanır.
+    // Windows'ta kurulum programı başlayınca Mindfern çıkış olayı beklenmeden kapanır; arka süreçler,
+    // dosyaları tutmasınlar diye kurulumdan hemen önce kapatılır.
     #[cfg(windows)]
     let builder = {
         let app = app.clone();
@@ -152,6 +155,9 @@ pub async fn update_install(app: AppHandle, updates: State<'_, Updates>) -> Resu
     .map_err(|_| Problem::Other)?;
     if let (Err(error), update, bytes) = done {
         *updates.ready.lock().unwrap() = Some((update, bytes));
+        // Kurulum başlamadıysa Mindfern açık kalır; kapatılanlar istenince yeniden açılabilsin.
+        #[cfg(windows)]
+        app.state::<crate::meaning::Meaning>().resume();
         return Err(error.into());
     }
     // Windows'ta buraya gelinmez: kurulum programı Mindfern'i kapatır, bitince kendisi açar.

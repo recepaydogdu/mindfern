@@ -29,6 +29,7 @@ pub mod store;
 mod updates;
 #[cfg(windows)]
 mod win;
+pub mod words;
 
 use commands::Data;
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -74,7 +75,7 @@ pub fn run() {
             #[cfg(windows)]
             win::fit(app.handle());
             // Pencere ayar dosyasında gizli kurulur; istekle açılan Mindfern öne çıkmaz.
-            if !std::env::args().any(|arg| arg == mcp::QUIET) {
+            if words::asked() != words::Job::Quiet {
                 menu::show_window(app.handle());
             }
             Ok(())

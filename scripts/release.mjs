@@ -7,13 +7,15 @@
  *   sertifika.key, sertifika.crt   uygulamanın imzası; aynı kaldıkça macOS verilen izinleri unutmaz
  *
  * Windows'un kurulum dosyasını GitHub'daki "Windows" iş akışı yapar. İndirilip MINDFERN_WINDOWS ile yolu verilirse
- * o da imzalanır ve güncelleme bilgisine girer; verilmezse yayın yalnız Mac içindir.
+ * o da imzalanır ve güncelleme bilgisine girer; verilmezse yayın yalnız Mac içindir. Yanında aynı iş akışının
+ * bıraktığı SHA256.txt durmalı; dosya ona uymuyorsa imzalanmaz.
  */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { checkedSum, sumOf } from "./sum.mjs";
 
 const REPO = "https://github.com/recepaydogdu/mindfern";
 const keys = process.env.MINDFERN_KEYS ?? join(homedir(), "Developer/mindfern-anahtar");
@@ -26,6 +28,11 @@ const cargo = /^version = "(.+)"/m.exec(readFileSync("src-tauri/Cargo.toml", "ut
 if (!news) throw new Error(`src/updates/news.json içinde ${version} yok`);
 if (cargo !== version) throw new Error(`Cargo.toml ${cargo}, package.json ${version}`);
 for (const name of ["guncelleme.key", "sertifika.key", "sertifika.crt"]) readFileSync(join(keys, name));
+
+// Uzun derlemeden önce bakılır: yanlış ya da yarım inmiş dosyayla yola çıkılmasın.
+const setup = `Mindfern_${version}_x64-setup.exe`;
+const windows = process.env.MINDFERN_WINDOWS;
+const sum = windows && checkedSum(windows, setup);
 
 // Derleyici, hata satırları için bu bilgisayardaki klasör yollarını programın içine yazar; yayında kullanıcı adı görünmesin.
 const hidden = [[homedir(), "/ev"], [process.cwd(), "/mindfern"]];
@@ -76,10 +83,9 @@ function signed(file) {
   return { url: `${REPO}/releases/download/v${version}/${file}`, signature: readFileSync(join(out, `${file}.sig`), "utf8").trim() };
 }
 const platforms = { "darwin-aarch64": signed(archive) };
-const setup = `Mindfern_${version}_x64-setup.exe`;
-if (process.env.MINDFERN_WINDOWS) {
-  if (basename(process.env.MINDFERN_WINDOWS) !== setup) throw new Error(`Windows kurulum dosyası ${setup} olmalı`);
-  copyFileSync(process.env.MINDFERN_WINDOWS, join(out, setup));
+if (windows) {
+  copyFileSync(windows, join(out, setup));
+  if (sumOf(join(out, setup)) !== sum) throw new Error(`${setup} derleme sürerken değişmiş`);
   platforms["windows-x86_64"] = signed(setup);
 }
 symlinkSync("/Applications", join(out, "kutu/Applications"));

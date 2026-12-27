@@ -50,7 +50,8 @@ export const system = {
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   /** Değer verilmezse yalnız şu anki hâli söyler. */
   fullscreen: (on?: boolean) => invoke<boolean>("window_fullscreen", { on: on ?? null }),
-  quit: () => invoke<void>("quit"),
+  /** `saved` yanlışsa kapanan Windows'a "kaydettim" denmez. */
+  quit: (saved: boolean) => invoke<void>("quit", { saved }),
   /** Kayıt yazılamadı: dışarıdan gelen çıkış isteği geri çevrilir. */
   stay: () => invoke<void>("quit_stay"),
   /** Yeni sürüm: sorma, indirme ve kurup yeniden açma ayrı adımlardır. */

@@ -16,6 +16,7 @@ async function load() {
     ...(await import("../src/shell/system")),
     ...(await import("../src/shell/abilities")),
     ...(await import("../src/i18n")),
+    ...(await import("../src/store/backend")),
   };
 }
 const press = (key: string, code: string, held: KeyboardEventInit = {}) => {
@@ -67,5 +68,16 @@ describe("Windows'a kurulan uygulama", () => {
     const foreign = /\bMac\b|macOS|Finder|Keychain|Anahtar Zinciri|Sistem Ayarları|System Settings|Çöp Sepeti|\bTrash\b.*\bfiles\b|[⌘⌥⌃]/;
     for (const language of ["tr", "en"] as const)
       for (const key of Object.keys(messages.tr) as (keyof typeof messages.tr)[]) expect(translate(language, key), key).not.toMatch(foreign);
+  });
+
+  it("verilen yoldan dosyanın adını bulur", async () => {
+    const { backend } = await load();
+    expect((await backend.readPath("C:\\Users\\a\\Belgeler\\not.md")).name).toBe("not.md");
+    expect((await backend.readPath("C:/Users/a/not.md")).name).toBe("not.md");
+    vi.restoreAllMocks();
+    vi.resetModules();
+    // Mac'te ters bölü dosya adında geçebilir.
+    const { backend: mac } = await import("../src/store/backend");
+    expect((await mac.readPath("/Users/a/bir\\iki.md")).name).toBe("bir\\iki.md");
   });
 });

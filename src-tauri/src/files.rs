@@ -268,10 +268,12 @@ pub fn can_open(name: &str) -> bool {
         "chm",
         "com",
         "cpl",
+        "deskthemepack",
         "diagcab",
         "gadget",
         "hlp",
         "hta",
+        "img",
         "inf",
         "iso",
         "jse",
@@ -283,6 +285,7 @@ pub fn can_open(name: &str) -> bool {
         "msixbundle",
         "msp",
         "mst",
+        "msu",
         "pif",
         "ps1xml",
         "ps2",
@@ -290,12 +293,16 @@ pub fn can_open(name: &str) -> bool {
         "psd1",
         "psm1",
         "pyw",
+        "pyz",
+        "pyzw",
+        "rdp",
         "reg",
         "scf",
         "scr",
         "search-ms",
         "settingcontent-ms",
         "theme",
+        "themepack",
         "vbe",
         "vhd",
         "vhdx",
@@ -462,6 +469,14 @@ const SHARED: [&str; 24] = [
 ];
 const SHARED_LIMIT: u64 = 200 * 1024 * 1024;
 
+/// Windows'ta yol harfli bir diskte mi? `\\sunucu\klasör` gibi bir yola bakmak bile oturum bilgisini o
+/// sunucuya gönderir; bu yüzden dosyaya dokunmadan önce sorulur.
+fn on_disk(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    !cfg!(windows)
+        || matches!(path.components().next(), Some(Component::Prefix(start)) if matches!(start.kind(), Prefix::Disk(_)))
+}
+
 /// Bağlı uygulamanın verdiği yoldaki dosya. Kısayollar çözüldükten sonra ev klasöründe olmalı;
 /// gizli klasörler (anahtarlar, ayarlar) ve uygulamaların verileri (Kitaplık, AppData) kapalıdır.
 pub fn read_shared(home: &Path, path: &Path) -> Result<Vec<u8>> {
@@ -472,6 +487,9 @@ pub fn read_shared(home: &Path, path: &Path) -> Result<Vec<u8>> {
     };
     if !path.is_absolute() {
         return Err(StoreError::invalid("a full path is needed"));
+    }
+    if !on_disk(&path) {
+        return Err(closed());
     }
     let real = path
         .canonicalize()

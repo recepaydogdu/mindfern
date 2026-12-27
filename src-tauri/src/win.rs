@@ -137,20 +137,17 @@ pub fn hand_over() -> bool {
         let mutex = CreateMutexW(None, false, &HSTRING::from(name));
         mutex.is_err() || GetLastError() != ERROR_ALREADY_EXISTS
     };
-    let args: Vec<String> = std::env::args().collect();
     if first {
         return false;
     }
-    if args.iter().any(|arg| arg == crate::mcp::QUIET) {
-        return true;
-    }
+    let wanted = match crate::words::asked() {
+        crate::words::Job::Quiet => return true,
+        crate::words::Job::Notice(address) => address,
+        _ => String::new(),
+    };
     // Kullanıcı bizi başlattı; öne gelme hakkı açık olan kopyaya verilir.
     // SAFETY: değer almayan bir izin çağrısı.
     let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
-    let wanted = args
-        .into_iter()
-        .find(|arg| arg.starts_with(crate::notices::ADDRESS))
-        .unwrap_or_default();
     // Öbür kopya yeni açılıyor olabilir. Hiç yanıt vermezse bu kopya kendisi açılır; notların kilidi
     // iki kopyanın birlikte yazmasını yine engeller.
     (0..50).any(|_| {

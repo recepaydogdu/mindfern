@@ -328,7 +328,7 @@ pub(crate) fn secret() -> Result<String> {
 
 /// Aynı Mindfern dosyasının ara süreç hâli: modeli başlatır, giriş borusu kapanınca kapatır.
 pub fn tend() {
-    let mut words = std::env::args_os().skip_while(|word| word != TEND).skip(1);
+    let mut words = std::env::args_os().skip(2);
     let Some(path) = words.next() else { return };
     let mut command = Command::new(path);
     #[cfg(windows)]

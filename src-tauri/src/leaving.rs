@@ -7,18 +7,27 @@ use tauri::AppHandle;
 /// Bekleyen isteğin numarası; istek yoksa sıfır.
 static WAITING: AtomicU32 = AtomicU32::new(0);
 
-/// Kayıt yazıldı. Bekleyen istek varsa yanıtlanır, yoksa uygulama doğrudan kapatılır.
+/// Çıkılabilir. Bekleyen istek varsa yanıtlanır, yoksa uygulama doğrudan kapatılır. `saved`, yazılanların
+/// diske indiğini söyler; inmediyse Windows'a "kaydettim" denmez, karar kapanış ekranındaki kullanıcınındır.
 #[tauri::command]
-pub fn quit(app: AppHandle) {
-    if !answer(&app, true) {
-        app.exit(0);
+pub fn quit(app: AppHandle, saved: Option<bool>) {
+    let saved = saved.unwrap_or(false);
+    if answer(&app, saved || !cfg!(windows)) {
+        return;
     }
+    #[cfg(windows)]
+    if session::was_late() && !saved {
+        return;
+    }
+    app.exit(0);
 }
 
 /// Kayıt yazılamadı; uygulama açık kalır ve arayüz uyarısını gösterir.
 #[tauri::command]
 pub fn quit_stay(app: AppHandle) {
     answer(&app, false);
+    #[cfg(windows)]
+    session::was_late();
 }
 
 fn answer(app: &AppHandle, leave: bool) -> bool {
@@ -83,7 +92,9 @@ mod session {
     const FIRST: u32 = 0x3FF;
 
     static APP: OnceLock<AppHandle> = OnceLock::new();
-    static KEPT: AtomicBool = AtomicBool::new(true);
+    static KEPT: AtomicBool = AtomicBool::new(false);
+    /// Süresi dolan isteğin yanıtı daha gelmedi.
+    static LATE: AtomicBool = AtomicBool::new(false);
 
     pub fn listen(app: &AppHandle) {
         let _ = APP.set(app.clone());
@@ -99,6 +110,11 @@ mod session {
 
     pub fn reply(leave: bool) {
         KEPT.store(leave, SeqCst);
+    }
+
+    /// Gelen yanıt, süresi dolmuş bir isteğin mi? Bir kez söylenir.
+    pub fn was_late() -> bool {
+        LATE.swap(false, SeqCst)
     }
 
     unsafe extern "system" fn hear(
@@ -135,17 +151,19 @@ mod session {
     }
 
     /// Arayüz kaydedene kadar bekler. Kayıt da bu iş parçacığından geçtiği için iletiler işlenmeyi
-    /// sürdürür. Kayıt yazılamadıysa `false` döner ve kapanış durur; yanıt gelmezse engellenmez.
+    /// sürdürür. Yalnız arayüz kaydettiğini söylerse `true` döner; yanıt gelmezse de kapanış durur ve
+    /// Windows kullanıcıya sorar.
     unsafe fn save() -> bool {
-        let Some(app) = APP.get() else { return true };
-        KEPT.store(true, SeqCst);
+        let Some(app) = APP.get() else { return false };
         if WAITING.swap(1, SeqCst) != 0 {
             // Zaten soruldu; iki kez beklenmez.
-            return true;
+            return false;
         }
+        KEPT.store(false, SeqCst);
+        LATE.store(false, SeqCst);
         if app.emit("menu", "quit").is_err() {
             WAITING.store(0, SeqCst);
-            return true;
+            return false;
         }
         let since = Instant::now();
         let mut message = MSG::default();
@@ -160,7 +178,10 @@ mod session {
                 }
             }
         }
-        WAITING.store(0, SeqCst);
+        if WAITING.swap(0, SeqCst) != 0 {
+            LATE.store(true, SeqCst);
+            return false;
+        }
         KEPT.load(SeqCst)
     }
 }

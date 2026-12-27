@@ -101,9 +101,6 @@ pub async fn notice_show(notice: Notice) -> Result<(), String> {
     work(move || system::add(&notice)).await
 }
 
-/// Windows bildirime basılınca bu adresi açar; Mindfern kapalıysa önce o başlar.
-#[cfg(windows)]
-pub const ADDRESS: &str = "mindfern-notice:";
 #[cfg(windows)]
 pub use system::arrived;
 
@@ -400,8 +397,9 @@ mod system {
 /// Windows bildirimleri. Zamanı gelince sistem gösterir; Mindfern kapalıyken de çıkarlar.
 #[cfg(windows)]
 mod system {
-    use super::{answered, moment, Allowed, Labels, Notice, ADDRESS};
+    use super::{answered, moment, Allowed, Labels, Notice};
     use crate::win::IDENTITY;
+    use crate::words::ADDRESS;
     use sha2::{Digest, Sha256};
     use std::{
         collections::HashSet,
@@ -509,7 +507,7 @@ mod system {
             _ => eprintln!("Bildirimler kurulamadı"),
         }
         // Uygulamayı bir bildirim açtıysa yanıtı arayüz hazır olunca alır.
-        if let Some(address) = std::env::args().find(|arg| arg.starts_with(ADDRESS)) {
+        if let crate::words::Job::Notice(address) = crate::words::asked() {
             arrived(app, &address);
         }
     }

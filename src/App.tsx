@@ -41,7 +41,7 @@ export function App({ language }: { language: Language }) {
   useEffect(() => {
     if (!waiting) return;
     const menu = system.onMenu((id) => {
-      if (id === "quit") void Promise.resolve(space?.saver.flush()).finally(() => system.quit());
+      if (id === "quit") void Promise.resolve(space ? space.saver.flush() : true).catch(() => false).then(system.quit);
       if (id === "closeWindow") void system.hideWindow();
     });
     return () => void menu.then((stop) => stop());

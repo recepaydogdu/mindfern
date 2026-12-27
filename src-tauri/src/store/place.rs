@@ -90,6 +90,11 @@ fn is_cloud(path: &Path) -> bool {
             "dropbox",
             "google drive",
             "onedrive",
+            "iclouddrive",
+            "icloud drive",
+            "my drive",
+            "drive'ım",
+            "drive’ım",
         ]
         .iter()
         .any(|cloud| name.starts_with(cloud))
