@@ -96,6 +96,8 @@ export interface Parcel extends Batch {
   at: number;
   /** Her eklemede artar; saklanan kopyanın güncel olduğu bununla anlaşılır. */
   v: number;
+  /** Aynı tarayıcıdaki başka bir sekmenin de yazdığı, eski hâli bu kayıtla geçmişe giren sayfalar. */
+  clash?: string[];
   /** Yazılan sayfaların o günkü hâli; sayfa başka yerde kalıcı silinirse bununla geri gelir. */
   pages: Record<string, Page>;
 }

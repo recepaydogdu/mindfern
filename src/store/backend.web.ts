@@ -242,7 +242,8 @@ async function open(): Promise<Snapshot> {
   try {
     return await openHere();
   } catch (error) {
-    if (errorKind(error) !== "offline" || !hurry || !owner) throw error;
+    // Sunucu bozulduysa ya da günlük hak dolduysa da kişi notlarını okur ve yazar; yazdıkları sırada bekler.
+    if (!(["offline", "other"].includes(errorKind(error)) || limitOf(error)) || !hurry || !owner) throw error;
     return await openCopy(owner, error);
   } finally {
     hurry = 0;
@@ -288,7 +289,7 @@ async function show(found: Snapshot & { rev: number }): Promise<Snapshot> {
     installShell();
     // Açılışı bekletmesin; internetsiz açıldıysa sonraki açılışta bakılır.
     if (!outbox.away) setTimeout(() => void push.refresh().catch((error) => console.error("Bildirim aboneliği yenilenemedi", errorKind(error))), 3000);
-    listen(`${location.origin.replace("http", "ws")}/api/live?space=${shown}&tab=${tab}&who=${person!.who}`, outbox, () => post("me"));
+    listen(`${location.origin.replace("http", "ws")}/api/live?space=${shown}&tab=${tab}&who=${person!.who}`, outbox, () => post("me", {}, { wait: OPEN_WAIT }));
     // Yenilenen ya da çöken sekme kilidini geç bırakmış olabilir.
     for (const wait of [5000, 60_000]) setTimeout(() => void outbox.sweepLate().catch(() => {}), wait);
   }
@@ -621,7 +622,7 @@ export const backend: Backend = only<Backend>({
       (now) => (void keepContent(id, now), now),
       (error) => (errorKind(error) === "offline" && kept) || Promise.reject(error),
     );
-    outbox.readContent(id, found.rev);
+    outbox.readContent(id, found.rev, found === kept);
     return found.content;
   },
   search: (query, narrow) => settled<Hit[]>("search", { query, narrow }),
