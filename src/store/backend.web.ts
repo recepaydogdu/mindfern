@@ -7,6 +7,7 @@ import { digestOf, fileIdsIn, HEAD, imageMime, isFileId, PLAIN } from "./kinds";
 import { linesFrom } from "./lines";
 import { listen } from "./live";
 import { Outbox, partsOf } from "./outbox";
+import type { Links } from "./cloud";
 import { fileShelf, forget, tabShelf } from "./shelf";
 import { limitOf, type Received, type Sync } from "./sync";
 import { errorKind, type FileInfo, type Hit, type Json, type Mention, type Note, type Op, type OpenTask, type RecentNote, type Snapshot, type SpaceList, type Task, type Version } from "./types";
@@ -94,6 +95,8 @@ async function goodbye() {
 }
 outbox.onErased = () => void goodbye();
 export const sync: Sync = outbox;
+export const links: Links | undefined = undefined;
+export const FILES_CAME = "mindfern-files";
 /** Sayfa kapanıyor ya da arkaya geçiyor. */
 export const leave = () => outbox.leave();
 /** Sayfa şimdi kapanırsa yazılan bir şey kaybolur mu? */
@@ -403,12 +406,9 @@ export const backend: Backend = only<Backend>({
   openTasks,
   recentNotes,
   notes: async (id) => {
-    const found = new Map((await settled<Note[]>("notes", { id })).map((note) => [note.id, note]));
-    for (const [each, note] of outbox.notesNow()) {
-      if (!note) found.delete(each);
-      else if (found.has(each) || note.page === id) found.set(each, { ...found.get(each), ...note });
-    }
-    return [...found.values()].sort((a, b) => a.created_at - b.created_at);
+    const notes = await settled<Note[]>("notes", { id });
+    outbox.readNotes(notes);
+    return outbox.withWaiting(id, notes);
   },
   versions: (id) => settled<Version[]>("versions", { id }),
   clean: () => post("clean"),

@@ -92,7 +92,7 @@ pub struct Link {
     pub born: String,
     /// `filling`: ilk yükleme, `taking`: ilk indirme, `on`, `paused`, `off`.
     pub state: String,
-    /// Durduysa neden: `gone`, `other`, `behind`, `brake-in`, `brake-out`.
+    /// Durduysa neden: `gone`, `other`, `behind`, `brake-in`, `brake-out`, `restored`.
     pub why: String,
     pub since: i64,
     pub seen: i64,
@@ -104,6 +104,22 @@ pub struct Link {
 pub fn is_linked(db: &Connection) -> Result<bool> {
     let sql = "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'cloud')";
     Ok(db.prepare_cached(sql)?.query_row([], |r| r.get(0))?)
+}
+
+/// Eşitleme kayıtları daha yeni bir sürümün mü? Notlar yine okunur ve yazılır, yalnız eşitleme durur.
+pub fn is_newer(db: &Connection) -> Result<bool> {
+    // Sürümü bile okunamayan tablo tanınmıyor demektir.
+    Ok(is_linked(db)?
+        && db
+            .query_row("SELECT v FROM cloud", [], |r| r.get::<_, i64>(0))
+            .optional()
+            .map_or(true, |v| v.is_some_and(|v| v > VERSION)))
+}
+/// Web defterinin kimliği; daha yeni sürümün kayıtlarında da okunur.
+fn born(db: &Connection) -> Result<String> {
+    let sql = "SELECT born FROM cloud";
+    let born = db.query_row(sql, [], |r| r.get(0)).optional()?;
+    Ok(born.unwrap_or_default())
 }
 
 /// Alan bağlı değilse `None`.
@@ -153,6 +169,16 @@ pub fn bind(store: &mut Store, owner: &str, space: &str, down: bool) -> Result<(
         if old.state != "off" {
             return Err(StoreError::invalid("alan zaten bağlı"));
         }
+        // Web'den inip ekranın daha göstermediği yazı olabilir. Numaralar gidince bu anlaşılmaz; önce geçmişe girer.
+        store.transact(|write| {
+            let mut find = write
+                .tx
+                .prepare("SELECT page FROM cloud_contents WHERE taken > 0")?;
+            let pages = find
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()?;
+            pages.iter().try_for_each(|page| write.keep(page, None))
+        })?;
     }
     let state = if down { "taking" } else { "filling" };
     let tx = store.connection().unchecked_transaction()?;
@@ -172,6 +198,15 @@ pub fn bind(store: &mut Store, owner: &str, space: &str, down: bool) -> Result<(
 pub fn unlink(store: &Store) -> Result<()> {
     stop(store.connection(), "off", "")
 }
+/// Web'de olup burada daha görülmemiş bir şey var mı?
+pub fn has_unseen(db: &Connection) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM cloud_unseen)
+             OR EXISTS (SELECT 1 FROM cloud_contents c JOIN pages p ON p.id = c.page WHERE c.wanted > 0)",
+        [],
+        |r| r.get(0),
+    )?)
+}
 /// Durmuş eşitlemeyi sürdürür. Fren durdurduysa yanıtı `pass`a ayrıca verilir.
 pub fn resume(store: &Store) -> Result<()> {
     if is_linked(store.connection())? {
@@ -181,6 +216,15 @@ pub fn resume(store: &Store) -> Result<()> {
         )?;
     }
     Ok(())
+}
+/// Silinip geri getirilen alan kendiliğinden eşitlenmez; kişi sürdürür. Zaten durmuşsa nedeni değişmez.
+pub fn hold_restored(store: &Store) -> Result<()> {
+    match link(store)? {
+        Some(link) if link.state != "paused" && link.state != "off" => {
+            stop(store.connection(), "paused", "restored")
+        }
+        _ => Ok(()),
+    }
 }
 pub fn stop(db: &Connection, state: &str, why: &str) -> Result<()> {
     if is_linked(db)? {
@@ -416,8 +460,22 @@ pub fn awaited() -> StoreError {
         message: "sayfanın yazısı daha inmedi".into(),
     }
 }
-pub fn taken(db: &Connection, page: &str) -> Result<i64> {
-    Ok(known(db, page)?.taken)
+/// Yazının web'den alınan son numarası ve onu veren defter; bağlı değilse sıfır.
+pub fn seen(db: &Connection, page: &str) -> Result<(i64, String)> {
+    if !is_linked(db)? {
+        return Ok((0, String::new()));
+    }
+    match known(db, page).and_then(|known| Ok((known.taken, born(db)?))) {
+        Err(_) if is_newer(db)? => Ok((0, String::new())),
+        found => found,
+    }
+}
+/// Yazmadan önceki koruma, daha yeni sürümün tanımadığımız kayıtlarına takılırsa yazmayı durdurmaz.
+pub fn or_plain<T>(db: &Connection, done: Result<T>, plain: impl FnOnce() -> T) -> Result<T> {
+    match done {
+        Err(error) if error.message != awaited().message && is_newer(db)? => Ok(plain()),
+        done => done,
+    }
 }
 
 /// Yazan, web'den son gelen yazıyı görmeden mi yazıyor? Öyleyse diskteki hâl hemen geçmişe girer ve
@@ -426,7 +484,7 @@ pub fn before_content(
     write: &Writer,
     page: &str,
     content: &Value,
-    base: Option<i64>,
+    base: Option<(i64, &str)>,
 ) -> Result<()> {
     let db = write.tx;
     let mut known = known(db, page)?;
@@ -434,7 +492,13 @@ pub fn before_content(
     if known.wanted > 0 && here.is_none() {
         return Err(awaited());
     }
-    if known.taken == 0 || base.unwrap_or(0) >= known.taken {
+    if known.taken == 0 {
+        return Ok(());
+    }
+    // Numara başka bir deftere aitse yazan bu defterden hiçbir şey görmemiştir.
+    let born = born(db)?;
+    let base = base.filter(|(_, of)| *of == born).map(|(base, _)| base);
+    if base.unwrap_or(0) >= known.taken {
         return Ok(());
     }
     if here.is_some_and(|here| !same(&here.content, content)) {
@@ -457,7 +521,9 @@ pub fn before_put(
     was: Option<&Map<String, Value>>,
 ) -> Result<Map<String, Value>> {
     let mut set = set.clone();
-    let Some(was) = was.filter(|_| matches!(table, Table::Pages | Table::Settings)) else {
+    let Some(was) =
+        was.filter(|_| matches!(table, Table::Pages | Table::Settings | Table::Comments))
+    else {
         return Ok(set);
     };
     let Some(here) = local(write.tx, table, id)? else {

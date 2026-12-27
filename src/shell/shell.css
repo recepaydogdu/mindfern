@@ -2981,6 +2981,133 @@ textarea.settings-field {
   align-self: center;
 }
 
+/* Alanın altındaki "Web'de de görünsün" kutusu, alanın adıyla aynı hizada durur. */
+.settings-list > li:has(> .space-web) {
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+}
+
+.space-web {
+  display: grid;
+  flex: 1 0 100%;
+  gap: 6px;
+  min-width: 0;
+  padding-inline-start: 30px;
+}
+
+.space-web-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.space-web-hint {
+  position: relative;
+  display: inline-flex;
+}
+
+.web-balloon {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-start: -120px;
+  display: grid;
+  gap: 8px;
+  width: 300px;
+  padding: 12px 14px;
+  border-radius: var(--menu-radius);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+  line-height: 1.5;
+  box-shadow: var(--shadow-menu);
+}
+
+.space-web p {
+  margin: 0;
+}
+
+.space-web-line,
+.space-web-note {
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+  line-height: 1.5;
+}
+
+.space-web-line[data-loud] {
+  color: var(--text);
+  font-weight: 540;
+}
+
+.space-web-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin: 2px 0;
+}
+
+.space-web-actions:empty {
+  display: none;
+}
+
+.space-web-note {
+  padding: 10px 12px;
+  border-radius: var(--row-radius);
+  background: var(--note-wash);
+  color: var(--text);
+}
+
+.settings-list .web-names {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+}
+
+.settings-list .web-names li {
+  display: list-item;
+  min-height: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+
+.web-progress {
+  width: min(100%, 320px);
+  height: 6px;
+  border: 0;
+  border-radius: 99px;
+  appearance: none;
+  background: var(--wash-strong);
+}
+
+.web-progress::-webkit-progress-bar {
+  border-radius: 99px;
+  background: var(--wash-strong);
+}
+
+.web-progress::-webkit-progress-value {
+  border-radius: 99px;
+  background: var(--ink);
+}
+
+.web-ask {
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+}
+
+.web-ask p {
+  margin-bottom: 12px;
+}
+
+.web-ask ul {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 20px;
+  padding-inline-start: 18px;
+  color: var(--text-2);
+}
+
+.web-ask .actions {
+  flex-wrap: wrap;
+}
+
 .menu-row .space-mark .mark {
   width: 17px;
   height: 18px;

@@ -76,7 +76,8 @@ export class Notes {
   }
 
   /** Başka sekmede yazılan ve silinen notlar; okunmamış sayfanınki zaten okunurken gelir. */
-  take(changed: Note[], erased: string[]) {
+  take(changed: Note[], erased: string[], whole: readonly string[] = []) {
+    for (const page of whole) if (this.lists.has(page)) this.lists.set(page, []);
     const gone = new Set(erased);
     for (const [page, list] of this.lists) {
       const fresh = changed.filter((note) => note.page === page);

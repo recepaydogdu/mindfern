@@ -52,7 +52,8 @@ export class Road {
     this.server = createServer(async (request, response) => {
       const body = await readAll(request);
       const work = request.url!.split("?")[0]!.split("/")[2] ?? "";
-      const parsed = body.length ? (JSON.parse(body.toString()) as Record<string, unknown>) : {};
+      const isJson = /json/.test(request.headers["content-type"] ?? "");
+      const parsed = body.length && isJson ? (JSON.parse(body.toString()) as Record<string, unknown>) : {};
       this.asked.push(work);
       this.bodies.push({ work, body: parsed });
       const trouble = this.trouble(work, parsed);
@@ -99,6 +100,8 @@ export class Web {
   outbox!: Outbox;
   notes!: Workspace;
   readonly told: [string, string[]][] = [];
+  /** Kayıt sunucuya varır ama yanıtı yolda kaybolur. */
+  deaf = false;
   constructor(readonly road: Road) {}
 
   async fetch(method: string, path: string, headers: Record<string, string> = {}, body?: string) {
@@ -145,7 +148,11 @@ export class Web {
     const outbox = new Outbox(
       crypto.randomUUID(),
       {
-        send: (_, body) => this.post<Received>("apply", body),
+        send: async (_, body) => {
+          const answer = await this.post<Received>("apply", body);
+          if (this.deaf) throw new TypeError("yanıt gelmedi");
+          return answer;
+        },
         changes: (_, since) => this.post<Changes>("changes", { since }),
         content: (_, id) => this.post<{ content: Json; rev: number }>("content", { id }),
       },
@@ -224,6 +231,15 @@ const only = (settings: Record<string, unknown>) => Object.fromEntries(SYNCED.fi
 
 export type Passed = { end: string; wait: number; news: Record<"pages" | "contents" | "comments" | "settings" | "erased" | "conflicts" | "revived" | "moved", string[]> };
 
+export interface Rounds {
+  status: { state: string; why: string; working: boolean; fault: string | null; count: number; done: number; all: number; waiting: boolean; last: number; stuck: { kind: string; page: string | null; title: string }[]; files: { waiting: number; full: { name: string; size: number }[] } } | null;
+  wait: number | null;
+  /** Anahtar Zinciri kaç kez okundu? */
+  reads: number;
+  news: Passed["news"][];
+  arrived: string[];
+}
+
 /** Rust örneğini çalıştırır; içinde birkaç Mac olabilir. */
 export class Program {
   private child!: ChildProcessWithoutNullStreams;
@@ -286,8 +302,32 @@ export class Mac {
   restore = (path: string) => this.ask("restore", { path });
   backup = (path: string) => this.ask("backup", { path });
   stuck = () => this.ask<[string, string, string][]>("stuck");
-  seen = (id: string) => this.ask<[Json, number]>("content", { id });
+  seen = (id: string) => this.ask<[Json, number, string]>("content", { id });
+  /** Editörün gördüğü hâlin numarası; yazarken geri verilir. */
+  base = async (id: string) => {
+    const [, base, born] = await this.seen(id);
+    return { base, born };
+  };
   pass = (more: object = {}) => this.ask<Passed>("pass", { owner: this.owner, token: this.token, ...more });
+  // ——— Uygulamadaki motor ———
+  private words_ = (what: string, more: object = {}) => this.ask<null>(what, more);
+  /** Hesaba girer; `token` boşsa çıkar. */
+  sign = (more: object = {}) => this.words_("sign", { dir: this.dir, owner: this.owner, token: this.token, ...more });
+  rounds = () => this.ask<Rounds>("rounds");
+  link = () => this.words_("link");
+  cut = (erase = false) => this.ask<string | null>("cut", { erase });
+  reply = (erase: boolean) => this.words_("answer", { erase });
+  retry = () => this.words_("retry");
+  work = () => this.words_("work");
+  /** Anahtar Zinciri okunamıyor. */
+  lock = (on: boolean) => this.words_("lock", { on });
+  front = (on: boolean) => this.words_("front", { on });
+  account = () => this.words_("account");
+  /** Silinip geri getirilmiş gibi. */
+  hold = () => this.words_("hold");
+  preview = () => this.ask<{ pages: number; files: number; bytes: number; left: number; again: boolean }>("preview");
+  file = (path: string, name: string) => this.ask<string>("file", { path, name });
+
   /** Eşit olana kadar döner. */
   async sync(more: object = {}): Promise<Passed> {
     for (let i = 0; i < 20; i++) {

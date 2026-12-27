@@ -1,5 +1,6 @@
 //! Çalışma alanları: eski notlardan geçiş, ayrılık, silme ve yarıda kesilme.
 
+use mindfern_lib::cloud;
 use mindfern_lib::store::{
     place,
     spaces::{self, Spaces, BEFORE, DELETED, FOLDER, LIST, SHARED},
@@ -215,6 +216,114 @@ fn a_deleted_space_waits_and_comes_back() {
     assert_eq!(spaces.deleted.len(), 1);
     spaces.erase(root, &first, &trash).unwrap();
     assert!(spaces.deleted.is_empty() && !root.join(DELETED).join(&first).exists());
+}
+
+#[test]
+fn a_restored_space_waits_before_syncing_again() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    old_notes(root);
+    let mut spaces = Spaces::load(root).unwrap();
+    let first = spaces.open.clone();
+    spaces.add(root, "is", "İş", Value::Null).unwrap();
+    spaces.open(root, "is").unwrap();
+    let dir = |spaces: &Spaces| spaces.dir(root, &first).unwrap();
+    let why = |spaces: &Spaces| {
+        let link = cloud::link(&Store::open(&dir(spaces)).unwrap()).unwrap();
+        link.map(|link| (link.state, link.why))
+    };
+    let turn = |spaces: &mut Spaces| {
+        spaces.delete(root, &first).unwrap();
+        spaces.restore(root, &first).unwrap();
+    };
+    // Bağlı olmayan alanda eşitleme tablosu bile açılmaz.
+    turn(&mut spaces);
+    assert_eq!(why(&spaces), None);
+
+    cloud::bind(&mut Store::open(&dir(&spaces)).unwrap(), "o", "s", false).unwrap();
+    turn(&mut spaces);
+    let paused = |why: &str| Some(("paused".to_owned(), why.to_owned()));
+    assert_eq!(why(&spaces), paused("restored"));
+
+    // Başka bir nedenle zaten durmuşsa o neden kalır.
+    let store = Store::open(&dir(&spaces)).unwrap();
+    cloud::stop(store.connection(), "paused", "gone").unwrap();
+    drop(store);
+    turn(&mut spaces);
+    assert_eq!(why(&spaces), paused("gone"));
+}
+
+/// Bağlı ya da bağlı olmayan, silinmiş bir alan.
+fn deleted_space(root: &Path, linked: bool) -> (Spaces, String) {
+    old_notes(root);
+    let mut spaces = Spaces::load(root).unwrap();
+    let first = spaces.open.clone();
+    spaces.add(root, "is", "İş", Value::Null).unwrap();
+    spaces.open(root, "is").unwrap();
+    if linked {
+        let dir = spaces.dir(root, &first).unwrap();
+        cloud::bind(&mut Store::open(&dir).unwrap(), "o", "s", false).unwrap();
+    }
+    spaces.delete(root, &first).unwrap();
+    let gone = Store::open(&root.join(DELETED).join(&first)).unwrap();
+    let sql = "PRAGMA wal_checkpoint(TRUNCATE)";
+    gone.connection().query_row(sql, [], |_| Ok(())).unwrap();
+    (spaces, first)
+}
+
+#[test]
+fn a_space_that_cannot_sync_is_still_restored() {
+    for (kind, linked) in [
+        ("bozuk", true),
+        ("bozuk", false),
+        ("yeni", true),
+        ("yok", false),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        let (mut spaces, first) = deleted_space(root, linked);
+        let file = root.join(DELETED).join(&first).join("mindfern.db");
+        match kind {
+            "bozuk" => fs::write(&file, vec![0xAB; 8192]).unwrap(),
+            "yeni" => {
+                let store = Store::open(file.parent().unwrap()).unwrap();
+                store
+                    .connection()
+                    .execute("UPDATE cloud SET v = 99", [])
+                    .unwrap();
+            }
+            _ => fs::remove_file(&file).unwrap(),
+        }
+        spaces.restore(root, &first).unwrap();
+        assert!(spaces.deleted.is_empty(), "{kind}");
+        if kind == "yeni" {
+            assert_eq!(titles(&spaces.dir(root, &first).unwrap()), ["Işık", "Çay"]);
+        }
+    }
+}
+
+#[test]
+fn a_space_that_cannot_be_held_waits_another_month() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let (mut spaces, first) = deleted_space(root, true);
+    let old = 1_000;
+    spaces.deleted[0].deleted_at = Some(old);
+    let dir = root.join(DELETED).join(&first);
+    // Başka bir program yazıyor: eşitlemeyi durdurmak şimdilik olmuyor.
+    let busy = Store::open(&dir).unwrap();
+    busy.connection().execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert!(spaces.restore(root, &first).is_err());
+    assert!(dir.exists());
+    let again = Spaces::load(root).unwrap();
+    assert!(again.deleted[0].deleted_at.unwrap() > old);
+    let day = 24 * 60 * 60 * 1000;
+    let at = again.deleted[0].deleted_at.unwrap();
+    assert!(again.expired(at + 29 * day).is_empty());
+    busy.connection().execute_batch("ROLLBACK").unwrap();
+    drop(busy);
+    spaces.restore(root, &first).unwrap();
+    assert_eq!(titles(&spaces.dir(root, &first).unwrap()), ["Işık", "Çay"]);
 }
 
 #[test]

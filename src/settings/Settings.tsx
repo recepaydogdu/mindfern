@@ -172,7 +172,7 @@ export function Settings({ first = "appearance", spaces, appearance, pages, back
         </button>
         <h2>{t(active.label)}</h2>
         <Section key={shown}>
-          {shown === "spaces" && spaces && <SpaceSettings {...spaces} />}
+          {shown === "spaces" && spaces && <SpaceSettings {...spaces} onAccount={() => setTab("profile")} />}
           {shown === "appearance" && <Appearance {...appearance} />}
           {shown === "pages" && <Pages {...pages} />}
           {shown === "notices" && <Notices {...notices} />}

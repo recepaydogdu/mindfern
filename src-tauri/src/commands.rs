@@ -7,7 +7,7 @@ use crate::store::{
     ErrorKind, FileInfo, Hit, Mention, Op, OpenTask, RecentNote, Result, SeenOp, Snapshot, Store,
     StoreError, Table,
 };
-use crate::{files, images};
+use crate::{cloud, files, images};
 use serde_json::{Map, Value};
 use std::{
     fs::File,
@@ -148,6 +148,7 @@ pub async fn store_open(app: AppHandle) -> Result<Snapshot> {
         let fresh = Store::open(&dir)?;
         let snapshot = data.snapshot(&fresh)?;
         *store = Some(fresh);
+        cloud::host::look(&handle);
         Ok(snapshot)
     })
     .await
@@ -180,6 +181,7 @@ pub async fn store_start_fresh(app: AppHandle) -> Result<Snapshot> {
         };
         let snapshot = data.snapshot(&fresh)?;
         *store = Some(fresh);
+        cloud::host::look(&handle);
         Ok(snapshot)
     })
     .await
@@ -214,10 +216,13 @@ async fn change_spaces(
 ) -> Result<Spaces> {
     let handle = app.clone();
     run(app, move |_, store| {
-        handle.state::<Data>().spaces(|root, spaces| {
+        let done = handle.state::<Data>().spaces(|root, spaces| {
             work(root, spaces, store)?;
             Ok(spaces.clone())
-        })
+        });
+        // Alan açılmış, silinmiş ya da geri getirilmiş olabilir.
+        cloud::host::look(&handle);
+        done
     })
     .await
 }
@@ -332,9 +337,10 @@ pub async fn space_erase(app: AppHandle, id: Option<String>) -> Result<Spaces> {
     .await
 }
 
+/// İçerik, web'den en son alınan hâlinin numarası ve numarayı veren defter; yazarken `base` ve `born` olarak geri verilir.
 #[tauri::command]
-pub async fn page_content(app: AppHandle, id: String) -> Result<Option<Value>> {
-    run(app, move |_, store| opened(store)?.content(&id)).await
+pub async fn page_seen(app: AppHandle, id: String) -> Result<(Option<Value>, i64, String)> {
+    run(app, move |_, store| opened(store)?.content_seen(&id)).await
 }
 
 #[tauri::command]
@@ -631,8 +637,10 @@ pub async fn backup_upload(app: AppHandle, request: tauri::ipc::Request<'_>) -> 
 /// Bir günün yedeğini, gün verilmezse az önce gelen dosyayı geri yükler.
 #[tauri::command]
 pub async fn backup_restore(app: AppHandle, day: Option<String>) -> Result<Restored> {
+    let handle = app.clone();
     run(app, move |dir, store| {
         let store = opened(store)?;
+        cloud::host::look(&handle);
         match day {
             Some(day) => store.restore_day(&day),
             None => {

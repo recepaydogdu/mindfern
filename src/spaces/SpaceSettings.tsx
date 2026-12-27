@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
+import type { Links } from "../store/cloud";
 import type { Space } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { Confirm } from "../ui/Confirm";
+import { abilities } from "../shell/abilities";
 import { SettingRow } from "../ui/Controls";
 import { SpaceMark } from "./SpaceMark";
+import { SpaceCloud, useLinks } from "./SpaceCloud";
 import { spaceName, type Spaces } from "./spaces";
 
-export const SPACE_KEYS: MessageKey[] = ["spaces.new", "spaces.deleted"];
+export const SPACE_KEYS: MessageKey[] = ["spaces.new", "spaces.deleted", ...(abilities.connect ? (["link.show"] as const) : [])];
 const DAY = 24 * 60 * 60 * 1000;
 const KEPT_DAYS = 30;
 
@@ -19,12 +22,17 @@ export interface SpaceSettingsProps {
   onEdit: (space: Space) => void;
   onNew: () => void;
   onFailed: () => void;
+  /** Alanları web'e bağlama; web sürümünde yoktur. */
+  links?: Links;
+  /** Google hesabının bulunduğu ayarlara geçer. */
+  onAccount?: () => void;
 }
 
 /** Ayarlardaki alan listesi, silinenlerle birlikte. */
-export function SpaceSettings({ spaces, notes, language, onOpen, onEdit, onNew, onFailed }: SpaceSettingsProps) {
+export function SpaceSettings({ spaces, notes, language, onOpen, onEdit, onNew, onFailed, links, onAccount = () => {} }: SpaceSettingsProps) {
   const t = useTranslate();
   const [erasing, setErasing] = useState<Space>();
+  const linked = useLinks(links);
   const work = (job: Promise<void>) =>
     void job.catch((error) => {
       console.error("Alan işi yapılamadı", error);
@@ -50,6 +58,7 @@ export function SpaceSettings({ spaces, notes, language, onOpen, onEdit, onNew, 
                     {t("spaces.open")}
                   </button>
                 )}
+                {links && <SpaceCloud space={space} links={links} status={linked.find(({ id }) => id === space.id)} language={language} onAccount={onAccount} />}
               </>
             )}
           </SettingRow>

@@ -231,6 +231,10 @@ export class Outbox implements Sync {
   readContent(id: string, rev: number) {
     this.revs.set(id, rev);
   }
+  /** Okunan kenar notları; üstüne yazılırken `was` buradan gelir. */
+  readNotes(notes: Note[]) {
+    for (const note of notes) this.known.set(keyOf("comments", note.id), note as unknown as Fields);
+  }
   forget(id: string) {
     this.revs.delete(id);
   }
@@ -255,7 +259,7 @@ export class Outbox implements Sync {
   private join(op: Op): boolean {
     if (op.op === "put") {
       const key = keyOf(op.table, op.id);
-      const tracked = op.table === "pages" || op.table === "settings";
+      const tracked = op.table === "pages" || op.table === "settings" || op.table === "comments";
       const before = this.known.get(key);
       const mine = this.mine.get(key);
       const at = this.places.get(key);
@@ -293,7 +297,9 @@ export class Outbox implements Sync {
     }
     if (op.op === "erase") {
       // Çöpteki sayfa arada başka yerde geri getirildiyse sunucu onu silmez.
-      ops.push(op.table === "pages" ? { ...op, live: op.ids.filter((id) => this.value("pages", id, "trashed_at") === null) } : op);
+      const seen = this.since;
+      // Bağlantı yokken silinen sayfaya arada başka yerde yazılmış olabilir; görülmeyen yazı silinmez.
+      ops.push(op.table === "pages" ? { ...op, seen, live: op.ids.filter((id) => this.value("pages", id, "trashed_at") === null) } : op.table === "comments" ? { ...op, seen } : op);
       for (const id of op.ids) this.mine.delete(keyOf(op.table, id)), this.known.delete(keyOf(op.table, id));
       if (op.table === "pages") for (const id of op.ids) this.written.delete(id);
     } else ops.push(op);
@@ -586,7 +592,7 @@ export class Outbox implements Sync {
   /** Sunucuya yazılanlar artık onun da bildiğidir. */
   private learn(ops: SentOp[]) {
     for (const op of ops) {
-      if (op.op === "put" && (op.table === "pages" || op.table === "settings")) {
+      if (op.op === "put" && (op.table === "pages" || op.table === "settings" || op.table === "comments")) {
         const key = keyOf(op.table, op.id);
         this.known.set(key, { ...(this.known.get(key) ?? (op.table === "pages" ? { id: op.id, trashed_at: null } : {})), ...op.set });
       } else if (op.op === "erase") for (const id of op.ids) this.known.delete(keyOf(op.table, id));
@@ -634,6 +640,7 @@ export class Outbox implements Sync {
       if (!leaving.has(key) || this.mine.has(key)) news.pages.push(next);
     }
     for (const [id, value] of Object.entries(settings)) news.settings[id] = mixed(keyOf("settings", id), { value }).value as Json;
+    this.readNotes(comments);
     for (const note of comments) if (!leaving.has(keyOf("comments", note.id)) && !this.mine.has(keyOf("comments", note.id))) news.comments.push(note);
     for (const [table, id] of erased) {
       const key = keyOf(table, id);
@@ -755,5 +762,14 @@ export class Outbox implements Sync {
       else if (op.op === "erase" && op.table === "comments") for (const id of op.ids) found.set(id, undefined);
     }
     return found;
+  }
+  /** Sunucudan okunan kenar notlarının, bekleyenler de üstüne konmuş hâli: silinen geri gelmez, gönderilmeyen kaybolmaz. */
+  withWaiting(page: string, notes: readonly Note[]): Note[] {
+    const found = new Map(notes.map((note) => [note.id, note]));
+    for (const [id, note] of this.notesNow()) {
+      if (!note) found.delete(id);
+      else if (found.has(id) || note.page === page) found.set(id, { ...found.get(id), ...note });
+    }
+    return [...found.values()].sort((a, b) => a.created_at - b.created_at);
   }
 }

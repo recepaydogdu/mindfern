@@ -18,6 +18,9 @@ const MIGRATIONS = [
   "ALTER TABLE contents ADD COLUMN rev INTEGER NOT NULL DEFAULT 0; ALTER TABLE contents ADD COLUMN tab TEXT NOT NULL DEFAULT '';",
   // Dosyanın hiçbir yerde geçmediğinin anlaşıldığı an; kullanılan dosyada boştur.
   "ALTER TABLE files ADD COLUMN loose INTEGER;",
+  // Son yazan sekme ve ondan başkasının son yazdığı numara: kişinin kendi yazdığı, silerken "görülmemiş" sayılmaz.
+  // Eski kayıtta yazan bilinmez; temkinli davranılır, başkası yazmış sayılır.
+  ["pages", "comments"].map((table) => `ALTER TABLE ${table} ADD COLUMN tab TEXT NOT NULL DEFAULT ''; ALTER TABLE ${table} ADD COLUMN other INTEGER NOT NULL DEFAULT 0;`).join(" "),
 ];
 const VERSION_GAP = 10 * 60 * 1000;
 const VERSIONS_KEPT = 40;
@@ -394,6 +397,9 @@ export class Store {
   }
 }
 
+/** Yazanı kaydeder; yazan değişiyorsa öncekinin numarası `other`a geçer. `rev`in eski hâli okunur. */
+const BY = "other = CASE WHEN tab = ? THEN other ELSE rev END, tab = ?";
+
 export class Writer {
   private time = 0;
   readonly touched: Touched = { pages: new Set(), settings: new Set(), comments: new Set(), contents: new Set(), erased: [] };
@@ -455,6 +461,10 @@ export class Writer {
     if (!set) return;
     const assigned = ["rev = ?", "changed_at = ?", "device = ?"];
     const values: Cell[] = [this.rev, this.time, this.device];
+    if (table === "pages" || table === "comments") {
+      assigned.push(BY);
+      values.push(this.tab, this.tab);
+    }
     let size = 0;
     for (const [name, value] of Object.entries(set)) {
       const cell = cellOf(columns[name]!, value);
@@ -573,7 +583,7 @@ export class Writer {
     }
     for (const { block, text, done } of jobs.values())
       this.sql.run("INSERT INTO tasks VALUES (?, ?, ?, ?) ON CONFLICT (page, block) DO UPDATE SET text = excluded.text, done = excluded.done", id, block, text, Number(done));
-    this.sql.run("UPDATE pages SET edited_at = ?1, changed_at = ?1, rev = ?2, device = ?3 WHERE id = ?4", this.time, this.rev, this.device, id);
+    this.sql.run(`UPDATE pages SET edited_at = ?, changed_at = ?, rev = ?, device = ?, ${BY} WHERE id = ?`, this.time, this.time, this.rev, this.device, this.tab, this.tab, id);
     this.touched.pages.add(id);
     this.index(id);
   }
@@ -607,12 +617,6 @@ export class Writer {
   private index(id: string) {
     const { n, title, text } = this.sql.run("SELECT n, title, coalesce(text, '') AS text FROM pages LEFT JOIN contents ON page = id WHERE id = ?", id)[0]!;
     this.sql.run("INSERT OR REPLACE INTO search (rowid, title, body) VALUES (?, ?, ?)", n!, fold(title as string), fold(text as string));
-  }
-
-  /** Gönderen, kaydın ya da sayfasındaki bir notun son hâlini görmeden mi siliyor? */
-  private isUnseen(table: Table, id: string, seen: number) {
-    if (this.sql.run(`SELECT 1 FROM ${table} WHERE id = ? AND rev > ?`, id, seen).length) return true;
-    return table === "pages" && this.sql.run("SELECT 1 FROM comments WHERE page = ? AND rev > ?", id, seen).length > 0;
   }
 
   /** `live`: silen sekmenin çöpte olmadığını bildiği sayfalar. `seen`: gönderenin gördüğü son numara. */
@@ -651,6 +655,16 @@ export class Writer {
     if (table === "comments" || table === "settings") this.touched[table].delete(id);
     this.sql.run(`DELETE FROM ${table} WHERE id = ?`, id);
     this.bury(table, id);
+  }
+  /**
+   * Kaydı ya da sayfanın bir notunu, gönderenin görmediği bir anda başkası da yazmış mı? Gönderenin kendi yazdığı
+   * sayılmaz: yanıtı yolda kalmış olabilir. Onun üstünü örttüğü başka yazı ise yine sayılır.
+   */
+  private isUnseen(table: Table, id: string, seen: number): boolean {
+    if (table !== "pages" && table !== "comments") return false;
+    const theirs = "(CASE WHEN tab = ? THEN other ELSE rev END) > ?";
+    const has = (from: string, column: string) => this.sql.run(`SELECT 1 FROM ${from} WHERE ${column} = ? AND ${theirs} LIMIT 1`, id, this.tab, seen).length > 0;
+    return has(table, "id") || (table === "pages" && has("comments", "page"));
   }
   private bury(kind: Table | "contents", id: string) {
     this.sql.run("INSERT OR REPLACE INTO erased VALUES (?, ?, ?, ?, ?)", kind, id, this.rev, this.time, this.device);

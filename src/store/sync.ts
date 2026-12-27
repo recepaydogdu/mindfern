@@ -5,8 +5,9 @@ import type { ErrorKind, Json, Note, Op, Page, Task } from "./types";
 /**
  * Bir sekmenin tek seferde yazılacak değişiklikleri. İşlemlerde, gönderenin üstüne yazdığı hâl de bulunur:
  * `was` alanların, `base` içeriğin, `live` silinen sayfaların gönderendeki hâlini söyler.
- * Son ikisini yalnız Mac uygulaması gönderir: `fresh`, gönderenin sunucuda olduğunu bilmediği kayıttır;
- * `seen`, silinenin gönderence bilinen son numarasıdır: sonrasında değişen silinmez.
+ * `seen`, silinenin gönderence bilinen son numarasıdır: sonrasında başka sekmenin yazdığı silinmez.
+ * `born`, `base`i veren defterdir; yalnız Mac'in kendi içinde geçer.
+ * `fresh`'i yalnız Mac uygulaması gönderir: gönderenin sunucuda olduğunu bilmediği kayıttır.
  */
 export interface Batch {
   id: string;
@@ -21,7 +22,7 @@ export function stepsOf(ops: unknown): number {
   const size = (list: unknown) => (Array.isArray(list) ? list.length : 0);
   return ops.reduce<number>((sum, op) => sum + 1 + (op?.op === "erase" ? size(op.ids) : op?.op === "content" ? size(op.links) + size(op.tasks) : 0), 1);
 }
-export type SentOp = Op & { was?: Record<string, Json>; base?: number; live?: string[]; fresh?: true; seen?: number };
+export type SentOp = Op & { was?: Record<string, Json>; base?: number; live?: string[]; fresh?: true; seen?: number; born?: string };
 export interface Sent {
   /** Sekmenin gördüğü son değişikliğin numarası. `null` ise yeni değişiklikler istenmez. */
   since: number | null;
@@ -107,6 +108,8 @@ export interface News {
   erased: { pages: string[]; comments: string[]; settings: string[] };
   /** İçeriği başka yerde değişen, bu sekmenin okumuş olduğu sayfalar. */
   contents: string[];
+  /** Kenar notlarının hepsi verilen sayfalar; burada olmayanı silinmiştir. */
+  threads?: string[];
 }
 
 /** Günlük hak: `dayLimit` bu hesabın, `dayFull` bütün hesapların ortak hakkı. Bu ana kadar sunucuya gidilmez. */
@@ -124,7 +127,7 @@ export function limitOf(error: unknown): Limit | undefined {
 /** Bekleyenler hakkın yenilendiği anda hep birden yüklenmesin diye biraz dağıtılır. */
 export const waitFor = ({ until }: Limit, now: number) => Math.max(0, until - now) + 1000 + Math.random() * 5 * 60_000;
 
-/** Yazılanların sunucuya gidişi. Mac uygulamasında yoktur: orada kayıt doğrudan diske yazılır. */
+/** Yazılanların sunucuya gidişi. Mac uygulamasında kayıt doğrudan diske yazılır, göndermeyi Rust yapar (`cloud.ts`). */
 export interface Sync {
   subscribe(listener: () => void): () => void;
   /** `waiting`: gönderilemeyen yazılar tarayıcıda bekliyor. `losing`: tarayıcı saklayamadı. `gone`: alan silindi. `signedOut`: oturum kapandı ya da başka hesap açıldı. `files…`: eklenen dosya daha yüklenmedi ya da sunucu almadı. `limited`: günlük hak doldu (`limit`). `notesFull`: notlara ayrılan yer doldu. */

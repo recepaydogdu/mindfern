@@ -162,6 +162,9 @@ pub struct SeenOp {
     /// Yazanın okuduğu içeriğin numarası ([`Store::content_seen`]).
     #[serde(default)]
     pub base: Option<i64>,
+    /// O numarayı veren web defterinin kimliği; başka deftere bağlanınca eski numara sayılmaz.
+    #[serde(default)]
+    pub born: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -260,21 +263,20 @@ impl Store {
             )
             .optional()?;
         // Web'de yazısı olan ama daha inmemiş sayfa boş gösterilmez: boş hâli kaydedilip asıl yazının üstüne giderdi.
-        if text.is_none() && tables::is_linked(&self.db)? && tables::is_awaited(&self.db, page)? {
+        if text.is_none()
+            && tables::is_linked(&self.db)?
+            && tables::or_plain(&self.db, tables::is_awaited(&self.db, page), || false)?
+        {
             return Err(tables::awaited());
         }
         text.map(parse).transpose()
     }
 
     /// İçerik ve web'den en son alınan hâlinin numarası; yazarken `base` olarak geri verilir.
-    pub fn content_seen(&self, page: &str) -> Result<(Option<Value>, i64)> {
+    pub fn content_seen(&self, page: &str) -> Result<(Option<Value>, i64, String)> {
         let content = self.content(page)?;
-        let taken = if tables::is_linked(&self.db)? {
-            tables::taken(&self.db, page)?
-        } else {
-            0
-        };
-        Ok((content, taken))
+        let (taken, born) = tables::seen(&self.db, page)?;
+        Ok((content, taken, born))
     }
 
     /// Bütün işlemleri tek seferde yazar. Biri bile olmazsa hiçbiri yazılmaz.
@@ -286,13 +288,19 @@ impl Store {
     pub fn apply_seen(&mut self, ops: &[SeenOp]) -> Result<()> {
         self.write_all(
             ops.iter()
-                .map(|SeenOp { op, was, base }| (op, was.as_ref(), *base)),
+                .map(|one| (&one.op, one.was.as_ref(), one.base.zip(one.born.as_deref()))),
         )
     }
 
     fn write_all<'a>(
         &mut self,
-        ops: impl Iterator<Item = (&'a Op, Option<&'a Map<String, Value>>, Option<i64>)> + Clone,
+        ops: impl Iterator<
+                Item = (
+                    &'a Op,
+                    Option<&'a Map<String, Value>>,
+                    Option<(i64, &'a str)>,
+                ),
+            > + Clone,
     ) -> Result<()> {
         let tx = self
             .db
@@ -332,11 +340,13 @@ impl Store {
             };
             match (linked, op) {
                 (true, Op::Content { id, content, .. }) => {
-                    tables::before_content(&writer, id, content, base)?;
+                    let done = tables::before_content(&writer, id, content, base);
+                    tables::or_plain(&tx, done, || ())?;
                     writer.write(op)?;
                 }
                 (true, Op::Put { table, id, set }) => {
-                    let set = tables::before_put(&writer, *table, id, set, was)?;
+                    let done = tables::before_put(&writer, *table, id, set, was);
+                    let set = tables::or_plain(&tx, done, || set.clone())?;
                     writer.put(*table, id, &set)?;
                 }
                 _ => writer.write(op)?,

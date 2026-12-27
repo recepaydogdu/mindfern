@@ -72,6 +72,7 @@ pub fn run() {
             mcp::listen(app.handle(), &dir);
             app.manage(cloud::account::Cloud::for_app(app.handle(), &dir));
             app.manage(Data::new(dir));
+            cloud::host::start(app.handle());
             #[cfg(windows)]
             win::fit(app.handle());
             // Pencere ayar dosyasında gizli kurulur; istekle açılan Mindfern öne çıkmaz.
@@ -93,7 +94,7 @@ pub fn run() {
             commands::space_delete,
             commands::space_restore,
             commands::space_erase,
-            commands::page_content,
+            commands::page_seen,
             commands::page_records,
             commands::chat_list,
             commands::page_search,
@@ -186,6 +187,13 @@ pub fn run() {
             cloud::account::cloud_stop,
             cloud::account::cloud_leave,
             cloud::account::cloud_check,
+            cloud::host::cloud_spaces,
+            cloud::host::cloud_preview,
+            cloud::host::cloud_bind,
+            cloud::host::cloud_unbind,
+            cloud::host::cloud_answer,
+            cloud::host::cloud_retry,
+            cloud::host::cloud_fresh,
             meaning::meaning_state,
             meaning::meaning_load,
             meaning::meaning_load_stop,
@@ -223,6 +231,9 @@ pub fn run() {
                 return;
             }
             // Pencere kapanınca uygulama çalışmayı sürdürür; Dock'tan geri açılır.
+            if let WindowEvent::Focused(on) = event {
+                window.state::<cloud::host::Sync>().front(*on);
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 hide(window);
@@ -243,6 +254,7 @@ pub fn run() {
 
 /// Çıkarken arkada çalışan süreçler kapatılır.
 fn finish(app: &tauri::AppHandle) {
+    app.state::<cloud::host::Sync>().stop();
     app.state::<speech::Speech>().finish();
     app.state::<assistant::Assistant>().finish();
     app.state::<meaning::Meaning>().finish();

@@ -127,6 +127,122 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+describe("kendi yazdığını silmek", () => {
+  const left = () => world.store.snapshot().pages.length;
+  const trash = (one: Awaited<ReturnType<World["tab"]>>) => one.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+  /** Başka bir yerden gelen kayıt. */
+  const other = (id: string, set: object) => world.store.receive({ since: null, batches: [{ id: crypto.randomUUID(), tab: "mac", ops: [{ op: "put", table: "pages", id, set }] }] } as never, false);
+
+  it("yazının yanıtı yolda kaybolduysa da sayfa silinir", async () => {
+    const one = await world.tab("1");
+    await one.write("a", "benim yazım");
+    trash(one);
+    world.deaf = true;
+    await one.send();
+    world.deaf = false;
+    one.space.erasePages(["a"]);
+    await one.send();
+    await settle();
+    expect([left(), one.said]).toEqual([0, []]);
+  });
+
+  it("yazı yoldayken başkası başka sayfayı değiştirdiyse de silinir; aynı sayfaya yazdıysa silinmez", async () => {
+    for (const [id, stays] of [["z", 1], ["a", 2]] as const) {
+      const one = await world.tab(`sekme ${id}`);
+      if (!one.space.page("a")) one.space.putPages([{ id: "a", set: { title: "Yine" } }]), await one.send();
+      await one.write("a", `benim yazım ${id}`);
+      trash(one);
+      await one.space.saver.flush();
+      other(id, { title: "başka" });
+      const sending = one.outbox.send();
+      await Promise.resolve();
+      one.space.erasePages(["a"]);
+      void one.space.saver.flush();
+      await sending;
+      await one.send();
+      await settle();
+      // İlk turda yalnız "z" kalır; ikincide "a" da korunur.
+      expect(left(), id).toBe(stays);
+    }
+  });
+
+  it("bağlantısız yazılıp silinen sayfa ve kenar notu, yeni sekme gönderince de silinir", async () => {
+    const one = await world.tab("1");
+    const note = (op: object) => one.space.saver.push([op as Op]);
+    note({ op: "put", table: "comments", id: "k", set: { page: "a", text: "kalan" } });
+    await one.send();
+    world.online = false;
+    note({ op: "put", table: "comments", id: "n", set: { page: "a", text: "not" } });
+    await one.send();
+    note({ op: "erase", table: "comments", ids: ["n"] });
+    await one.space.saver.flush();
+    await settle();
+    one.kill();
+    world.online = true;
+    const two = await world.tab("2");
+    await settle();
+    expect(world.store.ofPage("comments", "a").map(({ id }) => id)).toEqual(["k"]);
+    world.online = false;
+    await two.write("a", "bağlantısız");
+    trash(two);
+    await two.send();
+    two.space.erasePages(["a"]);
+    await two.space.saver.flush();
+    await settle();
+    two.kill();
+    world.online = true;
+    const three = await world.tab("3");
+    await settle();
+    expect([left(), three.space.page("a"), world.shelf.size]).toEqual([0, undefined, 0]);
+  });
+});
+
+it("kenar notunu eski hâlinden kapatmak başka sekmede düzeltilen metni geri almaz", async () => {
+  const note = { page: "a", parent: null, anchor: null, text: "ilk", created_at: 1, resolved_at: null };
+  const write = (set: object) => ({ op: "put", table: "comments", id: "n", set }) as unknown as Op;
+  world.store.apply([write(note)]);
+  const [one, two] = [await world.tab("1"), await world.tab("2")];
+  for (const each of [one, two]) each.outbox.readNotes(world.store.ofPage("comments", "a") as never);
+  one.outbox.add([write({ ...note, text: "düzeltildi" })]);
+  two.outbox.add([write({ ...note, resolved_at: 7 })]);
+  await one.outbox.send();
+  await two.outbox.send();
+  expect(world.store.ofPage("comments", "a")).toMatchObject([{ text: "düzeltildi", resolved_at: 7 }]);
+});
+
+it("okunan kenar notlarına bekleyenler eklenir: silinen geri gelmez, gönderilmeyen kaybolmaz, üstüne yazılan sunucudakini bilir", async () => {
+  const note = (id: string, text: string, created_at: number) => ({ id, page: "a", parent: null, anchor: null, text, created_at, resolved_at: null });
+  const write = (id: string, set: object) => ({ op: "put", table: "comments", id, set }) as unknown as Op;
+  const { id: _, ...first } = note("silinen", "silinecek", 1);
+  const { id: __, ...second } = note("duran", "ilk", 2);
+  world.store.apply([write("silinen", first), write("duran", second)]);
+  const [one, two] = [await world.tab("1"), await world.tab("2")];
+  /** `notes`un yaptığı: önce sunucudakiler akla alınır, sonra bekleyenler üstüne konur. */
+  const read = (tab: typeof one) => {
+    const found = world.store.ofPage("comments", "a") as never;
+    tab.outbox.readNotes(found);
+    return tab.outbox.withWaiting("a", found);
+  };
+  read(one);
+  world.online = false;
+  one.outbox.add([{ op: "erase", table: "comments", ids: ["silinen"] }]);
+  one.outbox.add([write("duran", { ...second, resolved_at: 7 })]);
+  one.outbox.add([write("yeni", { ...second, text: "bekleyen", created_at: 3 }), write("başka", { ...second, page: "b", text: "başka sayfada" })]);
+  await one.outbox.send();
+  const shown = [{ id: "duran", text: "ilk", resolved_at: 7 }, { id: "yeni", text: "bekleyen" }];
+  // Yeniden okumak bekleyeni ezmez; iki kez okumak da.
+  for (let i = 0; i < 2; i++) expect(read(one)).toMatchObject(shown);
+  expect(read(one)).toHaveLength(2);
+  // O sırada başka sekme metni düzeltti: bekleyen "kapat" eski metni geri yazmaz.
+  world.online = true;
+  read(two);
+  two.outbox.add([write("duran", { ...second, text: "düzeltildi" })]);
+  await two.outbox.send();
+  await one.outbox.send();
+  expect(read(one)).toMatchObject([{ id: "duran", text: "düzeltildi", resolved_at: 7 }, { id: "yeni", text: "bekleyen" }]);
+  expect(world.store.ofPage("comments", "a")).toHaveLength(2);
+});
+
 describe("aynı sayfa iki sekmede", () => {
   it("birinde yazılan öbüründe kendiliğinden görünür, geçmişe gereksiz kopya girmez", async () => {
     const [one, two] = [await world.tab("1"), await world.tab("2")];
@@ -278,6 +394,52 @@ describe("aynı sayfa iki sekmede", () => {
 });
 
 describe("bağlantı yokken", () => {
+  it("kalıcı silinen sayfaya arada başka yerde yazılmışsa yazı silinmez, sayfa çöpte geri gelir", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    // Silen sekme de önce kendisi yazmış olabilir; onunki öbürünün yazısını örtmemeli.
+    await one.write("a", "silenin yazdığı");
+    one.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+    expect(await one.send()).toBe(false);
+    one.space.erasePages(["a"]);
+    await one.space.saver.flush();
+    world.store.receive({ since: null, batches: [{ id: "m", tab: "mac", ops: [{ op: "content", id: "a", content: written("mac'te yazılan"), text: "mac'te yazılan", links: [], tasks: [], base: 2 }] }] }, false);
+    world.online = true;
+    expect(await one.send()).toBe(true);
+    await settle();
+    expect([world.text("a"), ...world.history("a")]).toEqual(expect.arrayContaining(["silenin yazdığı", "mac'te yazılan"]));
+    expect([world.store.snapshot().pages[0]?.trashed_at, one.space.page("a")?.trashed_at]).toEqual([5, 5]);
+    // Kişi görüp yeniden silerse silinir.
+    one.space.erasePages(["a"]);
+    await one.send();
+    expect(world.store.snapshot().pages).toEqual([]);
+  });
+
+  it("kendi yazdığı sayfayı silen sekme engellenmez", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    await one.write("a", "bağlantısız");
+    expect(await one.send()).toBe(false);
+    one.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+    one.space.erasePages(["a"]);
+    await one.space.saver.flush();
+    world.online = true;
+    await one.send();
+    expect(world.store.snapshot().pages).toEqual([]);
+  });
+
+  it("yazı yoldayken silinen sayfa silinir", async () => {
+    const one = await world.tab("1");
+    await one.write("a", "yoldaki yazı");
+    const sending = one.outbox.send();
+    one.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+    one.space.erasePages(["a"]);
+    await one.space.saver.flush();
+    await sending;
+    await one.send();
+    expect(world.store.snapshot().pages).toEqual([]);
+  });
+
   it("yazılanlar saklanır, sekme kapansa da sonraki açılışta gönderilir", async () => {
     const one = await world.tab("1");
     world.online = false;

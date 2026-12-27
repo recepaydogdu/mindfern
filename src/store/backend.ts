@@ -2,6 +2,7 @@ import { WINDOWS } from "../shell/abilities";
 import { printInFrame } from "./paper";
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { type CloudNews, CloudSync, type Fresh, type Links, type LinkStatus } from "./cloud";
 import type { Sync } from "./sync";
 import type { ChatRecord, FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, Space, SpaceList, Version } from "./types";
 
@@ -21,11 +22,26 @@ const UPLOAD_STEP = 8 * 1024 * 1024;
 let shown = "";
 const show = (snapshot: Snapshot) => {
   shown = snapshot.space ?? "";
+  mac.start(snapshot);
   return snapshot;
 };
 
-/** Kayıt doğrudan diske yazılır; araya giren bir şey yoktur. Web sürümünde vardır. */
-export const sync: Sync | undefined = undefined as Sync | undefined;
+const mac = new CloudSync({
+  fresh: (space, ask) => invoke<Fresh>("cloud_fresh", { space, ...ask }),
+  seen: async (id) => (await invoke<[Json, number, string] | null>("page_seen", { id })) ?? [null, 0, ""],
+});
+/** Web'e bağlı alanda oradan gelenleri ekrana alır; bağlı alan yokken hiçbir şey yapmaz. */
+export const sync: Sync | undefined = mac as Sync | undefined;
+/** Notlar okunmadan önce dinlenir: arada geleni kaçırmak, onun üstüne habersizce yazmak olurdu. */
+let hearing: Promise<unknown> | undefined;
+const hear = () =>
+  (hearing ??= Promise.all([
+    listen<{ space: string; news: CloudNews }>("cloud-news", ({ payload }) => mac.hear(payload.space, payload.news)),
+    listen<LinkStatus[]>("cloud-spaces", ({ payload }) => mac.setLinked(payload.map(({ id }) => id))),
+    listen<{ space: string; files: string[] }>("cloud-files", ({ payload }) => payload.space === shown && dispatchEvent(new CustomEvent(FILES_CAME, { detail: payload.files }))),
+  ]).catch(() => {}));
+/** Web'den inen dosyalar; ekrandaki boş yerleri dolar. */
+export const FILES_CAME = "mindfern-files";
 /** Web'deki hesap; Mac uygulamasında yoktur. */
 export const account: Account | undefined = undefined as Account | undefined;
 export interface Account {
@@ -100,11 +116,37 @@ export const cloud: Cloud | undefined = {
   check: () => invoke("cloud_check"),
 } as Cloud | undefined;
 
+/** Çalışma alanlarını web'e bağlama. Web sürümünde yoktur. */
+export const links: Links | undefined = {
+  watch: (run) => {
+    let on = true;
+    const tell = (all: LinkStatus[] | null) => on && run(all ?? []);
+    const stop = listen<LinkStatus[]>("cloud-spaces", ({ payload }) => tell(payload));
+    void stop.then(() => invoke<LinkStatus[] | null>("cloud_spaces")).then(tell, () => {});
+    return () => {
+      on = false;
+      void stop.then((stop) => stop(), () => {});
+    };
+  },
+  preview: (space) => invoke("cloud_preview", { space }),
+  bind: (space, name) => invoke("cloud_bind", { space, name }),
+  unbind: (space, erase) => invoke("cloud_unbind", { space, erase }),
+  answer: (space, erase) => invoke("cloud_answer", { space, erase }),
+  retry: (space) => invoke("cloud_retry", { space }),
+} as Links | undefined;
+
 /** Rust çekirdeğinin arayüze açtığı depolama işleri. */
 export const backend = {
-  open: () => invoke<Snapshot>("store_open").then(show),
+  open: async () => {
+    await hear();
+    return invoke<Snapshot>("store_open").then(show);
+  },
   startFresh: () => invoke<Snapshot>("store_start_fresh").then(show),
-  apply: (ops: Op[]) => invoke<void>("store_apply", { space: shown, ops }),
+  apply: async (ops: Op[]) => {
+    const sent = mac.prepare(ops);
+    await invoke<void>("store_apply", { space: shown, ops: sent.ops });
+    sent.done();
+  },
   spaces: {
     list: () => invoke<SpaceList>("space_list"),
     add: (id: string, name: string, icon: Json) => invoke<SpaceList>("space_add", { id, name, icon }),
@@ -119,7 +161,7 @@ export const backend = {
     /** Kimlik verilmezse yalnız süresi dolanları kaldırır. */
     erase: (id?: string) => invoke<SpaceList>("space_erase", { id: id ?? null }),
   },
-  content: (id: string) => invoke<Json>("page_content", { id }),
+  content: (id: string) => mac.content(id),
   addImage: async (image: Blob) => invoke<FileInfo>("image_add", new Uint8Array(await image.arrayBuffer())),
   fetchImage: (url: string) => invoke<FileInfo>("image_fetch", { url }),
   addFile: async (file: File) => {
@@ -148,7 +190,11 @@ export const backend = {
   graph: () => invoke<[string, string][]>("page_graph"),
   openTasks: () => invoke<OpenTask[]>("open_tasks"),
   recentNotes: () => invoke<RecentNote[]>("recent_notes"),
-  notes: (page: string) => invoke<Note[]>("page_records", { table: "comments", page }),
+  notes: async (page: string) => {
+    const notes = await invoke<Note[]>("page_records", { table: "comments", page });
+    mac.readNotes(notes);
+    return notes;
+  },
   versions: (page: string) => invoke<Version[]>("page_records", { table: "versions", page }),
   clean: () => invoke<void>("store_clean"),
   /** Bugünün yedeği yoksa alır. */

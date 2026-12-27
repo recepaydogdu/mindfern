@@ -154,6 +154,10 @@ impl Cloud {
         let app = app.clone();
         Self::new(Arc::new(Chain), root(), dir, move |state| {
             let _ = app.emit("cloud-account", state);
+            // Eşitleme de yeni oturumla sürer ya da durur.
+            if let Some(sync) = app.try_state::<super::host::Sync>() {
+                sync.account();
+            }
         })
     }
 
@@ -190,6 +194,7 @@ impl Cloud {
             Ok(Some(person)) => {
                 now.waiting = None;
                 now.person = Some(person);
+                now.turn += 1;
             }
             Err(Problem(kind)) => {
                 now.waiting = None;
@@ -385,15 +390,24 @@ impl Cloud {
         self.changed()
     }
 
-    /// Eşitlemenin sunucuyla konuşacağı yol ve girilmiş hesap; bağlı değilse `None`. Anahtar Zinciri
+    /// Hesap her değiştiğinde artan sayı ve oturumun açık olup olmadığı; Anahtar Zinciri okunmaz.
+    pub fn session(&self) -> (u64, bool) {
+        let now = self.hold();
+        (
+            now.turn,
+            now.person.as_ref().is_some_and(|person| !person.out),
+        )
+    }
+
+    /// Eşitlemenin sunucuyla konuşacağı yol ve girilmiş hesap; bağlı değilse `signedOut`, zincir okunamazsa `locked`. Zincir
     /// okunduğu için yalnız eşitlenen bir alan varken ve oturum değişince çağrılır.
-    pub fn wire(&self) -> Option<(String, super::wire::Http)> {
-        let person = self.hold().person.clone().filter(|person| !person.out)?;
-        let token = self.safe.read(PLACE).ok().flatten()?;
-        is_token(&token, &person.owner).then(|| {
-            let http = super::wire::Http::new(&self.root, &person.owner, &token);
-            (person.owner, http)
-        })
+    pub fn wire(&self) -> std::result::Result<(String, super::wire::Http), &'static str> {
+        let person = self.hold().person.clone().filter(|person| !person.out);
+        let person = person.ok_or("signedOut")?;
+        let token = self.safe.read(PLACE).map_err(|_| "locked")?;
+        let token = token.filter(|token| is_token(token, &person.owner));
+        let http = super::wire::Http::new(&self.root, &person.owner, &token.ok_or("signedOut")?);
+        Ok((person.owner, http))
     }
 
     fn post(&self, path: &str, as_: Option<(&str, &str)>, body: &Value) -> Result<(u16, Value)> {
