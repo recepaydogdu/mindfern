@@ -445,8 +445,11 @@ impl Store {
             }
         }
         for (id, value) in &backup.settings {
+            let Some(value) = harmless(id, value) else {
+                continue;
+            };
             if !exists(&tx, "settings", id)? {
-                let set = Map::from_iter([("value".to_owned(), value.clone())]);
+                let set = Map::from_iter([("value".to_owned(), value)]);
                 write.put(Table::Settings, id, &set)?;
             }
         }
@@ -682,6 +685,42 @@ fn read(file: File) -> Result<(Backup, Option<Zip>)> {
         });
     }
     Ok((backup, zip))
+}
+
+/// Yedek başkasından gelmiş olabilir: bağlı uygulamaların izinleri alınmaz, eklentiler kapalı ve
+/// "her seferinde sor" olarak, asistanın kendiliğinden yaptığı işler kapalı gelir.
+/// `server/src/backup.ts` ile aynıdır.
+fn harmless(id: &str, value: &Value) -> Option<Value> {
+    match id {
+        "access" => None,
+        "routines" => {
+            let list = value.as_array()?.iter().filter_map(Value::as_object);
+            Some(list.map(switched_off).collect())
+        }
+        "brain" => value.as_object().map(switched_off),
+        "plugs" => {
+            let mut plugs = value.as_object()?.clone();
+            let servers = plugs.get("servers")?.as_array()?.iter();
+            let servers = servers
+                .filter_map(Value::as_object)
+                .cloned()
+                .map(|mut one| {
+                    one.insert("on".into(), false.into());
+                    one.insert("ask".into(), "always".into());
+                    Value::Object(one)
+                });
+            let servers = servers.collect();
+            plugs.insert("servers".into(), servers);
+            Some(Value::Object(plugs))
+        }
+        _ => Some(value.clone()),
+    }
+}
+
+fn switched_off(record: &Record) -> Value {
+    let mut record = record.clone();
+    record.insert("on".into(), false.into());
+    Value::Object(record)
 }
 
 fn text_of<'a>(record: &'a Record, key: &str) -> Result<&'a str> {

@@ -5251,6 +5251,2077 @@
      "ask": "all"
     }
    ]
+  },
+  {
+   "name": "yazısız ama dolu sayfanın eski hâli saklanır",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "resim",
+       "set": {
+        "title": "resim"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "video",
+       "set": {
+        "title": "video"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "ses",
+       "set": {
+        "title": "ses"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "dosya",
+       "set": {
+        "title": "dosya"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "alt sayfa",
+       "set": {
+        "title": "alt sayfa"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "eşzamanlı",
+       "set": {
+        "title": "eşzamanlı"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "veritabanı",
+       "set": {
+        "title": "veritabanı"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "çizim bloğu",
+       "set": {
+        "title": "çizim bloğu"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "düğme",
+       "set": {
+        "title": "düğme"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "formül",
+       "set": {
+        "title": "formül"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "ayraç",
+       "set": {
+        "title": "ayraç"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "içindekiler",
+       "set": {
+        "title": "içindekiler"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "bilgi kutusu",
+       "set": {
+        "title": "bilgi kutusu"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "boş tablo",
+       "set": {
+        "title": "boş tablo"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "sayfa bağlantısı",
+       "set": {
+        "title": "sayfa bağlantısı"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "içteki resim",
+       "set": {
+        "title": "içteki resim"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tanınmayan blok",
+       "set": {
+        "title": "tanınmayan blok"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tanınmayan özellik",
+       "set": {
+        "title": "tanınmayan özellik"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tanınmayan alan",
+       "set": {
+        "title": "tanınmayan alan"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tanınmayan parça",
+       "set": {
+        "title": "tanınmayan parça"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tanınmayan üst alan",
+       "set": {
+        "title": "tanınmayan üst alan"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tanınmayan sürüm",
+       "set": {
+        "title": "tanınmayan sürüm"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tanınmayan biçim",
+       "set": {
+        "title": "tanınmayan biçim"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tahtada resim",
+       "set": {
+        "title": "tahtada resim"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tahtada ok",
+       "set": {
+        "title": "tahtada ok"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "çizim",
+       "set": {
+        "title": "çizim"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "hesap tablosunda kutu",
+       "set": {
+        "title": "hesap tablosunda kutu"
+       }
+      },
+      {
+       "op": "content",
+       "id": "resim",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "image",
+          "props": {
+           "file": "abababababababababababababababababababababababababababababababab"
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "video",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "video",
+          "props": {
+           "file": "abababababababababababababababababababababababababababababababab"
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "ses",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "audio",
+          "props": {
+           "file": "abababababababababababababababababababababababababababababababab"
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "dosya",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "file",
+          "props": {
+           "file": "abababababababababababababababababababababababababababababababab"
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "alt sayfa",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "page",
+          "props": {
+           "page": "x"
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "eşzamanlı",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "synced",
+          "props": {
+           "page": "x"
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "veritabanı",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "database",
+          "props": {
+           "page": "x"
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "çizim bloğu",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "ink",
+          "props": {
+           "page": "x"
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "düğme",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "button",
+          "props": {
+           "action": "page",
+           "page": "x"
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "formül",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "math",
+          "props": {
+           "tex": "x^2"
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "ayraç",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "divider"
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "içindekiler",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "contents"
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "bilgi kutusu",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "callout"
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş tablo",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "table",
+          "table": {
+           "columns": [
+            null
+           ],
+           "rows": [
+            [
+             {
+              "content": []
+             }
+            ]
+           ]
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "sayfa bağlantısı",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "page": "x"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "içteki resim",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "toggle",
+          "children": [
+           {
+            "id": "2",
+            "type": "image",
+            "props": {
+             "file": "abababababababababababababababababababababababababababababababab"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan blok",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "gelecek",
+          "props": {
+           "n": 1
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan özellik",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "props": {
+           "gelecek": "x"
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan alan",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "gelecek": [
+           1
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan parça",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "gelecek": 1
+           }
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan üst alan",
+       "content": {
+        "v": 1,
+        "blocks": [],
+        "gelecek": 1
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan sürüm",
+       "content": {
+        "v": 2,
+        "blocks": []
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan biçim",
+       "content": [
+        1
+       ],
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tahtada resim",
+       "content": {
+        "v": 1,
+        "items": [
+         {
+          "id": "1",
+          "type": "image",
+          "x": 0,
+          "y": 0,
+          "w": 9,
+          "h": 9,
+          "file": "abababababababababababababababababababababababababababababababab"
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tahtada ok",
+       "content": {
+        "v": 1,
+        "items": [
+         {
+          "id": "1",
+          "type": "arrow",
+          "from": {
+           "x": 0,
+           "y": 0
+          },
+          "to": {
+           "x": 9,
+           "y": 9
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "çizim",
+       "content": {
+        "v": 1,
+        "paper": "plain",
+        "height": 900,
+        "strokes": [
+         {
+          "id": "1",
+          "tool": "pen",
+          "points": [
+           1,
+           2,
+           0.5
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "hesap tablosunda kutu",
+       "content": {
+        "v": 1,
+        "sheets": [
+         {
+          "id": "1",
+          "name": "Sayfa 1",
+          "rows": 9,
+          "cols": 9,
+          "widths": {},
+          "frozen": false,
+          "cells": {
+           "A1": {
+            "v": true
+           }
+          }
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "resim",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "video",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "ses",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "dosya",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "alt sayfa",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "eşzamanlı",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "veritabanı",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "çizim bloğu",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "düğme",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "formül",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "ayraç",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "içindekiler",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "bilgi kutusu",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş tablo",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "sayfa bağlantısı",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "içteki resim",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan blok",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan özellik",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan alan",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan parça",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan üst alan",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan sürüm",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tanınmayan biçim",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tahtada resim",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tahtada ok",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "çizim",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "hesap tablosunda kutu",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "gerçekten boş sayfanın eski hâli saklanmaz",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "yok",
+       "set": {
+        "title": "yok"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "bloksuz",
+       "set": {
+        "title": "bloksuz"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tek boş satır",
+       "set": {
+        "title": "tek boş satır"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "boş başlık",
+       "set": {
+        "title": "boş başlık"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "yalnız aralık",
+       "set": {
+        "title": "yalnız aralık"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "boş madde",
+       "set": {
+        "title": "boş madde"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "boş tahta",
+       "set": {
+        "title": "boş tahta"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "boş çizim",
+       "set": {
+        "title": "boş çizim"
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "boş hesap tablosu",
+       "set": {
+        "title": "boş hesap tablosu"
+       }
+      },
+      {
+       "op": "content",
+       "id": "yok",
+       "content": null,
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "bloksuz",
+       "content": {
+        "v": 1,
+        "blocks": []
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tek boş satır",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text"
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş başlık",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "heading",
+          "props": {
+           "level": 2
+          },
+          "content": []
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "yalnız aralık",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "  "
+           }
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş madde",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "bullet",
+          "children": [
+           {
+            "id": "2",
+            "type": "todo",
+            "props": {
+             "done": true
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş tahta",
+       "content": {
+        "v": 1,
+        "items": []
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş çizim",
+       "content": {
+        "v": 1,
+        "paper": "plain",
+        "height": 900,
+        "strokes": []
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş hesap tablosu",
+       "content": {
+        "v": 1,
+        "sheets": [
+         {
+          "id": "1",
+          "name": "Sayfa 1",
+          "rows": 9,
+          "cols": 9,
+          "widths": {},
+          "frozen": false,
+          "cells": {}
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "content",
+       "id": "yok",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "bloksuz",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "tek boş satır",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş başlık",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "yalnız aralık",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş madde",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş tahta",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş çizim",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "content",
+       "id": "boş hesap tablosu",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "1",
+          "type": "text",
+          "content": [
+           {
+            "text": "yeni"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "yeni",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "yedekten izin gelmez, eklentiler kapalı ve hep soran gelir",
+   "steps": [
+    {
+     "restore": {
+      "app": "mindfern",
+      "v": 1,
+      "created_at": 9,
+      "pages": [],
+      "contents": [],
+      "settings": {
+       "access": {
+        "on": true,
+        "all": {
+         "erase": "always"
+        },
+        "apps": {}
+       },
+       "plugs": {
+        "servers": [
+         {
+          "id": "bir",
+          "name": "bir",
+          "kind": "command",
+          "command": "/bin/echo",
+          "args": [
+           "x"
+          ],
+          "url": "",
+          "env": [],
+          "on": true,
+          "ask": "never"
+         },
+         {
+          "id": "iki",
+          "name": "iki",
+          "kind": "address",
+          "command": "/bin/echo",
+          "args": [
+           "x"
+          ],
+          "url": "https://ornek.test/mcp",
+          "env": [],
+          "on": true,
+          "ask": "reading"
+         },
+         {
+          "id": "üç",
+          "name": "üç",
+          "kind": "command",
+          "command": "/bin/echo",
+          "args": [
+           "x"
+          ],
+          "url": "",
+          "env": [],
+          "on": false,
+          "ask": "never"
+         },
+         "bozuk"
+        ],
+        "fazla": 1
+       },
+       "look": "herbarium",
+       "routines": [
+        {
+         "id": "r",
+         "name": "Sabah",
+         "prompt": "notları oku",
+         "days": [
+          1
+         ],
+         "time": "08:00",
+         "on": true,
+         "since": 1
+        },
+        "bozuk"
+       ],
+       "brain": {
+        "page": "a",
+        "on": true,
+        "since": 1
+       }
+      }
+     }
+    },
+    {
+     "ask": "all"
+    },
+    {
+     "restore": {
+      "app": "mindfern",
+      "v": 1,
+      "created_at": 9,
+      "pages": [],
+      "contents": [],
+      "settings": {
+       "access": {
+        "on": true,
+        "all": {
+         "erase": "always"
+        },
+        "apps": {}
+       },
+       "plugs": {
+        "servers": [
+         {
+          "id": "bir",
+          "name": "bir",
+          "kind": "command",
+          "command": "/bin/echo",
+          "args": [
+           "x"
+          ],
+          "url": "",
+          "env": [],
+          "on": true,
+          "ask": "never"
+         },
+         {
+          "id": "iki",
+          "name": "iki",
+          "kind": "address",
+          "command": "/bin/echo",
+          "args": [
+           "x"
+          ],
+          "url": "https://ornek.test/mcp",
+          "env": [],
+          "on": true,
+          "ask": "reading"
+         },
+         {
+          "id": "üç",
+          "name": "üç",
+          "kind": "command",
+          "command": "/bin/echo",
+          "args": [
+           "x"
+          ],
+          "url": "",
+          "env": [],
+          "on": false,
+          "ask": "never"
+         },
+         "bozuk"
+        ],
+        "fazla": 1
+       },
+       "look": "herbarium"
+      }
+     }
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "yedek bugünkü izinlere ve eklentilere dokunmaz",
+   "steps": [
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "settings",
+       "id": "access",
+       "set": {
+        "value": {
+         "on": true,
+         "all": {
+          "read": "always"
+         },
+         "apps": {}
+        }
+       }
+      },
+      {
+       "op": "put",
+       "table": "settings",
+       "id": "plugs",
+       "set": {
+        "value": {
+         "servers": [
+          {
+           "id": "benim",
+           "name": "benim",
+           "kind": "command",
+           "command": "/bin/echo",
+           "args": [
+            "x"
+           ],
+           "url": "",
+           "env": [],
+           "on": true,
+           "ask": "never"
+          }
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "restore": {
+      "app": "mindfern",
+      "v": 1,
+      "created_at": 9,
+      "pages": [],
+      "contents": [],
+      "settings": {
+       "access": {
+        "on": true,
+        "all": {
+         "erase": "always"
+        },
+        "apps": {}
+       },
+       "plugs": {
+        "servers": [
+         {
+          "id": "bir",
+          "name": "bir",
+          "kind": "command",
+          "command": "/bin/echo",
+          "args": [
+           "x"
+          ],
+          "url": "",
+          "env": [],
+          "on": true,
+          "ask": "never"
+         },
+         {
+          "id": "iki",
+          "name": "iki",
+          "kind": "address",
+          "command": "/bin/echo",
+          "args": [
+           "x"
+          ],
+          "url": "https://ornek.test/mcp",
+          "env": [],
+          "on": true,
+          "ask": "reading"
+         },
+         {
+          "id": "üç",
+          "name": "üç",
+          "kind": "command",
+          "command": "/bin/echo",
+          "args": [
+           "x"
+          ],
+          "url": "",
+          "env": [],
+          "on": false,
+          "ask": "never"
+         },
+         "bozuk"
+        ],
+        "fazla": 1
+       },
+       "look": "herbarium"
+      }
+     }
+    },
+    {
+     "ask": "all"
+    }
+   ]
+  },
+  {
+   "name": "yedekteki bozuk eklenti ayarı alınmaz",
+   "steps": [
+    {
+     "restore": {
+      "app": "mindfern",
+      "v": 1,
+      "created_at": 9,
+      "pages": [],
+      "contents": [],
+      "settings": {
+       "plugs": [
+        {
+         "id": "bir",
+         "name": "bir",
+         "kind": "command",
+         "command": "/bin/echo",
+         "args": [
+          "x"
+         ],
+         "url": "",
+         "env": [],
+         "on": true,
+         "ask": "never"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "restore": {
+      "app": "mindfern",
+      "v": 1,
+      "created_at": 9,
+      "pages": [],
+      "contents": [],
+      "settings": {
+       "plugs": {
+        "servers": "x"
+       }
+      }
+     }
+    },
+    {
+     "restore": {
+      "app": "mindfern",
+      "v": 1,
+      "created_at": 9,
+      "pages": [],
+      "contents": [],
+      "settings": {
+       "plugs": null
+      }
+     }
+    },
+    {
+     "ask": "all"
+    }
+   ]
   }
  ],
  "spaces": [

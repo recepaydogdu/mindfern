@@ -211,9 +211,107 @@ pub fn can_open(name: &str) -> bool {
     !RUNS.contains(&extension(name).as_str())
 }
 
-/// Adı doluysa sonuna sayı ekleyerek kopyalar; var olan dosyanın üstüne yazmaz.
+#[cfg(target_os = "macos")]
+const QUARANTINE: &std::ffi::CStr = c"com.apple.quarantine";
+
+/// Dosyayı internetten inmiş gibi işaretler; içinde program varsa macOS çalıştırmadan önce denetler.
+#[cfg(target_os = "macos")]
+fn quarantine(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    let mark = format!("0081;{:08x};Mindfern;", crate::store::now() / 1000);
+    // SAFETY: iki yazı da sıfırla biter, `mark` verilen uzunluktadır ve çağrı bitene dek yaşar.
+    let done = unsafe {
+        libc::setxattr(
+            path.as_ptr(),
+            QUARANTINE.as_ptr(),
+            mark.as_ptr().cast(),
+            mark.len(),
+            0,
+            0,
+        )
+    };
+    if done == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn is_quarantined(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: yazılar sıfırla biter; boş arabellekle yalnız uzunluk sorulur.
+    unsafe {
+        libc::getxattr(
+            path.as_ptr(),
+            QUARANTINE.as_ptr(),
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+        ) >= 0
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn quarantine(_: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_quarantined(_: &Path) -> bool {
+    true
+}
+
+/// Uygulamanın dışına konan eki işaretler. İşaret tutmayan bir diskte olağan dosya yine kalır,
+/// kullanıcı kendi ekine ulaşabilsin; çalıştırılabilen dosya ise işaretsiz bırakılmaz.
+pub fn mark_outside(path: &Path) -> Result<()> {
+    let Err(error) = quarantine(path) else {
+        return Ok(());
+    };
+    eprintln!("Karantina işareti yazılamadı: {error}");
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    if can_open(&name) {
+        return Ok(());
+    }
+    let _ = fs::remove_file(path);
+    Err(error.into())
+}
+
+/// Açılacak ekin salt okunur, işaretli kopyası. İşaret yazılamazsa kopya da kalmaz, ek açılmaz.
+pub fn copy_to_open(dir: &Path, name: &str, source: &Path) -> Result<PathBuf> {
+    let copy = dir.join(name);
+    // Eski sürümlerin bıraktığı işaretsiz kopya yenilenir. Kullanıcının onayı işarette
+    // tutulduğundan işaretli kopyaya dokunulmaz.
+    if copy.is_file() && is_quarantined(&copy) {
+        return Ok(copy);
+    }
+    fs::create_dir_all(dir)?;
+    let part = dir.join(".hazirlaniyor");
+    let made = (|| {
+        fs::write(&part, fs::read(source)?)?;
+        quarantine(&part)?;
+        let mut access = fs::metadata(&part)?.permissions();
+        access.set_readonly(true);
+        fs::set_permissions(&part, access)?;
+        fs::rename(&part, &copy)
+    })();
+    if made.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    made?;
+    Ok(copy)
+}
+
+/// Eki, adı doluysa sonuna sayı ekleyerek kopyalar; var olan dosyanın üstüne yazmaz.
 pub fn copy_to(dir: &Path, name: &str, source: &Path) -> Result<PathBuf> {
-    save_to(dir, name, &fs::read(source)?)
+    let path = save_to(dir, name, &fs::read(source)?)?;
+    mark_outside(&path)?;
+    Ok(path)
 }
 
 /// Verilen adla yazar; ad doluysa sonuna sayı ekler. Boş içerikle yalnız yer ayrılır.

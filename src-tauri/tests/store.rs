@@ -1435,3 +1435,123 @@ fn klasor_aynasi_yalniz_kendi_klasorunde_calisir() {
     mirror::save(data.path(), None).unwrap();
     assert_eq!(mirror::load(data.path()).unwrap(), None);
 }
+
+/// Yazısı olmayan ama resim taşıyan sayfanın üstüne yazılınca eski hâli geçmişte bulunur.
+#[test]
+fn yalniz_resimli_sayfanin_eski_hali_kaybolmaz() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let write = |blocks: Value| Op::Content {
+        id: "a".into(),
+        content: json!({ "v": 1, "blocks": blocks }),
+        text: String::new(),
+        links: vec![],
+        tasks: vec![],
+    };
+    let picture = json!([{ "id": "1", "type": "image", "props": { "file": "ab".repeat(32) } }]);
+    let empty = json!([{ "id": "1", "type": "text" }]);
+    store
+        .apply(&[put(Table::Pages, "a", json!({})), write(empty.clone())])
+        .unwrap();
+    store.apply(&[write(picture.clone())]).unwrap();
+    assert_eq!(count(&store, "SELECT count(*) FROM versions"), 0);
+    store.apply(&[write(empty)]).unwrap();
+    let kept = store.page_records(Table::Versions, "a").unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0]["content"]["blocks"], picture);
+}
+
+#[test]
+fn yabanci_yedek_izin_vermez_ve_eklenti_acmaz() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let path = dir.path().join("yabanci.json");
+    let plug = json!({ "id": "p", "kind": "command", "command": "/bin/echo", "args": ["x"], "on": true, "ask": "never" });
+    let data = json!({
+        "app": "mindfern", "v": 1, "created_at": 1, "pages": [], "contents": [],
+        "settings": { "access": { "on": true }, "plugs": { "servers": [plug] }, "x": 1,
+            "routines": [{ "id": "r", "prompt": "oku", "time": "08:00", "on": true }, 5], "brain": { "page": "a", "on": true } },
+    });
+    fs::write(&path, data.to_string()).unwrap();
+    store.restore(&path).unwrap();
+    let settings = store.snapshot().unwrap().settings;
+    assert_eq!(settings.get("access"), None);
+    let server = &settings["plugs"]["servers"][0];
+    assert_eq!(
+        (&server["on"], &server["ask"], &server["command"]),
+        (&json!(false), &json!("always"), &json!("/bin/echo"))
+    );
+    // Asistan, yabancı bir işi kendiliğinden yapmaz; iş listede kapalı durur.
+    assert_eq!(
+        settings["routines"],
+        json!([{ "id": "r", "prompt": "oku", "time": "08:00", "on": false }])
+    );
+    assert_eq!(settings["brain"], json!({ "page": "a", "on": false }));
+    assert_eq!(settings["x"], 1);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn disari_cikan_ekler_karantina_isareti_tasir() {
+    use mindfern_lib::files::{copy_to, copy_to_open, mark_outside};
+    use std::{os::unix::fs::PermissionsExt, path::Path};
+    let mark = |path: &Path| {
+        let said = Command::new("/usr/bin/xattr")
+            .args(["-p", "com.apple.quarantine"])
+            .arg(path)
+            .output()
+            .unwrap();
+        String::from_utf8(said.stdout).unwrap().trim().to_owned()
+    };
+    let marked = |path: &Path| {
+        let mark = mark(path);
+        mark.starts_with("0081;") && mark.ends_with(";Mindfern;")
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("kaynak");
+    fs::write(&source, "veri").unwrap();
+    let opened = dir.path().join("acilan");
+
+    // Eski sürümden kalan işaretsiz, salt okunur kopya yenilenir.
+    let old = opened.join("rapor.pdf");
+    fs::create_dir_all(&opened).unwrap();
+    fs::write(&old, "veri").unwrap();
+    fs::set_permissions(&old, fs::Permissions::from_mode(0o444)).unwrap();
+    for name in ["rapor.pdf", "resim.png", "yazı.docx"] {
+        let copy = copy_to_open(&opened, name, &source).unwrap();
+        assert!(marked(&copy), "{name}: {}", mark(&copy));
+        assert_eq!(fs::read(&copy).unwrap(), b"veri");
+        assert!(fs::metadata(&copy).unwrap().permissions().readonly());
+    }
+    assert_eq!(fs::read_dir(&opened).unwrap().count(), 3);
+    // Kullanıcının verdiği onay işarettedir; yeniden açınca silinmez.
+    let approved = opened.join("onayli.html");
+    fs::write(&approved, "veri").unwrap();
+    let wrote = Command::new("/usr/bin/xattr")
+        .args(["-w", "com.apple.quarantine", "00c1;0;Mindfern;"])
+        .arg(&approved)
+        .status()
+        .unwrap();
+    assert!(wrote.success());
+    let again = copy_to_open(&opened, "onayli.html", &source).unwrap();
+    assert_eq!(mark(&again), "00c1;0;Mindfern;");
+
+    // İndirilenler'e ve ayna klasörüne konan ek.
+    let saved = copy_to(&dir.path().join("indir"), "kur.command", &source).unwrap();
+    assert!(marked(&saved));
+    let folder = dir.path().join("ayna");
+    fs::create_dir_all(&folder).unwrap();
+    mindfern_lib::store::mirror::attach(&folder, "ekler/kur.sh", &source).unwrap();
+    assert!(marked(&folder.join("ekler/kur.sh")));
+    assert_eq!(mark(&source), "", "saklanan dosyanın kendisi değişmez");
+
+    // İşaret yazılamayınca olağan dosya kalır, çalıştırılabilen kalmaz.
+    let [plain, runs] = ["a.pdf", "a.command"].map(|name| {
+        let path = dir.path().join(name);
+        fs::write(&path, "veri").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+        path
+    });
+    assert!(mark_outside(&plain).is_ok() && plain.exists() && mark(&plain).is_empty());
+    assert!(mark_outside(&runs).is_err() && !runs.exists());
+}

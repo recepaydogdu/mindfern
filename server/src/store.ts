@@ -46,6 +46,28 @@ export type Row = { id: string } & Record<string, Json>;
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 const newId = () => crypto.randomUUID().replaceAll("-", "");
 
+const WRITTEN = ["text", "heading", "bullet", "number", "todo", "toggle", "quote", "code"];
+const LOOKS = ["color", "background", "align", "level", "done", "start", "language"];
+const allOf = (list: unknown, test: (one: unknown) => boolean) => Array.isArray(list) && list.every(test);
+/** Sayfada hiçbir şey yok mu? Resim, bağlantı, çizim gibi yazısız içerik boş değildir; tanınmayan her şey de dolu sayılır. `mod.rs`teki `is_blank` ile aynıdır. */
+function isBlank(content: unknown): boolean {
+  if (!isRecord(content)) return content === null;
+  return content.v === 1 && Object.entries(content).every(([key, value]) => {
+    if (key === "blocks") return allOf(value, isBlankBlock);
+    if (key === "items" || key === "strokes") return allOf(value, () => false);
+    if (key === "sheets") return allOf(value, (sheet) => isRecord(sheet) && isRecord(sheet.cells) && !Object.keys(sheet.cells).length);
+    return key === "v" || key === "paper" || key === "height";
+  });
+}
+const isBlankBlock = (block: unknown): boolean =>
+  isRecord(block) && Object.entries(block).every(([key, value]) => {
+    if (key === "type") return WRITTEN.includes(value as string);
+    if (key === "props") return isRecord(value) && Object.keys(value).every((name) => LOOKS.includes(name));
+    if (key === "content") return allOf(value, (piece) => isRecord(piece) && isText(piece.text) && /^ *$/.test(piece.text));
+    if (key === "children") return allOf(value, isBlankBlock);
+    return key === "id";
+  });
+
 function known(table: unknown): Table {
   if (!isText(table) || !Object.hasOwn(COLUMNS, table)) throw invalid("böyle bir tablo yok");
   return table as Table;
@@ -481,8 +503,8 @@ export class Writer {
    * Eski hâl geçmişte duruyorsa `true` döner; boş sayfanın saklanacak bir hâli yoktur.
    */
   keep(id: string, next?: string): boolean {
-    const old = this.sql.run("SELECT title, content, edited_at, text = '' AND length(content) < 200 AS blank FROM contents JOIN pages ON id = page WHERE page = ?", id)[0];
-    if (!old || old.blank) return false;
+    const old = this.sql.run("SELECT title, content, edited_at, text = '' AND length(content) < 200 AS wordless FROM contents JOIN pages ON id = page WHERE page = ?", id)[0];
+    if (!old || (old.wordless && isBlank(JSON.parse(old.content as string)))) return false;
     if (old.content === next) return true;
     const last = this.sql.run("SELECT content, changed_at FROM versions WHERE page = ? ORDER BY changed_at DESC, rev DESC LIMIT 1", id)[0];
     if (last) {

@@ -191,8 +191,8 @@ pub fn attach(folder: &Path, path: &str, from: &Path) -> Result<()> {
     if let Some(parent) = full.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::copy(from, full)?;
-    Ok(())
+    fs::copy(from, &full)?;
+    crate::files::mark_outside(&full)
 }
 
 /// Dosyayı `discard` ile (Çöp Sepeti'ne) atar; boş kalan klasörleri siler.

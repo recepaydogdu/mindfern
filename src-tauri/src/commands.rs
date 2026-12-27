@@ -472,16 +472,7 @@ pub async fn file_open(app: AppHandle, id: String, name: String) -> Result<()> {
         .unwrap_or_else(|_| std::env::temp_dir().join("mindfern"));
     let copy = run(app, move |_, store| {
         let source = stored_path(store, &id)?;
-        let dir = cache.join("opened").join(&id);
-        let copy = dir.join(&name);
-        if !copy.is_file() {
-            std::fs::create_dir_all(&dir)?;
-            std::fs::write(&copy, std::fs::read(source)?)?;
-            let mut access = std::fs::metadata(&copy)?.permissions();
-            access.set_readonly(true);
-            std::fs::set_permissions(&copy, access)?;
-        }
-        Ok(copy)
+        files::copy_to_open(&cache.join("opened").join(&id), &name, &source)
     })
     .await?;
     tauri_plugin_opener::open_path(copy, None::<&str>).map_err(|e| StoreError {
@@ -682,6 +673,8 @@ pub async fn export_zip(
         } else {
             store.export_some(&path, &texts, &attachments)
         };
+        // İçindeki ekler zip açılınca işareti ondan alır.
+        let written = written.and_then(|()| files::mark_outside(&path));
         if let Err(error) = written {
             let _ = std::fs::remove_file(&path);
             return Err(error);

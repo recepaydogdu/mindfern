@@ -555,10 +555,13 @@ impl Writer<'_> {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?;
-        // Yeni açılmış boş sayfanın saklanacak bir hâli yok.
-        let Some((title, content, edited_at, false)) = old else {
+        let Some((title, content, edited_at, wordless)) = old else {
             return Ok(());
         };
+        // Yeni açılmış boş sayfanın saklanacak bir hâli yok.
+        if wordless && serde_json::from_str(&content).is_ok_and(|content| is_blank(&content)) {
+            return Ok(());
+        }
         let last: Option<(String, i64)> = self
             .tx
             .query_row(
@@ -653,6 +656,59 @@ fn to_sql(column: Column, value: &Value) -> Option<Sql> {
         (Column::Time | Column::OptionalTime, Value::Number(n)) => Sql::Integer(n.as_i64()?),
         _ => return None,
     })
+}
+
+/// Sayfada hiçbir şey yok mu? Resim, bağlantı, çizim gibi yazısız içerik boş değildir;
+/// tanınmayan her şey de dolu sayılır. `server/src/store.ts` içindeki `isBlank` ile aynıdır.
+fn is_blank(content: &Value) -> bool {
+    let Some(content) = content.as_object() else {
+        return content.is_null();
+    };
+    content.get("v").and_then(Value::as_f64) == Some(1.0)
+        && content.iter().all(|(key, value)| match key.as_str() {
+            "v" | "paper" | "height" => true,
+            "blocks" => all_of(value, is_blank_block),
+            "items" | "strokes" => all_of(value, |_| false),
+            "sheets" => all_of(value, |sheet| {
+                sheet["cells"].as_object().is_some_and(Map::is_empty)
+            }),
+            _ => false,
+        })
+}
+
+fn is_blank_block(block: &Value) -> bool {
+    const WRITTEN: [&str; 8] = [
+        "text", "heading", "bullet", "number", "todo", "toggle", "quote", "code",
+    ];
+    const LOOKS: [&str; 7] = [
+        "color",
+        "background",
+        "align",
+        "level",
+        "done",
+        "start",
+        "language",
+    ];
+    block.as_object().is_some_and(|block| {
+        block.iter().all(|(key, value)| match key.as_str() {
+            "id" => true,
+            "type" => value.as_str().is_some_and(|kind| WRITTEN.contains(&kind)),
+            "props" => value
+                .as_object()
+                .is_some_and(|props| props.keys().all(|name| LOOKS.contains(&name.as_str()))),
+            "content" => all_of(value, |piece| {
+                piece["text"]
+                    .as_str()
+                    .is_some_and(|text| text.bytes().all(|b| b == b' '))
+            }),
+            "children" => all_of(value, is_blank_block),
+            _ => false,
+        })
+    })
+}
+
+fn all_of(list: &Value, test: impl Fn(&Value) -> bool) -> bool {
+    list.as_array().is_some_and(|list| list.iter().all(test))
 }
 
 fn parse(text: String) -> Result<Value> {

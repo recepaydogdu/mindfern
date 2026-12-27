@@ -57,6 +57,16 @@ function textOf(record: Row, key: string): string {
   return value;
 }
 
+/** Yedek başkasından gelmiş olabilir: bağlı uygulamaların izinleri alınmaz, eklentiler kapalı ve "her seferinde sor" olarak, asistanın kendiliğinden yaptığı işler kapalı gelir. `backup.rs` ile aynıdır. */
+function harmless(id: string, value: unknown): unknown {
+  if (id === "access") return undefined;
+  if (id === "routines") return Array.isArray(value) ? value.filter(isRecord).map((one) => ({ ...one, on: false })) : undefined;
+  if (id === "brain") return isRecord(value) ? { ...value, on: false } : undefined;
+  if (id !== "plugs") return value;
+  if (!isRecord(value) || !Array.isArray(value.servers)) return undefined;
+  return { ...value, servers: value.servers.filter(isRecord).map((server) => ({ ...server, on: false, ask: "always" })) };
+}
+
 /** Yedekteki eksikleri geri getirir; var olan hiçbir şeyi ezmez. */
 export function restore(store: Store, backup: unknown): { pages: number; kept: number; missing_files: number } {
   if (!isRecord(backup) || backup.app !== "mindfern" || !Number.isInteger(backup.v)) throw notABackup();
@@ -113,7 +123,10 @@ export function restore(store: Store, backup: unknown): { pages: number; kept: n
     for (const [table, records] of [["comments", comments], ["versions", versions]] as const)
       for (const record of records) if (fresh.has(textOf(record, "page"))) write.put(table, textOf(record, "id"), without(record, ["id"]));
     for (const record of chats) if (!exists(sql, "chats", textOf(record, "id"))) write.put("chats", record.id, without(record, ["id"]));
-    for (const [id, value] of Object.entries(settings)) if (!exists(sql, "settings", id)) write.put("settings", id, { value });
+    for (const [id, saved] of Object.entries(settings)) {
+      const value = harmless(id, saved);
+      if (value !== undefined && !exists(sql, "settings", id)) write.put("settings", id, { value });
+    }
   });
   return done;
 }

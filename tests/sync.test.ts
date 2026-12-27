@@ -148,6 +148,24 @@ describe("aynı sayfa iki sekmede", () => {
     expect(wordsOf(await one.space.content("a"))).toBe("ikincinin yazısı");
   });
 
+  it("üstüne yazılan yalnız resimse de geçmişe girer ve söylenir; boş sayfa için bir şey söylenmez", async () => {
+    const page = (block: Record<string, Json>): Json => ({ v: 1, blocks: [{ id: "b1", ...block }] });
+    const send = (tab: string, content: Json) =>
+      world.store.receive({ since: null, batches: [{ id: `${tab}-${world.store.snapshot().rev}`, tab, ops: [{ op: "content", id: "a", content, text: "", links: [], tasks: [], base: 0 }] }] }, true).answer.conflicts;
+    const picture = page({ type: "image", props: { file: "ab".repeat(32) } });
+    const versions = () => world.store.ofPage("versions", "a").map(({ content }) => content);
+    send("1", page({ type: "text" }));
+    const before = versions().length;
+    expect(send("2", picture)).toEqual([]);
+    expect(versions()).toHaveLength(before);
+    // Az önce başka bir hâl saklanmış olsa da on dakikalık aralık çakışanı yutmaz.
+    expect(send("1", page({ type: "text" }))).toEqual(["a"]);
+    expect(versions()).toContainEqual(picture);
+    send("2", page({ type: "divider" }));
+    expect(send("1", picture)).toEqual(["a"]);
+    expect(versions()).toContainEqual(page({ type: "divider" }));
+  });
+
   it("sürekli aynı anda yazarken üstüne yazılan her hâl geçmişe girer", async () => {
     const [one, two] = [await world.tab("1"), await world.tab("2")];
     for (let i = 0; i < 6; i++) {
