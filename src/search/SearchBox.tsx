@@ -1,12 +1,12 @@
 import { MagnifyingGlass, Plus, Sparkle, X } from "@phosphor-icons/react";
-import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { findInText } from "../editor/find";
 import { formatSize } from "../editor/media";
 import { type Language, useTranslate } from "../i18n";
 import { readRecent } from "../shell/places";
 import { backend } from "../store/backend";
 import { isSample } from "../samples/mark";
-import type { Hit, Narrow, Page } from "../store/types";
+import type { Hit, Narrow, Page, What } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { Confirm } from "../ui/Confirm";
 import { Layer } from "../ui/Layer";
@@ -88,6 +88,11 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
   const [answers, setAnswers] = useState<Answers>({});
   const [lost, setLost] = useState(false);
   const mascot = useRef<Mascot>(undefined);
+  /** Son yanıtta hiçbir şey yoktu. */
+  const empty = useRef(false);
+  /** Defterdeki türler bütün sayfalara bakılarak bulunur; bir açılışta bir kez sorulur. */
+  const kinds = useRef<Promise<What[]>>(undefined);
+  const held = useCallback(() => (kinds.current ??= backend.held()), []);
   const [starts, setStarts] = useState<Record<string, string[]>>({});
   const [at, setAt] = useState(0);
   const [close, setClose] = useState<{ query: string; hits: Hit[] }>({ query: "", hits: [] });
@@ -178,7 +183,10 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
   const rows: Entry[] = [...found, ...(canCreate ? ["create" as const] : []), ...near, ...(canOffer ? ["offer" as const] : [])];
   const count = rows.length;
   // Hiçbir şey bulunamadıysa maskot kendiliğinden gelir; bu açılışta hep aynısı kalır.
-  const guided = lost || !!narrow || (none && !near.length);
+  // Yanıt ya da yakın sayfalar beklenirken olduğu gibi durur; her harfte kaybolup gelmez.
+  const nearing = none && canNear && meaning.ready === true && close.query !== wanted;
+  if (settled && !nearing) empty.current = none && !near.length;
+  const guided = lost || !!narrow || (!!key && empty.current);
   if (guided) mascot.current ??= nextMascot();
   const picked = rows[at];
   const chosen = typeof picked === "object" ? picked : undefined;
@@ -256,6 +264,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
       {guided && (
         <Guide
           space={space}
+          held={held}
           who={mascot.current!}
           answers={answers}
           found={settled && !answer.failed ? found.length : undefined}

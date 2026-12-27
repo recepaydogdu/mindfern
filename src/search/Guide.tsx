@@ -9,7 +9,6 @@ import { Potto } from "../map/Potto";
 import { isSample } from "../samples/mark";
 import { SHEET } from "../sheet/model";
 import { useDevice } from "../shell/device";
-import { backend } from "../store/backend";
 import { type What, WHATS } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { type When, WHENS } from "./when";
@@ -42,16 +41,16 @@ export interface Answers {
 }
 
 /** Bu defterde olan türler. Tablo, çizim ve ses sayfanın içinde de durabilir; onlara depo bakar. */
-function useKinds(space: Workspace): What[] {
+function useKinds(space: Workspace, ask: () => Promise<What[]>): What[] {
   const [held, setHeld] = useState<readonly What[]>([]);
   useEffect(() => {
     let current = true;
-    backend.held().then(
+    ask().then(
       (found) => current && setHeld(found),
       (error) => console.error("Türler okunamadı", error),
     );
     return () => void (current = false);
-  }, [space]);
+  }, [ask]);
   return useMemo(() => {
     const here = new Set<What>(held);
     for (const page of space.livePages()) {
@@ -71,6 +70,8 @@ function useKinds(space: Workspace): What[] {
 
 interface Props {
   space: Workspace;
+  /** Yalnız sayfaların içine bakınca bilinen türler. */
+  held: () => Promise<What[]>;
   who: Mascot;
   answers: Answers;
   /** Listede çıkan sayfa sayısı; yanıt beklenirken `undefined`. */
@@ -82,10 +83,10 @@ interface Props {
 }
 
 /** Aranan bulunmayınca iki kısa soru sorar; yanıtlar listeyi hemen daraltır. */
-export function Guide({ space, who, answers, found, onAnswer, onDone, onClose }: Props) {
+export function Guide({ space, held, who, answers, found, onAnswer, onDone, onClose }: Props) {
   const t = useTranslate();
   const { touch } = useDevice();
-  const kinds = useKinds(space);
+  const kinds = useKinds(space, held);
   const { when, what } = answers;
   // O zamandan hiç sayfa yoksa türünü sormanın anlamı kalmaz.
   const next = when === undefined ? "when" : what === undefined && kinds.length > 1 && found !== 0 ? "what" : "done";

@@ -7,6 +7,7 @@ import { LanguageContext } from "../src/i18n";
 import { matchesOf, SearchBox } from "../src/search/SearchBox";
 import { spanOf } from "../src/search/when";
 import { setRegion } from "../src/i18n/region";
+import { backend } from "../src/store/backend";
 import type { Hit, Narrow, What } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 
@@ -178,6 +179,28 @@ describe("iki soruyla bulma", () => {
     await choose("Her zamana bak");
     expect(rows()).toEqual(["Adsız"]);
     expect(choices()).toEqual(["Sayfa", "Tablo", "Bilmiyorum"]);
+  });
+
+  it("yazdıkça maskot kaybolup gelmez, türler bir kez sorulur", async () => {
+    let held = 0;
+    let release = () => {};
+    const { ids } = await show((query) => (query === "ba" ? [hit(ids[1]!)] : query === "zeytinya" ? new Promise((done) => (release = () => done([]))) : []));
+    const plain = backend.held;
+    vi.spyOn(backend, "held").mockImplementation(() => (held++, plain()));
+    await type("zeytin");
+    const shown = guide();
+    expect(shown).not.toBeNull();
+    await type("zeytinya");
+    // Yanıt daha gelmedi.
+    expect(guide()).toBe(shown);
+    release();
+    await settle();
+    expect(guide()).toBe(shown);
+    await type("ba");
+    expect(guide()).toBeNull();
+    await type("bax");
+    expect(guide()).not.toBeNull();
+    expect(held).toBe(1);
   });
 
   it("maskotlar sırayla gelir, arama kapanana kadar değişmez", async () => {
