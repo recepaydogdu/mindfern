@@ -10,13 +10,25 @@ Mindfern, Mac için ücretsiz ve açık kaynaklı bir not uygulaması: yaz, düz
   <a href="https://github.com/recepaydogdu/mindfern/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/indir-tr-dark.webp"><img src="docs/gorseller/indir-tr-light.webp" alt="Mindfern’i indir" width="300"></picture></a>
   <br>
   <sub>macOS 14 ve üstü · Apple Silicon · ücretsiz · MIT lisansı</sub>
+  <br>
+  <a href="https://mindfern.app/tr/">Site</a> · <a href="https://mindfern.app/tr/rehber/">Rehber</a> · <a href="#neler-geliyor">Neler geliyor?</a>
 </p>
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/tanitim-tr-dark.gif"><img src="docs/gorseller/tanitim-tr-light.gif" alt="Kısa tanıtım: ana sayfaya “yarın 15:00 sergi toplantısı” yazılıyor ve toplantı Yaklaşanlar listesine ekleniyor. Sonra eğrelti kayıtları panosu açılıyor, ayarlardan Gölgelik görünümü seçiliyor ve aynı pano yeni görünümle beliriyor." width="100%"></picture>
 </p>
 
-<p align="center"><sub>Defne de Yosunlu Vadi de uydurma. Notlar örnek, ekranlar uygulamanın kendisi.</sub></p>
+<p align="center"><sub>Defne de Yosunlu Vadi de uydurma. Notlar örnek, ekranlar uygulamanın 27 Aralık 2026 günkü geliştirme hâli; indirdiğin 0.2.0 küçük yerlerde farklı görünebilir.</sub></p>
+
+## Potto ile Ferni
+
+Potto her şeyi bir yere not eder, sonra nereye yazdığını unutur. Ferni bulmasına yardım eder. İkisini yarım dakikalık filmde izle, [rehberde](https://mindfern.app/tr/rehber/) adım adım takip et.
+
+<p align="center">
+  <a href="https://mindfern.app/video/film-tr-yatay.mp4"><img src="docs/gorseller/film.webp" alt="Tanıtım filmini izle: saksıdaki kıvrık filiz Potto ile gür eğrelti Ferni ellerini havada çakıyor." width="100%"></a>
+</p>
+
+<p align="center"><sub>Sesli, yarım dakika. Resme basınca film açılır.</sub></p>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-1-dark.svg"><img src="docs/gorseller/filiz-1-light.svg" alt="" width="48"></picture>
 
@@ -31,9 +43,23 @@ Boş bir sayfayla başla. İçine ne gerekiyorsa ekle, altına yeni sayfalar aç
 </p>
 
 - Başlık, yapılacak, tablo, sütun, formül, renkli kod, resim, video, ses ve dosya
-- Sayfa bağlantıları, geri bağlantılar ve zihin haritası
+- Sayfa bağlantıları ve geri bağlantılar
 - Kenar notları, sayfa geçmişi, sekmeler, iki sayfayı yan yana açma
 - Bütün sayfalarda, Türkçe harfleri tanıyan arama
+
+### Gör
+
+Zihin haritası defterini tek bakışta gösterir: ana sayfaların birer dal, altlarındakiler o dalın yaprakları.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/harita-tr-dark.webp"><img src="docs/gorseller/harita-tr-light.webp" alt="Zihin haritası, Dallar görünümü: ortada “Notlarım”, iki yanında eğrelti yaprağı gibi uzayan renkli dallar ve uçlarında sayfa adları." width="100%"></picture>
+</p>
+
+- Dalı aç, kapat, tek başına göster; sayfayı sürükleyip başka dala taşı
+- Haritadan yeni sayfa ekle, aradığını bul, haritayı resim olarak kaydet
+- Sayfaların arasındaki bağlantıları **Ağ** görünümünde gör
+
+> **Dallar görünümü yeni.** 0.2.0'da yalnız bağlantı ağı var; Dallar sonraki sürümle gelecek.
 
 ### Düzenle
 
@@ -122,11 +148,22 @@ Asistan sen kurana kadar çalışmaz. Şablonlar ise ilk günden hazır.
 
 Herbaryum ve Ferah'ın ana sayfasındaki eğrelti yıl boyunca uzar: her yaprak bir hafta, yaprağın boyu o hafta ne kadar yazdığın.
 
+## Neler geliyor?
+
+Bunların kodu bu depoda, ama indirebildiğin 0.2.0 sürümünde yok:
+
+| Ne | Durumu |
+|---|---|
+| Zihin haritasında **Dallar** görünümü | Hazır, sonraki Mac sürümünü bekliyor |
+| **Tarayıcıda ve telefonda** Mindfern | [app.mindfern.app](https://app.mindfern.app) adresinde deneniyor, henüz herkese açık değil |
+| Mac ile web arasında **eşitleme** | İsteğe bağlı olacak; hangi çalışma alanının gideceğini sen seçeceksin. Deneniyor |
+| **Windows** sürümü | Sanal Windows'ta çalışıyor, gerçek bilgisayarda denenmedi, yayımlanmadı |
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-3-dark.svg"><img src="docs/gorseller/filiz-3-light.svg" alt="" width="48"></picture>
 
 ## Gizlilik
 
-Mindfern nasıl kullandığını izlemez ve hesap istemez. Notların Mac'inde, şu klasörde durur:
+İndirdiğin 0.2.0 sürümünün bir sunucusu, hesabı ya da kullanım ölçümü yoktur. Notların Mac'inde, şu klasörde durur:
 
 ```
 ~/Library/Application Support/app.mindfern.desktop
@@ -137,7 +174,7 @@ Mindfern nasıl kullandığını izlemez ve hesap istemez. Notların Mac'inde, �
 - Günde bir kez yedek alır, son 14 yedeği saklar. Yedekler aynı diskte olduğu için ara sıra **Her şeyi dışa aktar** ile başka bir yere de kopya al.
 - Ses kayıtların ve yazıya çevirme bilgisayarında kalır. API anahtarların macOS Anahtar Zinciri'nde saklanır.
 
-**Notların sunucuya gider mi?** Yalnız sen istersen. Bir çalışma alanında **Web'de de görünsün**'ü açarsan o alanın sayfaları ve dosyaları Google hesabınla Mindfern'in sunucusuna da kopyalanır ve iki yönde eşitlenir. Baştan kapalıdır, her alan için ayrı açılır; oradaki kopya uçtan uca şifreli değildir. İndirebildiğin 0.2.0 sürümünde bu daha yok, sonraki sürümle gelecek. Ayrıntısı [gizlilik sayfasında](https://mindfern.app/tr/gizlilik/).
+**Web sürümü gelince ne değişecek?** Yalnız Mac'te kullanırsan hiçbir şey; hesap yine gerekmeyecek. Tarayıcıda kullanmak ya da eşitlemek istersen Google hesabınla girersin ve seçtiğin notlar Mindfern'in internetteki sunucusunda durur. Orada uçtan uca şifreli değildir.
 
 **İnternete ne zaman bağlanır?** Kendiliğinden yalnız yeni sürüm var mı diye GitHub'a sorar; bunu **Ayarlar > Güncellemeler** bölümünden kapatabilirsin. Kalan bağlantıların hepsi senin kurduğun ya da başlattığın şeylerdir; takvimler ve zamanlanmış asistan işleri, sen kurduktan sonra kendiliğinden çalışır.
 
@@ -154,7 +191,6 @@ Mindfern nasıl kullandığını izlemez ve hesap istemez. Notların Mac'inde, �
 | Yer imi ya da adresten kapak resmi eklerken | Yazdığın site ve önizleme resminin adresi | Yalnız sayfa ya da resim isteği |
 | Gömülü video, müzik, harita ya da belge: **Yükle**'ye basınca | YouTube, Vimeo, Spotify, Figma ya da Google | Oynatıcı o sitenin kurallarıyla çalışır |
 | İnternetteki bir asistan hizmetini kendi anahtarınla seçersen | Seçtiğin hizmet | **Soruların ve asistanın okuduğu notlar.** Zamanlanmış iş ya da İkinci beyin kurduysan bunlar kendiliğinden de gider |
-| Bir alanda **Web'de de görünsün**'ü açarsan (0.2.0'da yok) | Mindfern'in sunucusu, app.mindfern.app | **O alanın sayfaları, kenar notları ve dosyaları.** Sonra değişiklikler kendiliğinden gider ve gelir |
 | Asistana eklenti bağlarsan | Eklediğin hizmet | **Asistanın o araca yazdıkları** |
 
 Claude ya da ChatGPT gibi bir uygulamayı bağlarsan, o uygulama okuduğu notları kendi hizmetine gönderir. Bu erişim baştan kapalıdır. Açtığında uygulama notlarını okuyabilir ama her değişiklik için sana sorar; izinleri değiştirebilirsin.
@@ -186,7 +222,7 @@ sh scripts/llama.sh   # bir kez: yerel yapay zekâyı çalıştıran llama.cpp'y
 npm run app           # geliştirme penceresi
 ```
 
-`npm test` bütün testleri çalıştırır, `npm run app:build` ise `Mindfern.app` dosyasını hazırlar.
+`npm test` bütün testleri çalıştırır, `npm run app:build` ise `Mindfern.app` dosyasını hazırlar. Web sürümünü bilgisayarında denemek için `npm run web` yeter; `http://127.0.0.1:8788` adresinde açılır.
 
 <details>
 <summary><b>Hangi klasörde ne var?</b></summary>
@@ -196,12 +232,13 @@ npm run app           # geliştirme penceresi
 | Klasör | İçinde |
 |---|---|
 | `src/` | Arayüz: React ve TypeScript |
-| `src/editor/`, `src/database/`, `src/board/`, `src/sheet/`, `src/ink/` | Editör, veritabanı, beyaz tahta, hesap tablosu, el yazısı |
+| `src/editor/`, `src/database/`, `src/board/`, `src/sheet/`, `src/ink/`, `src/map/` | Editör, veritabanı, beyaz tahta, hesap tablosu, el yazısı, zihin haritası |
 | `src/theme/` | Görünümler, renkler ve ölçüler |
 | `src/i18n/` | Türkçe ve İngilizce metinler |
 | `src-tauri/` | Uygulama çekirdeği: Rust, Tauri 2 ve SQLite |
-| `tests/` | Arayüz testleri |
-| `site/` | Tanıtım sitesi: düz HTML ve CSS |
+| `server/` | Web sürümünün sunucusu: Cloudflare Workers |
+| `tests/` | Arayüz, sunucu ve eşitleme testleri |
+| `site/` | Tanıtım sitesi ve rehber: çatısız HTML, CSS ve JavaScript |
 | `licenses/` | Kullanılan parçaların lisansları |
 
 Yeni sürüm hazırlamak için sürüm adı `package.json` ve `src-tauri/Cargo.toml` içinde, yenilikler `src/updates/news.json` içinde yazılır. `npm run release` dosyaları hazırlar ama yayımlamaz; ayrıntısı `scripts/release.mjs` başındadır.
