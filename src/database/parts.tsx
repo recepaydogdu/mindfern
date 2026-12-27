@@ -161,6 +161,8 @@ export function useDrag<T>(find: (x: number, y: number, id: string) => T | undef
     if (event.button !== 0 || (event.target as Element).closest("button:not([data-drag]), input, a, dialog")) return;
     const from = { x: event.clientX, y: event.clientY };
     const element = event.currentTarget as HTMLElement;
+    // Parmakla kaydırırken kart yerinden oynamasın; parmak yalnız bunun için ayrılmış tutamaçlardan tutar.
+    if (event.pointerType === "touch" && getComputedStyle(element).touchAction !== "none") return;
     let now: (Dragging<T> & { id: string }) | undefined;
     let frame = 0;
     const update = (x: number, y: number) => setDrag((now = { id, x, y, target: latest.current.find(x, y, id) }));

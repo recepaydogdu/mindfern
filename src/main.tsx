@@ -9,9 +9,11 @@ import "./theme/airy.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import "./shell/phone.css";
 import { Quick } from "./home/Quick";
 import { pickLanguage } from "./i18n";
 import { abilities } from "./shell/abilities";
+import { followDevice } from "./shell/device";
 import { system } from "./shell/system";
 import { arrival } from "./spaces/spaces";
 import { applyLook, readLook } from "./theme/look";
@@ -20,6 +22,7 @@ const language = pickLanguage(navigator.languages);
 document.documentElement.lang = language;
 // Mac pencere düğmelerine ayrılan yer tarayıcıda boş kalmasın.
 if (!abilities.window) document.documentElement.dataset.browser = "";
+followDevice(document.documentElement);
 // Notlar okunana kadar öntanımlı görünüm durur.
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 applyLook(document.documentElement, readLook(arrival?.look ?? null), arrival?.mode ?? (dark ? "dark" : "light"));

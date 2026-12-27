@@ -11,6 +11,7 @@ import { readIcon } from "../ui/icons";
 import { fold } from "../ui/Menu";
 import { lookInto, PreviewCard, WAIT_MS } from "../shell/LinkPreview";
 import { PageIcon } from "../ui/PageIcon";
+import { followPinch } from "../ui/pinch";
 import { PLAIN_TYPING } from "../ui/plain";
 import { around, buildGraph, Layout } from "./layout";
 import { commandKey } from "../actions/modifier";
@@ -45,6 +46,8 @@ const keepPlaces = ({ graph, x, y }: Layout) => {
 /** Çizim yüzeyi CSS değişkenlerini bilmez; renkleri hesaplanmış hâlleriyle alırız. */
 function readColors(canvas: HTMLElement) {
   const probe = document.createElement("i");
+  // Azaltılmış harekette her öğenin çok kısa bir geçişi vardır; o sürerken hep önceki renk okunur.
+  probe.style.setProperty("transition", "none", "important");
   canvas.parentElement!.append(probe);
   const read = (name: string) => {
     probe.style.color = `var(${name})`;
@@ -70,6 +73,8 @@ export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(chosen);
+  const moved = useRef(false);
+  const dropWork = useRef<() => void>(undefined);
   const canvas = useRef<HTMLCanvasElement>(null);
   const saved = (space.setting(SETTING) ?? {}) as { children?: unknown; loose?: unknown };
   const children = saved.children !== false;
@@ -261,12 +266,23 @@ export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
       wake.current();
     };
     surface.addEventListener("wheel", wheel, { passive: false });
+    const fingers = followPinch(surface, {
+      start: () => dropWork.current?.(),
+      move: (from, to, factor) => {
+        const now = state.current;
+        now.follow = false;
+        const next = zoomAt(now.camera, from, factor);
+        now.camera = { ...next, x: next.x + to.x - from.x, y: next.y + to.y - from.y };
+        wake.current();
+      },
+    });
     wake.current();
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       theme.disconnect();
       surface.removeEventListener("wheel", wheel);
+      fingers.stop();
       const { layout } = latest.current;
       keepPlaces(layout);
     };
@@ -313,7 +329,6 @@ export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
     canvas.current!.style.cursor = over === undefined ? "" : "pointer";
     wake.current();
   };
-  const moved = useRef(false);
   const press = (start: ReactPointerEvent) => {
     hidePreview();
     if (start.button !== 0) return;
@@ -344,7 +359,10 @@ export function MapView({ space, tools, chosen, onOpen, onBeside }: Props) {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", stop);
       removeEventListener("pointercancel", stop);
+      dropWork.current = undefined;
     };
+    // İki parmak kalkınca gelen tıklama sayfa açmasın.
+    dropWork.current = () => ((moved.current = true), stop());
     addEventListener("pointermove", move);
     addEventListener("pointerup", stop);
     addEventListener("pointercancel", stop);

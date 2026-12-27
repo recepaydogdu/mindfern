@@ -16,6 +16,7 @@ import {
   Copy,
   CornersOut,
   Cursor,
+  DotsThree,
   DownloadSimple,
   FileText,
   FlowArrow,
@@ -67,6 +68,8 @@ import { chooseFiles } from "../ui/files";
 import { saveImage } from "../ui/images";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
+import { followPinch } from "../ui/pinch";
+import { useDevice } from "../shell/device";
 import { type Align, ALIGNS, align, type Direction, DIRECTIONS, flow, outward, grid, outline } from "./arrange";
 import type { Board } from "./board";
 import { DATABASE } from "../database/model";
@@ -224,6 +227,9 @@ export function BoardView({ page, board, space, host }: Props) {
   }, [camera]);
   useEffect(() => () => keepCamera.current(), []);
 
+  const { touch } = useDevice();
+  /** Basılı tutulan işi bırakır. */
+  const dropWork = useRef<() => void>(undefined);
   const gliding = useRef(0);
   /** Kamerayı kısa bir hareketle götürür. */
   const glide = (to: Camera) => {
@@ -267,8 +273,18 @@ export function BoardView({ page, board, space, host }: Props) {
     };
     // İzleme dörtgeninde iki parmakla kıstırma, WebKit'te ayrı olaylarla gelir.
     let before = 1;
+    const fingers = followPinch(box, {
+      start: () => (cancelAnimationFrame(gliding.current), dropWork.current?.()),
+      move: (from, to, factor) =>
+        setCamera((now) => {
+          if (!now) return now;
+          const next = zoomAt(now, from, factor);
+          return { ...next, x: next.x + to.x - from.x, y: next.y + to.y - from.y };
+        }),
+    });
     const onPinch = (event: Event) => {
       event.preventDefault();
+      if (fingers.touched) return;
       const { scale } = event as Event & { scale: number };
       if (event.type === "gesturestart") before = 1;
       else {
@@ -280,6 +296,7 @@ export function BoardView({ page, board, space, host }: Props) {
     box.addEventListener("wheel", onWheel, { passive: false });
     for (const name of ["gesturestart", "gesturechange", "gestureend"]) box.addEventListener(name, onPinch, { passive: false });
     return () => {
+      fingers.stop();
       box.removeEventListener("wheel", onWheel);
       for (const name of ["gesturestart", "gesturechange", "gestureend"]) box.removeEventListener(name, onPinch);
     };
@@ -361,6 +378,7 @@ export function BoardView({ page, board, space, host }: Props) {
       removeEventListener("pointercancel", onCancel);
       removeEventListener("blur", onCancel);
       removeEventListener("keydown", onKey, true);
+      dropWork.current = undefined;
       setGuides([]);
       setPulling(false);
     };
@@ -384,6 +402,7 @@ export function BoardView({ page, board, space, host }: Props) {
     addEventListener("pointercancel", onCancel);
     addEventListener("blur", onCancel);
     addEventListener("keydown", onKey, true);
+    dropWork.current = onCancel;
   };
 
   const pan = (start: ReactPointerEvent) => {
@@ -817,6 +836,13 @@ export function BoardView({ page, board, space, host }: Props) {
   const shaped = pickedBoxes.filter(({ type }) => SHAPES.includes(type as never));
   const area = around([...pickedBoxes, ...picked.filter(isArrow).map((arrow) => routeRect(arrowRoute(arrow, boxes, double.has(arrow.id))))]);
   const frame = area && camera && toScreen(camera, area);
+  // Ekran klavyesi açılınca tahta kısalır; yazılan kutu altında kalmasın.
+  useEffect(() => {
+    if (!touch || !editing || !frame) return;
+    const by = Math.min(frame.y + frame.h - (screen.h - 16), frame.y - 16);
+    if (by > 0) setCamera((now) => now && { ...now, y: now.y - by });
+    // Kutunun kendisi oynayınca değil, yazmaya başlayınca ve klavye açılınca bakılır.
+  }, [touch, editing, screen.h]);
   const single = picked.length === 1 ? picked[0]! : undefined;
   const singlePath = single && isArrow(single) && camera ? arrowRoute(single, boxes, double.has(single.id)) : undefined;
   const dot = (point: Point): React.CSSProperties => ({ left: point.x * camera!.z + camera!.x, top: point.y * camera!.z + camera!.y });
@@ -972,9 +998,11 @@ export function BoardView({ page, board, space, host }: Props) {
               {sized.length > 0 && <BarButton label={t(written.length ? "board.size" : "board.thickness")} onClick={openPanel("size")} icon={written.length ? <TextAa /> : <LineSegment />} />}
               {shaped.length > 0 && <BarButton label={t("board.shape")} onClick={openPanel("shape")} icon={<Shapes />} />}
               {single && isArrow(single) && <BarButton label={t("board.editLabel")} onClick={() => edit(single.id)} icon={<PencilSimple />} />}
+              {touch && single && !isArrow(single) && isWritten(single) && <BarButton label={t("board.editText")} onClick={() => edit(single.id)} icon={<PencilSimple />} />}
               {pickedBoxes.length > 1 && <BarButton label={t("board.arrange")} onClick={openPanel("arrange")} icon={<AlignLeftSimple />} />}
               <BarButton label={t("board.layers")} onClick={openPanel("layers")} icon={<Stack />} />
               <BarButton label={t("board.delete")} onClick={remove} icon={<Trash />} />
+              {touch && <BarButton label={t("board.more")} onClick={openPanel("menu")} icon={<DotsThree weight="bold" />} />}
             </div>
           )}
         </div>

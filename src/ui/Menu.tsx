@@ -1,3 +1,4 @@
+import { screenPart } from "../shell/device";
 import { Check } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "./plain";
 import { type KeyboardEvent, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
@@ -51,9 +52,10 @@ export function usePlace(box: RefObject<HTMLElement | null>, { x, y }: Anchor): 
     const settle = (from: Anchor) => {
       // Açılış canlandırması kutuyu küçük gösterir; asıl boyu alınır.
       const { offsetWidth: width, offsetHeight: height } = element;
+      const { top, bottom } = screenPart();
       const next = {
         x: Math.max(EDGE, Math.min(from.x, innerWidth - width - EDGE)),
-        y: Math.max(EDGE, Math.min(from.y, innerHeight - height - EDGE)),
+        y: Math.max(top + EDGE, Math.min(from.y, bottom - height - EDGE)),
       };
       return next.x === from.x && next.y === from.y ? from : next;
     };

@@ -16,7 +16,7 @@ import { convertBlocks, kindOf, TEXT_KINDS } from "./blocks";
 import { ColorChoices } from "./ColorChoices";
 import type { Editor, EditorBlockOf } from "./schema";
 
-const STYLES = [
+export const STYLES = [
   { style: "bold", label: "style.bold", Icon: TextB },
   { style: "italic", label: "style.italic", Icon: TextItalic },
   { style: "underline", label: "style.underline", Icon: TextUnderline },
@@ -37,7 +37,7 @@ export function readAddress(text: string): string | undefined {
   }
 }
 
-function LinkForm({ url, onSave }: { url: string; onSave: (url: string) => void }) {
+export function LinkForm({ url, onSave }: { url: string; onSave: (url: string) => void }) {
   const t = useTranslate();
   const [text, setText] = useState(url);
   const [wrong, setWrong] = useState(false);
@@ -333,13 +333,13 @@ function LinkBar({
   );
 }
 
-export function Toolbars({ editor, onCopy, ...tools }: ToolbarProps & { onCopy: (text: string, done: string) => void }) {
+export function Toolbars({ editor, onCopy, selection = true, ...tools }: ToolbarProps & { onCopy: (text: string, done: string) => void; /** Parmakla kullanımda seçim çubuğu yerine alttaki çubuk vardır. */ selection?: boolean }) {
   // Bileşen kimliği değişmesin; yoksa her çizimde açık bölme kapanırdı.
   const [Selection] = useState(() => () => <Toolbar editor={editor} {...tools} />);
   const [Link] = useState(() => (props: LinkToolbarProps) => <LinkBar {...props} editor={editor} onCopy={onCopy} />);
   return (
     <>
-      <DesktopFormattingToolbarController formattingToolbar={Selection} />
+      {selection && <DesktopFormattingToolbarController formattingToolbar={Selection} />}
       <LinkToolbarController linkToolbar={Link} />
     </>
   );

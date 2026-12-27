@@ -1,3 +1,4 @@
+import { useDevice } from "../shell/device";
 import { ArrowsClockwise, Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, Plant, PlayCircle, PlugsConnected, User, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useEffect, useRef, useState, Fragment } from "react";
@@ -86,7 +87,12 @@ export function Settings({ first = "appearance", spaces, appearance, pages, back
   const shown = tabs.some(({ id }) => id === tab) ? tab : (tabs[0]?.id ?? tab);
   const active = TABS.find(({ id }) => id === shown)!;
   // Yeni sekme baştan başlar; öncekinin kaydırıldığı yerde kalmaz.
-  useEffect(() => void (body.current!.scrollTop = 0), [shown]);
+  const { narrow } = useDevice();
+  useEffect(() => {
+    body.current!.scrollTop = 0;
+    // Telefonda bölümler yan yana dizilir; seçileni görünür kalsın.
+    if (narrow) body.current!.parentElement!.querySelector("nav [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [shown, narrow]);
   useEffect(() => {
     if (!wanted) return;
     // Adı taşıyan en içteki öğe; satırıyla birlikte ortaya gelir.

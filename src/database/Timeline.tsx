@@ -102,7 +102,7 @@ export function TimelineView({ database, view, fields, rows, editable, onAdd }: 
 
   const grab = (event: PointerEvent, row: Page, value: DateValue) => {
     dragged.current = false;
-    if (event.button !== 0 || !editable || row.locked || by.compute) return;
+    if (event.button !== 0 || event.pointerType === "touch" || !editable || row.locked || by.compute) return;
     const side = ((event.target as HTMLElement).dataset.side as Side | undefined) ?? "move";
     const from = event.clientX;
     const scrolled = scroller.current!.scrollLeft;

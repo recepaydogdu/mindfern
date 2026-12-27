@@ -1,3 +1,4 @@
+import { onTouch } from "../shell/device";
 import { BlockNoteEditor, createExtension } from "@blocknote/core";
 import { SyntaxHighlightingExtension } from "@blocknote/core/extensions";
 import { Fragment, type Mark, type Node, type ResolvedPos, Slice } from "@tiptap/pm/model";
@@ -165,7 +166,7 @@ export function createEditor(
       ...en,
       placeholders: {
         ...en.placeholders,
-        default: t("editor.placeholder"),
+        default: t(onTouch() ? "editor.placeholderTouch" : "editor.placeholder"),
         heading: t("block.heading"),
         toggleListItem: t("block.toggle"),
         bulletListItem: t("editor.item"),

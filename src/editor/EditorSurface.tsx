@@ -17,6 +17,8 @@ import type { Editor, EditorBlockOf } from "./schema";
 import { Suggestions } from "./suggest";
 import { makeSynced } from "./synced";
 import { TableTools } from "./tables";
+import { TouchBar } from "./TouchBar";
+import { useDevice } from "../shell/device";
 import { Toolbars } from "./toolbar";
 
 /** Yazılmakta olan not: bir blok ya da seçili yazı. */
@@ -55,6 +57,7 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
   const [draft, setDraft] = useState<DraftJob>();
   const context = useMemo(() => ({ ...host, inside, pageId, edit: setEdit }), [host, inside, pageId]);
   const { documents, spellcheck } = host;
+  const { touch } = useDevice();
 
   useEffect(() => {
     documents.mounted.add(editor);
@@ -67,9 +70,8 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
     field.setAttribute("aria-label", t(inside ? "block.synced" : "editor.label"));
   }, [editor, spellcheck, inside, t]);
 
-  const sideMenu = useSideMenu(editor, (block, anchor) =>
-    setOverlay({ name: "block", blocks: targetBlocks(editor, block), anchor }),
-  );
+  const openBlock = (block: string, anchor: Anchor) => setOverlay({ name: "block", blocks: targetBlocks(editor, block), anchor });
+  const sideMenu = useSideMenu(editor, openBlock);
   const close = () => setOverlay(undefined);
   const noteSelection = useCallback(() => {
     const { from, to } = editor.prosemirrorState.selection;
@@ -166,9 +168,10 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
         {editable && (
           <>
             <Suggestions editor={editor} host={context} onWrite={(name) => setDraft({ name, after: editor.getTextCursorPosition().block.id, anchor: under() })} />
-            <Toolbars editor={editor} onCopy={host.copy} onNote={inside ? undefined : noteSelection} assistant={host.assistant} onRewrite={rewriteSelection} />
+            <Toolbars editor={editor} onCopy={host.copy} onNote={inside ? undefined : noteSelection} assistant={host.assistant} onRewrite={rewriteSelection} selection={!touch} />
+            {touch && <TouchBar editor={editor} onNote={inside ? undefined : noteSelection} onBlock={openBlock} />}
             <TableTools editor={editor} />
-            {!inside && <SideMenuController sideMenu={sideMenu} />}
+            {!inside && !touch && <SideMenuController sideMenu={sideMenu} />}
           </>
         )}
       </BlockNoteViewRaw>

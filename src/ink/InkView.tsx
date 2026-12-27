@@ -7,6 +7,7 @@ import { type MessageKey, useTranslate } from "../i18n";
 import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
+import { followPinch } from "../ui/pinch";
 import { drawPaper, drawStroke, drawStrokes } from "./draw";
 import type { Ink } from "./ink";
 import {
@@ -160,7 +161,9 @@ export function InkView({ page, ink, space, inline }: Props) {
       return settle({ zoom, x: at.x - (at.x - from.x) * ratio, y: at.y - (at.y - from.y) * ratio });
     });
   const zoomBy = (factor: number) => zoomAt({ x: size.w / 2, y: size.h / 2 }, factor);
-  const moves = useRef({ wheel: (_: WheelEvent) => {}, pinch: (_: Event) => {} });
+  /** Tek parmakla ya da kalemle sürmekte olan işi bırakır. */
+  const dropWork = useRef<() => void>(undefined);
+  const moves = useRef({ wheel: (_: WheelEvent) => {}, pinch: (_: Event) => {}, fingers: (_from: Point, _to: Point, _factor: number) => {} });
   const pinched = useRef(1);
   moves.current = {
     wheel: (event) => {
@@ -186,15 +189,28 @@ export function InkView({ page, ink, space, inline }: Props) {
         pinched.current = by;
       }
     },
+    fingers: (from, to, factor) => {
+      if (!active) return;
+      setCamera((old) => {
+        const now = settle(old);
+        const zoom = Math.max(1, Math.min(NEAREST, now.zoom * factor));
+        const ratio = zoom / now.zoom;
+        return settle({ zoom, x: to.x - (from.x - now.x) * ratio, y: to.y - (from.y - now.y) * ratio });
+      });
+      // Yakınlaşmamış alanda iki parmak, içinde durduğu sayfayı kaydırır.
+      if (inline && camera.zoom === 1) surface.current!.closest(".paper-scroll")?.scrollBy(0, from.y - to.y);
+    },
   };
   useEffect(() => {
     const box = surface.current!;
     const wheel = (event: WheelEvent) => moves.current.wheel(event);
-    const pinch = (event: Event) => moves.current.pinch(event);
+    const fingers = followPinch(box, { start: () => dropWork.current?.(), move: (...args) => moves.current.fingers(...args) });
+    const pinch = (event: Event) => (fingers.touched ? event.preventDefault() : moves.current.pinch(event));
     const gestures = ["gesturestart", "gesturechange", "gestureend"];
     box.addEventListener("wheel", wheel, { passive: false });
     for (const name of gestures) box.addEventListener(name, pinch, { passive: false });
     return () => {
+      fingers.stop();
       box.removeEventListener("wheel", wheel);
       for (const name of gestures) box.removeEventListener(name, pinch);
     };
@@ -207,6 +223,8 @@ export function InkView({ page, ink, space, inline }: Props) {
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("button, [role=toolbar]")) return;
     if (event.button !== 0 || !editable) return;
+    // Parmak sayfayı kaydırıyor olabilir; kapalı alan ancak dokunuş bitince açılır.
+    if (!active && event.pointerType === "touch") return;
     event.preventDefault();
     if (!active) return inline?.onActive(true);
     const box = surface.current!;
@@ -307,13 +325,15 @@ export function InkView({ page, ink, space, inline }: Props) {
       };
     }
     const move = (event: PointerEvent) => event.pointerId === id && onMove(event);
-    const end = (event: PointerEvent) => {
-      if (event.pointerId !== id) return;
+    const stop = (done: boolean) => {
       box.removeEventListener("pointermove", move);
       box.removeEventListener("pointerup", end);
       box.removeEventListener("pointercancel", end);
-      onEnd(event.type === "pointerup");
+      dropWork.current = undefined;
+      onEnd(done);
     };
+    const end = (event: PointerEvent) => event.pointerId === id && stop(event.type === "pointerup");
+    dropWork.current = () => stop(false);
     box.addEventListener("pointermove", move);
     box.addEventListener("pointerup", end);
     box.addEventListener("pointercancel", end);
@@ -458,6 +478,7 @@ export function InkView({ page, ink, space, inline }: Props) {
         data-tool={active ? tool : undefined}
         style={inline && { height: now.height * fit || now.height }}
         onPointerDown={onPointerDown}
+        onClick={(event) => !active && editable && !(event.target as HTMLElement).closest("button") && inline?.onActive(true)}
         onPointerMove={(event) => tool === "eraser" && active && setHover(place(event))}
         onPointerLeave={() => setHover(undefined)}
         onDragStart={(event) => event.preventDefault()}

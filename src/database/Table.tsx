@@ -20,6 +20,7 @@ import { AddFieldMenu, anchorOf, FieldMenu } from "./menus";
 import { type Field, isMulti, TITLE, type Value, valueOf, type View } from "./model";
 import { GroupHead } from "./GroupHead";
 import { groupFields, type Line, type RowLine, useLines } from "./lines";
+import { onTouch } from "../shell/device";
 import { FieldIcon, Ghost, originOf, useDrag, useVisible } from "./parts";
 import { summariesOf, summarize, type Summary } from "./query";
 import { dateLabel, formatNumber } from "./values";
@@ -28,7 +29,7 @@ import { commandKey, mainKey } from "../actions/modifier";
 
 const NEVER = () => () => {};
 /** Satır yüksekliği temadakiyle aynıdır; hangi satırların çizileceği bununla hesaplanır. */
-export const ROW = 38;
+export const ROW = onTouch() ? 44 : 38;
 const TITLE_WIDTH = 280;
 const WIDTH = 168;
 const NARROWEST = 90;
