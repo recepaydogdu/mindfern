@@ -15,7 +15,7 @@ import {
 import { type PointerEvent, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import { abilities } from "../shell/abilities";
-import { backend, FILES_CAME, fileUrl } from "../store/backend";
+import { backend, FILES_CAME, fileUrl, sync } from "../store/backend";
 import { useFile } from "../ui/useFile";
 import { putBlock, writeAfter } from "./blocks";
 import { type Embed, readEmbed } from "./embeds";
@@ -115,7 +115,7 @@ export function Missing({ name }: { name: string }) {
   return (
     <p className="unknown-block">
       <FileX aria-hidden />
-      {t("file.missing", { name: name || t("file.unnamed") })}
+      {t(sync?.away ? "file.offline" : "file.missing", { name: name || t("file.unnamed") })}
     </p>
   );
 }

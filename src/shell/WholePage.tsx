@@ -2,9 +2,10 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { Commands } from "../commands";
 import { type MessageKey, useTranslate } from "../i18n";
 import { type Opened, UnreadableContent } from "../store/opened";
-import type { Page } from "../store/types";
+import { errorKind, type Page } from "../store/types";
 import type { Anchor } from "../ui/Menu";
 import { PLAIN_TYPING } from "../ui/plain";
+import { useBack } from "./away";
 import { type NotesButton, PageTools } from "./PageView";
 
 interface Props<T> {
@@ -24,7 +25,7 @@ interface Props<T> {
 /** Bütün kâğıdı kaplayan sayfa (tahta, hesap tablosu): adı üst çubuktadır. */
 export function WholePage<T extends object>({ page, opened, commands, tools, untitled, focusTitle, onMenu, notes, sample, children }: Props<T>) {
   const t = useTranslate();
-  const [state, setState] = useState<T | "unreadable" | "failed">();
+  const [state, setState] = useState<T | "unreadable" | "failed" | "offline">();
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let current = true;
@@ -35,7 +36,7 @@ export function WholePage<T extends object>({ page, opened, commands, tools, unt
       },
       (error) => {
         console.error("Sayfa açılamadı", error);
-        if (current) setState(error instanceof UnreadableContent ? "unreadable" : "failed");
+        if (current) setState(error instanceof UnreadableContent ? "unreadable" : errorKind(error) === "offline" ? "offline" : "failed");
       },
     );
     return () => {
@@ -43,6 +44,8 @@ export function WholePage<T extends object>({ page, opened, commands, tools, unt
       release();
     };
   }, [opened, page.id, tries]);
+  const again = () => (setState(undefined), setTries(tries + 1));
+  useBack(state === "offline", again);
   return (
     <div className="page-look whole-page" data-kind={page.kind}>
       <div className="topbar" data-tauri-drag-region>
@@ -72,8 +75,8 @@ export function WholePage<T extends object>({ page, opened, commands, tools, unt
       {typeof state === "object" && children(state)}
       {typeof state === "string" && (
         <div className="editor-problem" role="alert">
-          <p>{t(state === "unreadable" ? "editor.unreadable" : "editor.failed")}</p>
-          <button type="button" className="button" onClick={() => (setState(undefined), setTries(tries + 1))}>
+          <p>{t(`editor.${state}`)}</p>
+          <button type="button" className="button" onClick={again}>
             {t("error.retry")}
           </button>
         </div>

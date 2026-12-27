@@ -5,6 +5,7 @@ import { LanguageContext, useTranslate } from "../i18n";
 import type { TrashItem, Workspace } from "../store/workspace";
 import { Confirm } from "../ui/Confirm";
 import { PageIcon } from "../ui/PageIcon";
+import { useAway } from "./away";
 
 interface Props {
   space: Workspace;
@@ -22,6 +23,8 @@ export function TrashView({ space, commands, onRestored, onLook }: Props) {
   const language = useContext(LanguageContext);
   const [asking, setAsking] = useState<TrashItem | "all">();
   const [limit, setLimit] = useState(STEP);
+  // Kalıcı silme geri alınamaz; eski bir kopyaya bakılarak yapılmaz.
+  const away = useAway() !== undefined;
   const title = useRef<HTMLHeadingElement>(null);
   const items = space.trash();
   const total = items.reduce((sum, { inside }) => sum + 1 + inside.length, 0);
@@ -35,11 +38,12 @@ export function TrashView({ space, commands, onRestored, onLook }: Props) {
           {t("trash.title")}
         </h1>
         {items.length > 0 && (
-          <button type="button" className="button danger" onClick={() => setAsking("all")}>
+          <button type="button" className="button danger" disabled={away} onClick={() => setAsking("all")}>
             {t("trash.empty")}
           </button>
         )}
       </div>
+      {away && items.length > 0 && <p role="status">{t("trash.offline")}</p>}
       {items.length === 0 ? (
         <div className="trash-none">
           <Trash weight="light" aria-hidden />
@@ -75,6 +79,7 @@ export function TrashView({ space, commands, onRestored, onLook }: Props) {
                 <button
                   type="button"
                   className="icon-button danger"
+                  disabled={away}
                   aria-label={`${t("trash.erase")}: ${nameOf(item)}`}
                   title={t("trash.erase")}
                   onClick={() => setAsking(item)}

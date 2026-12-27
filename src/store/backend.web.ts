@@ -6,12 +6,13 @@ import type { Account, Attachment, backend as desktop, Cloud, Downloaded, Everyt
 import { type BackupPart, restoreParts, wholeBackup } from "./backup-parts";
 import { digestOf, fileIdsIn, HEAD, imageMime, isFileId, PLAIN } from "./kinds";
 import { busyFor, patient } from "./busy";
+import { contentKey, Copy, COPY_AGE, type Owner } from "./copy";
 import { linesFrom } from "./lines";
 import { listen } from "./live";
 import { Outbox, partsOf } from "./outbox";
 import type { Links } from "./cloud";
 import { fileShelf, forget, tabShelf } from "./shelf";
-import { limitOf, type Received, type Sync } from "./sync";
+import { type Contents, limitOf, type Received, type Sync } from "./sync";
 import { errorKind, type FileInfo, type Hit, type Json, type Mention, type Note, type Op, type OpenTask, type RecentNote, type Snapshot, type SpaceList, type Task, type Version } from "./types";
 import { Uploads } from "./uploads";
 import { zipOf } from "./zip";
@@ -25,10 +26,17 @@ export const MAX_TEXT = 60 * 1024 * 1024;
 const remoteUrl = (space: string, id: string) => `/api/file/${encodeURIComponent(id)}?space=${space}&who=${person?.who ?? ""}`;
 export const fileUrl = (id: string) => uploads.address(id) ?? remoteUrl(shown, id);
 
-async function post<T>(work: string, body: object = {}, { space = shown, last = false, ask = fetch as typeof patient } = {}): Promise<T> {
-  const answer = await ask(`/api/${work}${space ? `?space=${space}` : ""}`, { method: "POST", headers: { "content-type": "application/json", ...(person && { "x-person": person.who }) }, body: JSON.stringify(body), keepalive: last });
-  // Sunucu yerine başka bir şey yanıt verdiyse gövde okunamaz; o da kayıt hatasıdır.
-  const said = (await answer.json()) as T;
+/** `wait` verilirse o kadar sürede yanıt gelmeyen istek bağlantı yok sayılır. */
+async function post<T>(work: string, body: object = {}, { space = shown, last = false, ask = fetch as typeof patient, wait = 0 } = {}): Promise<T> {
+  let answer: Response;
+  let said: T;
+  try {
+    answer = await ask(`/api/${work}${space ? `?space=${space}` : ""}`, { method: "POST", headers: { "content-type": "application/json", ...(person && { "x-person": person.who }) }, body: JSON.stringify(body), keepalive: last, ...(wait && { signal: AbortSignal.timeout(wait) }) });
+    // Sunucu yerine başka bir şey yanıt verdiyse (otel ağının giriş sayfası gibi) gövde okunamaz; o da bağlantı yok demektir.
+    said = (await answer.json()) as T;
+  } catch (error) {
+    throw { kind: "offline", message: `sunucuya ulaşılamadı: ${(error as Error).name}` };
+  }
   if ((said as { kind?: unknown } | null)?.kind === "signedOut" && answer.status === 401) outbox.signOut();
   if (!answer.ok) {
     const limit = limitOf(said);
@@ -39,10 +47,27 @@ async function post<T>(work: string, body: object = {}, { space = shown, last = 
 }
 
 /** Bu sekmenin hesabı. Sunucu her istekte buna bakar: arada başka hesaba geçildiyse istek reddedilir. */
-let person: { who: string; email: string | null; /** Hesabı sahip kapatmış: yalnız indirilir ve silinir, hiçbir şey gönderilmez. */ closed?: true } | undefined;
+interface Person {
+  who: string;
+  email: string | null;
+  /** Hesabı sahip kapatmış: yalnız indirilir ve silinir, hiçbir şey gönderilmez. */
+  closed?: true;
+}
+let person: Person | undefined;
 /** Ekrandaki notların alanı. */
 let shown = "";
 const tab = crypto.randomUUID();
+/** Notların bu cihazda, internet yokken okunan kopyası. */
+const copy = new Copy();
+/** Tarayıcıda yer kalmadıysa önce kopya küçülür: gönderilmemiş yazı ondan önemlidir. */
+function roomy<T, S extends { put(what: T): Promise<void> }>(shelf: S & { put(what: T): Promise<void> }): S {
+  const put = shelf.put.bind(shelf);
+  shelf.put = (what: T) =>
+    put(what)
+      .catch(() => copy.makeRoom().then(() => put(what)))
+      .catch(() => copy.erase().then(() => put(what)));
+  return shelf;
+}
 const uploads = new Uploads(
   tab,
   {
@@ -68,13 +93,13 @@ const uploads = new Uploads(
       return answer.ok ? answer.blob() : undefined;
     },
   },
-  fileShelf(),
+  roomy(fileShelf()),
 );
 const outbox = new Outbox(
   tab,
   {
     send: async (space, body, last) => {
-      const answer = await post<Received>("apply", body, { space, last });
+      const answer = await post<Received>("apply", body, { space, last, wait: hurry });
       const problems = new Set(answer.results.flatMap(({ id, problem }) => (problem ? [id] : [])));
       const done = new Set(answer.results.map(({ id }) => id));
       const ids = body.batches.flatMap(({ id, ops }) => (done.has(id) && !problems.has(id) ? fileIdsIn(JSON.stringify(ops)) : []));
@@ -82,20 +107,117 @@ const outbox = new Outbox(
       return answer;
     },
     changes: (space, since) => post("changes", { since }, { space }),
-    content: (space, id) => post("content", { id }, { space }),
+    content: async (space, id) => {
+      const found = await post<Content>("content", { id }, { space });
+      void keepContent(id, found, space);
+      return found;
+    },
   },
-  tabShelf(tab),
+  roomy(tabShelf(tab)),
 );
 outbox.attach(uploads);
 /** Hesap silindi; burada ya da başka bir cihazda. Bu tarayıcıda bekleyenleri de silip giriş ekranına döner. */
 async function goodbye() {
   outbox.abandon();
   uploads.abandon();
+  await copy.erase();
   await forget(person!.who).catch((error) => console.error("Tarayıcıdaki kopya silinemedi", (error as Error).name));
   sessionStorage.clear();
   location.replace(`/?giris=${person!.closed ? "kapali-silindi" : "silindi"}`);
 }
 outbox.onErased = () => void goodbye();
+// Oturumu kapanan hesabın notları bu cihazda okunur kalmasın: başka yerden "her yerden çık" denmiş olabilir.
+outbox.onSignOut = () => void copy.erase(person?.who);
+
+// ——— İnternetsiz okuma ———
+
+type Content = { content: Json; rev: number };
+/** Açılışta sunucu bu sürede yanıt vermezse, kopya varsa onunla açılır. */
+const OPEN_WAIT = 8000;
+const READ_WAIT = 12_000;
+/** Kopya bu kadar durulunca yazılır; her tuşta bütün sayfa listesi yazılmasın. */
+const COPY_DELAY = 5000;
+/** İçerikler bundan sık istenmez; her istek günlük haktan yer. */
+const FETCH_EVERY = 60_000;
+/** Açılmamış olsa da kopyalanan, en son değişmiş sayfalar. */
+const COPIED = 200;
+/** Sunucu bir istekte en çok bu kadar sayfanın içeriğini verir. */
+const ASKED = 50;
+
+/** Kopya, sayfanın o andaki hâline göre damgalanır. */
+const keepContent = (id: string, { content, rev }: Content, space = shown) => copy.put(contentKey(space, id), { content, rev }, { rev, stamp: outbox.pageOf(id)?.edited_at ?? 0 });
+outbox.onWritten = async (contents) => {
+  // Yavaş bir disk göndermeyi durdurmasın.
+  await Promise.race([Promise.all(contents.map(({ id, content, rev }) => keepContent(id, { content, rev }))), new Promise((done) => setTimeout(done, 2000))]);
+};
+/** Sunucuya sorar, yanıtı saklar; bağlantı yoksa son saklananı verir. */
+async function orCopy<T>(key: string, ask: () => Promise<T>): Promise<T> {
+  try {
+    const found = await ask();
+    void copy.put(key, found);
+    return found;
+  } catch (error) {
+    const kept = errorKind(error) === "offline" ? await copy.get<T>(key) : undefined;
+    if (kept === undefined) throw error;
+    return kept;
+  }
+}
+
+let copying: ReturnType<typeof setTimeout> | undefined;
+/** Sayfaların ve ayarların kopyasını yeniler. */
+function copyNow() {
+  clearTimeout(copying);
+  copying = undefined;
+  // Defteri açmadan ya da hesaptan çıkınca `base` boştur; dolu kopyanın üstüne yazılmasın.
+  if (shown) void copy.putSpace(shown, outbox.base());
+}
+outbox.onBase = () => {
+  copying ??= setTimeout(copyNow, COPY_DELAY);
+  fetchTimer ??= setTimeout(() => ((fetchTimer = undefined), void fetchContents()), Math.max(COPY_DELAY, fetched + FETCH_EVERY - Date.now()));
+};
+let fetching = false;
+let fetched = 0;
+let fetchTimer: ReturnType<typeof setTimeout> | undefined;
+/** Son değişen ve daha önce açılmış sayfaların kopyalarını, eskimişlerse, topluca yeniler. */
+async function fetchContents() {
+  if (fetching || outbox.away || outbox.state === "signedOut" || !shown) return;
+  fetching = true;
+  fetched = Date.now();
+  try {
+    const space = shown;
+    const { pages, settings } = outbox.base();
+    const stamps = await copy.stamps(contentKey(space, ""));
+    const live = pages.filter(({ trashed_at }) => trashed_at === null).sort((a, b) => b.edited_at - a.edited_at);
+    const recent = new Set(Array.isArray(settings.recent) ? settings.recent : []);
+    const wanted = live.filter(({ id }, at) => at < COPIED || stamps.has(id) || recent.has(id)).filter(({ id, edited_at }) => stamps.get(id) !== edited_at && !outbox.writtenPages.has(id));
+    for (let ids = wanted.map(({ id }) => id); ids.length && shown === space; ) {
+      const now = ids.splice(0, ASKED);
+      const found = await post<Contents>("contents", { ids: now }, { space });
+      for (const { page, content, rev } of found.pages) await keepContent(page, { content: JSON.parse(content) as Json, rev }, space);
+      // İçeriği olmayan sayfa da bilinsin ki internetsizken boş açılabilsin.
+      for (const id of found.none) await keepContent(id, { content: null, rev: 0 }, space);
+      ids = [...found.left, ...ids];
+    }
+  } catch (error) {
+    // Hak dolmuş ya da bağlantı kopmuş olabilir; kopya sonraki değişiklikte tamamlanır.
+    if (errorKind(error) === "other") console.error("Cihazdaki kopya tamamlanamadı", error);
+  }
+  fetching = false;
+}
+outbox.onBack = () => {
+  // İnternetsiz açılan oturum daha doğrulanmamıştır: hesap bu arada kapanmış, silinmiş ya da değişmiş olabilir.
+  void post<Person>("me")
+    .then(async (now) => {
+      if (now.closed) return location.reload();
+      await copy.enter({ who: now.who, email: now.email, seen: Date.now(), space: shown });
+      await outbox.sweepLate();
+      onBase();
+    })
+    .catch(() => {});
+};
+const onBase = () => outbox.onBase();
+addEventListener("offline", () => shown && outbox.leaveLine(Date.now()));
+addEventListener("visibilitychange", () => document.visibilityState === "hidden" && copying && copyNow());
 export const sync: Sync = outbox;
 export const links: Links | undefined = undefined;
 export const FILES_CAME = "mindfern-files";
@@ -105,22 +227,59 @@ export const leave = () => outbox.leave();
 export const wouldLose = () => outbox.wouldLose();
 
 let listening = false;
+/** Açılış sürerken giden isteklerin süresi; kopya varsa yavaş ağda bekletilmez. */
+let hurry = 0;
 async function open(): Promise<Snapshot> {
-  person = await post<NonNullable<typeof person>>("me");
+  const owner = await copy.owner();
+  if (owner && Date.now() - owner.seen > COPY_AGE) await copy.erase();
+  else if (owner) hurry = OPEN_WAIT;
+  try {
+    return await openHere();
+  } catch (error) {
+    if (errorKind(error) !== "offline" || !hurry || !owner) throw error;
+    return await openCopy(owner, error);
+  } finally {
+    hurry = 0;
+  }
+}
+async function openHere(): Promise<Snapshot> {
+  person = await post<Person>("me", {}, { wait: hurry });
   outbox.enter(person.who);
   await uploads.enter(person.who).catch((error) => console.error("Bekleyen dosyalar okunamadı", (error as Error).name));
-  if (person.closed) throw { kind: "accountClosed", message: "hesap kapatılmış" };
+  if (person.closed) {
+    await copy.erase();
+    throw { kind: "accountClosed", message: "hesap kapatılmış" };
+  }
+  await copy.enter({ who: person.who, email: person.email, seen: Date.now() });
   // Kapanan sekmede kalan yazılar, notlar okunmadan önce yerine ulaşsın.
-  await outbox.sweep().catch((error) => console.error("Bekleyen yazılar gönderilemedi", (error as Error).name));
-  let snapshot = await post<Snapshot & { rev: number }>("open", {}, { space: readAddress(location.pathname).space ?? "" });
-  shown = snapshot.space!;
-  outbox.start(snapshot);
-  snapshot = await outbox.adopt(snapshot).catch(() => snapshot);
+  await outbox.sweep().catch((error) => console.error("Bekleyen yazılar gönderilemedi", errorKind(error)));
+  const snapshot = await post<Snapshot & { rev: number }>("open", {}, { space: readAddress(location.pathname).space ?? "", wait: hurry });
+  await copy.enter({ who: person.who, email: person.email, seen: Date.now(), space: snapshot.space! });
+  return show(snapshot);
+}
+/** İnternet yok: bu cihazdaki kopya açılır. Bekleyen yazılar üstündedir; bağlantı gelince aradaki her şey istenir. */
+async function openCopy(owner: Owner, error: unknown): Promise<Snapshot> {
+  copy.resume(owner);
+  const space = readAddress(location.pathname).space ?? owner.space ?? "";
+  const kept = await copy.space(space);
+  if (!kept) throw error;
+  person = { who: owner.who, email: owner.email };
+  outbox.enter(owner.who);
+  await uploads.enter(owner.who).catch(() => {});
+  outbox.leaveLine(kept.at);
+  const { pages, settings, rev } = kept;
+  return show({ pages, settings, rev, space });
+}
+async function show(found: Snapshot & { rev: number }): Promise<Snapshot> {
+  shown = found.space!;
+  outbox.start(found);
+  const snapshot = await outbox.adopt(found).catch(() => found);
   uploads.start(shown);
   void uploads.push();
   if (!listening) {
     listening = true;
-    listen(`${location.origin.replace("http", "ws")}/api/live?space=${shown}&tab=${tab}&who=${person.who}`, outbox, () => post("me"));
+    installShell();
+    listen(`${location.origin.replace("http", "ws")}/api/live?space=${shown}&tab=${tab}&who=${person!.who}`, outbox, () => post("me"));
     // Yenilenen ya da çöken sekme kilidini geç bırakmış olabilir.
     for (const wait of [5000, 60_000]) setTimeout(() => void outbox.sweepLate().catch(() => {}), wait);
   }
@@ -136,6 +295,7 @@ export const account: Account = {
     if (!person?.closed && (!(await outbox.send()) || !(await uploads.settle()))) return false;
     await post("signOut", { everywhere });
     await uploads.leave();
+    await copy.erase();
     outbox.signOut();
     // Açık sayfaların listesi sonraki hesaba kalmasın.
     sessionStorage.clear();
@@ -181,7 +341,7 @@ outbox.onNews = () => void (todos = undefined);
 async function openTasks(): Promise<OpenTask[]> {
   if (!todos || Date.now() - todos.at > TODOS_KEPT) {
     for (const id of [...wrote.keys()]) if (!outbox.contentOf(id)) wrote.delete(id);
-    const asked = post<OpenTask[]>("openTasks");
+    const asked = orCopy(`openTasks ${shown}`, () => post<OpenTask[]>("openTasks", {}, { wait: READ_WAIT }));
     todos = { asked, at: Date.now() };
     asked.catch(() => (todos = undefined));
   }
@@ -199,7 +359,7 @@ async function openTasks(): Promise<OpenTask[]> {
 }
 
 async function recentNotes(): Promise<RecentNote[]> {
-  const found = new Map((await post<RecentNote[]>("recentNotes")).map((note) => [note.id, note]));
+  const found = new Map((await orCopy(`recentNotes ${shown}`, () => post<RecentNote[]>("recentNotes", {}, { wait: READ_WAIT }))).map((note) => [note.id, note]));
   for (const [id, note] of outbox.notesNow()) {
     if (note?.text !== undefined && note.parent === null && note.resolved_at === null) found.set(id, note);
     else found.delete(id);
@@ -418,9 +578,14 @@ export const backend: Backend = only<Backend>({
     // Önceki sekmeden kalan, daha gönderilememiş yazı sunucudakinden yenidir.
     const waiting = outbox.contentOf(id);
     if (waiting) return waiting.content;
-    const { content, rev } = await post<{ content: Json; rev: number }>("content", { id });
-    outbox.readContent(id, rev);
-    return content;
+    // Bağlantı yoksa beklenmez; varsa sunucudaki yenidir.
+    const kept = await copy.get<Content>(contentKey(shown, id));
+    const found = await post<Content>("content", { id }, { wait: kept ? READ_WAIT : 0 }).then(
+      (now) => (void keepContent(id, now), now),
+      (error) => (errorKind(error) === "offline" && kept) || Promise.reject(error),
+    );
+    outbox.readContent(id, found.rev);
+    return found.content;
   },
   search: (query) => settled<Hit[]>("search", { query }),
   pageStart: async (id) => {
@@ -437,7 +602,7 @@ export const backend: Backend = only<Backend>({
   openTasks,
   recentNotes,
   notes: async (id) => {
-    const notes = await settled<Note[]>("notes", { id });
+    const notes = await orCopy(`notes ${shown} ${id}`, () => settled<Note[]>("notes", { id }));
     outbox.readNotes(notes);
     return outbox.withWaiting(id, notes);
   },
@@ -456,7 +621,15 @@ export const backend: Backend = only<Backend>({
   addFile: (file) => addFile(file, file.name),
   fileExists: async (id) => {
     if (uploads.address(id)) return true;
-    const { ok, status, headers } = await fetch(remoteUrl(shown, id), { method: "HEAD" });
+    const answer = await fetch(remoteUrl(shown, id), { method: "HEAD" }).catch(() => undefined);
+    if (!answer) {
+      // Bağlantı yok; bu tarayıcıda daha önce gösterilmişse tarayıcının kendi kopyası açılır.
+      const blob = await fetch(remoteUrl(shown, id), { cache: "force-cache" }).then((kept) => (kept.ok ? kept.blob() : undefined), () => undefined);
+      if (!blob) throw { kind: "offline", message: "sunucuya ulaşılamadı" };
+      uploads.lend(id, blob);
+      return true;
+    }
+    const { ok, status, headers } = answer;
     if (!ok && status !== 404) throw { kind: "other", message: "dosyaya bakılamadı", busy: busyFor({ status, headers }) };
     return ok;
   },
@@ -466,11 +639,19 @@ export const backend: Backend = only<Backend>({
   readSite: (url) => outside(url, "page"),
   print: printInFrame,
   spaces: {
-    list: () => ofAccount("list"),
+    list: async () => {
+      const list = await ofAccount("list").catch(async (error) => (errorKind(error) === "offline" && (await copy.spaces())) || Promise.reject(error));
+      void copy.putSpaces(list);
+      return here(list);
+    },
     add: (id, name, icon) => ofAccount("add", { id, name, icon }),
     change: (id, change) => ofAccount("change", { id, ...change }),
     open: async (id) => {
-      const list = await post<SpaceList>("enter", { id }, { space: "" });
+      const list = await post<SpaceList>("enter", { id }, { space: "" }).catch(async (error) => {
+        // Kopyası olan alana internetsiz de geçilir.
+        const kept = errorKind(error) === "offline" && (await copy.space(id)) ? await copy.spaces() : undefined;
+        return kept ? { ...kept, open: id } : Promise.reject(error);
+      });
       // Yazılanlar gitmeden geçilirse eski alanın kaydı yolda kalırdı; giderse gider, gitmezse tarayıcıda bekler.
       await outbox.send();
       return list;
@@ -488,3 +669,11 @@ export const backend: Backend = only<Backend>({
   assistant: only<Backend["assistant"]>({ sizes: async () => [], chats: async () => [], hasKey: async () => false, onLoad: never }),
   plugs: only<Backend["plugs"]>({}),
 });
+
+/** Uygulamanın kendisi internetsiz de açılsın diye dosyalarını saklar (`server/sw.js`). Notlara dokunmaz; onların kopyası `copy.ts`tedir. */
+function installShell() {
+  if (!import.meta.env.PROD || !navigator.serviceWorker) return;
+  navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch((error) => console.error("Uygulama internetsiz açılmaya hazırlanamadı", (error as Error).name));
+  // Yer daralınca tarayıcı notların kopyasını kendiliğinden silmesin. Firefox bunu bir pencereyle sorar; orada istenmez.
+  if (!/Firefox/.test(navigator.userAgent)) void navigator.storage?.persist?.().catch(() => {});
+}

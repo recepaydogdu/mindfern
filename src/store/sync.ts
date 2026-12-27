@@ -130,11 +130,13 @@ export const waitFor = ({ until }: Limit, now: number) => Math.max(0, until - no
 /** Yazılanların sunucuya gidişi. Mac uygulamasında kayıt doğrudan diske yazılır, göndermeyi Rust yapar (`cloud.ts`). */
 export interface Sync {
   subscribe(listener: () => void): () => void;
-  /** `waiting`: gönderilemeyen yazılar tarayıcıda bekliyor. `losing`: tarayıcı saklayamadı. `gone`: alan silindi. `signedOut`: oturum kapandı ya da başka hesap açıldı. `files…`: eklenen dosya daha yüklenmedi ya da sunucu almadı. `limited`: günlük hak doldu (`limit`). `notesFull`: notlara ayrılan yer doldu. */
-  readonly state: "ok" | "waiting" | "losing" | "gone" | "signedOut" | "rejected" | "uploading" | "filesWaiting" | "filesFull" | "filesRefused" | "limited" | "notesFull";
+  /** `waiting`: gönderilemeyen yazılar tarayıcıda bekliyor. `losing`: tarayıcı saklayamadı. `gone`: alan silindi. `signedOut`: oturum kapandı ya da başka hesap açıldı. `files…`: eklenen dosya daha yüklenmedi ya da sunucu almadı. `limited`: günlük hak doldu (`limit`). `notesFull`: notlara ayrılan yer doldu. `offline`: bağlantı yok (`away`); yazılanlar tarayıcıda bekler. */
+  readonly state: "ok" | "waiting" | "losing" | "gone" | "signedOut" | "rejected" | "uploading" | "filesWaiting" | "filesFull" | "filesRefused" | "limited" | "notesFull" | "offline";
   /** Hak dolduysa hangisi ve ne zaman yenileneceği. */
   readonly limit?: Limit;
-  /** Şimdi gönderir ya da reddedilme uyarısını kapatır. */
+  /** Bağlantı yoksa ekrandaki notların sunucuyla son aynı olduğu an. */
+  readonly away?: number;
+  /** Şimdi gönderir ya da reddedilme ve bağlantı uyarısını kapatır. */
   retry(): void;
   /** Başka yerden gelen değişiklikleri ekrandaki notlara bağlar. */
   follow(notes: Followed): () => void;

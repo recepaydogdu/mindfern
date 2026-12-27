@@ -14,7 +14,7 @@ let line: Promise<unknown> = Promise.resolve();
  */
 export function againAfter(file: string, tried: number): Promise<number | undefined> {
   const look = async () => {
-    const spread = Math.random() * SPREAD;
+    const spread = navigator.onLine ? Math.random() * SPREAD : 0;
     if (tried >= TRIES) return undefined;
     if (until > Date.now()) return until - Date.now() + spread;
     try {
@@ -46,6 +46,13 @@ export function useFile(file: string) {
       clearTimeout(timer.current);
     };
   }, [file]);
+  // Bağlantı yokken açılamayanlar, gelince yeniden denenir.
+  useEffect(() => {
+    if (!at.lost) return;
+    const again = () => void (timer.current = setTimeout(() => setAt({ file, tried: 0, lost: false }), 1000 + Math.random() * SPREAD));
+    addEventListener("online", again);
+    return () => removeEventListener("online", again);
+  }, [file, at.lost]);
   const { tried, lost } = at.file === file ? at : { tried: 0, lost: false };
   return {
     key: `${file} ${tried}`,

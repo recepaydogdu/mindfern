@@ -6,7 +6,7 @@ import { type Language, useTranslate } from "../i18n";
 import { readRecent } from "../shell/places";
 import { backend } from "../store/backend";
 import { isSample } from "../samples/mark";
-import type { Hit, Page } from "../store/types";
+import { errorKind, type Hit, type Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { Confirm } from "../ui/Confirm";
 import { Layer } from "../ui/Layer";
@@ -19,6 +19,8 @@ import { useDevice } from "../shell/device";
 import { type Meaning, NEAR_SHOWN, sharedMeaning, SHORTEST } from "./meaning";
 
 const RECENT_SHOWN = 12;
+/** Bağlantı yokken yalnız başlıklarda arandığında. */
+const NAMED_SHOWN = 50;
 /** Listedeki satırda eşleşmeden önce gösterilen en çok harf. */
 const LEAD = 24;
 /** Yazmaya bu kadar ara verilince anlamına da bakılır. */
@@ -70,7 +72,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
   const { narrow } = useDevice();
   const t = useTranslate();
   const [query, setQuery] = useState("");
-  const [answer, setAnswer] = useState<{ query: string; hits: Hit[]; failed?: boolean }>({ query: "", hits: [] });
+  const [answer, setAnswer] = useState<{ query: string; hits: Hit[]; failed?: "failed" | "offline" }>({ query: "", hits: [] });
   const [starts, setStarts] = useState<Record<string, string[]>>({});
   const [at, setAt] = useState(0);
   const [close, setClose] = useState<{ query: string; hits: Hit[] }>({ query: "", hits: [] });
@@ -102,7 +104,14 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
           setAnswer({ query: wanted, hits });
           setAt(0);
         },
-        () => current && setAnswer({ query: wanted, hits: [], failed: true }),
+        (error) => {
+          if (!current) return;
+          if (errorKind(error) !== "offline") return setAnswer({ query: wanted, hits: [], failed: "failed" });
+          // Bağlantı yokken yazıların içinde aranamaz; başlıklar buradadır.
+          const parts = fold(wanted).split(/\s+/);
+          const named = space.livePages().filter(({ title }) => parts.every((part) => fold(title).includes(part)));
+          setAnswer({ query: wanted, hits: named.slice(0, NAMED_SHOWN).map(({ id }) => ({ id, lines: [], cut: false, inside: false })), failed: "offline" });
+        },
       );
     return () => void (current = false);
   }, [space, wanted]);
@@ -263,7 +272,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
           </ul>
           <p role="status" className={answer.failed ? "problem" : (none && !near.length) || (!wanted && !count) ? undefined : "unseen"}>
             {answer.failed
-              ? t("search.failed")
+              ? t(`search.${answer.failed}`)
               : done && near.length
                 ? t("meaning.count", { count: String(found.length), near: String(near.length) })
                 : none
@@ -288,7 +297,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
                 <Marked text={line} words={chosen.near ? [] : words} />
               </p>
             ))}
-            {lines?.length === 0 && <p className="quiet">{t("search.blank")}</p>}
+            {lines?.length === 0 && !answer.failed && <p className="quiet">{t("search.blank")}</p>}
           </div>
         )}
       </div>

@@ -43,6 +43,8 @@ export interface Wire {
 
 const keyOf = (table: string, id: string) => `${table} ${id}`;
 type Fields = Record<string, unknown>;
+/** Adı bile yazılmamış sayfa. */
+const BLANK: Omit<Page, "id"> = { parent: null, position: "", kind: "page", title: "", icon: null, cover: null, props: {}, fields: null, views: null, style: null, pinned: false, locked: false, template: false, created_at: 0, edited_at: 0, trashed_at: null };
 const weigh = (value: unknown) => new Blob([JSON.stringify(value)]).size;
 const newId = () => crypto.randomUUID();
 
@@ -125,6 +127,17 @@ export class Outbox implements Sync {
   onNews: () => void = () => {};
   /** Hesap silindi. */
   onErased: () => void = () => {};
+  /** Oturum kapandı. */
+  onSignOut: () => void = () => {};
+  /** Sunucudan öğrenilen hâl değişti (`base`). */
+  onBase: () => void = () => {};
+  /** Kopan bağlantı geri geldi. */
+  onBack: () => void = () => {};
+  /** Sunucu bu içerikleri yazdı; bekleyenlerden düşmeden önce söylenir. */
+  onWritten: (contents: { id: string; content: Json; rev: number }[]) => Promise<void> = async () => {};
+  private awaySince: number | undefined;
+  /** Bağlantı uyarısı görüldü. */
+  private hushed = false;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -154,8 +167,19 @@ export class Outbox implements Sync {
     if (this.gone) return "gone";
     if (this.isResting && !(this.broken && this.pending.length)) return "limited";
     if (this.heavy.size) return this.broken ? "losing" : "notesFull";
-    if (this.failures && this.pending.length) return this.broken ? "losing" : "waiting";
-    return this.rejected ? "rejected" : this.files?.limit ? "limited" : (this.files?.state ?? "ok");
+    // Bağlantının olmadığı söylendiyse her yazıda yeniden söylenmez; o cümle yazılanların beklediğini de anlatır.
+    if (this.failures && this.pending.length && (this.broken || !this.awaySince)) return this.broken ? "losing" : "waiting";
+    return this.rejected ? "rejected" : this.files?.limit ? "limited" : (this.files?.state ?? (this.awaySince && !this.hushed ? "offline" : "ok"));
+  }
+  get away(): number | undefined {
+    return this.awaySince;
+  }
+  /** Bağlantı yok. `since`: ekrandakilerin sunucuyla son aynı olduğu an. */
+  leaveLine(since: number) {
+    if (this.closed || this.awaySince) return;
+    this.awaySince = since;
+    this.hushed = false;
+    this.changed();
   }
   get limit(): Limit | undefined {
     return this.isResting ? this.resting : this.files?.limit;
@@ -192,6 +216,7 @@ export class Outbox implements Sync {
     if (this.signedOut) return;
     this.signedOut = true;
     clearTimeout(this.timer);
+    this.onSignOut();
     this.changed();
   }
 
@@ -204,6 +229,18 @@ export class Outbox implements Sync {
     for (const page of pages) this.known.set(keyOf("pages", page.id), page as unknown as Fields);
     for (const [id, value] of Object.entries(settings)) this.known.set(keyOf("settings", id), { value });
     this.gone = false;
+    this.onBase();
+  }
+  /** Sunucunun bildiği hâl, bekleyenler olmadan. Cihazdaki kopya budur; bekleyenler ayrı durur ve açılınca üstüne konur. */
+  base(): Pick<Snapshot, "pages" | "settings"> & { rev: number } {
+    const pages: Page[] = [];
+    const settings: Record<string, Json> = {};
+    for (const [key, fields] of this.known) {
+      const [table, id] = [key.slice(0, key.indexOf(" ")), key.slice(key.indexOf(" ") + 1)];
+      if (table === "pages") pages.push({ ...BLANK, ...fields, id } as Page);
+      else if (table === "settings") settings[id] = fields.value as Json;
+    }
+    return { pages, settings, rev: this.since };
   }
   /**
    * Önceki sekmeden kalıp sunucuya gidemeyenleri (hak ya da yer dolu) bu sekme üstlenir. Dönen defterde onlar da vardır;
@@ -221,7 +258,7 @@ export class Outbox implements Sync {
       if (op.op === "content" && op.base !== undefined && !this.revs.has(op.id)) this.revs.set(op.id, op.base);
       if (op.op === "erase") for (const id of op.ids) op.table === "pages" ? pages.delete(id) : op.table === "settings" && delete settings[id];
       if (op.op !== "put") continue;
-      if (op.table === "pages") pages.set(op.id, { id: op.id, parent: null, position: "", kind: "page", title: "", icon: null, cover: null, props: {}, fields: null, views: null, style: null, pinned: false, locked: false, template: false, created_at: 0, edited_at: 0, trashed_at: null, ...pages.get(op.id), ...op.set } as Page);
+      if (op.table === "pages") pages.set(op.id, { ...BLANK, id: op.id, ...pages.get(op.id), ...op.set } as Page);
       if (op.table === "settings") settings[op.id] = op.set.value as Json;
     }
     if (this.isResting) this.changed();
@@ -422,6 +459,9 @@ export class Outbox implements Sync {
     else if (this.rejected) {
       this.rejected = false;
       this.changed();
+    } else if (this.state === "offline") {
+      this.hushed = true;
+      return this.changed();
     } else if (!this.failures) return this.files?.retry();
     void this.send();
   }
@@ -467,6 +507,9 @@ export class Outbox implements Sync {
         continue;
       }
       if (this.failures) this.failures = 0;
+      const wrote = new Map(answer.written);
+      const contents = batches.flatMap(({ id, ops }) => (answer.results.some((each) => each.id === id && !each.problem) ? ops : [])).flatMap((op) => (op.op === "content" && wrote.has(op.id) ? [{ id: op.id, content: op.content, rev: wrote.get(op.id)! }] : []));
+      if (contents.length) await this.onWritten(contents);
       await this.settle(answer);
     }
     this.hurried = false;
@@ -584,6 +627,7 @@ export class Outbox implements Sync {
     this.recount();
     if (news) await this.take(news);
     else this.since = rev;
+    this.onBase();
     if (conflicts.length) this.notes?.tell("clash", conflicts);
     if (revived.length) this.notes?.tell("revived", revived);
   }
@@ -603,6 +647,11 @@ export class Outbox implements Sync {
 
   /** Bağlantı geldi: bekleyenler gider, kaçırılanlar istenir. */
   wake(rev: number) {
+    if (this.awaySince) {
+      this.awaySince = undefined;
+      this.changed();
+      this.onBack();
+    }
     if (this.failures) void this.send();
     this.hear({ rev });
   }
@@ -653,6 +702,7 @@ export class Outbox implements Sync {
     for (const [id, at, tab] of contents) if (tab === this.tab && this.revs.has(id)) this.revs.set(id, at);
     for (const [id, at] of contents) if (this.revs.has(id) && this.revs.get(id)! < at && !this.written.has(id)) news.contents.push(id);
     this.onNews();
+    this.onBase();
     this.notes?.take(news);
     if (conflicts.length) this.notes?.tell("clash", conflicts);
   }

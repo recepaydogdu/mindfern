@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
@@ -41,6 +43,27 @@ const webHead: Plugin = {
   }),
 };
 
+/**
+ * Web sürümünün internetsiz açılmasını sağlayan `sw.js` (`server/sw.js`). İçine bu derlemenin dosyaları yazılır; liste değişince
+ * tarayıcı yenisini kurar. `MINDFERN_SW=off` ile derlenirse yerine kendini kaldıran `server/sw-off.js` konur (geri dönüş yolu).
+ */
+const serviceWorker: Plugin = {
+  name: "service-worker",
+  apply: "build",
+  // Vite boş kalan parçaları en son atar; listeye yalnız gerçekten yazılanlar girer.
+  writeBundle({ dir }, bundle) {
+    const read = (name: string) => readFileSync(new URL(`server/${name}`, import.meta.url), "utf8");
+    const write = (source: string) => writeFileSync(`${dir}/sw.js`, source);
+    if (process.env.MINDFERN_SW === "off") return write(read("sw-off.js"));
+    // Az kullanılan büyük parçalar (kod renklendirme dilleri, emojilerin öbür dillerdeki adları, lisans metinleri) önceden inmez; bir kez kullanılan saklanır.
+    const rare = (each: (typeof bundle)[string]) =>
+      each.type === "chunk" ? !each.isEntry && /@shikijs\/langs|@blocknote\/core\/dist\/(?!(tr|en)-)[a-z]{2}(-\w+)?-|licenses/.test(each.moduleIds.join(" ")) : /\.(ttf|woff)$/.test(each.fileName);
+    const files = Object.values(bundle).filter((each) => each.fileName.startsWith("assets/") && !rare(each) && existsSync(`${dir}/${each.fileName}`)).map(({ fileName }) => `/${fileName}`).sort();
+    const source = read("sw.js").replace("[/* dosyalar */]", JSON.stringify(files));
+    write(source.replace("SÜRÜM", createHash("sha256").update(source).update(readFileSync(`${dir}/index.html`)).digest("hex").slice(0, 12)));
+  },
+};
+
 /** Sunucunun okuduğu tablo tanımı, sınamalarda da yazı olarak gelir. */
 const sqlText: Plugin = {
   name: "sql-text",
@@ -48,7 +71,7 @@ const sqlText: Plugin = {
 };
 
 export default defineConfig(({ mode }) => ({
-  plugins: [noGlsl, sqlText, ...(mode === "web" ? [webFiles, webHead] : []), react()],
+  plugins: [noGlsl, sqlText, ...(mode === "web" ? [webFiles, webHead, serviceWorker] : []), react()],
   clearScreen: false,
   // Canlı adresin güvenlik başlıkları ve arama motorlarına kapalı olduğu burada yazar.
   publicDir: mode === "web" ? "server/public" : "public",

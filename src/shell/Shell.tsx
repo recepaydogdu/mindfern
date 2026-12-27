@@ -95,7 +95,7 @@ import { Documents } from "../editor/documents";
 import { EditorView } from "../editor/EditorView";
 import { countText, linkMention, pageLink, readPageLink, summarize, type StoredContent, toStored, type EditorBlock } from "../editor/format";
 import type { Editor } from "../editor/schema";
-import { type Language, LanguageContext, useTranslate } from "../i18n";
+import { type Language, LanguageContext, type MessageKey, useTranslate } from "../i18n";
 import { Settings, type Tab } from "../settings/Settings";
 import { readTrashDays, TRASH_DAYS } from "../settings/trash";
 import { AskSample } from "../samples/AskSample";
@@ -679,6 +679,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const goTo = (next: string | null) => go(next);
   /** Öbür alana geçilirken hiçbir yere yazılamaz; bekleyen her şey önce kaydedilir. */
   const [leaving, setLeaving] = useState(false);
+  const spaceTrouble = (error: unknown, otherwise: MessageKey = "spaces.workFailed") => t(errorKind(error) === "offline" ? "spaces.offline" : otherwise);
   const switchSpace = async (id: string, arrive: Arrival = {}, then?: () => Promise<unknown>) => {
     if (leaving || !spaces) return;
     if (voice.recorder.busy) return setToast({ text: t("spaces.recording") });
@@ -694,12 +695,12 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     } catch (error) {
       console.error("Alan açılamadı", error);
       setLeaving(false);
-      return setToast({ text: t("spaces.openFailed") });
+      return setToast({ text: spaceTrouble(error, "spaces.openFailed") });
     }
     // Buradan sonra bu ekranın notları kapalı bir alanındır; her durumda baştan yüklenir.
     await then?.().catch((error) => {
       console.error("Alan işi yapılamadı", error);
-      arrive = { say: t("spaces.workFailed") };
+      arrive = { say: spaceTrouble(error) };
     });
     leaveFor({ ...arrive, mode: shownMode, look: savedLook }, id);
   };
@@ -715,7 +716,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       () => setToast({ text: said, action: { label: t("action.undo"), run: () => void spaces.restore(id) } }),
       (error) => {
         console.error("Alan silinemedi", error);
-        setToast({ text: t("spaces.workFailed") });
+        setToast({ text: spaceTrouble(error) });
       },
     );
   };
@@ -1394,7 +1395,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   );
   const trashDays = readTrashDays(space);
   const eraseExpired = useRef(() => {});
-  eraseExpired.current = () => commands.eraseExpired(trashDays);
+  eraseExpired.current = () => void (sync?.away || commands.eraseExpired(trashDays));
   useEffect(() => {
     const run = () => eraseExpired.current();
     run();
@@ -2323,7 +2324,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               onOpen: (id) => void switchSpace(id),
               onEdit: ({ id }) => setOverlay({ name: "space", id, next: { name: "settings", first: "spaces" } }),
               onNew: () => setOverlay({ name: "space", next: { name: "settings", first: "spaces" } }),
-              onFailed: () => setToast({ text: t("spaces.workFailed") }),
+              onFailed: () => setToast({ text: spaceTrouble(sync?.away && { kind: "offline" }) }),
               links,
             }
           }

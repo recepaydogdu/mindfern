@@ -4,7 +4,8 @@ import "./editor.css";
 import { useEffect, useState } from "react";
 import { NotesLayer } from "../notes/NotesLayer";
 import { type Language, useTranslate } from "../i18n";
-import type { Page } from "../store/types";
+import { useBack } from "../shell/away";
+import { errorKind, type Page } from "../store/types";
 import { EditorSurface } from "./EditorSurface";
 import { FindBar } from "./FindBar";
 import { UnreadableContent } from "./format";
@@ -31,7 +32,7 @@ export function EditorView(props: EditorViewProps) {
   const t = useTranslate();
   const { page, onReady } = props;
   const { documents } = props.host;
-  const [state, setState] = useState<Editor | "slow" | "unreadable" | "failed">();
+  const [state, setState] = useState<Editor | "slow" | "unreadable" | "failed" | "offline">();
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
@@ -45,7 +46,7 @@ export function EditorView(props: EditorViewProps) {
       },
       (error) => {
         console.error("İçerik açılamadı", error);
-        if (current) setState(error instanceof UnreadableContent ? "unreadable" : "failed");
+        if (current) setState(error instanceof UnreadableContent ? "unreadable" : errorKind(error) === "offline" ? "offline" : "failed");
       },
     );
     return () => {
@@ -54,6 +55,12 @@ export function EditorView(props: EditorViewProps) {
       onReady(null);
     };
   }, [documents, page.id, tries, onReady]);
+
+  const again = () => {
+    setState(undefined);
+    setTries(tries + 1);
+  };
+  useBack(state === "offline", again);
 
   if (!state) return null;
   if (state === "slow") {
@@ -65,18 +72,11 @@ export function EditorView(props: EditorViewProps) {
       </div>
     );
   }
-  if (state === "unreadable" || state === "failed") {
+  if (typeof state === "string") {
     return (
       <div className="editor-problem" role="alert">
-        <p>{t(state === "unreadable" ? "editor.unreadable" : "editor.failed")}</p>
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            setState(undefined);
-            setTries(tries + 1);
-          }}
-        >
+        <p>{t(`editor.${state}`)}</p>
+        <button type="button" className="button" onClick={again}>
           {t("error.retry")}
         </button>
       </div>

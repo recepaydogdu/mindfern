@@ -109,6 +109,10 @@ export class Uploads {
   private show({ space, id, blob }: Held) {
     if (space === this.space && !this.addresses.has(id)) this.addresses.set(id, URL.createObjectURL(blob));
   }
+  /** Bağlantı yokken tarayıcının sakladığı kopya, bu açılışta sunucudaki yerine gösterilir. */
+  lend(id: string, blob: Blob) {
+    if (!this.addresses.has(id)) this.addresses.set(id, URL.createObjectURL(blob));
+  }
   /** Yüklenmemiş dosyanın adresi. */
   address = (id: string) => this.addresses.get(id);
   blob = (id: string, space = this.space) => this.held.get(keyOf(this.who, space, id))?.blob;

@@ -3,6 +3,8 @@ import { waitFor } from "./sync";
 
 const ASK = 30_000;
 const PATIENCE = 10_000;
+/** Art arda bu kadar bağlanamayınca bağlantı yok denir; sunucu yenilenirken bir iki deneme boşa gidebilir. */
+const AWAY = 2;
 /** Art arda bu kadar bağlanamayınca oturumun açık olup olmadığı sorulur; tarayıcı bağlantının neden kurulamadığını söylemez. */
 const DOUBT = 3;
 const RETRY = { first: 1000, most: 60_000 };
@@ -26,6 +28,7 @@ export function listen(address: string, outbox: Outbox, check: () => Promise<unk
       if (socket !== here) return;
       socket = undefined;
       if (failures === DOUBT) void check().catch(() => {});
+      if (failures === AWAY) outbox.leaveLine(Date.now());
       // Hak dolduysa her deneme aynı yanıtı alırdı.
       const { limit } = outbox;
       if (!over()) again = setTimeout(connect, limit && failures > DOUBT ? waitFor(limit, Date.now()) : Math.min(RETRY.most, RETRY.first * 2 ** failures++));
@@ -57,7 +60,13 @@ export function listen(address: string, outbox: Outbox, check: () => Promise<unk
     if (!socket) connect();
     if (["waiting", "losing", "filesWaiting"].includes(outbox.state)) outbox.retry();
   };
-  addEventListener("online", hurry);
+  addEventListener("online", () => {
+    // Ağ değişince eski bağlantı ayakta görünüp ses vermeyebilir; yenisi kurulunca kaçırılanlar da istenir.
+    const old = socket;
+    socket = undefined;
+    old?.close();
+    hurry();
+  });
   document.addEventListener("visibilitychange", hurry);
   connect();
 }

@@ -173,6 +173,16 @@
   border: 0;
 }
 
+/* Bağlantı ve kayıt uyarısı yazı araçlarının arkasında kalmaz. */
+:root:is([data-touch], [data-narrow]) .shell:has(> .touch-bar) .notice {
+  bottom: calc(var(--touch-bar) + var(--safe-bottom) + 12px);
+}
+
+/* İkisi birden varsa kısa bildirim uyarının üstüne çıkar. */
+:root:is([data-touch], [data-narrow]) .shell:has(> .touch-bar) .toast-place:has(+ .notice) .notice {
+  bottom: calc(var(--touch-bar) + var(--safe-bottom) + 160px);
+}
+
 :root[data-narrow] .shell:has(> .touch-bar) :is(.panel, .side) {
   bottom: calc(var(--touch-bar) + var(--safe-bottom));
 }

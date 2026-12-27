@@ -185,10 +185,11 @@ describe("ana ekrana ekleme", () => {
     expect(manifest.icons.some(({ purpose }: { purpose?: string }) => purpose === "maskable")).toBe(true);
     expect(manifest.display).toBe("standalone");
   });
-  it("Mac sayfasına girmez, hizmet çalışanı yoktur", async () => {
+  it("Mac sayfasına girmez; hizmet çalışanını yalnız web sürümü kurar", async () => {
     expect(readFileSync("index.html", "utf8")).not.toMatch(/manifest|viewport-fit/);
     const { globSync } = await import("node:fs");
-    // Çalışan, eski sürümü ve notları önbellekte tutabilir.
-    for (const file of [...globSync("src/**/*.{ts,tsx}"), "vite.config.ts"]) expect(readFileSync(file, "utf8")).not.toMatch(/serviceWorker/);
+    // Çalışan, eski sürümü ve notları önbellekte tutabilir; neye dokunduğu `service-worker.test.ts`te sınanır.
+    const using = globSync("src/**/*.{ts,tsx}").filter((file) => /serviceWorker/.test(readFileSync(file, "utf8")));
+    expect(using).toEqual(["src/store/backend.web.ts"]);
   });
 });

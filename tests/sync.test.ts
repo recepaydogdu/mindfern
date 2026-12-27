@@ -2,6 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Store } from "../server/src/store";
+import { orphans, overflow } from "../src/store/copy";
 import { merge } from "../src/store/merge";
 import { Outbox, SENDING, type Shelf } from "../src/store/outbox";
 import { type Changes, type Limit, MOST_STEPS, type Parcel, stepsOf } from "../src/store/sync";
@@ -20,6 +21,8 @@ class World {
   readonly shelf = new Map<string, Parcel>();
   readonly alive = new Set<string>();
   readonly tabs = new Map<string, Outbox>();
+  /** Cihazdaki içerik kopyaları. */
+  readonly copies = new Map<string, { content: Json; rev: number }>();
   online = true;
   /** Yazar ama yanıtı yolda kaybolur. */
   deaf = false;
@@ -29,12 +32,14 @@ class World {
   /** Yer dolu: bundan uzun yazı sığmaz. */
   most = Number.POSITIVE_INFINITY;
 
-  async tab(name: string, who = "yerel") {
+  /** `kept`: internetsiz, cihazdaki kopyayla açılır. */
+  async tab(name: string, who = "yerel", kept?: ReturnType<Outbox["base"]>) {
     const { store, shelf, alive, tabs } = this;
     const reach = () => {
       this.requests++;
       if (!this.online) throw new TypeError("bağlantı yok");
     };
+    const { copies } = this;
     const said: [string, string[]][] = [];
     const seen: Record<string, Json> = {};
     const shelfOf: Shelf = {
@@ -65,15 +70,17 @@ class World {
     alive.add(name);
     outbox.enter(who);
     await outbox.sweep().catch(() => {});
-    outbox.start({ ...structuredClone(store.snapshot()), space: "ilk" });
-    const snapshot = await outbox.adopt(structuredClone(store.snapshot()));
+    const found = structuredClone(kept ?? store.snapshot());
+    outbox.start({ ...found, space: "ilk" });
+    if (kept) outbox.leaveLine(1);
+    const snapshot = await outbox.adopt(found);
     tabs.set(name, outbox);
     const space = new Workspace(snapshot, {
       apply: async (ops: Op[]) => outbox.add(ops),
       content: async (id) => {
         const waiting = outbox.contentOf(id);
         if (waiting) return waiting.content;
-        const { content, rev } = structuredClone(store.contentAt(id));
+        const { content, rev } = structuredClone((kept && copies.get(id)) || store.contentAt(id));
         outbox.readContent(id, rev);
         return content;
       },
@@ -126,6 +133,130 @@ beforeEach(() => {
   ]);
 });
 afterEach(() => vi.useRealTimers());
+
+describe("internetsiz açılan uygulama", () => {
+  /** Bir cihaz notları okur, kapanır; internet gider ve başka cihaz yazmayı sürdürür. */
+  const leave = async () => {
+    const one = await world.tab("1");
+    world.copies.set("a", structuredClone(world.store.contentAt("a")) as { content: Json; rev: number });
+    one.kill();
+    world.online = false;
+    return structuredClone(one.outbox.base());
+  };
+  const others = (...ops: object[]) => world.store.receive({ since: null, batches: [{ id: crypto.randomUUID(), tab: "öbür", ops }] } as never, false);
+  const back = async (tab: Awaited<ReturnType<World["tab"]>>) => {
+    world.online = true;
+    tab.outbox.wake(world.store.snapshot().rev);
+    await tab.send();
+    await settle();
+  };
+
+  it("kopya sunucunun bildiğidir; bekleyenler ona karışmaz", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    one.space.putPages([{ id: "a", set: { title: "Yeni ad" } }]);
+    await one.space.saver.flush();
+    const { pages, rev } = one.outbox.base();
+    expect([pages.map(({ title }) => title), rev]).toEqual([["Sayfa"], world.store.snapshot().rev]);
+    expect(one.outbox.base()).toEqual({ pages: world.store.snapshot().pages, settings: {}, rev });
+  });
+
+  it("yazılan, uygulama internetsiz kapanıp açılsa da durur ve bağlantı gelince gider", async () => {
+    const kept = await leave();
+    const two = await world.tab("2", "yerel", kept);
+    expect(two.outbox.state).toBe("offline");
+    await two.write("a", "yolda yazdım");
+    two.space.putPages([{ id: "b", set: { title: "Yolda açılan", position: "a1" } }]);
+    await two.write("b", "yeni sayfa");
+    await two.send();
+    two.outbox.retry();
+    // Bir kez söylendi; tarayıcı saklayabildiği sürece her yazıda yeniden söylenmez.
+    expect(two.outbox.state).toBe("ok");
+    two.kill();
+    const three = await world.tab("3", "yerel", kept);
+    expect(wordsOf(await three.space.content("a"))).toBe("yolda yazdım");
+    expect(three.space.page("b")?.title).toBe("Yolda açılan");
+    expect(wordsOf(await three.space.content("b"))).toBe("yeni sayfa");
+    await back(three);
+    expect([world.text("a"), world.text("b"), three.outbox.state, three.outbox.away]).toEqual(["yolda yazdım", "yeni sayfa", "ok", undefined]);
+    expect(world.shelf.size).toBe(0);
+  });
+
+  it("aynı sayfa bu arada başka yerde de yazıldıysa ikisi de kurtarılabilir", async () => {
+    const kept = await leave();
+    others({ op: "content", id: "a", content: written("başka cihaz"), text: "başka cihaz", links: [], tasks: [], base: world.copies.get("a")!.rev });
+    const two = await world.tab("2", "yerel", kept);
+    await two.write("a", "internetsiz");
+    await back(two);
+    expect(world.text("a")).toBe("internetsiz");
+    expect(world.history("a")).toContain("başka cihaz");
+    expect(two.said).toContainEqual(["clash", ["a"]]);
+  });
+
+  it("yazılmadıysa başka cihazdaki yeni hâl ekrana gelir", async () => {
+    const kept = await leave();
+    others({ op: "content", id: "a", content: written("başka cihaz"), text: "başka cihaz", links: [], tasks: [], base: world.copies.get("a")!.rev }, { op: "put", table: "pages", id: "a", set: { title: "Yeni ad" } });
+    const two = await world.tab("2", "yerel", kept);
+    expect(wordsOf(await two.space.content("a"))).toBe("ilk");
+    await back(two);
+    expect([two.space.page("a")?.title, wordsOf(two.seen.a!)]).toEqual(["Yeni ad", "başka cihaz"]);
+  });
+
+  it("tabloya iki yerde ayrı sütun eklenirse ikisi de kalır", async () => {
+    const field = (id: string) => ({ id, name: id, type: "text" });
+    others({ op: "put", table: "pages", id: "a", set: { fields: [field("ad")] } });
+    const kept = await leave();
+    others({ op: "put", table: "pages", id: "a", set: { fields: [field("ad"), field("tutar")] }, was: { fields: [field("ad")] } });
+    const two = await world.tab("2", "yerel", kept);
+    two.space.putPages([{ id: "a", set: { fields: [field("ad"), field("gün")] as never } }]);
+    await back(two);
+    expect((world.store.snapshot().pages[0]!.fields as unknown as { id: string }[]).map(({ id }) => id).sort()).toEqual(["ad", "gün", "tutar"]);
+  });
+
+  it("çöpe atılan sayfaya başka yerde yazıldıysa yazısı durur; başka yerde kalıcı silinen, yazılanla geri gelir", async () => {
+    const kept = await leave();
+    others({ op: "content", id: "a", content: written("sonradan"), text: "sonradan", links: [], tasks: [], base: world.copies.get("a")!.rev });
+    const two = await world.tab("2", "yerel", kept);
+    two.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+    await back(two);
+    expect([world.store.snapshot().pages.map(({ trashed_at }) => trashed_at), world.text("a")]).toEqual([[5], "sonradan"]);
+    two.kill();
+    others({ op: "put", table: "pages", id: "a", set: { trashed_at: null } });
+    world.copies.set("a", structuredClone(world.store.contentAt("a")) as never);
+    const three = await world.tab("3", "yerel", await leave());
+    others({ op: "erase", table: "pages", ids: ["a"], seen: world.store.snapshot().rev, live: ["a"] });
+    expect(world.store.snapshot().pages).toHaveLength(0);
+    await three.write("a", "kaybolmasın");
+    await back(three);
+    expect([world.text("a"), three.said.at(-1)]).toEqual(["kaybolmasın", ["revived", ["a"]]]);
+  });
+
+  it("uyarı kapatılır; bağlantı gelip yeniden gidince yine söylenir", async () => {
+    const two = await world.tab("2", "yerel", await leave());
+    two.outbox.retry();
+    expect([two.outbox.state, two.outbox.away]).toEqual(["ok", 1]);
+    await back(two);
+    two.outbox.leaveLine(9);
+    expect([two.outbox.state, two.outbox.away]).toEqual(["offline", 9]);
+    two.outbox.signOut();
+    expect(two.outbox.state).toBe("signedOut");
+  });
+});
+
+describe("cihazdaki kopyanın yeri", () => {
+  const each = (key: string, at: number, size = 10) => ({ key, at, size });
+  it("dolunca en eski bakılan yazılar düşer; sayfa listesi ve sahibi düşmez", () => {
+    const all = [each("owner", 0), each("snapshot ilk", 0, 1000), each("content ilk c", 3), each("content ilk a", 1), each("notes ilk b", 2)];
+    expect(overflow(all, { count: 2, size: 1000 })).toEqual(["content ilk a"]);
+    expect(overflow(all, { count: 9, size: 10 })).toEqual(["content ilk a", "notes ilk b"]);
+    expect(overflow(all, { count: 9, size: 30 })).toEqual([]);
+  });
+  it("silinen alanın ve kalıcı silinen sayfanın kopyası durmaz", () => {
+    const keys = ["owner", "spaces", "snapshot ilk", "snapshot eski", "content ilk a", "content ilk b", "content eski a", "openTasks ilk"];
+    expect(orphans(keys, new Set(["ilk"]))).toEqual(["snapshot eski", "content eski a"]);
+    expect(orphans(keys, new Set(["ilk", "eski"]), { space: "ilk", pages: new Set(["a"]) })).toEqual(["content ilk b"]);
+  });
+});
 
 describe("kendi yazdığını silmek", () => {
   const left = () => world.store.snapshot().pages.length;
