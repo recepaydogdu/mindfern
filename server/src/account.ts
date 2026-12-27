@@ -223,7 +223,8 @@ export class Account {
     const spaces = this.spaces!;
     const { id } = body;
     if (work === "list") return spaces.list();
-    if (work === "room") return askDepot(this.env, "room", { owner });
+    // `notes`: yazılara kalan yer. Mac, bağlanmadan önce sığmayacağını söyleyebilsin.
+    if (work === "room") return { ...(await askDepot<{ used: number; left: number }>(this.env, "room", { owner })), notes: this.meter.room("").most };
     if (work === "where") return { space: spaces.where(body.space), shared: spaces.shared() };
     if (work === "share") return spaces.share(body.values);
     if (work === "add") {

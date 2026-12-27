@@ -59,6 +59,7 @@ fn pass<W: Wire>(place: &Mutex<Store>, wire: &W) -> End {
         name: "Deneme",
         icon: &Value::Null,
         brake: Brake::Ask,
+        mood: cloud::pass::Mood::default(),
         stop: &AtomicBool::new(false),
     }
     .run()

@@ -8,9 +8,12 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 
-/// Bir istekteki en çok işlem ve yaklaşık yazı; sunucu 10.000 adım ve 16 MB alır.
+/// Bir istekteki en çok işlem ve yaklaşık yazı; sunucu 4.000 adım ve 16 MB alır.
 pub const MOST: usize = 1000;
 const LOAD: usize = 4_000_000;
+/// Yer dolmuşken bir istekteki en çok işlem ve sığmadığı görülecek en çok yazı: geri alınan yazma da günlük haktan yer.
+const MOST_TIGHT: usize = 16;
+const MOST_HEAVY: usize = 5;
 /// Yüklü kayda bundan ağır bir ek yapılmaz.
 const FULL: usize = 8_000_000;
 /// Sunucunun bir sayfada aldığı en çok yazı (`MAX_ROW`).
@@ -31,6 +34,12 @@ pub struct Memory {
     pub careful: HashSet<String>,
     /// Kişi toplu silmeyi onayladı.
     pub allowed: bool,
+    /// Web'deki not yeri dolu: kayıtlar küçük gider, sığmayan tek başına bulunur.
+    pub tight: bool,
+    /// Sığmayan yazılar; bu turda yeniden denenmez, "bakıldı" da sayılmaz.
+    pub heavy: HashSet<String>,
+    /// Yalnız silinenler gönderilir.
+    pub erasing: bool,
     /// Bu numarayla eşit bulunanlar; aynı turda yeniden okunmaz.
     even: HashMap<(Table, String), i64>,
 }
@@ -40,6 +49,9 @@ impl Default for Memory {
             most: MOST,
             careful: HashSet::new(),
             allowed: false,
+            tight: false,
+            heavy: HashSet::new(),
+            erasing: false,
             even: HashMap::new(),
         }
     }
@@ -49,6 +61,25 @@ impl Memory {
         Self {
             allowed,
             ..Self::default()
+        }
+    }
+    /// Kayıt geçti; sıradaki daha büyük olabilir.
+    pub fn grow(&mut self) {
+        self.most = (self.most * 2).min(if self.tight { MOST_TIGHT } else { MOST });
+    }
+    /// Kayıt web'deki yere sığmadı. Tek işlem değilse küçültülür; tek yazıysa o kenarda bekler.
+    /// Yazı olmayan küçük bir kayıt da sığmıyorsa yalnız silinenler denenir.
+    pub fn no_room(&mut self, ops: &[Value]) {
+        self.doubt();
+        self.tight = true;
+        self.most = 1;
+        let [op] = ops else { return };
+        match op["id"].as_str() {
+            Some(id) if op["op"] == json!("content") => {
+                self.heavy.insert(id.into());
+                self.erasing |= self.heavy.len() >= MOST_HEAVY;
+            }
+            _ => self.erasing = true,
         }
     }
     /// Bilinen hâller değişti.
@@ -91,6 +122,8 @@ struct Builder<'a> {
     contents: HashSet<String>,
     /// Kaydı bu istekle gidenler.
     sent: HashSet<String>,
+    /// Şimdi gönderilmeyen en eski değişiklik; ondan öncesine kadar bakılmış sayılır.
+    skipped: Option<i64>,
 }
 
 pub fn next(db: &Connection, link: &Link, memory: &mut Memory) -> Result<Next> {
@@ -116,6 +149,16 @@ pub fn next(db: &Connection, link: &Link, memory: &mut Memory) -> Result<Next> {
             return Ok(Next::Brake(lost));
         }
     }
+    let mut skipped = None;
+    if memory.erasing {
+        queue.retain(|each| {
+            let stays = each.what == What::Erased;
+            if !stays {
+                skipped = Some(skipped.map_or(each.rev, |rev: i64| rev.min(each.rev)));
+            }
+            stays
+        });
+    }
     let mut build = Builder {
         db,
         memory,
@@ -126,6 +169,7 @@ pub fn next(db: &Connection, link: &Link, memory: &mut Memory) -> Result<Next> {
         pages: HashSet::new(),
         contents: HashSet::new(),
         sent: HashSet::new(),
+        skipped,
     };
     let mut left = None;
     let all = queue.len();
@@ -144,12 +188,12 @@ pub fn next(db: &Connection, link: &Link, memory: &mut Memory) -> Result<Next> {
             .unwrap_or(rev)
             - 1
     });
+    if let Some(skipped) = build.skipped {
+        upto = upto.min(skipped - 1);
+    }
     if build.ops.is_empty() {
-        return Ok(match left {
-            // Tek başına bile sığmayan `add`de takılanlara yazılır; buraya düşmez.
-            Some(_) => Next::Nothing(upto.max(link.seen)),
-            None => Next::Nothing(rev),
-        });
+        // Tek başına bile sığmayan `add`de takılanlara yazılır; burada kalan yalnız atlananlardır.
+        return Ok(Next::Nothing(upto.max(link.seen)));
     }
     let most = build.memory.most;
     if build.ops.len() > most {
@@ -265,6 +309,10 @@ impl Builder<'_> {
             );
             return Ok(true);
         }
+        let heavy = each.table == Table::Pages && self.memory.heavy.contains(&each.id);
+        if heavy {
+            self.skipped = Some(self.skipped.map_or(each.rev, |rev| rev.min(each.rev)));
+        }
         match each.table {
             Table::Pages => {
                 self.page(&each.id)?;
@@ -275,7 +323,7 @@ impl Builder<'_> {
             }
             table => self.small(table, &each.id)?,
         }
-        if self.ops.len() == before {
+        if self.ops.len() == before && !heavy {
             self.memory.even.insert(key, each.rev);
         }
         Ok(true)
@@ -351,7 +399,7 @@ impl Builder<'_> {
 
     /// Sayfanın yazısı; içinde gösterilen eşzamanlı içeriklerle birlikte gider. Sığmıyorsa `false`.
     fn content(&mut self, id: &str, whole: bool) -> Result<bool> {
-        if self.contents.contains(id) {
+        if self.contents.contains(id) || self.memory.heavy.contains(id) {
             return Ok(true);
         }
         let Some(written) = Written::read(self.db, id)? else {

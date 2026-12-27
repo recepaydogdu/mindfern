@@ -2,10 +2,10 @@
 //! ne Anahtar Zinciri okunur. Notlara ve hesaba [`Home`] üzerinden ulaşır; sınamada yerine başkası geçer.
 
 use super::files::{self, Carrier, Facts};
-use super::pass::{wait_for, Brake, End, News, Pass, Place};
+use super::pass::{days_to_fill, wait_for, weigh, Brake, End, Mood, News, Pass, Place};
 use super::tables::{self, Link};
 use super::wire::{Fault, Wire as _};
-use crate::store::{ErrorKind, Result, Store, StoreError};
+use crate::store::{now, ErrorKind, Result, Store, StoreError};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
@@ -86,8 +86,11 @@ pub struct Status {
     pub why: String,
     /// Şu an sunucuyla konuşuyor.
     pub working: bool,
-    /// Son tur neden olmadı: `offline`, `busy`, `signedOut`, `locked`, `oldApp`, `tomorrow`, `other`.
+    /// Son tur neden olmadı: `offline`, `busy`, `signedOut`, `locked`, `oldApp`, `tomorrow`, `other`,
+    /// `dayLimit`, `dayFull`, `filesLimit`, `notesFull`, `spaces`.
     pub fault: Option<&'static str>,
+    /// Günlük hak dolduysa ne zaman yenilenir?
+    pub until: Option<i64>,
     /// Freni tutan silmenin sayısı.
     pub count: usize,
     pub done: i64,
@@ -99,6 +102,41 @@ pub struct Status {
     pub files: Facts,
 }
 
+/// Günlük hak ya da not yeri doldu; ne zaman yeniden denenir? Duvar saatiyle tutulur: Mac uyurken `Instant` ilerlemez.
+#[derive(Clone)]
+struct Held {
+    fault: Fault,
+    /// Web'den gelenler de alınamıyor.
+    all: bool,
+    from: i64,
+    until: i64,
+    /// Ekranda söylenen an.
+    renews: Option<i64>,
+    /// Hak hesabındır; başka hesapla girilince geçersizdir.
+    owner: String,
+}
+impl Held {
+    fn new(fault: Fault, all: bool, owner: &str) -> Self {
+        let from = now();
+        let wait = wait_for(&fault, 0).as_millis() as i64;
+        let renews = match &fault {
+            Fault::Limit { wait, .. } => Some(from + wait.as_millis() as i64),
+            _ => None,
+        };
+        Self {
+            renews,
+            fault,
+            all,
+            from,
+            until: from + wait,
+            owner: owner.into(),
+        }
+    }
+    fn lasts(&self) -> bool {
+        // Saat geri alındıysa beklenmez, yeniden sorulur.
+        (self.from..self.until).contains(&now())
+    }
+}
 struct Line {
     status: Status,
     /// Web'e bakılacak an.
@@ -110,6 +148,12 @@ struct Line {
     rev: i64,
     looked: Option<Instant>,
     failures: u32,
+    /// Günlük hak ya da not yeri dolu.
+    held: Option<Held>,
+    /// Not yeri dolmuştu; açılana kadar az az denenir.
+    careful: bool,
+    /// Bugünkü dosya yükleme hakkı dolu.
+    files_held: Option<Held>,
     brake: Brake,
     /// Dosyalara en son hangi yerel numarada ve ne zaman bakıldı? Her turda bütün yazılar yeniden taranmasın.
     filed: Option<(i64, Instant)>,
@@ -168,6 +212,10 @@ pub struct Preview {
     pub bytes: i64,
     /// Hesapta kalan dosya yeri.
     pub left: i64,
+    /// Yazılar web'deki yere sığmayabilir.
+    pub tight: bool,
+    /// İlk yükleme yaklaşık kaç gün sürer?
+    pub days: i64,
     /// Web'deki eski kopya duruyor; yeni alan açılmaz, ondan sürer.
     pub again: bool,
 }
@@ -176,11 +224,8 @@ pub struct Preview {
 pub type Said<T> = std::result::Result<T, &'static str>;
 fn name_of(fault: &Fault) -> &'static str {
     match fault {
-        Fault::Offline => "offline",
-        Fault::Busy(_) => "busy",
-        Fault::SignedOut => "signedOut",
-        Fault::OldApp => "oldApp",
         Fault::Missing | Fault::Invalid(_) => "other",
+        fault => fault.name(),
     }
 }
 fn problem(error: StoreError) -> &'static str {
@@ -255,6 +300,7 @@ fn read_status(store: &Store, id: &str, link: &Link) -> Result<Status> {
         why: link.why.clone(),
         working: false,
         fault: None,
+        until: None,
         count: 0,
         done: count(
             "SELECT count(*) FROM cloud_base b JOIN pages p ON p.id = b.id WHERE b.kind = 'pages'",
@@ -352,6 +398,7 @@ impl<H: Home> Engine<H> {
             now.wire = None;
             if let Some(line) = now.lines.get_mut(id) {
                 (line.hold, line.failures, line.eager) = (None, 0, true);
+                (line.held, line.files_held) = (None, None);
                 line.due = Instant::now();
             }
         });
@@ -465,6 +512,7 @@ impl<H: Home> Engine<H> {
                     line.stopped = status.state == "paused";
                     line.status = Status {
                         fault: line.status.fault,
+                        until: line.status.until,
                         count: line.status.count,
                         ..status
                     };
@@ -480,6 +528,9 @@ impl<H: Home> Engine<H> {
                     rev: 0,
                     looked: None,
                     failures: 0,
+                    held: None,
+                    careful: false,
+                    files_held: None,
                     brake: Brake::Ask,
                     filed: None,
                     listed: None,
@@ -583,7 +634,7 @@ impl<H: Home> Engine<H> {
                 return;
             }
         };
-        let (brake, eager, filed, listed) = {
+        let (brake, eager, filed, listed, mood, sends) = {
             let mut now = self.hold();
             now.running = Some((id.into(), stop.clone()));
             let Some(line) = now.lines.get_mut(id) else {
@@ -593,7 +644,26 @@ impl<H: Home> Engine<H> {
             line.status.working = true;
             let filed = line.filed.filter(|(_, at)| at.elapsed() < HOUR);
             let listed = line.listed.is_none_or(|at| at.elapsed() > SHUT);
-            (line.brake, std::mem::take(&mut line.eager), filed, listed)
+            let over = |held: &mut Held| !held.lasts() || held.owner != owner;
+            line.held.take_if(over);
+            // Hak yenilenince dosyalara yeniden bakılır.
+            let renewed = line.files_held.take_if(over).is_some();
+            let mood = match &line.held {
+                Some(held) if held.fault == Fault::NoRoom => Mood::Erasing,
+                Some(held) if !held.all => Mood::Quiet(held.fault.clone()),
+                _ if line.careful => Mood::Careful,
+                _ => Mood::Free,
+            };
+            let sends = line.files_held.is_none();
+            let filed = filed.filter(|_| !renewed);
+            (
+                line.brake,
+                std::mem::take(&mut line.eager),
+                filed,
+                listed,
+                mood,
+                sends,
+            )
         };
         self.say();
         let space = self.home.spaces().into_iter().find(|space| space.id == id);
@@ -615,6 +685,7 @@ impl<H: Home> Engine<H> {
             name: if name.is_empty() { &first } else { &name },
             icon: &icon,
             brake,
+            mood,
             stop: &stop,
         };
         let mut news = News::default();
@@ -628,7 +699,9 @@ impl<H: Home> Engine<H> {
             self.home.news(id, &news);
         }
         let mut fault = None;
-        if matches!(end, Ok(End::Done)) {
+        // Yazısı gidememişken yalnız indirilir: web'de hiçbir sayfada geçmeyen dosya orada temizlenir.
+        let sends = sends && matches!(end, Ok(End::Done));
+        if matches!(end, Ok(End::Done | End::Held(_))) {
             let web =
                 spot.with(|store| Ok(tables::link(store)?.map(|link| (link.space, link.seen))));
             // `seen` ilerlemediyse yazılarda geçen dosyalar da değişmemiştir.
@@ -636,13 +709,13 @@ impl<H: Home> Engine<H> {
                 eager || !news.is_empty() || filed.is_none_or(|(at, _)| at != *seen)
             });
             if let Some((web, seen)) = web {
-                match files::run(&spot, &*wire, &web, eager, &stop) {
+                match files::run(&spot, &*wire, &web, eager, sends, &stop) {
                     Ok(moved) => {
                         if !moved.taken.is_empty() {
                             self.home.arrived(id, &moved.taken);
                         }
                         fault = moved.fault;
-                        if fault.is_none() && !stop.load(SeqCst) {
+                        if fault.is_none() && matches!(end, Ok(End::Done)) && !stop.load(SeqCst) {
                             self.after(id, |line| line.filed = Some((seen, Instant::now())));
                         }
                     }
@@ -657,7 +730,7 @@ impl<H: Home> Engine<H> {
         });
         let signed_out = matches!(&end, Ok(End::Failed(Fault::SignedOut)))
             || matches!(fault, Some(Fault::SignedOut));
-        self.settle(id, end, fault, status.ok().flatten());
+        self.settle(id, &owner, end, fault, status.ok().flatten());
         self.hold().running = None;
         if signed_out {
             self.home.signed_out();
@@ -688,7 +761,14 @@ impl<H: Home> Engine<H> {
     }
 
     /// Turun sonucuna göre bir sonrakinin zamanı.
-    fn settle(&self, id: &str, end: Result<End>, fault: Option<Fault>, status: Option<Status>) {
+    fn settle(
+        &self,
+        id: &str,
+        owner: &str,
+        end: Result<End>,
+        fault: Option<Fault>,
+        status: Option<Status>,
+    ) {
         let open = self.home.is_open(id);
         let front = self.hold().front;
         let every = match (open, front) {
@@ -706,6 +786,11 @@ impl<H: Home> Engine<H> {
             line.status.fault = None;
             (line.hold, line.changed, line.due) = (None, None, at + every);
             let end = match (end, fault) {
+                // Yalnız dosya yükleme hakkı dolu; yazılar beklemez.
+                (Ok(End::Done), Some(fault @ Fault::Limit { .. })) => {
+                    line.files_held = Some(Held::new(fault, false, owner));
+                    Ok(End::Done)
+                }
                 // Yazılar eşit; yalnız dosyalar yarıda kaldı.
                 (Ok(End::Done), Some(fault)) => {
                     line.brake = Brake::Ask;
@@ -716,9 +801,27 @@ impl<H: Home> Engine<H> {
             match end {
                 Ok(End::Done) => {
                     (line.failures, line.brake, line.status.count) = (0, Brake::Ask, 0);
+                    (line.held, line.careful) = (None, false);
+                    if let Some(held) = &line.files_held {
+                        if line.status.files.waiting > 0 {
+                            (line.status.fault, line.status.until) =
+                                (Some("filesLimit"), held.renews);
+                        }
+                    }
+                }
+                Ok(End::Held(fault)) => {
+                    line.failures = 0;
+                    line.careful |= fault == Fault::NoRoom;
+                    line.status.fault = Some(name_of(&fault));
+                    // Yalnız dinleyen tur, beklemeyi baştan başlatmaz.
+                    line.status.until = line
+                        .held
+                        .get_or_insert_with(|| Held::new(fault, false, owner))
+                        .renews;
                 }
                 Ok(End::More) => {
                     line.failures = 0;
+                    line.held = None;
                     line.due = at;
                 }
                 Ok(End::Tomorrow) => {
@@ -738,6 +841,13 @@ impl<H: Home> Engine<H> {
                     line.brake = Brake::Ask;
                     line.status.state = "paused".into();
                     line.status.why = if theirs { "brake-in" } else { "brake-out" }.into();
+                }
+                // Hiçbir şey sorulamıyor. Mindfern'in öne gelmesi hakkı yenilemez; o yüzden `hold`a yazılmaz.
+                Ok(End::Failed(fault @ (Fault::Limit { .. } | Fault::NoSpaces))) => {
+                    line.status.fault = Some(name_of(&fault));
+                    let held = Held::new(fault, true, owner);
+                    line.status.until = held.renews;
+                    line.held = Some(held);
                 }
                 Ok(End::Failed(fault)) => {
                     line.status.fault = Some(name_of(&fault));
@@ -826,6 +936,8 @@ impl<H: Home> Engine<H> {
             _ => false,
         };
         let (files, bytes) = files::weigh(&store).map_err(problem)?;
+        let texts = weigh(&store).map_err(problem)?;
+        let days = days_to_fill(&store).map_err(problem)?;
         let pages = store
             .connection()
             .query_row("SELECT count(*) FROM pages", [], |r| r.get(0))
@@ -835,6 +947,8 @@ impl<H: Home> Engine<H> {
             files,
             bytes,
             left: room["left"].as_i64().unwrap_or(0),
+            tight: room["notes"].as_i64().is_some_and(|room| texts > room),
+            days,
             again,
         })
     }
@@ -998,8 +1112,14 @@ fn is_due(line: &Line, at: Instant) -> bool {
     if line.stopped || line.hold.is_some_and(|hold| hold > at) {
         return false;
     }
-    let quiet = line.changed.is_some_and(|(first, last)| {
-        at.duration_since(last) >= PAUSE || at.duration_since(first) >= LATEST
-    });
+    // Beklerken burada yazılan yeni bir denemeye yol açmaz; silinen açar, not yeri açılmış olabilir.
+    let held = line.held.as_ref().filter(|held| held.lasts());
+    if held.is_some_and(|held| held.all) && !line.eager {
+        return false;
+    }
+    let quiet = held.is_none_or(|held| held.fault == Fault::NoRoom)
+        && line.changed.is_some_and(|(first, last)| {
+            at.duration_since(last) >= PAUSE || at.duration_since(first) >= LATEST
+        });
     quiet || line.due <= at || line.eager
 }

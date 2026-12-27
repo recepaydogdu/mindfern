@@ -619,8 +619,9 @@ describe.skipIf(!ready)("Mac ve web", () => {
     await one.open();
     await two.open();
     expect((await one.pass()).end).toBe("failed:offline");
-    // Bu kadar sayfa bir günlük yazma hakkına sığmaz: sunucu bekletir, ertesi gün kaldığı yerden biter.
-    expect((await one.sync()).end).toBe("failed:busy");
+    // Bu kadar sayfa bir günlük paya sığmaz; ertesi gün kaldığı yerden biter.
+    expect((await one.sync()).end).toMatch(/^(tomorrow|held:dayLimit)$/);
+    await one.run("UPDATE cloud SET day = day - 1");
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 24 * 60 * 60 * 1000 });
     expect((await one.sync()).end).toBe("done");
     const parcels = road.bodies.filter(({ work }) => work === "apply");
@@ -687,7 +688,7 @@ describe.skipIf(!ready)("Mac ve web", () => {
     const space = newSpace();
     await mac.apply(put("a", { title: "A" }), write("a", ["ilk"]));
     await mac.bind(space);
-    await mac.run("UPDATE cloud SET rows = 30000, day = unixepoch() / 86400");
+    await mac.run("UPDATE cloud SET rows = 15000, day = unixepoch() / 86400");
     expect((await mac.sync()).end).toBe("tomorrow");
     expect(all.road.bodies.filter(({ work }) => work === "apply")).toEqual([]);
     await mac.run("UPDATE cloud SET day = day - 1");

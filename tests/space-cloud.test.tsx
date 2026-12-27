@@ -11,7 +11,7 @@ import type { Space } from "../src/store/types";
 
 /* Alan ayarlarındaki "Web'de de görünsün". */
 const SPACE = { id: "s", name: "Ev" } as Space;
-const ON: LinkStatus = { id: "s", state: "on", why: "", working: false, fault: null, count: 0, done: 4, all: 4, waiting: false, last: 0, stuck: [], files: { waiting: 0, full: [] } };
+const ON: LinkStatus = { id: "s", state: "on", why: "", working: false, fault: null, until: null, count: 0, done: 4, all: 4, waiting: false, last: 0, stuck: [], files: { waiting: 0, full: [] } };
 const t = (key: never, values?: never) => translate("tr", key, values);
 
 let links: { [K in keyof Links]: ReturnType<typeof vi.fn> };
@@ -26,7 +26,7 @@ const dialog = () => document.querySelector("dialog");
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
-  links = { watch: vi.fn(), preview: vi.fn(async () => ({ pages: 128, files: 3, bytes: 5e6, left: 40e6, again: false })), bind: vi.fn(async () => {}), unbind: vi.fn(async () => null), answer: vi.fn(async () => {}), retry: vi.fn(async () => {}) };
+  links = { watch: vi.fn(), preview: vi.fn(async () => ({ pages: 128, files: 3, bytes: 5e6, left: 40e6, tight: false, days: 1, again: false })), bind: vi.fn(async () => {}), unbind: vi.fn(async () => null), answer: vi.fn(async () => {}), retry: vi.fn(async () => {}) };
   onAccount = vi.fn<() => void>();
   root = createRoot(document.body.appendChild((box = document.createElement("div"))));
 });
@@ -50,6 +50,41 @@ describe("bağlama", () => {
     await toggle();
     await press("Web'e gönder");
     expect(links.bind).toHaveBeenCalledExactlyOnceWith("s", "Ev");
+  });
+
+  it("yükleme günler sürecekse ve yazılar sığmayabilecekse soru bunu önceden söyler", async () => {
+    await show();
+    await toggle();
+    expect(dialog()!.textContent).not.toMatch(/gün sürer|50 MB/);
+    await press("Vazgeç");
+    const facts = { pages: 9000, files: 0, bytes: 0, left: 40e6, tight: true, days: 4, again: false };
+    links.preview.mockResolvedValueOnce(facts);
+    await toggle();
+    expect(dialog()!.textContent).toMatch(/yaklaşık 4 gün sürer.*50 MB/);
+    await press("Vazgeç");
+    // Web'deki kopyadan sürülecekse çoğu zaten oradadır.
+    links.preview.mockResolvedValueOnce({ ...facts, again: true });
+    await toggle();
+    expect(dialog()!.textContent).not.toMatch(/gün sürer|50 MB/);
+  });
+
+  it("sınıra gelince neden ve ne zaman süreceği yazar; kendiliğinden süreceği için alarm verilmez", async () => {
+    const until = new Date(2030, 0, 2, 3, 0).getTime();
+    for (const [fault, words] of [["dayLimit", "Bugünkü web hakkın doldu"], ["dayFull", "ortak hakkı doldu"], ["filesLimit", "Yazılar güncel"]] as const) {
+      const status: LinkStatus = { ...ON, fault, until, waiting: true };
+      await show(status);
+      const line = box.querySelector("[role=status]")!.textContent!;
+      expect(line).toContain(words);
+      expect(line).toContain("kendiliğinden gider");
+      expect(line).toContain("03:00");
+      expect(needsYou(status)).toBeUndefined();
+      // Beklemekten başka yapılacak yoktur.
+      expect(box.querySelector(".space-web-actions")!.textContent).toBe("");
+    }
+    await show({ ...ON, fault: "notesFull", waiting: true });
+    expect(box.querySelector("[role=status]")!.textContent).toMatch(/50 MB.*bu Mac'te duruyor.*yer açılır/);
+    await press("Yeniden dene");
+    expect(links.retry).toHaveBeenCalledWith("s");
   });
 
   it("balon ne olduğunu söyler; Esc yalnız onu kapatır", async () => {

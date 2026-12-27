@@ -273,7 +273,9 @@ export interface LinkStatus {
   state: "filling" | "taking" | "on" | "paused";
   why: "" | "gone" | "other" | "behind" | "brake-in" | "brake-out" | "restored" | "owner";
   working: boolean;
-  fault: "offline" | "busy" | "signedOut" | "locked" | "oldApp" | "tomorrow" | "other" | null;
+  fault: "offline" | "busy" | "signedOut" | "locked" | "oldApp" | "tomorrow" | "dayLimit" | "dayFull" | "filesLimit" | "notesFull" | "spaces" | "other" | null;
+  /** Günlük hak dolduysa yenileneceği an. */
+  until: number | null;
   /** Silinip silinmeyeceği sorulan sayfa sayısı; bilinmiyorsa 0. */
   count: number;
   done: number;
@@ -290,11 +292,15 @@ export interface Preview {
   files: number;
   bytes: number;
   left: number;
+  /** Yazılar web'deki yere sığmayabilir. */
+  tight: boolean;
+  /** İlk yüklemenin yaklaşık süresi, gün. */
+  days: number;
   /** Web'deki eski kopya duruyor; yeni alan açılmaz, ondan sürer. */
   again: boolean;
 }
 /** Rust'un söylediği nedenler. */
-export type LinkProblem = "offline" | "busy" | "signedOut" | "locked" | "oldApp" | "full" | "backup" | "owner" | "last" | "unseen" | "other";
+export type LinkProblem = "offline" | "busy" | "dayLimit" | "dayFull" | "spaces" | "signedOut" | "locked" | "oldApp" | "full" | "backup" | "owner" | "last" | "unseen" | "other";
 
 /** Alanları web'e bağlama; yalnız Mac uygulamasında vardır. */
 export interface Links {

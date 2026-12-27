@@ -18,8 +18,13 @@ pub use super::take::{Brake, News};
 
 /// Bir istekte istenen en çok içerik (`server/src/store.ts`).
 const PAGES_AT_ONCE: usize = 50;
-/// İlk yüklemenin günde yazabileceği satır. Sunucunun günlük hakkı bütün hesaplarındır.
-const ROWS_A_DAY: i64 = 30_000;
+/// İlk yüklemenin günde yazabileceği satır. Sunucu hesaba günde 20.000 verir (`server/src/limits.ts`); kalanı
+/// o gün web'de ve burada yazılacaklar içindir.
+const ROWS_A_DAY: i64 = 15_000;
+/// Bir kaydın yaklaşık yazdığı satır.
+const ROWS_PER_STEP: i64 = 5;
+/// Not yeri doluysa bu arayla yeniden denenir.
+const NO_ROOM: Duration = Duration::from_secs(30 * 60);
 const DAY: i64 = 24 * 60 * 60 * 1000;
 /// Bir turdaki en çok istek; yazmaya hiç ara verilmezse tur yine de biter.
 const LONGEST: usize = 5000;
@@ -55,6 +60,8 @@ pub enum End {
     Stopped(String),
     /// Silinecek sayfa çok; kişiye sorulur. `true`: web'de silinmişler.
     Asking(usize, bool),
+    /// Web'den gelenler alındı ama buradakiler şimdi gidemiyor: günlük hak ya da not yeri dolu.
+    Held(Fault),
     /// Şimdi olmadı; [`wait_for`] kadar beklenip yeniden denenir.
     Failed(Fault),
 }
@@ -63,6 +70,19 @@ pub enum End {
 pub struct Outcome {
     pub end: End,
     pub news: News,
+}
+
+/// Tur ne gönderebilir?
+#[derive(Debug, Default, Clone, PartialEq)]
+pub enum Mood {
+    #[default]
+    Free,
+    /// Not yeri dolmuştu; açılmış mı diye az az denenir.
+    Careful,
+    /// Not yeri dolu: yalnız silinenler gider, onlar yer açar.
+    Erasing,
+    /// Günlük hak dolu: yalnız web'den gelenler alınır.
+    Quiet(Fault),
 }
 
 pub struct Pass<'a, P: Place, W: Wire> {
@@ -76,12 +96,15 @@ pub struct Pass<'a, P: Place, W: Wire> {
     pub name: &'a str,
     pub icon: &'a Value,
     pub brake: Brake,
+    pub mood: Mood,
     pub stop: &'a AtomicBool,
 }
 
 /// Turun içinde ne yapılacağı.
 enum Step {
     Go,
+    /// Şimdi gönderilemiyor; web'den gelenler yine alınır.
+    Held(Fault),
     End(End),
 }
 struct Parcel {
@@ -89,6 +112,8 @@ struct Parcel {
     tab: String,
     ops: Vec<Value>,
     upto: i64,
+    /// Önceki bir denemeden kaldı; sunucuya ulaşıp ulaşmadığı bilinmiyor.
+    old: bool,
 }
 
 fn broken(message: &str) -> StoreError {
@@ -105,6 +130,18 @@ fn random(store: &Store) -> Result<String> {
 
 /// Art arda `failures` kez olmadıysa sonraki denemeye kadar geçecek süre. Sunucunun istediği daha uzunsa o geçerlidir.
 pub fn wait_for(fault: &Fault, failures: u32) -> Duration {
+    match fault {
+        // Hak herkese aynı anda yenilenir; bütün Mac'ler o anda birden yüklenmesin.
+        Fault::Limit { wait, .. } => {
+            let spread = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |now| u64::from(now.subsec_nanos()));
+            let most = (wait.as_secs() / 10).min(5 * 60);
+            return *wait + Duration::from_secs(1 + spread % (most + 1));
+        }
+        Fault::NoRoom | Fault::NoSpaces => return NO_ROOM,
+        _ => {}
+    }
     let most = Duration::from_secs(match fault {
         Fault::Busy(_) => 30 * 60,
         _ => 2 * 60,
@@ -130,6 +167,18 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
     /// `run` gibi; yarıda hata çıksa da o ana kadar yazılanlar `news`te kalır.
     pub fn go(&self, news: &mut News) -> Result<End> {
         let mut memory = Memory::new(self.brake == Brake::Erase);
+        memory.tight = matches!(self.mood, Mood::Careful | Mood::Erasing);
+        memory.erasing = self.mood == Mood::Erasing;
+        if memory.tight {
+            memory.most = 1;
+        }
+        // Buradakiler neden gidemiyor? Doluysa tur yalnız dinler.
+        let mut held = match &self.mood {
+            Mood::Quiet(fault) => Some(fault.clone()),
+            Mood::Erasing => Some(Fault::NoRoom),
+            _ => None,
+        };
+        let mut mute = matches!(self.mood, Mood::Quiet(_));
         let mut misses: HashMap<String, u32> = HashMap::new();
         // Bu turda sunucudan bir kez haber alındı mı, ilk yükleme denetlendi mi?
         let (mut heard, mut checks) = (false, 0);
@@ -154,34 +203,53 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
             }
             if link.born.is_empty() {
                 match self.meet(&link)? {
-                    Step::Go => continue,
+                    Step::Go | Step::Held(_) => continue,
                     Step::End(end) => return Ok(end),
                 }
             }
             if round == 0 {
                 self.mend(&link, news)?;
             }
-            if link.state != "taking" {
+            if let (true, 0, Mood::Quiet(fault)) = (mute, round, &self.mood) {
+                if self.is_sending()? {
+                    return Ok(End::Failed(fault.clone()));
+                }
+            }
+            if link.state != "taking" && !mute {
                 if link.state == "filling" && link.day == now() / DAY && link.rows >= ROWS_A_DAY {
                     return Ok(End::Tomorrow);
                 }
                 match self.parcel(&link, &mut memory, news)? {
                     Prepared::Brake(count) => return self.pause_for(count, false),
                     Prepared::Parcel(parcel) => {
+                        // Silmek bile sığmıyorsa denenecek başka bir şey yoktur.
+                        let is_erase =
+                            matches!(&parcel.ops[..], [op] if op["op"] == json!("erase"));
                         match self.send(&link, parcel, &mut memory, &mut misses, news)? {
                             Step::Go => {
                                 heard = true;
+                                // Silinenler yer açmış olabilir; kalanlar yeni turda denenir.
+                                if memory.erasing {
+                                    return Ok(End::More);
+                                }
+                                continue;
+                            }
+                            Step::Held(fault) => {
+                                mute = fault != Fault::NoRoom || is_erase;
+                                held = Some(fault);
                                 continue;
                             }
                             Step::End(end) => return Ok(end),
                         }
                     }
+                    // Büyük bir kayıt sığmamıştı ama küçük küçük hepsi gitti.
+                    Prepared::Nothing if memory.heavy.is_empty() && !memory.erasing => held = None,
                     Prepared::Nothing => {}
                 }
             }
             if !heard {
                 match self.hear(&link, news)? {
-                    Step::Go => {
+                    Step::Go | Step::Held(_) => {
                         heard = true;
                         memory.doubt();
                         continue;
@@ -191,9 +259,12 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
             }
             if let Some(ids) = self.wanted()? {
                 match self.fetch(&link, &ids, news)? {
-                    Step::Go => continue,
+                    Step::Go | Step::Held(_) => continue,
                     Step::End(end) => return Ok(end),
                 }
+            }
+            if let Some(fault) = held {
+                return Ok(End::Held(fault));
             }
             if link.state == "filling" {
                 checks += 1;
@@ -345,6 +416,7 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
                     upto,
                     tab: body["tab"].as_str().unwrap_or_default().into(),
                     ops: ops.unwrap_or_default(),
+                    old: true,
                 }));
             }
             let unseen: bool = store.connection().query_row(
@@ -378,6 +450,7 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
                         upto,
                         tab: self.tab.into(),
                         ops,
+                        old: false,
                     })
                 }
             };
@@ -406,6 +479,13 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
                 })?;
                 return Ok(Step::Go);
             }
+            // Bu yanıtta kayda hiç bakılmamıştır. İlk kez gidiyorsa bırakılır: hak yenilenince yenisi hazırlanır, o
+            // zamana kadar web dinlenir. Önceki denemesi yolda kaybolduysa sunucuda yazılmış olabilir; ne olduğu
+            // öğrenilmeden gelenler alınırsa sıra karışır ve silinen sayfa gitmiş sanılır. O yüzden hepsi bekler.
+            Err(fault @ Fault::Limit { .. }) if !parcel.old => {
+                self.drop_parcel(link)?;
+                return Ok(Step::Held(fault));
+            }
             Err(fault) => return self.failed(link, fault),
         };
         let result = &said["results"][0];
@@ -414,6 +494,12 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
         }
         let problem = &result["problem"];
         let kind = problem["kind"].as_str().unwrap_or_default();
+        if kind == "notesFull" {
+            // Sunucu kaydın hiçbir işlemini yazmadı: bırakılır, daha küçüğü hazırlanır. Yazılanlar burada durur.
+            memory.no_room(&parcel.ops);
+            self.drop_parcel(link)?;
+            return Ok(Step::Held(Fault::NoRoom));
+        }
         if !problem.is_null() && kind != "invalid" && kind != "missing" {
             return Ok(Step::End(End::Failed(Fault::Busy(None))));
         }
@@ -453,7 +539,7 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
                 Ok(())
             })?;
             if problem.is_null() {
-                memory.most = (memory.most * 2).min(diff::MOST);
+                memory.grow();
                 return Ok(asking);
             }
             // Sunucuda bu arada başka bir şey değiştiyse kayıt yeni hâle göre baştan hazırlanır.
@@ -487,6 +573,25 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
             Some(count) => self.pause_for(count, true).map(Step::End),
             None => Ok(Step::Go),
         }
+    }
+
+    fn is_sending(&self) -> Result<bool> {
+        self.place.with(|store| {
+            Ok(store.connection().query_row(
+                "SELECT EXISTS (SELECT 1 FROM cloud_sending)",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+    }
+    fn drop_parcel(&self, link: &Link) -> Result<()> {
+        self.after(link, |store| {
+            store
+                .connection()
+                .execute("DELETE FROM cloud_sending", [])?;
+            Ok(())
+        })
+        .map(|_| ())
     }
 
     /// Kayıt kurala uymuyor. Sorun tek bir işlemdedir: kayıt yarılanarak aranır, bulununca yalnız o kenara konur.
@@ -611,7 +716,7 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
             Err(fault) => {
                 return Ok(match self.failed(link, fault)? {
                     Step::End(end) => Checked::End(end),
-                    Step::Go => Checked::Behind,
+                    Step::Go | Step::Held(_) => Checked::Behind,
                 })
             }
         };
@@ -674,6 +779,25 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
     }
 }
 
+/// İlk yükleme yaklaşık kaç gün sürer? Bağlanmadan önce söylenir.
+pub fn days_to_fill(store: &Store) -> Result<i64> {
+    let steps: i64 = store.connection().query_row(
+        "SELECT (SELECT count(*) FROM pages) + (SELECT count(*) FROM contents) + (SELECT count(*) FROM links)
+              + (SELECT count(*) FROM tasks) + (SELECT count(*) FROM comments)",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok((steps * ROWS_PER_STEP + ROWS_A_DAY - 1) / ROWS_A_DAY)
+}
+/// Yazıların web'de yaklaşık kaplayacağı yer: kendisi, düz metni ve aramadaki kopyası.
+pub fn weigh(store: &Store) -> Result<i64> {
+    Ok(store.connection().query_row(
+        "SELECT coalesce(sum(length(CAST(content AS BLOB)) + 2 * length(CAST(text AS BLOB))), 0) FROM contents",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
 enum Prepared {
     Nothing,
     Brake(usize),
@@ -699,17 +823,8 @@ impl End {
             End::Asking(count, theirs) => {
                 format!("asking:{}:{count}", if *theirs { "in" } else { "out" })
             }
-            End::Failed(fault) => format!(
-                "failed:{}",
-                match fault {
-                    Fault::Offline => "offline",
-                    Fault::Busy(_) => "busy",
-                    Fault::SignedOut => "signedOut",
-                    Fault::OldApp => "oldApp",
-                    Fault::Missing => "missing",
-                    Fault::Invalid(_) => "invalid",
-                }
-            ),
+            End::Held(fault) => format!("held:{}", fault.name()),
+            End::Failed(fault) => format!("failed:{}", fault.name()),
         }
     }
 }

@@ -2513,6 +2513,16 @@
   "link.restored": "Syncing stopped because this workspace was deleted and restored. Your notes are still on this Mac.",
   "link.resume": "Resume",
   "link.ask.again": "Your copy on the web is still there, and syncing continues with it. Changes on both sides are combined; no new workspace is made.",
+  "link.ask.days": "There's a daily limit on the web. Uploading this workspace will take about {count} days. It continues on its own, and you can keep writing.",
+  "link.ask.tight": "Each account has 50 MB for writing on the web, so some of yours may not fit. What doesn't fit isn't deleted; it stays on this Mac.",
+  "link.fault.dayLimit": "You've reached today's limit on the web. What you write stays on this Mac and will be sent on its own when the limit resets: {time}.",
+  "link.fault.dayFull": "Mindfern on the web has reached the daily limit everyone shares. What you write stays on this Mac and will be sent on its own when the limit resets: {time}.",
+  "link.fault.filesLimit": "Your writing is up to date. You've reached today's limit for uploading files; the rest will be sent on their own when it resets: {time}.",
+  "link.fault.notesFull": "Your space for writing on the web is full (50 MB). What didn't fit wasn't deleted; it's on this Mac. Delete pages you don't need, from the trash too, and the rest will be sent on its own.",
+  "link.fault.spaces": "Your account can have up to 20 workspaces on the web, so a new one couldn't be added. Your notes are still on this Mac. Delete a workspace you don't need on the web and this will continue on its own.",
+  "link.problem.dayLimit": "You've reached today's limit on the web. Nothing was sent. Try again tomorrow.",
+  "link.problem.dayFull": "Mindfern on the web has reached the daily limit everyone shares. Nothing was sent. Try again tomorrow.",
+  "link.problem.spaces": "Your account can have up to 20 workspaces on the web. Delete one you don't need and try again.",
   "link.fault.locked": "Syncing stopped because your Mac's keychain couldn't be opened. What you write waits on this Mac.",
   "link.problem.locked": "Your Mac's keychain couldn't be opened. Nothing was sent. Try again."
 }

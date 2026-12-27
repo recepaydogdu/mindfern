@@ -2,6 +2,7 @@ import { Question } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { formatSize } from "../editor/media";
 import { type Language, type MessageKey, type Translate, useTranslate } from "../i18n";
+import { untilText } from "../shell/until";
 import type { LinkProblem, Links, LinkStatus, Preview } from "../store/cloud";
 import type { Space } from "../store/types";
 import { Switch } from "../ui/Controls";
@@ -13,7 +14,7 @@ import { spaceName } from "./spaces";
 const NAMED = 3;
 /** Söylenen sınır (`files.limit`) yuvarlaktır; kalan yer ondan çok görünmesin. */
 const ROOM = 40_000_000;
-const PROBLEMS: readonly LinkProblem[] = ["offline", "busy", "signedOut", "locked", "oldApp", "full", "backup", "owner", "last", "unseen"];
+const PROBLEMS: readonly LinkProblem[] = ["offline", "busy", "dayLimit", "dayFull", "spaces", "signedOut", "locked", "oldApp", "full", "backup", "owner", "last", "unseen"];
 const problemOf = (error: unknown): LinkProblem => PROBLEMS.find((each) => each === error) ?? "other";
 
 /** Bağlı alanların durumu; bağlama yoksa boştur. */
@@ -26,9 +27,12 @@ export function useLinks(links: Links | undefined): LinkStatus[] {
 /** Kişi bir şey yapmadan sürmeyecek durumlar; ayarlar kapalıyken de söylenir. */
 export const needsYou = ({ state, fault, why }: LinkStatus) => state === "paused" && why !== "owner" ? why : fault === "signedOut" || fault === "locked" || fault === "oldApp" ? fault : undefined;
 
+/** Hak her gün UTC gece yarısı yenilenir. */
+const nextDay = () => new Date().setUTCHours(24, 0, 0, 0);
+
 /** Durum satırı. Adı ve sayısı olan tek cümledir. */
 export function lineOf(status: LinkStatus, t: Translate, language: Language): string {
-  const { state, why, fault, count, done, all, waiting, last, files } = status;
+  const { state, why, fault, until, count, done, all, waiting, last, files } = status;
   const number = (value: number) => value.toLocaleString(language);
   const pages = { done: number(done), all: number(all) };
   if (state === "paused") {
@@ -36,6 +40,7 @@ export function lineOf(status: LinkStatus, t: Translate, language: Language): st
     return t(why === "gone" ? "link.gone" : why === "owner" ? "link.owner" : why === "restored" ? "link.restored" : "link.other");
   }
   if (fault === "tomorrow") return t("link.tomorrow", pages);
+  if (fault === "dayLimit" || fault === "dayFull" || fault === "filesLimit") return t(`link.fault.${fault}`, { time: untilText(until ?? nextDay(), language) });
   if (fault) return t(`link.fault.${fault}`);
   if (state === "filling" || state === "taking") return t("link.filling", pages);
   if (waiting) return t("link.sending");
@@ -164,7 +169,7 @@ export function SpaceCloud({ space, links, status, language, onAccount }: Props)
               {t("link.account")}
             </button>
           )}
-          {(status.fault === "locked" || status.fault === "offline" || status.fault === "busy" || status.fault === "other") && (
+          {(status.fault === "locked" || status.fault === "offline" || status.fault === "busy" || status.fault === "notesFull" || status.fault === "spaces" || status.fault === "other") && (
             <button type="button" className="button" onClick={() => void links.retry(space.id)}>
               {t("save.retry")}
             </button>
@@ -205,6 +210,8 @@ export function SpaceCloud({ space, links, status, language, onAccount }: Props)
             <li>{t("link.ask.backup")}</li>
             <li>{t("link.about.privacy")}</li>
             <li>{t("link.ask.versions")}</li>
+            {!asking.again && asking.days > 1 && <li>{t("link.ask.days", { count: asking.days.toLocaleString(language) })}</li>}
+            {!asking.again && asking.tight && <li>{t("link.ask.tight")}</li>}
             {!asking.again && asking.bytes > asking.left && (
               <li>
                 {t("link.ask.room", { size: formatSize(Math.min(asking.left, ROOM), language) })} {roomNote(t)}

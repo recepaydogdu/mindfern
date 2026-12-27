@@ -18,7 +18,9 @@ import worker from "./worker/index";
  * bu bilgisayardaki `wrangler dev` kullanılır (`tests/worker/wrangler.jsonc`).
  */
 
-export const BINARY = join(import.meta.dirname, `../src-tauri/target/debug/examples/sync${process.platform === "win32" ? ".exe" : ""}`);
+/** `MINDFERN_SYNC_BINARY`: daha eski bir sürümün örneği; yeni sunucuyla da çalıştığı onunla denenir. */
+export const OLD = process.env.MINDFERN_SYNC_BINARY;
+export const BINARY = OLD ?? join(import.meta.dirname, `../src-tauri/target/debug/examples/sync${process.platform === "win32" ? ".exe" : ""}`);
 const REMOTE = process.env.MINDFERN_SERVER;
 if (REMOTE && !/^http:\/\/127\.0\.0\.1:\d+$/.test(REMOTE)) throw new Error("yalnız bu bilgisayardaki sunucu");
 
@@ -62,8 +64,8 @@ export class Road {
       const answer = await this.send(request.method!, request.url!, request.headers as Record<string, string>, body);
       if (typeof trouble === "function") await trouble();
       if (trouble === "answer") return void request.socket.destroy();
-      const { "content-type": type } = answer.headers;
-      response.writeHead(answer.status, { ...(type && { "content-type": type as string }) }).end(answer.body);
+      const { "content-type": type, "retry-after": wait } = answer.headers;
+      response.writeHead(answer.status, { ...(type && { "content-type": type as string }), ...(wait && { "retry-after": wait as string }) }).end(answer.body);
     });
     await new Promise<void>((done) => this.server.listen(0, "127.0.0.1", done));
     this.root = `http://127.0.0.1:${(this.server.address() as { port: number }).port}`;
@@ -232,7 +234,7 @@ const only = (settings: Record<string, unknown>) => Object.fromEntries(SYNCED.fi
 export type Passed = { end: string; wait: number; news: Record<"pages" | "contents" | "comments" | "settings" | "erased" | "conflicts" | "revived" | "moved", string[]> };
 
 export interface Rounds {
-  status: { state: string; why: string; working: boolean; fault: string | null; count: number; done: number; all: number; waiting: boolean; last: number; stuck: { kind: string; page: string | null; title: string }[]; files: { waiting: number; full: { name: string; size: number }[] } } | null;
+  status: { state: string; why: string; working: boolean; fault: string | null; until: number | null; count: number; done: number; all: number; waiting: boolean; last: number; stuck: { kind: string; page: string | null; title: string }[]; files: { waiting: number; full: { name: string; size: number }[] } } | null;
   wait: number | null;
   /** Anahtar Zinciri kaç kez okundu? */
   reads: number;
@@ -325,7 +327,7 @@ export class Mac {
   account = () => this.words_("account");
   /** Silinip geri getirilmiş gibi. */
   hold = () => this.words_("hold");
-  preview = () => this.ask<{ pages: number; files: number; bytes: number; left: number; again: boolean }>("preview");
+  preview = () => this.ask<{ pages: number; files: number; bytes: number; left: number; tight: boolean; days: number; again: boolean }>("preview");
   file = (path: string, name: string) => this.ask<string>("file", { path, name });
 
   /** Eşit olana kadar döner. */

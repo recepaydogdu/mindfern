@@ -306,6 +306,11 @@ fn answer(macs: &mut HashMap<String, Mac>, root: &str, ask: &Value) -> Result<Va
                 name: "Deneme",
                 icon: &Value::Null,
                 brake,
+                mood: match ask["mood"].as_str() {
+                    Some("careful") => cloud::pass::Mood::Careful,
+                    Some("erasing") => cloud::pass::Mood::Erasing,
+                    _ => cloud::pass::Mood::Free,
+                },
                 stop: &AtomicBool::new(false),
             };
             let Outcome { end, news } = pass.run().map_err(said)?;

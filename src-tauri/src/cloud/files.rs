@@ -150,11 +150,13 @@ pub struct Moved {
 }
 
 /// Bekleyen dosyaları gönderir, eksikleri indirir. `eager`: kişi istedi, yer dolmuş olsa da yeniden denenir.
+/// `sends` değilse yalnız indirir: günlük yükleme hakkı dolmuştur.
 pub fn run(
     place: &impl Place,
     wire: &impl Carrier,
     space: &str,
     eager: bool,
+    mut sends: bool,
     stop: &AtomicBool,
 ) -> Result<Moved> {
     let mut done = Moved {
@@ -196,6 +198,7 @@ pub fn run(
             break;
         }
         match job {
+            Job::Send { .. } if !sends => {}
             Job::Send { id, name, size } => {
                 if left.is_none() {
                     match wire.ask("room", None, &json!({})) {
@@ -229,6 +232,12 @@ pub fn run(
                         Err(Refusal::Full) => left = Some(0),
                         Err(Refusal::Invalid | Refusal::Missing) => {
                             write(&mut |store| mark(store, &id, "big"))?;
+                            continue;
+                        }
+                        // Yükleme hakkı doldu; indirmek ondan yemez.
+                        Err(Refusal::Fault(fault @ Fault::Limit { .. })) => {
+                            done.fault = Some(fault);
+                            sends = false;
                             continue;
                         }
                         Err(Refusal::Fault(fault)) => {

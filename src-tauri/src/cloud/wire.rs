@@ -10,7 +10,9 @@ pub(super) const VERSION: &str = "1";
 const LONGEST: u64 = 64 * 1024 * 1024;
 const PATIENCE: Duration = Duration::from_secs(120);
 /// Sunucunun istediği bekleme bundan uzunsa buna indirilir; saçma bir başlık eşitlemeyi günlerce durdurmasın.
-const LONGEST_WAIT: u64 = 60 * 60;
+const LONGEST_WAIT: Duration = Duration::from_secs(60 * 60);
+/// Günlük hak en geç bir gün sonra yenilenir.
+const LONGEST_DAY: Duration = Duration::from_secs(25 * 60 * 60);
 
 /// İstek neden olmadı?
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +21,12 @@ pub enum Fault {
     Offline,
     /// Sunucu şimdi yapamıyor: 429, 409, 5xx. Beklenecek süreyi söylemiş olabilir.
     Busy(Option<Duration>),
+    /// Günlük hak bitti: `everyone` ise sunucunun bütün hakkı, değilse bu hesabınki. Bu kadar sonra yenilenir.
+    Limit { everyone: bool, wait: Duration },
+    /// Hesabın not yeri dolu; yer açılana kadar büyüyen yazı alınmaz.
+    NoRoom,
+    /// Hesapta olabilecek en çok alan var.
+    NoSpaces,
     /// Oturum kapanmış.
     SignedOut,
     /// Sunucu bu sürümle konuşmuyor ya da bu işi tanımıyor.
@@ -27,6 +35,25 @@ pub enum Fault {
     Missing,
     /// İstek kurala uymuyor; aynısı yeniden denenmez.
     Invalid(String),
+}
+
+impl Fault {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Fault::Offline => "offline",
+            Fault::Busy(_) => "busy",
+            Fault::Limit {
+                everyone: false, ..
+            } => "dayLimit",
+            Fault::Limit { everyone: true, .. } => "dayFull",
+            Fault::NoRoom => "notesFull",
+            Fault::NoSpaces => "spaces",
+            Fault::SignedOut => "signedOut",
+            Fault::OldApp => "oldApp",
+            Fault::Missing => "missing",
+            Fault::Invalid(_) => "invalid",
+        }
+    }
 }
 
 pub trait Wire {
@@ -73,7 +100,7 @@ fn asked_wait(headers: &ureq::http::HeaderMap) -> Option<Duration> {
     headers
         .get("retry-after")
         .and_then(|wait| wait.to_str().ok()?.parse().ok())
-        .map(|seconds: u64| Duration::from_secs(seconds.min(LONGEST_WAIT)))
+        .map(Duration::from_secs)
 }
 
 impl Http {
@@ -177,11 +204,17 @@ fn judge(status: u16, wait: Option<Duration>, said: &[u8]) -> Result<Value, Faul
     if status == 200 {
         return said.ok_or(Fault::Offline);
     }
+    let said = said.unwrap_or_default();
+    let is = |kind: &str| said["kind"] == json!(kind);
+    let everyone = is("dayFull");
+    if status == 429 && (everyone || is("dayLimit")) {
+        let wait = wait.unwrap_or(LONGEST_WAIT).min(LONGEST_DAY);
+        return Err(Fault::Limit { everyone, wait });
+    }
+    let wait = wait.map(|wait| wait.min(LONGEST_WAIT));
     if status == 429 || status == 409 || status >= 500 {
         return Err(Fault::Busy(wait));
     }
-    let said = said.unwrap_or_default();
-    let is = |kind: &str| said["kind"] == json!(kind);
     Err(match status {
         401 if is("signedOut") => Fault::SignedOut,
         400 if is("oldApp") => Fault::OldApp,
@@ -189,6 +222,8 @@ fn judge(status: u16, wait: Option<Duration>, said: &[u8]) -> Result<Value, Faul
         413 => Fault::Invalid("çok büyük".into()),
         422 if is("missing") => Fault::Missing,
         422 if is("invalid") => Fault::Invalid(said["message"].as_str().unwrap_or_default().into()),
+        422 if is("notesFull") => Fault::NoRoom,
+        422 if is("full") => Fault::NoSpaces,
         422 => Fault::Busy(wait),
         _ => Fault::Offline,
     })
@@ -247,10 +282,29 @@ mod tests {
         assert_eq!(no(404, r#"{"kind":"other"}"#), Fault::OldApp);
         assert_eq!(no(400, r#"{"kind":"oldApp"}"#), Fault::OldApp);
         assert_eq!(no(422, r#"{"kind":"missing"}"#), Fault::Missing);
-        assert_eq!(no(422, r#"{"kind":"full"}"#), Fault::Busy(None));
+        assert_eq!(no(422, r#"{"kind":"accountFull"}"#), Fault::Busy(None));
+        assert_eq!(no(422, r#"{"kind":"notesFull"}"#), Fault::NoRoom);
+        assert_eq!(no(422, r#"{"kind":"full"}"#), Fault::NoSpaces);
         for status in [409, 429, 500, 502, 503, 520] {
             assert_eq!(no(status, r#"{"kind":"signedOut"}"#), Fault::Busy(None));
         }
+    }
+
+    #[test]
+    fn a_finished_day_is_not_a_busy_server() {
+        let hours = |count: u64| Some(Duration::from_secs(count * 60 * 60));
+        let no = |wait, said: &str| judge(429, wait, said.as_bytes()).unwrap_err();
+        let limit = |everyone, count| Fault::Limit {
+            everyone,
+            wait: hours(count).unwrap(),
+        };
+        assert_eq!(no(hours(9), r#"{"kind":"dayLimit"}"#), limit(false, 9));
+        assert_eq!(no(hours(9), r#"{"kind":"dayFull"}"#), limit(true, 9));
+        // Saçma ya da hiç söylenmemiş bekleme eşitlemeyi günlerce durdurmaz.
+        assert_eq!(no(hours(900), r#"{"kind":"dayLimit"}"#), limit(false, 25));
+        assert_eq!(no(None, r#"{"kind":"dayLimit"}"#), limit(false, 1));
+        // Araya giren başka bir ağın 429'u günlük hak sayılmaz.
+        assert_eq!(no(hours(9), "<html>yavaş</html>"), Fault::Busy(hours(1)));
     }
 
     #[test]

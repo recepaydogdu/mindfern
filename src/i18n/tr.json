@@ -2513,6 +2513,16 @@
   "link.restored": "Bu alan silinip geri getirildiği için eşitleme durdu. Notların bu Mac'te duruyor.",
   "link.resume": "Sürdür",
   "link.ask.again": "Web'deki kopyan duruyor; eşitleme onunla sürer. İki yandaki değişiklikler birleşir, yeni alan açılmaz.",
+  "link.ask.days": "Web her gün belli bir miktar alır. Bu alanın yüklenmesi yaklaşık {count} gün sürer; kendiliğinden ilerler, bu sırada yazmayı sürdürebilirsin.",
+  "link.ask.tight": "Web'de her hesabın yazılar için 50 MB yeri var. Yazıların bir kısmı sığmayabilir; sığmayanlar silinmez, bu Mac'te kalır.",
+  "link.fault.dayLimit": "Bugünkü web hakkın doldu. Yazdıkların bu Mac'te duruyor, hak yenilenince kendiliğinden gider: {time}.",
+  "link.fault.dayFull": "Mindfern'in web'deki bugünkü ortak hakkı doldu. Yazdıkların bu Mac'te duruyor, hak yenilenince kendiliğinden gider: {time}.",
+  "link.fault.filesLimit": "Yazılar güncel. Bugünkü dosya yükleme hakkı doldu; kalan dosyalar hak yenilenince kendiliğinden gider: {time}.",
+  "link.fault.notesFull": "Web'deki yazı yerin doldu (50 MB). Sığmayan yazılar silinmedi, bu Mac'te duruyor. Kullanmadığın sayfaları çöpten de silersen yer açılır, kalanı kendiliğinden gider.",
+  "link.fault.spaces": "Web'deki hesabında en çok 20 alan olabilir, yeni alan açılamadı. Notların bu Mac'te duruyor. Web'de kullanmadığın bir alanı silersen kendiliğinden sürer.",
+  "link.problem.dayLimit": "Bugünkü web hakkın doldu. Bir şey gönderilmedi; yarın yeniden dene.",
+  "link.problem.dayFull": "Mindfern'in web'deki bugünkü ortak hakkı doldu. Bir şey gönderilmedi; yarın yeniden dene.",
+  "link.problem.spaces": "Web'deki hesabında en çok 20 alan olabilir. Kullanmadığın birini silip yeniden dene.",
   "link.fault.locked": "Mac'inin Anahtar Zinciri'ne ulaşılamadığı için eşitleme durdu. Yazdıkların bu Mac'te bekliyor.",
   "link.problem.locked": "Mac'inin Anahtar Zinciri'ne ulaşılamadı. Bir şey gönderilmedi; yeniden dene."
 }

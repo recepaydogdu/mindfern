@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from "vitest";
 import type { Json, Page } from "../src/store/types";
-import { erase, type Mac, Program, put, type Setup, setup, wordsOf, written } from "./mac-sync";
+import { erase, type Mac, OLD, Program, put, setup, type Setup, type Trouble, wordsOf, written } from "./mac-sync";
 import { Mac as Machine } from "./mac-sync";
 
 /*
@@ -290,11 +290,25 @@ async function play(seed: number) {
 
   const ends: Record<string, number> = {};
   let deaths = 0;
+  const reached = new Set<string>();
   async function pass(mac: Mac, calm = false) {
     let died: Promise<void> | undefined;
-    road.trouble = (work) => {
+    // Bazı turlarda günlük hak ya da not yeri doludur: web'den gelen alınır, buradakiler gidemez.
+    const [stop, mood] = OLD || calm ? [100, 100] : [below(100), below(100)];
+    road.trouble = (work, body) => {
+      const said = trouble(work, body);
+      if (work === "apply" && (said === undefined || said === "answer" || typeof said === "function")) reached.add((body.batches as { id: string }[])[0]!.id);
+      return said;
+    };
+    const trouble = (work: string, body: Record<string, unknown>): Trouble => {
       note(`  istek ${mac.name} ${work}`);
       if (calm) return undefined;
+      if (work === "apply" && stop < 12) return note("  günlük hak dolu"), { status: 429, body: '{"kind":"dayLimit"}', headers: { "retry-after": "1" } };
+      if (work === "apply" && stop < 24) {
+        const [{ id, ops }] = body.batches as [{ id: string; ops: { op: string }[] }];
+        // Sunucu, yazdığı kaydı yeniden gelince tanır; ona "sığmadı" demez.
+        if (!reached.has(id) && ops.some(({ op }) => op !== "erase")) return note("  yer dolu"), { status: 200, body: JSON.stringify({ rev: body.since, results: [{ id, problem: { kind: "notesFull", message: "" } }] }) };
+      }
       const roll = below(100);
       if (roll < 8) return note("  gitmedi"), "request";
       if (roll < 18) return note("  yanıt kayboldu"), "answer";
@@ -310,7 +324,7 @@ async function play(seed: number) {
       };
       return undefined;
     };
-    const done = await mac.pass().catch((error: unknown) => {
+    const done = await mac.pass({ mood: mood < 10 ? "careful" : mood < 20 ? "erasing" : "free" }).catch((error: unknown) => {
       if (!died) throw error;
       return undefined;
     });
@@ -325,7 +339,7 @@ async function play(seed: number) {
     note(`  bitti ${mac.name} ${done!.end} ${JSON.stringify(done!.news)}`);
     const end = done!.end.split(":").slice(0, 2).join(":");
     ends[end] = (ends[end] ?? 0) + 1;
-    expect(["done", "more", "failed:offline", "failed:busy"]).toContain(done!.end);
+    expect(["done", "more", "failed:offline", "failed:busy", "failed:dayLimit", "held:dayLimit", "held:notesFull"]).toContain(done!.end);
     return done!.end;
   }
 
