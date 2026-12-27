@@ -47,6 +47,11 @@ jobs:
       - name: Arayüz sınamaları
         if: ${{ !cancelled() }}
         run: npx vitest run
+      - name: Eşitleme sınamaları
+        if: ${{ !cancelled() }}
+        env:
+          MINDFERN_SYNC: 1
+        run: npx vitest run tests/mac-sync.test.ts tests/mac-sync-random.test.ts
       - name: Önbelleği sakla
         if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -75,8 +80,8 @@ jobs:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: kurulum-${{ hashFiles('src-tauri/Cargo.lock', '.github/workflows/windows.yml') }}-${{ github.run_id }}
-          restore-keys: kurulum-${{ hashFiles('src-tauri/Cargo.lock', '.github/workflows/windows.yml') }}-
+          key: kurulum-o2-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: kurulum-o2-${{ hashFiles('src-tauri/Cargo.lock') }}-
       - name: Yerel modelin programı (önbellek)
         id: llama
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -92,12 +97,6 @@ jobs:
           CMAKE_C_FLAGS_RELEASE: /nologo /MT /O2 /Ob2 /DNDEBUG
           CMAKE_CXX_FLAGS_RELEASE: /nologo /MT /O2 /Ob2 /DNDEBUG /EHsc /utf-8
         run: npx tauri build --ci
-      - name: Ses motorunun hızlı derlendiğini denetle
-        run: |
-          $found = @(Get-ChildItem src-tauri\target\release\build\whisper-rs-sys-*\out\build\CMakeCache.txt)
-          $flags = $found | Select-String '^CMAKE_CX*_FLAGS_RELEASE:|^GGML_(NATIVE|AVX2|FMA):'
-          $flags.Line
-          if (@($flags.Line -match '_RELEASE:.*/O2').Count -ne 2 * $found.Count -or -not $found) { throw 'Ses motoru hızlı derlenmedi' }
       - name: Önbelleği sakla
         if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -123,3 +122,9 @@ jobs:
           path: cikti
           if-no-files-found: error
           retention-days: 7
+      - name: Ses motorunun hızlı derlendiğini denetle
+        run: |
+          $found = @(Get-ChildItem src-tauri\target\release\build\whisper-rs-sys* -Recurse -Filter CMakeCache.txt)
+          $flags = $found | Select-String '^CMAKE_CX*_FLAGS_RELEASE:|^GGML_(NATIVE|AVX2|FMA):'
+          $flags.Line
+          if (@($flags.Line -match '_RELEASE:.*/O2').Count -ne 2 * $found.Count -or -not $found) { throw 'Ses motoru hızlı derlenmedi' }
