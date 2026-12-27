@@ -1,4 +1,5 @@
 import type { ErrorKind } from "../../src/store/types";
+import { isIn } from "./blocked";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
 import { ACCOUNTS, chance, COUNTED, type Counts, dayOf, LIMITS, nextDay, UPLOADS } from "./limits";
@@ -25,6 +26,7 @@ export class Ledger {
        CREATE TABLE IF NOT EXISTS accounts (person TEXT PRIMARY KEY, owner TEXT NOT NULL, bytes INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS uploads (owner TEXT PRIMARY KEY, day INTEGER NOT NULL, count INTEGER NOT NULL) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS joins (person TEXT PRIMARY KEY, day INTEGER NOT NULL, count INTEGER NOT NULL) WITHOUT ROWID;
+       CREATE TABLE IF NOT EXISTS barred (person TEXT PRIMARY KEY, names TEXT NOT NULL) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS leaving (owner TEXT PRIMARY KEY) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, rows INTEGER NOT NULL DEFAULT 0, reads INTEGER NOT NULL DEFAULT 0, asks INTEGER NOT NULL DEFAULT 0, uploads INTEGER NOT NULL DEFAULT 0, joined INTEGER NOT NULL DEFAULT 0);`,
     );
@@ -118,6 +120,19 @@ export class Ledger {
       return owner;
     });
   }
+  /**
+   * Kapatılmış hesabını silen kişi. Hesapla birlikte girdiği adresler de silinir; bu kayıt olmasa Google'daki adresini
+   * değiştirip yeni hesap açabilirdi. `names`: kapatılanlar listesinde tutan adları; hepsi listeden çıkınca kayıt da düşer.
+   */
+  bar(owner: string, names: string[]) {
+    // İlk hesapların kimliği kişinin kendisidir ve listede olmayabilir.
+    const person = (this.sql.run("SELECT person FROM accounts WHERE owner = ?", owner)[0]?.person as string | undefined) ?? owner;
+    this.sql.run("INSERT OR REPLACE INTO barred VALUES (?, ?)", person, names.join(","));
+  }
+  isBarred = (person: string, list: string | undefined) => this.sql.run("SELECT names FROM barred WHERE person = ?", person).some(({ names }) => (names as string).split(",").some((name) => isIn(list, name)));
+  unbar(list: string | undefined) {
+    for (const { person } of this.sql.run("SELECT person FROM barred")) if (!this.isBarred(person as string, list)) this.sql.run("DELETE FROM barred WHERE person = ?", person!);
+  }
   /** Hesap siliniyor: kişi bundan sonra girerse yeni bir hesap açılır. Silme bitene kadar adı `leaving`de durur. */
   leave(owner: string) {
     this.sql.whole(() => {
@@ -162,18 +177,21 @@ export class Depot {
   }
   private async spend(owner: string, counts: Partial<Counts>, bytes?: number) {
     const { first, ...all } = this.ledger.spend(owner, counts, bytes);
+    if (first) this.ledger.unbar(this.env.BLOCKED_EMAILS);
     // Yarıda kalmış silme kendiliğinden sürer; çalar saati de kaçırdıysa her günün ilk kullanımı onu yeniden başlatır.
     if (first) await Promise.allSettled(this.ledger.leaving().map((each) => this.env.ACCOUNT.getByName(each).fetch(new Request("https://hesap/session/resume", { method: "POST", headers: { "x-owner": each }, body: "{}" }))));
     return all;
   }
   private async answer(request: Request): Promise<unknown> {
-    const { owner, space, id, ids, size, person, free, counts, bytes } = (await request.json()) as { owner: string; space: string; id: string; ids: string[]; size: number; person: string; free: boolean; counts: Partial<Counts>; bytes?: number };
+    const { owner, space, id, ids, size, person, free, counts, bytes, names } = (await request.json()) as { owner: string; space: string; id: string; ids: string[]; size: number; person: string; free: boolean; counts: Partial<Counts>; bytes?: number; names: string[] };
     const work = new URL(request.url).pathname;
     if (work === "/reserve") return this.ledger.reserve(owner, space, id, size);
     if (work === "/release") return this.ledger.release(owner, space, ids);
     if (work === "/room") return this.ledger.room(owner);
     if (work === "/list") return this.ledger.list(owner, space);
     if (work === "/ownerOf") return this.ledger.ownerOf(person);
+    if (work === "/bar") return this.ledger.bar(owner, names);
+    if (work === "/join" && !this.ledger.ownerOf(person) && this.ledger.isBarred(person, this.env.BLOCKED_EMAILS)) return false;
     if (work === "/join") return this.ledger.join(person, owner, free);
     if (work === "/leave") return this.ledger.leave(owner);
     if (work === "/all") return this.ledger.all(owner);

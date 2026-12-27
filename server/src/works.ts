@@ -19,9 +19,16 @@ export type Work = NotebookWork | AccountWork | (typeof FILE_WORKS)[number] | (t
 /** Hesaba bağlanmış Mac uygulamasının isteyebildikleri. Tarayıcının öbür işleri uygulamaya kapalıdır. */
 export const APP_WORKS = ["me", "signOut", "list", "add", "delete", "room", "apply", "changes", "contents", "fill", "addFile", "file", "live"] as const satisfies readonly Work[];
 
+/**
+ * Sahibin kapattığı hesabın isteyebildikleri: notlarının kopyasını indirmek ve hesabını silmek (`door.closed`). Burada
+ * olmayan her iş kapalıdır; yeni eklenen iş de kendiliğinden kapalı kalır.
+ */
+export const CLOSED_WORKS = ["me", "signOut", "list", "backup", "file", "deleteAccount"] as const satisfies readonly Work[];
+
 const has = (list: readonly string[]) => (work: string) => list.includes(work);
 export const isAccountWork = has(ACCOUNT_WORKS);
 export const isNotebookWork = has(NOTEBOOK_WORKS);
 export const isFileWork = has(FILE_WORKS);
 export const isSessionWork = has(SESSION_WORKS);
 export const isAppWork = has(APP_WORKS);
+export const isClosedWork = has(CLOSED_WORKS);

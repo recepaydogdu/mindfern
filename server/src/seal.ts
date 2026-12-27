@@ -5,7 +5,7 @@ import { base64url } from "./google";
  * sorulmadan geri çevrilir. Yoksa biçimi doğru her uydurma çerez, ücretsiz haktan bir nesne isteği yerdi.
  * Anahtar, zaten gizli olan Google sırrından türer: sır değişirse herkes yeniden girer.
  */
-export type Purpose = "oturum" | "uygulama" | "kod";
+export type Purpose = "oturum" | "uygulama" | "kod" | "kapali";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 const HALF = 16;

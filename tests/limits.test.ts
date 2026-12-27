@@ -472,7 +472,10 @@ it("sahibin kapattığı hesap giremez, açık oturumu da geçmez; notları sili
   world.env.BLOCKED_EMAILS = " AYSE@ornek.test ";
   expect((await a.post("open")).status).toBe(401);
   const other = new Browser(world);
-  expect((await other.fetch(await other.ask(PEOPLE.a))).headers.get("location")).toBe("/?giris=izinsiz");
+  // Yeniden girince yalnız dar oturum açılır (`closed-account.test.ts`).
+  await other.fetch(await other.ask(PEOPLE.a));
+  other.who = a.who;
+  expect((await other.post("open")).status).toBe(401);
   expect((await enter("b")).who).toBeDefined();
   world.env.BLOCKED_EMAILS = "";
   expect(((await (await a.post("open")).json()) as { pages: object[] }).pages).toHaveLength(1);
@@ -495,12 +498,16 @@ it("kapatılan hesap Google'daki adresini değiştirince de giremez; açık habe
   expect((await b.post("me")).status).toBe(401);
   expect(live.closed).toBe(true);
   const c = new Browser(world);
-  expect((await c.fetch(await c.ask(moved))).headers.get("location")).toBe("/?giris=izinsiz");
+  await c.fetch(await c.ask(moved));
+  c.who = a.who;
+  expect((await c.post("open")).status).toBe(401);
   expect((await enter("b")).who).toBeDefined();
   // Google numarasının özetiyle de kapatılır.
   world.env.BLOCKED_EMAILS = createHash("sha256").update(`google:${PEOPLE.a.sub}`).digest("hex");
   expect((await b.post("me")).status).toBe(401);
-  expect((await c.fetch(await c.ask(moved))).headers.get("location")).toBe("/?giris=izinsiz");
+  await c.fetch(await c.ask(moved));
+  c.who = a.who;
+  expect((await c.post("open")).status).toBe(401);
   world.env.BLOCKED_EMAILS = "";
   expect((await b.post("me")).status).toBe(200);
 });

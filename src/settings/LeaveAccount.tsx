@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type MessageKey, useTranslate } from "../i18n";
 import type { Account, Downloaded } from "../store/backend";
 import { limitOf } from "../store/sync";
+import { errorKind } from "../store/types";
 import { SettingRow } from "../ui/Controls";
 import { Layer } from "../ui/Layer";
 
@@ -11,6 +12,8 @@ interface Props {
   onDownload: () => Promise<Downloaded>;
   /** Bu tarayıcıda gönderilememiş yazısı olan alanların adları. */
   onWaiting: () => Promise<string[]>;
+  /** Kapatılmış hesabın ekranında: oturumun süresi dolunca çalışır. */
+  onExpired?: () => void;
 }
 const GOES: MessageKey[] = ["account.delete.notes", "account.delete.spaces", "account.delete.files", "account.delete.sessions", "account.delete.devices"];
 
@@ -19,7 +22,8 @@ const NAMED = 5;
 const named = (names: string[]) => names.slice(0, NAMED).join(", ") + (names.length > NAMED ? "…" : "");
 
 /** Her şeyi indirme ve hesabı silme; yalnız web'de. */
-export function LeaveAccount({ account, onDownload, onWaiting }: Props) {
+export function LeaveAccount({ account, onDownload, onWaiting, onExpired }: Props) {
+  const closed = !!onExpired;
   const t = useTranslate();
   const [busy, setBusy] = useState<"download" | "delete">();
   const [said, setSaid] = useState<{ text: string; bad?: boolean }>();
@@ -32,12 +36,15 @@ export function LeaveAccount({ account, onDownload, onWaiting }: Props) {
       await onDownload().then(
         ({ waiting, missing, deleted }) => {
           const parts = [t("account.download.done")];
-          if (waiting.length) parts.push(t("account.download.waiting", { names: named(waiting) }));
+          if (waiting.length) parts.push(t(closed ? "closed.waiting" : "account.download.waiting", { names: named(waiting) }));
           if (missing.length) parts.push(t("account.download.missing", { count: String(missing.length), names: named(missing) }));
           if (deleted.length) parts.push(t("account.download.deleted", { names: named(deleted) }));
           return { text: parts.join(" "), bad: waiting.length + missing.length > 0 };
         },
-        (error) => ({ text: t(limitOf(error) ? "account.download.limit" : "account.download.failed"), bad: true }),
+        (error) => {
+          if (errorKind(error) === "signedOut") onExpired?.();
+          return { text: t(limitOf(error) ? "account.download.limit" : "account.download.failed"), bad: true };
+        },
       ),
     );
     setBusy(undefined);
@@ -51,7 +58,8 @@ export function LeaveAccount({ account, onDownload, onWaiting }: Props) {
     setBusy("delete");
     setSaid(undefined);
     // Silinince giriş ekranı açılır.
-    await account.remove().catch(() => {
+    await account.remove().catch((error) => {
+      if (errorKind(error) === "signedOut") onExpired?.();
       setSaid({ text: t("account.delete.failed"), bad: true });
       setBusy(undefined);
     });
@@ -80,7 +88,7 @@ export function LeaveAccount({ account, onDownload, onWaiting }: Props) {
     <>
       <h3 className="settings-group">{t("account.data")}</h3>
       <ul className="settings-list">
-        <SettingRow label={t("account.download")} help={t("account.download.help")}>
+        <SettingRow label={t("account.download")} help={t(closed ? "closed.download.help" : "account.download.help")}>
           {save}
         </SettingRow>
         <SettingRow label={t("account.delete")} help={t("account.delete.help")}>

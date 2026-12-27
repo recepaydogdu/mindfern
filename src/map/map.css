@@ -345,12 +345,12 @@
 }
 
 /* Kısa haber alttaki çubuğu örtmesin. */
-:root:has(.map) .toast-place .notice {
+:root:has(.map) :is(.toast-place .notice, .announcement) {
   bottom: calc(86px + var(--safe-bottom, 0px));
 }
 
 @media (width < 700px) {
-  :root:has(.map .map-tools) .toast-place .notice {
+  :root:has(.map .map-tools) :is(.toast-place .notice, .announcement) {
     bottom: calc(142px + var(--safe-bottom, 0px));
   }
 }

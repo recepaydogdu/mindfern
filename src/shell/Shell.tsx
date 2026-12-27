@@ -67,12 +67,13 @@ import type { ButtonProps } from "../editor/host";
 import { databaseOf, RowFields } from "../database/Row";
 import { addFiles, followTimeLink, formatSize } from "../editor/media";
 import { type ExportKind, exportPage, kindsFor, mailFor, pageText } from "../export/save";
-import { readable } from "../export/everything";
+import { everything, namesIn } from "../export/everything";
+import { AnnouncementStrip } from "../announcements/AnnouncementStrip";
 import { fileName, toMarkdown } from "../export/markdown";
 import { bring } from "../import/bring";
 import { saveHaul, sourceOf } from "../import/save";
 import type { Source } from "../import/zip";
-import { gather, longDate } from "../export/gather";
+import { gather } from "../export/gather";
 import { imagesIn, loadPictures } from "../export/pictures";
 import { useMirror } from "../mirror/useMirror";
 import { ExportBox } from "../transfer/ExportBox";
@@ -1301,7 +1302,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       text: t("file.saved", { name: path.split(/[/\\]/).at(-1)! }),
       action: reveal(path),
     });
-  const exportNames = { untitled: t("page.untitled"), files: t("export.files"), name: t("field.title"), language, date: (value: string) => longDate(value, language) };
+  const exportNames = namesIn(language);
   const exportAs = async (id: string, kind: ExportKind) => {
     await space.saver.flush();
     const page = space.page(id)!;
@@ -1327,12 +1328,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   /** Bütün alanlar, hesapla birlikte; `exportAll` yalnız açık olanı verir. */
   const downloadAll = async () => {
     await space.saver.flush();
-    return account!.download({
-      name: `Mindfern ${new Date().toLocaleDateString("sv")}`,
-      nameOf: (each) => fileName(spaceName(each, t), t("spaces.first")),
-      readable: readable(exportNames),
-      note: { path: `${t("account.download.noteName")}.txt`, text: t("account.download.note") },
-    });
+    return account!.download(everything(language));
   };
   const restoreBackup = async (restore: () => Promise<Restored>) => {
     if (!(await space.saver.flush())) throw new Error("Bekleyen kayıt yazılamadı");
@@ -2545,6 +2541,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       <WarmLight when={look.warm} />
       <Toast message={toast} onClose={closeToast} />
       <SaveNotice language={language} saver={space.saver} onElsewhere={() => location.assign("/")} />
+      {abilities.announcements && !bare && <AnnouncementStrip language={language} />}
     </div>
     </InkContext>
     </VoiceContext>

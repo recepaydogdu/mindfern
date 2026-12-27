@@ -5,7 +5,7 @@ import { answerOf, sqlOf } from "./durable";
 import { keyOf } from "./files";
 import type { Env } from "./index";
 import { chance, type Counts, LIMITS, Meter, MOST_SPACES, nextDay, type Room, type Stop } from "./limits";
-import { type Session, Sessions } from "./sessions";
+import { ClosedSessions, type Session, Sessions } from "./sessions";
 import { Spaces } from "./spaces";
 import { type Sql, StoreError } from "./sql";
 
@@ -35,6 +35,7 @@ export class Account {
   private spaces: Spaces | undefined;
   private readonly sessions: Sessions;
   private readonly apps: Apps;
+  private readonly closed: ClosedSessions;
   private readonly meter: Meter;
   private readonly sql: Sql;
   private readonly count = { read: 0, written: 0 };
@@ -51,6 +52,7 @@ export class Account {
   ) {
     this.sessions = new Sessions(sqlOf(state, this.count));
     this.apps = new Apps(sqlOf(state, this.count));
+    this.closed = new ClosedSessions(sqlOf(state, this.count));
     this.sql = sqlOf(state, this.count);
     this.meter = new Meter(this.sql);
   }
@@ -146,13 +148,16 @@ export class Account {
    */
   private async remove(owner: string): Promise<boolean> {
     if (!this.leaving()) {
+      // Kapatılmış hesap silinince kişi listeye takılı kalır. Bu yazılamazsa silme hiç başlamaz.
+      const names = this.blockedAs();
+      if (names.length) await askDepot(this.env, "bar", { owner, names });
       this.spaces ??= new Spaces(sqlOf(this.state, this.count));
       const { list, deleted } = this.spaces.list();
       const all = [...list, ...deleted].map(({ id }) => id);
       await this.state.storage.setAlarm(Date.now() + AGAIN);
       this.sql.whole(() => {
         this.keepLeaving({ owner, all, left: all, swept: false });
-        for (const table of ["sessions", "apps", "grants", "names", "kept", "used"]) this.sql.run(`DROP TABLE IF EXISTS ${table}`);
+        for (const table of ["sessions", "apps", "grants", "closed", "names", "kept", "used"]) this.sql.run(`DROP TABLE IF EXISTS ${table}`);
       });
       this.spaces = undefined;
       // Açık sekmeler hesabın silindiğini duyar ve gönderemediklerini bırakır.
@@ -197,11 +202,13 @@ export class Account {
    * Sahip bu hesabı kapattı mı? Hesabın girdiği bütün adreslere ve kişinin koduna bakılır: Google'daki adresini
    * değiştiren yine kapalıdır. Kimse kapatılmamışsa hiçbir şey okunmaz.
    */
-  private isBlocked(...more: string[]): boolean {
+  private isBlocked = (...more: string[]) => this.blockedAs(...more).length > 0;
+  /** Listede tutan adları. */
+  private blockedAs(...more: string[]): string[] {
     const list = this.env.BLOCKED_EMAILS;
-    if (!list?.trim()) return false;
+    if (!list?.trim()) return [];
     const names = [["names", "name"], ["sessions", "email"], ["apps", "email"]].flatMap(([table, column]) => (this.hasTable(table!) ? this.sql.run(`SELECT DISTINCT ${column} AS name FROM ${table}`) : []));
-    return [...more, ...names.map(({ name }) => name as string)].some((name) => isIn(list, name));
+    return [...new Set([...more, ...names.map(({ name }) => name as string)])].filter((name) => isIn(list, name));
   }
   private remember(...names: string[]) {
     this.sql.run("CREATE TABLE IF NOT EXISTS names (name TEXT PRIMARY KEY) WITHOUT ROWID");
@@ -218,8 +225,7 @@ export class Account {
     if (this.leaving()) return null;
     if (work === "check" || work === "checkApp") {
       if (this.sessions.ready && this.isBlocked()) {
-        if (!this.hung) await this.hangUp(owner, null);
-        this.hung = true;
+        await this.cutLive(owner);
         return false;
       }
       this.hung = false;
@@ -230,6 +236,25 @@ export class Account {
       if (asks) await askDepot(this.env, "spend", { owner, counts: { asks } }).catch(() => {});
       return null;
     }
+    if (work === "checkClosed") {
+      if (!this.isBlocked()) {
+        // Kapatma kalktı: kişi olağan yoldan girer. Yeniden kapatılırsa eski dar oturum geri gelmez.
+        this.closed.leave(null);
+        return false;
+      }
+      const session = this.closed.check(hash!);
+      return session && { ...session, ...(await this.allow(owner, body.work, space)) };
+    }
+    if (work === "enterClosed") {
+      const { person } = body as Record<string, string>;
+      if (!this.sessions.ready || !this.isBlocked(email!, person!)) return null;
+      this.closed.enter(hash!, email!);
+      // Sonraki isteklerde hesabın kapalı olduğu bu adlardan anlaşılır.
+      this.remember(email!, person!);
+      await this.cutLive(owner);
+      return true;
+    }
+    if (work === "leaveClosed") return this.closed.leave(hash!);
     if (work === "spent") return this.spend(owner, { ...(body.counts as Partial<Counts>), asks: chance(0.5, LIMITS.asks.step) }, body.size as { space: string; bytes: number } | undefined);
     if (work === "reserve") return this.reserve(owner, body.counts as Partial<Counts>, body.grow as { space: string; want: number | null } | undefined);
     if (work === "enter") {
@@ -257,6 +282,11 @@ export class Account {
     // "Bütün cihazlar" bağlı uygulamaları ve bekleyen kodları da kapsar.
     if (which === null) this.apps.leave(null);
     await this.hangUp(owner, which);
+  }
+  /** Kapatılmış hesabın açık haber bağlantıları bir kez kesilir. */
+  private async cutLive(owner: string) {
+    if (!this.hung) await this.hangUp(owner, null);
+    this.hung = true;
   }
   private async leaveApp(hash: string, owner: string) {
     this.apps.leave(hash);

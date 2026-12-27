@@ -41,6 +41,8 @@ export const abilities = {
   address: WEB,
   /** Google ile giriş ve çıkış. */
   account: WEB,
+  /** Uygulamanın içindeki duyuru şeridi (`src/announcements`). */
+  announcements: WEB,
   /** Dar ekranda çekmece, parmakla kullanımda büyük hedefler (`device.ts`, `phone.css`). */
   phone: WEB,
 

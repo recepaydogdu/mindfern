@@ -8,6 +8,7 @@ import { Account, Depot, Notebook, serve } from "../src/index";
 const local: Door = {
   who: async (request) => (new URL(request.url).hostname === "127.0.0.1" ? { owner: "yerel", email: null, session: "yerel", until: Number.MAX_SAFE_INTEGER } : null),
   app: async () => null,
+  closed: async () => null,
   answer: async () => new Response(null, { status: 404 }),
 };
 

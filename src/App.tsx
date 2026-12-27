@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Commands } from "./commands";
 import { type Language, LanguageContext } from "./i18n";
+import { ClosedAccount } from "./shell/ClosedAccount";
 import { Recovery } from "./shell/Recovery";
 import { Shell } from "./shell/Shell";
 import { SignIn } from "./shell/SignIn";
@@ -51,6 +52,12 @@ export function App({ language }: { language: Language }) {
   if (state.name === "opening") return <Skeleton />;
   if (state.name === "failed") {
     if (state.kind === "signedOut") return <SignIn language={language} />;
+    if (state.kind === "accountClosed")
+      return (
+        <LanguageContext value={language}>
+          <ClosedAccount language={language} onExpired={() => setState({ name: "failed", kind: "signedOut" })} />
+        </LanguageContext>
+      );
     return (
       <Recovery
         language={language}

@@ -4,7 +4,7 @@ import { untilText } from "./until";
 
 interface Props {
   language: Language;
-  kind: Exclude<ErrorKind, "signedOut">;
+  kind: Exclude<ErrorKind, "signedOut" | "accountClosed">;
   /** Günlük hak dolduysa yenileneceği an. */
   until?: number;
   onRetry: () => void;

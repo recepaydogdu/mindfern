@@ -819,6 +819,31 @@ button {
   box-shadow: var(--shadow-paper);
 }
 
+/* Duyuru acele etmez: kayıt uyarısı varken bekler, kısa haber onun üstünde çıkar. */
+.toast-place:has(~ .announcement) .notice {
+  bottom: 104px;
+}
+
+.notice:not(.announcement) + .announcement {
+  display: none;
+}
+
+.announcement {
+  z-index: 5;
+}
+
+.announcement p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.announcement a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
 .icon-row {
   display: flex;
   gap: 9px;
@@ -2307,6 +2332,23 @@ kbd {
 .sign-in small {
   color: var(--text-2);
   font-size: var(--ui-size);
+}
+
+.closed-account {
+  width: min(460px, 100%);
+}
+
+.closed-account .settings-group {
+  margin-top: 4px;
+}
+
+.closed-account-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
 }
 
 .sign-in small a {

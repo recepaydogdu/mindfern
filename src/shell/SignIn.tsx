@@ -3,7 +3,7 @@ import { type Language, translate } from "../i18n";
 import { account } from "../store/backend";
 import { Mark } from "../ui/Mark";
 
-const SAID = { izinsiz: "signIn.denied", olmadi: "signIn.failed", dolu: "signIn.full", silindi: "signIn.deleted" } as const;
+const SAID = { izinsiz: "signIn.denied", olmadi: "signIn.failed", dolu: "signIn.full", silindi: "signIn.deleted", "kapali-silindi": "closed.deleted" } as const;
 
 /** Oturum başka yerden kapandıysa gönderilemeyen yazılar tarayıcıda kalır. Kendiliğinden silinmez; ortak bilgisayarda kişi silebilir. */
 function Leftovers({ language }: { language: Language }) {
@@ -53,6 +53,7 @@ function Leftovers({ language }: { language: Language }) {
 /** Web sürümünde girmemiş kişinin gördüğü tek ekran. */
 export function SignIn({ language }: { language: Language }) {
   const [said] = useState(() => SAID[new URLSearchParams(location.search).get("giris") as keyof typeof SAID]);
+  const deleted = said === "signIn.deleted" || said === "closed.deleted";
   // Yenileyince eski uyarı yeniden çıkmasın.
   useEffect(() => window.history.replaceState(window.history.state, "", location.pathname), []);
   // Koşullar kabul edilir; gizlilik metni yalnız bilgi verir, onun için kabul istenmez.
@@ -64,7 +65,7 @@ export function SignIn({ language }: { language: Language }) {
         <h1>{translate(language, "signIn.title")}</h1>
         <p>{translate(language, "signIn.body")}</p>
         {said && (
-          <p role={said === "signIn.deleted" ? "status" : "alert"} className={said === "signIn.deleted" ? undefined : "problem"}>
+          <p role={deleted ? "status" : "alert"} className={deleted ? undefined : "problem"}>
             {translate(language, said)}
           </p>
         )}

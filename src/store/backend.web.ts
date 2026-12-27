@@ -38,7 +38,7 @@ async function post<T>(work: string, body: object = {}, { space = shown, last = 
 }
 
 /** Bu sekmenin hesabı. Sunucu her istekte buna bakar: arada başka hesaba geçildiyse istek reddedilir. */
-let person: { who: string; email: string | null } | undefined;
+let person: { who: string; email: string | null; /** Hesabı sahip kapatmış: yalnız indirilir ve silinir, hiçbir şey gönderilmez. */ closed?: true } | undefined;
 /** Ekrandaki notların alanı. */
 let shown = "";
 const tab = crypto.randomUUID();
@@ -92,7 +92,7 @@ async function goodbye() {
   uploads.abandon();
   await forget(person!.who).catch((error) => console.error("Tarayıcıdaki kopya silinemedi", (error as Error).name));
   sessionStorage.clear();
-  location.replace("/?giris=silindi");
+  location.replace(`/?giris=${person!.closed ? "kapali-silindi" : "silindi"}`);
 }
 outbox.onErased = () => void goodbye();
 export const sync: Sync = outbox;
@@ -108,6 +108,7 @@ async function open(): Promise<Snapshot> {
   person = await post<NonNullable<typeof person>>("me");
   outbox.enter(person.who);
   await uploads.enter(person.who).catch((error) => console.error("Bekleyen dosyalar okunamadı", (error as Error).name));
+  if (person.closed) throw { kind: "accountClosed", message: "hesap kapatılmış" };
   // Kapanan sekmede kalan yazılar, notlar okunmadan önce yerine ulaşsın.
   await outbox.sweep().catch((error) => console.error("Bekleyen yazılar gönderilemedi", (error as Error).name));
   let snapshot = await post<Snapshot & { rev: number }>("open", {}, { space: readAddress(location.pathname).space ?? "" });
@@ -130,7 +131,8 @@ export const account: Account = {
     return person?.email ?? null;
   },
   async signOut(everywhere) {
-    if (!(await outbox.send()) || !(await uploads.settle())) return false;
+    // Kapatılmış hesapta bekleyen yazı gönderilemez; tarayıcıda kalır, giriş ekranı onu söyler.
+    if (!person?.closed && (!(await outbox.send()) || !(await uploads.settle()))) return false;
     await post("signOut", { everywhere });
     await uploads.leave();
     outbox.signOut();
@@ -148,7 +150,7 @@ export const account: Account = {
   leaveDevice: (id) => post("leaveDevice", { id }),
   download: (about) => downloadAll(about),
   waiting: async (nameOf) => {
-    await outbox.send();
+    if (!person?.closed) await outbox.send();
     return waitingIn(await ofAccount("list"), nameOf);
   },
   remove: async () => {
@@ -356,12 +358,16 @@ async function waitingIn({ list, deleted }: SpaceList, nameOf: Everything["nameO
 
 /** Bütün alanlar. Tek alan varsa bildiğimiz yedeğin kendisi; çoksa her alanın yedeği, ayrı ayrı geri yüklenebilsin diye kendi zip'inde. */
 async function downloadAll({ name, nameOf, readable, note }: Everything): Promise<Downloaded> {
-  await outbox.send();
-  // Kapanmış sekmelerde, başka alanlarda kalmış yazılar da önce yerine gitsin.
-  await outbox.sweep().catch(() => {});
+  const closed = !!person?.closed;
+  if (!closed) {
+    await outbox.send();
+    // Kapanmış sekmelerde, başka alanlarda kalmış yazılar da önce yerine gitsin.
+    await outbox.sweep().catch(() => {});
+  }
   const found = await ofAccount("list");
-  const { list } = found;
-  const told: Downloaded = { waiting: await waitingIn(found, nameOf), missing: [], deleted: found.deleted.map(nameOf) };
+  // Kapatılmış hesap silinmiş alanı geri getiremez; o yüzden onlar da verilir.
+  const list = closed ? [...found.list, ...found.deleted] : found.list;
+  const told: Downloaded = { waiting: await waitingIn(found, nameOf), missing: [], deleted: closed ? [] : found.deleted.map(nameOf) };
   const all: Parameters<typeof zipOf>[0] = [];
   for (const space of list) {
     const backup = await backupOf(space.id);

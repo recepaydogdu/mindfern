@@ -1,7 +1,7 @@
 import { Account, accountOf, notebookOf } from "./account";
 import { bodyOf, hold, PATIENCE, Slow, within } from "./body";
 import { Depot } from "./depot";
-import { APP_VERSION, deleteAccount, devicesOf, type Door, FORGET, fromBrowser, googleDoor, leaveDevice, NotNow, Resting, signOut, signOutApp } from "./door";
+import { APP_VERSION, deleteAccount, devicesOf, type Door, FORGET, FORGET_CLOSED, fromBrowser, googleDoor, leaveDevice, NotNow, Resting, signOut, signOutApp, signOutClosed } from "./door";
 import { answerOf, tired } from "./durable";
 import { MAX_FILE, serveFile } from "./files";
 import { GOOGLE } from "./google";
@@ -9,7 +9,7 @@ import type { Stop } from "./limits";
 import { Notebook } from "./notebook";
 import { readOutside } from "./outside";
 import { isSpaceId } from "./spaces";
-import { isAccountWork, isAppWork, isFileWork, isNotebookWork, isSessionWork, type Work } from "./works";
+import { isAccountWork, isAppWork, isClosedWork, isFileWork, isNotebookWork, isSessionWork, type Work } from "./works";
 
 export { Account, Depot, Notebook };
 
@@ -28,6 +28,7 @@ export interface Env {
   /**
    * Kapatılmış hesaplar, virgülle ayrılmış: e-posta adresi ya da Google numarasının özeti (`google:<numara>`, sha256).
    * Hesabın bir kez girdiği her adres tutar; adresini değiştiren de giremez. Açık oturumu geçmez, hiçbir şeyi silinmez.
+   * Kişi Google ile yeniden girince yalnız notlarını indirebilir ve hesabını silebilir (`CLOSED_WORKS`).
    * Kişisel olduğundan `wrangler secret put` ile girilir.
    */
   BLOCKED_EMAILS?: string;
@@ -91,7 +92,9 @@ export const serve = (door: Door) => ({
     if (!file && (live ? request.headers.get("upgrade") !== "websocket" : request.headers.get("content-type") !== (adding ? "application/octet-stream" : "application/json"))) return no(403, "istek reddedildi");
 
     const about = { work, space: searchParams.get("space") };
-    const person = await (app ? door.app(request, env, about) : door.who(request, env, about)).catch((error) => {
+    // Kapatılmış hesabın dar oturumuna yalnız listedeki işlerde bakılır; öbür işler için hiç girilmemiş gibidir.
+    const inBrowser = async () => (await door.who(request, env, about)) ?? (isClosedWork(work) ? door.closed(request, env, about) : null);
+    const person = await (app ? door.app(request, env, about) : inBrowser()).catch((error) => {
       if (error instanceof Resting) return error.stop;
       if (error instanceof NotNow) return undefined;
       throw error;
@@ -135,13 +138,19 @@ export const serve = (door: Door) => ({
       headers.append("set-cookie", cookie);
       return new Response(answer.body, { status: answer.status, headers });
     };
-    if (work === "me") return answered(Response.json({ who: owner, email }, { headers: { "cache-control": "no-store" } }));
+    if (work === "me") return answered(Response.json({ who: owner, email, ...(person.closed && { closed: true }) }, { headers: { "cache-control": "no-store" } }));
     if (work === "devices" || work === "leaveDevice") {
       const { id } = said();
       return answered(Response.json(work === "devices" ? await devicesOf(env, owner) : await leaveDevice(env, owner, id), { headers: { "cache-control": "no-store" } }));
     }
     if (work === "signOut") {
       const { everywhere } = said();
+      if (person.closed) {
+        // Dar oturum da yalnız kendini kapatabilir.
+        if (everywhere) return no(403, "istek reddedildi");
+        await signOutClosed(env, owner, session);
+        return answered(Response.json(null), FORGET_CLOSED);
+      }
       if (app) {
         // Uygulama yalnız kendi oturumunu kapatabilir.
         if (everywhere) return no(403, "istek reddedildi");
@@ -155,7 +164,7 @@ export const serve = (door: Door) => ({
     if (work === "deleteAccount") {
       const { sure } = said();
       if (sure !== true) return no(400, "onay yok", "invalid");
-      const answer = answered(Response.json({ done: await deleteAccount(env, owner) }, { headers: { "cache-control": "no-store" } }), FORGET);
+      const answer = answered(Response.json({ done: await deleteAccount(env, owner) }, { headers: { "cache-control": "no-store" } }), person.closed ? FORGET_CLOSED : FORGET);
       // Tarayıcının sakladığı resim ve dosya kopyaları da silinir.
       answer.headers.set("clear-site-data", '"cache"');
       return answer;

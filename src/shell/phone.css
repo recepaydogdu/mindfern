@@ -1059,3 +1059,12 @@
 :root[data-keyboard] :is(.board-feet, .whole-page > .sample-bar) {
   display: none;
 }
+
+/* Duyuru alttaki çubuğu ve haritanın araçlarını örtmez. */
+:root:is([data-touch], [data-narrow]) .announcement {
+  bottom: calc(16px + var(--safe-bottom));
+}
+
+:root:is([data-touch], [data-narrow]) .shell:has(> .touch-bar) .announcement {
+  bottom: calc(12px + var(--touch-bar) + var(--safe-bottom));
+}
