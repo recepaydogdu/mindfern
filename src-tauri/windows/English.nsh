@@ -27,3 +27,5 @@ LangString webview2Downloading ${LANG_ENGLISH} "Downloading WebView2 bootstrappe
 LangString webview2InstallError ${LANG_ENGLISH} "Error: Installing WebView2 failed with exit code $Webview2InstallExitCode"
 LangString webview2InstallSuccess ${LANG_ENGLISH} "WebView2 installed successfully"
 LangString deleteAppData ${LANG_ENGLISH} "Also permanently delete my notes and settings (cannot be undone)"
+; Şablonda yok; kurulum.nsh kullanır.
+LangString notSaved ${LANG_ENGLISH} "Mindfern could not save your latest writing yet, so it was not closed. Check the Mindfern window, then try again."

@@ -27,3 +27,5 @@ LangString webview2Downloading ${LANG_TURKISH} "WebView2 önyükleyicisi indiril
 LangString webview2InstallError ${LANG_TURKISH} "Hata: WebView2 yüklemesi $Webview2InstallExitCode hata koduyla başarısız oldu."
 LangString webview2InstallSuccess ${LANG_TURKISH} "WebView2 başarıyla yüklendi"
 LangString deleteAppData ${LANG_TURKISH} "Notlarımı ve ayarlarımı da kalıcı olarak sil (geri alınamaz)"
+; Şablonda yok; kurulum.nsh kullanır.
+LangString notSaved ${LANG_TURKISH} "Mindfern son yazdıklarını henüz kaydedemedi, bu yüzden kapatılmadı. Mindfern penceresine bak, sonra yeniden dene."
