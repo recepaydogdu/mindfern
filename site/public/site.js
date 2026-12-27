@@ -46,11 +46,11 @@ for (const a of document.querySelectorAll("a.get-app")) {
   }
 }
 
-// Başa dönme düğmesi: iki yaprağı ok ucu olan bir filiz; çevresindeki halka sayfada ne kadar inildiğini gösterir.
+// Başa dönme düğmesi: iki yaprağı ok ucu olan bir filiz; sayfada indikçe halka dolar, filiz büyüyüp yapraklanır.
 {
   const b = document.createElement("button"), root = document.documentElement, tr = root.lang === "tr", foot = document.querySelector("body > footer"); let waiting = false;
   b.type = "button"; b.className = "up"; b.title = tr ? "Başa dön" : "Back to top"; b.setAttribute("aria-label", b.title);
-  b.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle class="track" cx="32" cy="32" r="29"/><circle class="ring" cx="32" cy="32" r="29" pathLength="1" transform="rotate(90 32 32)"/><g class="sprout"><path class="stem" d="M32 48C31 40 33 33 32 21"/><path class="leaf" d="M32 15C22 16 15 23 14.500 33C25 32.500 31.500 26 32 15Z"/><path class="leaf near" d="M32 15C42 16 49 23 49.500 33C39 32.500 32.500 26 32 15Z"/></g></svg>';
+  b.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle class="track" cx="32" cy="32" r="29"/><circle class="ring" cx="32" cy="32" r="29" pathLength="1" transform="rotate(90 32 32)"/><g class="grow"><g class="sprout"><path class="stem" d="M32 50C31 41 33 32 32 19"/><g class="low"><path class="leaf" d="M32 46C29 40.500 24 39.500 18 41C20.500 46 26 48 32 46Z"/><path class="leaf near" d="M32 46C35 40.500 40 39.500 46 41C43.500 46 38 48 32 46Z"/></g><g class="mid"><path class="leaf" d="M32 38C28 31 22 29.500 14.500 31C18 37 25 40 32 38Z"/><path class="leaf near" d="M32 38C36 31 42 29.500 49.500 31C46 37 39 40 32 38Z"/></g><g class="tip"><path class="leaf" d="M32 11C23 12 17 18 16.500 27.500C26 27 31.500 21 32 11Z"/><path class="leaf near" d="M32 11C41 12 47 18 47.500 27.500C38 27 32.500 21 32 11Z"/></g><g class="ripe"><circle cx="14.500" cy="31" r="2.400"/><circle cx="49.500" cy="31" r="2.400"/><circle cx="18" cy="41" r="2.400"/><circle cx="46" cy="41" r="2.400"/></g></g></g></svg>';
   const look = () => {
     waiting = false; const far = root.scrollHeight - innerHeight, shown = scrollY > innerHeight * .8;
     b.classList.toggle("shown", shown); if (!shown) b.classList.remove("go");
