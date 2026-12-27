@@ -1059,6 +1059,40 @@ describe("yanıtı kaybolan, geciken ve üst üste binen kayıtlar", () => {
     expect(three.said).toContainEqual(["clash", ["a"]]);
   });
 
+  it("aynı tarayıcıda bir sekmenin yazdığı, onu görmeyen öbür sekmenin kalıcı silmesiyle gitmez", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    world.online = false;
+    await one.write("a", "birinci sekme");
+    await one.space.saver.flush();
+    await vi.advanceTimersByTimeAsync(1000);
+    two.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+    two.space.erasePages(["a"]);
+    await two.space.saver.flush();
+    const kept = structuredClone(two.outbox.base());
+    one.kill();
+    two.kill();
+    const three = await world.tab("3", "yerel", kept);
+    world.online = true;
+    await three.send();
+    expect([world.text("a"), three.space.page("a")?.trashed_at]).toEqual(["birinci sekme", 5]);
+  });
+
+  it("çöpe atılıp geri alınan sayfa, o sırada başka yerde de çöpe atıldıysa ekranda sunucudaki gibidir", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    for (const trashed_at of [5, null]) {
+      one.space.putPages([{ id: "a", set: { trashed_at } }]);
+      await one.send();
+    }
+    others("mac", { op: "put", table: "pages", id: "a", set: { trashed_at: 9 } });
+    one.outbox.hear(structuredClone(world.store.changes(one.outbox.base().rev)) as Changes);
+    await settle();
+    world.online = true;
+    await one.send();
+    await settle();
+    expect(one.space.page("a")?.trashed_at).toBe(world.store.snapshot().pages[0]!.trashed_at);
+  });
+
   it("cihazın saati geri alınsa da sonra yazılan önce yazılanın arkasından gider", async () => {
     vi.setSystemTime(2_000_000_000_000);
     const one = await world.tab("1");
