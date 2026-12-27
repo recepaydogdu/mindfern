@@ -9,6 +9,7 @@ pub enum Login {
     Off,
     On,
     /// Sistem Ayarları'nda kullanıcının onayını bekliyor.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Waiting,
     /// Paketlenmemiş çalışmada yok.
     Unsupported,

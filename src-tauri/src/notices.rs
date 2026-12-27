@@ -40,6 +40,7 @@ pub struct Answers(Mutex<Vec<Answer>>);
 pub enum Allowed {
     Granted,
     Denied,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Undecided,
     /// Uygulama paketinden çalışmıyorsa (geliştirme penceresi) sistem bildirimi yoktur.
     Unsupported,
@@ -127,7 +128,7 @@ fn moment(at: &str) -> Option<[isize; 5]> {
 }
 
 /// Kimliğindeki zaman bu iki dakikadan birinde mi?
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn showing(id: &str, since: &str, until: &str) -> bool {
     id.split('|')
         .nth(1)

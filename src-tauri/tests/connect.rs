@@ -4,12 +4,14 @@
 use mindfern_lib::connect::{self, Problem, Status, APPS};
 use serde_json::{json, Value};
 #[cfg(unix)]
+use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::fs::{symlink, PermissionsExt};
 #[cfg(windows)]
 use std::os::windows::fs::symlink_file as symlink;
 use std::{
     fs,
-    io::{Cursor, Read},
+    io::Cursor,
     path::{Path, PathBuf},
 };
 use tempfile::TempDir;
@@ -612,7 +614,7 @@ fn izinler_ve_baglanti_korunur() {
     fs::write(&real, "{\"a\":1}").unwrap();
     #[cfg(unix)]
     set_mode(&real, 0o640);
-    symlink("ayarlar/claude.json", &link).unwrap();
+    symlink(Path::new("ayarlar").join("claude.json"), &link).unwrap();
 
     room.add("claude-code", PROGRAM).unwrap();
     assert!(link.is_symlink());

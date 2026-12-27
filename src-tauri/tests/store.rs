@@ -1431,6 +1431,8 @@ fn klasor_aynasi_yalniz_kendi_klasorunde_calisir() {
     std::fs::write(folder.join("Gu\u{308}n.md"), "x").unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink("/etc", folder.join("dis")).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(data.path(), folder.join("dis")).unwrap();
     let found = mirror::list(folder).unwrap();
     let paths: Vec<&str> = found.iter().map(|e| e.path.as_str()).collect();
     assert_eq!(paths, ["Gün.md", "Işık.md", "Işık/Alt.md"]);
