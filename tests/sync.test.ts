@@ -1249,4 +1249,40 @@ describe("yanıtı kaybolan, geciken ve üst üste binen kayıtlar", () => {
     expect([world.text("y0"), world.text("y5999")]).toEqual(["y0", "y5999"]);
     expect(two.space.livePages().length).toBe(6001);
   });
+
+  it("bölünüp son parçası alınmayan kaydın geç ulaşan ilk isteği, sonra yazılanı ezmez", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    await one.write("a", "önce");
+    one.space.putPages([{ id: "a", set: { parent: "a" } }]);
+    await one.send();
+    const [first] = structuredClone([...world.shelf.values()]);
+    world.online = true;
+    await one.send();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await one.write("a", "sonra");
+    await one.send();
+    // Ağda takılmış ilk istek şimdi ulaşır; bu kez kurala uyar.
+    const ops = first!.ops.filter((op) => op.op === "content");
+    world.store.receive({ since: null, batches: [{ id: first!.id, tab: "1", ops }] }, false);
+    expect([one.outbox.state, world.text("a")]).toEqual(["rejected", "sonra"]);
+  });
+
+  it("haberi okunmasından önce gelmiş eski kopyanın üstüne yazınca, kendi eski yazısı da geçmişe girer", async () => {
+    const one = await world.tab("1");
+    world.copies.set("a", structuredClone(world.store.contentAt("a")) as { content: Json; rev: number });
+    const kept = structuredClone(one.outbox.base());
+    world.online = false;
+    const two = await world.tab("2", "yerel", kept);
+    // Önceki açılışta yazılmış, yanıtı kaybolmuş yazı bu sekmenindir.
+    others("2", content("önceki yazım"));
+    two.outbox.hear(structuredClone(world.store.changes(two.outbox.base().rev)) as Changes);
+    await settle();
+    await two.write("a", "eski kopyanın üstüne");
+    world.online = true;
+    await two.send();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const all = [world.text("a"), ...world.history("a")];
+    for (const each of ["önceki yazım", "eski kopyanın üstüne"]) expect(all).toContain(each);
+  });
 });

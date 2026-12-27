@@ -1,6 +1,6 @@
 import schema from "../../src-tauri/src/store/schema.sql";
 import { merge, same } from "../../src/store/merge";
-import { type Batch, type Changes, type Contents, type Kept, MOST_STEPS, type Received, type Sent, stepsOf, SYNCED_SETTINGS } from "../../src/store/sync";
+import { type Batch, type Changes, type Contents, type Kept, MOST_INSTEAD, MOST_STEPS, type Received, type Sent, stepsOf, SYNCED_SETTINGS } from "../../src/store/sync";
 import { fileIdsIn } from "../../src/store/kinds";
 import type { FileInfo, Json, Page, Snapshot, Task } from "../../src/store/types";
 import { type Cell, fold, invalid, isRecord, isText, type Sql, StoreError, tooDeep } from "./sql";
@@ -38,7 +38,7 @@ const TABS_KEPT = 1500;
 const shortOf = (id: string) => `:${id.slice(0, 12)}`;
 const isKnown = (kept: string[], id: string) => kept.includes(id) || kept.some((each) => each.endsWith(shortOf(id)));
 /** Bu kayıtla birlikte tanınacaklar: kendisi ve yerini aldıkları. */
-const idsOf = ({ id, instead }: Batch) => [id, ...(Array.isArray(instead) ? instead.slice(-5).filter((each) => isText(each) && /^[^ :]{1,200}$/.test(each)) : [])];
+const idsOf = ({ id, instead }: Batch) => [id, ...(Array.isArray(instead) ? instead.slice(-MOST_INSTEAD).filter((each) => isText(each) && /^[^ :]{1,200}$/.test(each)) : [])];
 function remember(kept: string[], batch: Batch, request: ReadonlySet<string>): string[] {
   const mine = batch.tab.slice(0, 8).replaceAll(/[ :]/g, "-");
   const ids = idsOf(batch);
@@ -327,8 +327,6 @@ export class Store {
     let news = since === null ? undefined : since !== before.rev ? this.changes(since) : settled ? undefined : own;
     if ([again.pages, again.settings, again.comments, again.contents].some(({ size }) => size) || again.erased.length) {
       const now = this.collect(since!, rev, again, [...conflicts]);
-      // Tanınan kaydın sildiğini, aynı istekte arkasından gelen kayıt geri getirmiş olabilir.
-      now.erased = now.erased.filter(([table, id]) => !this.sql.run(`SELECT 1 FROM ${known(table)} WHERE id = ?`, id).length);
       // Aynı istekteki başka kaydı yazmış olabilir; kendi yazısı sanıp geçmesin diye yazanı söylenmez.
       now.contents = now.contents.map(([page, at]) => [page, at, ""]);
       // Kayıt ikisinde de varsa bir kez söylenir; tekrarlanan kenar notu ekranda iki kez görünürdü.
@@ -433,7 +431,8 @@ export class Store {
       settings: Object.fromEntries(one("settings", settings).map(({ id, value }) => [id, value!])),
       comments: one("comments", comments) as never,
       contents: [...contents].flatMap((id) => this.sql.run("SELECT page, rev, tab FROM contents WHERE page = ?", id).map(({ page, rev, tab }): [string, number, string] => [page as string, rev as number, tab as string])),
-      erased,
+      // Silineni, aynı istekte arkasından gelen geri getirmiş olabilir: silinip geri alınan kenar notu gibi.
+      erased: erased.filter(([table, id]) => !this.sql.run(`SELECT 1 FROM ${table} WHERE ${table === "contents" ? "page" : "id"} = ?`, id).length),
       conflicts,
     };
   }

@@ -1,5 +1,5 @@
 import { merge, same } from "./merge";
-import { type Batch, type Changes, type Followed, type Limit, limitOf, type News, type Parcel, type Received, type Sent, type SentOp, stepsOf, type Sync, waitFor } from "./sync";
+import { type Batch, type Changes, type Followed, type Limit, limitOf, MOST_INSTEAD, type News, type Parcel, type Received, type Sent, type SentOp, stepsOf, type Sync, waitFor } from "./sync";
 import type { Uploads } from "./uploads";
 import { type Json, type Note, type Op, type Page, type Snapshot, type Task, errorKind } from "./types";
 
@@ -79,7 +79,7 @@ const batchOf = ({ id, tab, ops, instead }: Parcel): Batch => ({ id, tab, ops, .
  * çünkü sekme arada kapanırsa saklanmış olan eski kayıt yeniden gönderilebilmeli.
  */
 function divide({ clash, instead = [], ...old }: Parcel, lists: SentOp[][], said = true): Parcel[] {
-  const gone = said ? [...instead, old.id].slice(-5) : instead;
+  const gone = said ? [...instead, old.id].slice(-MOST_INSTEAD) : instead;
   return lists.map((ops, i) => ({ ...old, id: newId(), v: 1, ops, part: `${old.part ?? ""}${String(i).padStart(5, "0")}.`, ...(i === lists.length - 1 && { ...(clash && { clash }), ...(gone.length && { instead: gone }) }) }));
 }
 /** İşlemin dayandığı kayıtlar: kendisi, sayfası ve üst sayfası. */
@@ -153,6 +153,8 @@ export class Outbox implements Sync {
   private readonly ghosts = new Set<string>();
   /** Sunucunun almadığı ya da başka türlü birleştirdiği değişikliklerin sayfaları; ekranda kayıttaki hâllerine dönerler. */
   private readonly undone = new Set<string>();
+  /** Sunucunun almadığı, ardından daha başka kayıt gelmemiş olanlar; ilk yazılan onların yerini alır (`Batch.instead`). */
+  private refused: string[] = [];
   /** Gönderilmeye başlananlar; bunlara bir şey eklenmez. */
   private frozen: Parcel[] = [];
   private open: Parcel | undefined;
@@ -338,6 +340,7 @@ export class Outbox implements Sync {
     const heard = this.heard.get(id) ?? 0;
     this.heard.delete(id);
     if (!copied && heard <= rev) return void this.doubted.delete(id);
+    if (heard > rev) this.unread.add(id);
     this.doubt(id);
   }
   private doubt(id: string) {
@@ -417,7 +420,8 @@ export class Outbox implements Sync {
         ops[i] = { ...next, base: old.base! };
         return true;
       }
-      if (this.contested.has(op.id)) ops.push({ op: "keep", id: op.id });
+      // Yenisi okunmadan yazılan da eskinin üstünedir.
+      if (this.contested.has(op.id) || this.unread.has(op.id)) ops.push({ op: "keep", id: op.id });
       ops.push(next);
       return true;
     }
@@ -438,7 +442,9 @@ export class Outbox implements Sync {
     if (this.open) return this.open;
     this.began = this.now();
     this.places.clear();
-    return (this.open = this.wrap([]));
+    this.open = this.wrap([]);
+    if (this.refused.length) this.open.instead = this.refused.splice(0);
+    return this.open;
   }
   /** Saklananların sırası. */
   private stamp = () => (this.last = Math.max(this.last + 1, this.now() * 1000));
@@ -669,12 +675,13 @@ export class Outbox implements Sync {
 
   /** Açık kaydı kapatır; büyükse parçalara böler. */
   private close() {
-    const { ops, pages, id, v } = this.open!;
+    const { ops, pages, id, v, instead } = this.open!;
     this.open = undefined;
     this.places.clear();
     const made = partsOf(ops).map((part) => this.wrap(part, pages));
     // Bölünmeyen kayıt kimliğini korur; saklanan kopyası da geçerlidir.
     if (made.length === 1) made[0] = { ...made[0]!, id, v };
+    if (instead) made.at(-1)!.instead = instead;
     this.frozen.push(...made);
     if (made.length > 1) this.replaced(id);
   }
@@ -692,6 +699,11 @@ export class Outbox implements Sync {
     else {
       this.frozen.splice(at, 1);
       this.rejected = true;
+      // Yerini aldıkları unutulmasın: geç ulaşan istekleri o zaman yazılabilir ve sonrakilerin üstüne binerdi.
+      const gone = [...(parcel.instead ?? []), parcel.id];
+      const next = this.frozen[at] ?? this.open;
+      if (next) next.instead = [...gone, ...(next.instead ?? [])].slice(-MOST_INSTEAD);
+      else this.refused = [...this.refused, ...gone].slice(-MOST_INSTEAD);
       this.recount();
       for (const op of ops)
         if (op.op === "put" && op.table === "pages") {
@@ -925,7 +937,10 @@ export class Outbox implements Sync {
         } else {
           const single = ops.flatMap(smallest);
           if (single.length > 1) next = divide(parcel, single.map((op) => [op]));
-          else this.rejected = true;
+          else {
+            this.rejected = true;
+            if (left[0]?.space === parcel.space) left[0] = { ...left[0], instead: [...(parcel.instead ?? []), id, ...(left[0].instead ?? [])].slice(-MOST_INSTEAD) };
+          }
         }
         if (next.length) await this.shelf.put(next);
         left.unshift(...next);

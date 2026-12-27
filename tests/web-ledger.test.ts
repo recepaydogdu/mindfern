@@ -440,7 +440,9 @@ async function play(seed: number) {
       // Silen kişi ekrandakini gördü; geçmişteki sıradan sürümler de gider. Üstüne yazılıp ona hiç söylenmemiş hâl gitmemeli.
       const isTold = (device: string) => !device.startsWith("clash ") || (JSON.parse(device.slice(6)) as string[]).includes(sessions.get(machine.name) ?? "");
       const past = book().prepare("SELECT title, content, device FROM versions WHERE page = ?").all(id) as { title: string; content: string; device: string }[];
-      const told = past.filter(({ device }) => isTold(device)).flatMap(({ title, content }) => wordsIn([title, content]));
+      // Aynı oturumun iki sekmesi aynı sayfayı ayrı ayrı kalıcı siliyorsa ezilen hâl birine söylenince oturuma söylenmiş sayılır.
+      const twice = machine.tabs.some((each) => each !== tab && erasedHere.get(each.space ?? {})?.has(id));
+      const told = past.filter(({ device }) => twice || isTold(device)).flatMap(({ title, content }) => wordsIn([title, content]));
       const threads = notes.threads(id).flatMap(({ note, replies }) => [note, ...replies]).flatMap(({ text }) => wordsIn(text));
       say(`${tab.label} kalıcı siler ${id} gördüğü ${seen} ${space.page(id)!.title}`);
       excuse([...wordsIn(space.page(id)), ...(await tab.shown(id)), ...told, ...threads], `kalıcı sildi ${tab.label}`);

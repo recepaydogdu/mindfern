@@ -16,6 +16,7 @@ export interface Batch {
   /** Bu kaydın yerini aldığı, yazılamayıp bölünen ya da sayfasıyla yeniden hazırlanan kayıtlar. Onların geç ulaşan isteği yazılsa yenisinin üstüne binerdi. */
   instead?: string[];
 }
+export const MOST_INSTEAD = 10;
 /** Sunucunun bir istekte aldığı en çok adım. Yazanlar en çok 1000 gönderir; tek bir sayfada bundan çok bağlantı ve iş olabilir. */
 export const MOST_STEPS = 4000;
 /** İşlemlerin kaç ayrı kayda dokunabileceği: silmede her kimlik, içerikte her bağlantı ve iş de sayılır. Boş kayıt da bir adımdır. */

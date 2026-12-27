@@ -260,6 +260,14 @@ describe("yinelenen ve geç ulaşan web isteği", () => {
     expect([news!.erased.filter(([table]) => table === "comments"), news!.comments.length]).toEqual([[], 1]);
   });
 
+  it("geride kalmış sekmenin silip geri aldığı kenar notu silinmiş denmez", () => {
+    web("1", [{ id: "sayfa", ops: [page("a", { title: "A" }), note("n", "bir")] }]);
+    const since = store.rev();
+    web("2", [{ id: "ad", ops: [page("a", { title: "B" })] }]);
+    const { others } = store.receive({ since, batches: [{ id: "geri", tab: "1", ops: [{ op: "erase", table: "comments", ids: ["n"] } as unknown as SentOp, note("n", "bir")] }] }, true);
+    expect([others!.erased, others!.comments.length]).toEqual([[], 1]);
+  });
+
   it("tanınan kayıtla aynı istekte yazılan sayfanın yazanı söylenmez; sekme ekrandakini kayıttaki sanmasın", () => {
     web("1", [{ id: "sayfa", ops: [page("a", { title: "A" })] }]);
     const since = store.rev();
