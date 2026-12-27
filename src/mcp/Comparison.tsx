@@ -21,7 +21,7 @@ function nameOf(t: Translate, { type, props }: StoredBlock) {
 
 /** İçindekilerle birlikte yazısı; yazısı olmayan parçanın adı yazar. */
 const allIn = (t: Translate, block: StoredBlock, title: Title): string =>
-  [wordsIn(block, title) || (block.type === "text" ? "" : nameOf(t, block)), ...(block.children ?? []).map((child) => allIn(t, child, title))].filter(Boolean).join("\n");
+  [wordsIn(block, title) || (block.type === "text" || block.children?.length ? "" : nameOf(t, block)), ...(block.children ?? []).map((child) => allIn(t, child, title))].filter(Boolean).join("\n");
 
 /** Silinen üstü çizili, eklenen altı çizilidir; ekran okuyucuya sözle de söylenir. */
 const Out = ({ children }: { children: ReactNode }) => (
