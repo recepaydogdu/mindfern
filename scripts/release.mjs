@@ -16,6 +16,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkedSum, sumOf } from "./sum.mjs";
+import { publishCommand, STEADY } from "./files.mjs";
 
 const REPO = "https://github.com/recepaydogdu/mindfern";
 const keys = process.env.MINDFERN_KEYS ?? join(homedir(), "Developer/mindfern-anahtar");
@@ -87,11 +88,11 @@ if (windows) {
   copyFileSync(windows, join(out, setup));
   if (sumOf(join(out, setup)) !== sum) throw new Error(`${setup} derleme sürerken değişmiş`);
   platforms["windows-x86_64"] = signed(setup);
+  copyFileSync(join(out, setup), join(out, STEADY.windows));
 }
 symlinkSync("/Applications", join(out, "kutu/Applications"));
 run("hdiutil", ["create", "-quiet", "-volname", "Mindfern", "-srcfolder", join(out, "kutu"), "-format", "UDZO", join(out, image)]);
-// Aynı dosyanın sürümsüz adı: sitedeki indirme düğmesi her sürümde aynı adresi kullanır.
-copyFileSync(join(out, image), join(out, "Mindfern.dmg"));
+copyFileSync(join(out, image), join(out, STEADY.mac));
 
 const release = {
   version,
@@ -102,4 +103,4 @@ const release = {
 writeFileSync(join(out, "latest.json"), `${JSON.stringify(release, null, 2)}\n`);
 const lines = (list) => list.map((line) => `- ${line}`).join("\n");
 writeFileSync(join(out, "aciklama.md"), `${lines(news.tr)}\n\n---\n\n${lines(news.en)}\n`);
-console.log(`\nHazır: ${out}\nYayımlamak için bu klasörde:\n  gh release create v${version} ${archive} ${image} Mindfern.dmg ${platforms["windows-x86_64"] ? `${setup} ` : ""}latest.json --title "Mindfern ${version}" --notes-file aciklama.md`);
+console.log(`\nHazır: ${out}\nYayımlamak için bu klasörde:\n  ${publishCommand({ version, archive, image, setup: windows && setup })}`);

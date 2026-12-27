@@ -4,23 +4,23 @@
 
 **Yapay zekâlar değişse de defterin sende kalır.**
 
-Mindfern, Mac için ücretsiz ve açık kaynaklı bir not uygulaması: yaz, düzenle, çiz, sesini kaydet, istersen aynı Mac'teki yapay zekâ uygulamalarını bağla. Notların Mac'indeki bir klasörde durur. Hesap açman gerekmez, not yazmak için internet de gerekmez.
+Mindfern, Mac ve Windows için ücretsiz ve açık kaynaklı bir not uygulaması: yaz, düzenle, çiz, sesini kaydet, istersen aynı bilgisayardaki yapay zekâ uygulamalarını bağla. Notların bilgisayarındaki bir klasörde durur. Hesap açman gerekmez, not yazmak için internet de gerekmez.
 
 Kurmadan da kullanabilirsin: [app.mindfern.app](https://app.mindfern.app) tarayıcıda, telefonda da açılır. Ücretsizdir, Google hesabıyla girilir; notların orada Mindfern'in sunucusunda durur. Hesap sayısı sınırlı, yer dolabilir.
 
 <p align="center">
   <a href="https://github.com/recepaydogdu/mindfern/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/indir-tr-dark.webp"><img src="docs/gorseller/indir-tr-light.webp" alt="Mindfern’i indir" width="300"></picture></a>
   <br>
-  <sub>macOS 14 ve üstü · Apple Silicon · ücretsiz · MIT lisansı</sub>
+  <sub>Mac: macOS 14 ve üstü, Apple Silicon · Windows 11 · ücretsiz · MIT lisansı</sub>
   <br>
-  <a href="https://app.mindfern.app/"><b>Tarayıcıda aç</b></a> · <a href="https://mindfern.app/tr/">Site</a> · <a href="https://mindfern.app/tr/rehber/">Rehber</a> · <a href="#neler-geliyor">Neler geliyor?</a>
+  <a href="https://app.mindfern.app/"><b>Tarayıcıda aç</b></a> · <a href="https://mindfern.app/tr/">Site</a> · <a href="https://mindfern.app/tr/rehber/">Rehber</a> · <a href="#kurulum">Kurulum</a>
 </p>
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/tanitim-tr-dark.gif"><img src="docs/gorseller/tanitim-tr-light.gif" alt="Kısa tanıtım: ana sayfaya “yarın 15:00 sergi toplantısı” yazılıyor ve toplantı Yaklaşanlar listesine ekleniyor. Sonra eğrelti kayıtları panosu açılıyor, ayarlardan Gölgelik görünümü seçiliyor ve aynı pano yeni görünümle beliriyor." width="100%"></picture>
 </p>
 
-<p align="center"><sub>Defne de Yosunlu Vadi de uydurma. Notlar örnek, ekranlar uygulamanın 27 Aralık 2026 günkü geliştirme hâli; indirdiğin 0.2.0 küçük yerlerde farklı görünebilir.</sub></p>
+<p align="center"><sub>Defne de Yosunlu Vadi de uydurma. Notlar örnek, ekranlar gerçek uygulamadan, Mac'te çekildi.</sub></p>
 
 ## Potto ile Ferni
 
@@ -61,8 +61,6 @@ Zihin haritası defterini tek bakışta gösterir: ana sayfaların birer dal, al
 - Haritadan yeni sayfa ekle, aradığını bul, haritayı resim olarak kaydet
 - Sayfaların arasındaki bağlantıları **Ağ** görünümünde gör
 
-> **Dallar görünümü yeni.** 0.2.0'da yalnız bağlantı ağı var; Dallar sonraki sürümle gelecek.
-
 ### Düzenle
 
 Aynı kayıtlara tablo, pano, takvim, zaman çizelgesi, liste, galeri ya da grafik olarak bak; formla yenilerini ekle.
@@ -86,7 +84,7 @@ Düşünceyi beyaz tahtaya yay ya da kalemle, elle yaz.
 
 - Tahtada not, kutu, ok, kalem, resim ve sayfa kartı; kendiliğinden dizme
 - El yazısında dört kalem, silgi, kement, cetvel ve dört kâğıt
-- Sesli not: kaydederken o ana not düş, sonra kaydı Mac'inde yazıya çevir
+- Sesli not: kaydederken o ana not düş, sonra kaydı bilgisayarında yazıya çevir
 
 ### Yardım al
 
@@ -111,7 +109,7 @@ Asistan sen kurana kadar çalışmaz. Şablonlar ise ilk günden hazır.
 
 - Ana sayfada bekleyen işler, yaklaşanlar ve haftalık özet
 - "Yarın 15:00" gibi yazıları anlayan, her yerden açılan hızlı not
-- macOS bildirimlerine izin verirsen uygulama kapalıyken de gelen hatırlatmalar
+- Bildirimlere izin verirsen uygulama kapalıyken de gelen hatırlatmalar
 - Başka takvimleri .ics adresiyle görme
 
 #### Çalış ve sun
@@ -150,32 +148,23 @@ Asistan sen kurana kadar çalışmaz. Şablonlar ise ilk günden hazır.
 
 Herbaryum ve Ferah'ın ana sayfasındaki eğrelti yıl boyunca uzar: her yaprak bir hafta, yaprağın boyu o hafta ne kadar yazdığın.
 
-## Neler geliyor?
-
-Bunların kodu bu depoda, ama indirebildiğin 0.2.0 sürümünde yok:
-
-| Ne | Durumu |
-|---|---|
-| Zihin haritasında **Dallar** görünümü | Hazır, sonraki Mac sürümünü bekliyor |
-| Mac ile web arasında **eşitleme** | İsteğe bağlı olacak; hangi çalışma alanının gideceğini sen seçeceksin. Deneniyor |
-| **Windows** sürümü | Sanal Windows'ta çalışıyor, gerçek bilgisayarda denenmedi, yayımlanmadı |
-
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-3-dark.svg"><img src="docs/gorseller/filiz-3-light.svg" alt="" width="48"></picture>
 
 ## Gizlilik
 
-İndirdiğin 0.2.0 sürümünün bir sunucusu, hesabı ya da kullanım ölçümü yoktur. Notların Mac'inde, şu klasörde durur:
+İndirdiğin uygulama hesap istemez ve nasıl kullandığını ölçmez. Notların bilgisayarında, şu klasörde durur:
 
 ```
-~/Library/Application Support/app.mindfern.desktop
+Mac:      ~/Library/Application Support/app.mindfern.desktop
+Windows:  %APPDATA%\app.mindfern.desktop
 ```
 
 - Klasörü **Ayarlar > Depolama** bölümünden başka yere taşıyabilirsin.
-- Mindfern notlarını ayrıca şifrelemez; diskini macOS'in FileVault özelliğiyle koruyabilirsin.
+- Mindfern notlarını ayrıca şifrelemez; diskini Mac'te FileVault, Windows'ta BitLocker ya da cihaz şifrelemesiyle koruyabilirsin.
 - Günde bir kez yedek alır, son 14 yedeği saklar. Yedekler aynı diskte olduğu için ara sıra **Her şeyi dışa aktar** ile başka bir yere de kopya al.
-- Ses kayıtların ve yazıya çevirme bilgisayarında kalır. API anahtarların macOS Anahtar Zinciri'nde saklanır.
+- Ses kayıtların bilgisayarında yazıya çevrilir, bunun için bir yere gönderilmez. API anahtarların Mac'te Anahtar Zinciri'nde, Windows'ta Kimlik Bilgileri Yöneticisi'nde saklanır.
 
-**Web sürümünde ne farklı?** Yalnız Mac'te kullanırsan hiçbir şey değişmez; hesap gerekmez. Tarayıcıda Google hesabınla girersin ve orada yazdıkların Mindfern'in internetteki sunucusunda durur. Eşitleme sonraki Mac sürümüyle gelince yalnız seçtiğin çalışma alanları da oraya gider. Notların orada uçtan uca şifreli değildir. Ayrıntısı [gizlilik sayfasında](https://mindfern.app/tr/gizlilik/).
+**Web sürümünde ne farklı?** Yalnız bilgisayarındaki uygulamayı kullanırsan hesap gerekmez, notların sunucumuza gelmez. Tarayıcıda Google hesabınla girersin ve orada yazdıkların Mindfern'in internetteki sunucusunda durur. İstersen bir çalışma alanını eşitleyip web'de de görebilirsin: **Ayarlar > Çalışma alanları > Web'de de görünsün**. Bu baştan kapalıdır; yalnız açtığın alanların notları ve dosyaları oraya gider. Notların orada uçtan uca şifreli değildir. Ayrıntısı [gizlilik sayfasında](https://mindfern.app/tr/gizlilik/).
 
 **İnternete ne zaman bağlanır?** Kendiliğinden yalnız yeni sürüm var mı diye GitHub'a sorar; bunu **Ayarlar > Güncellemeler** bölümünden kapatabilirsin. Kalan bağlantıların hepsi senin kurduğun ya da başlattığın şeylerdir; takvimler ve zamanlanmış asistan işleri, sen kurduktan sonra kendiliğinden çalışır.
 
@@ -191,6 +180,7 @@ Bunların kodu bu depoda, ama indirebildiğin 0.2.0 sürümünde yok:
 | Takvim aboneliği: sen ekledikten sonra düzenli yenilenir | Takvimin adresi | Yalnız okuma isteği |
 | Yer imi ya da adresten kapak resmi eklerken | Yazdığın site ve önizleme resminin adresi | Yalnız sayfa ya da resim isteği |
 | Gömülü video, müzik, harita ya da belge: **Yükle**'ye basınca | YouTube, Vimeo, Spotify, Figma ya da Google | Oynatıcı o sitenin kurallarıyla çalışır |
+| Bir çalışma alanını web'de de göstermeyi seçersen | Mindfern'in sunucusu | **O alanın sayfaları, kenar notları ve dosyaları.** Sonraki değişiklikler kendiliğinden gider |
 | İnternetteki bir asistan hizmetini kendi anahtarınla seçersen | Seçtiğin hizmet | **Soruların ve asistanın okuduğu notlar.** Zamanlanmış iş ya da İkinci beyin kurduysan bunlar kendiliğinden de gider |
 | Asistana eklenti bağlarsan | Eklediğin hizmet | **Asistanın o araca yazdıkları** |
 
@@ -202,12 +192,30 @@ Claude ya da ChatGPT gibi bir uygulamayı bağlarsan, o uygulama okuduğu notlar
 
 ## Kurulum
 
+Resimli anlatımı [rehberde](https://mindfern.app/tr/rehber/#kurulum).
+
+### Mac
+
 1. [Yayın sayfasından](https://github.com/recepaydogdu/mindfern/releases/latest) `.dmg` ile biten dosyayı indir.
 2. Dosyayı aç, Mindfern'i **Uygulamalar** klasörüne sürükle.
 3. Mindfern'i aç. macOS ilk seferde durdurur; uyarıyı kapat.
 4. **Sistem Ayarları > Gizlilik ve Güvenlik** bölümünde aşağı in, Mindfern'in yanındaki **Yine de Aç** düğmesine bas ve Mac parolanla onayla.
 
 > **Bu uyarı neden çıkıyor?** Mindfern, Apple'ın ücretli geliştirici üyeliğiyle onaylanmadı; macOS bu yüzden uygulamayı kimin yaptığını doğrulayamadığını söyler. Kodun tamamı burada, istersen [kendin derleyebilirsin](#kaynaktan-çalıştırma).
+
+### Windows
+
+Windows 11 gerekir.
+
+1. [Mindfern-setup.exe](https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern-setup.exe) dosyasını indir ve aç.
+2. "Windows kişisel bilgisayarınızı korudu" penceresi çıkarsa **Ek bilgi**'ye, sonra **Yine de çalıştır**'a bas.
+3. Kurulum penceresinde **İleri** diyerek ilerle, sonunda **Bitir**'e bas.
+
+> **Bu uyarı neden çıkıyor?** Kurulum dosyası ücretli bir sertifikayla imzalı değil; Windows bu yüzden kimin yaptığını doğrulayamıyor.
+
+Windows sürümü yeni: sanal Windows 11'de denendi, gerçek bir bilgisayarda daha denenmedi. Sorun görürsen [yaz](https://github.com/recepaydogdu/mindfern/issues). Kaldırırken "Notlarımı ve ayarlarımı da kalıcı olarak sil" kutusunu işaretlemezsen notların bilgisayarında durur.
+
+### Güncelleme
 
 Sonraki sürümleri **Ayarlar > Güncellemeler** bölümünden kurarsın.
 

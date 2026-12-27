@@ -127,13 +127,23 @@ const paint = (paths, d) => paths.forEach((p, i) => p.setAttribute("d", d[i])), 
   onScroll(grow); still.addEventListener("change", grow); new ResizeObserver(lay).observe(main);
 }
 
-/* 4. Potto ile Ferni: görünür olunca bir kez oynar */
+/* 4. Potto ile Ferni: seçili sistemin sahnesi görünür olunca bir kez oynar, öbürü hiç çalışmaz */
 {
-  const svg = $("#scene"), button = $(".replay"), narrow = matchMedia("(max-width: 40em)"); let show;
-  const build = () => { show?.stop(); show = player(slap(svg, TR ? "tr" : "en", narrow.matches), LENGTH, STILL, (on) => { button.textContent = on ? button.dataset.stop : button.dataset.play; }); };
-  build(); narrow.addEventListener("change", build); button.hidden = false; button.textContent = button.dataset.play; button.addEventListener("click", () => show.toggle());
-  let seen = false; new IntersectionObserver((e, me) => { for (const { isIntersecting: on } of e) { if (on && !seen && !still.matches) { seen = true; show.play(); } else if (!on && seen) show.stop(); } }, { threshold: .55 }).observe(svg);
-  document.addEventListener("visibilitychange", () => document.hidden && show.stop());
+  const narrow = matchMedia("(max-width: 40em)"), windows = $("#windows"), scenes = { mac: async () => ({ scene: slap, LENGTH, STILL }), win: () => import("./sahne/kurulum-win.js") };
+  for (const kind of ["mac", "win"]) {
+    const act = $(`.get .act.for-${kind}`), svg = $("svg", act), button = $(".replay", act), mine = () => windows.checked === (kind === "win"); let show, seen = false, near = false;
+    const start = () => { if (show && near && mine() && !seen && !still.matches) { seen = true; show.play(); } };
+    const load = async () => {
+      const { scene, LENGTH: length, STILL: rest } = await scenes[kind]();
+      const build = () => { show?.stop(); show = player(scene(svg, TR ? "tr" : "en", narrow.matches), length, rest, (on) => { button.textContent = on ? button.dataset.stop : button.dataset.play; }); };
+      build(); narrow.addEventListener("change", build); button.hidden = false; button.textContent = button.dataset.play; button.addEventListener("click", () => { seen = true; show.toggle(); }); start();
+    };
+    // Öbür sistemden dönünce hikâye baştan başlar; hareket istenmiyorsa duruk kare kalır.
+    for (const r of all('.os input')) r.addEventListener("change", () => { if (!show || still.matches) { show?.stop(); return; } if (mine()) { show.seek(0); seen = false; start(); } else show.stop(); });
+    new IntersectionObserver((e, me) => { if (e.at(-1).isIntersecting) { me.disconnect(); load().catch(() => {}); } }, { rootMargin: "900px 0px" }).observe(svg);
+    new IntersectionObserver((e) => { near = e.at(-1).isIntersecting; if (near) start(); else if (seen) show?.stop(); }, { threshold: .55 }).observe(svg);
+    document.addEventListener("visibilitychange", () => document.hidden && show?.stop());
+  }
 }
 
 function onScroll(run) { let id = 0; const go = () => { id ||= requestAnimationFrame(() => { id = 0; run(); }); }; addEventListener("scroll", go, { passive: true }); addEventListener("resize", go); go(); }

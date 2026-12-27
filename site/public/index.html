@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mindfern: a note app for Mac that works with your AI apps</title>
-  <meta name="description" content="Let your thoughts take root. A free, open source note app for Mac: write, organize, draw, record, and connect the AI apps on the same Mac.">
-  <meta property="og:title" content="Mindfern: a note app for Mac that works with your AI apps">
-  <meta property="og:description" content="Let your thoughts take root. A free, open source note app for Mac: write, organize, draw, record, and connect the AI apps on the same Mac.">
+  <title>Mindfern: a note app that works with your AI apps</title>
+  <meta name="description" content="Let your thoughts take root. A free, open source note app for Mac and Windows: write, organize, draw, record, and connect the AI apps on your computer.">
+  <meta property="og:title" content="Mindfern: a note app that works with your AI apps">
+  <meta property="og:description" content="Let your thoughts take root. A free, open source note app for Mac and Windows: write, organize, draw, record, and connect the AI apps on your computer.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mindfern.app/">
   <meta property="og:image" content="https://mindfern.app/img/paylasim-en.png">
@@ -54,13 +54,14 @@
         <div class="say">
           <h1>Let your thoughts take root.</h1>
           <p class="sub">AIs come and go. Your notebook stays with you.</p>
-          <p>A free note app for Mac. Write, draw, record your voice, and let AI apps on your Mac use the same notebook.</p>
+          <p>A free note app for Mac and Windows. Write, draw, record your voice, and let AI apps on your computer use the same notebook.</p>
           <div class="buttons">
-            <a class="button main get-app" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Send the link to your Mac" data-copied="Link copied.">Download for Mac</a>
+            <a class="button main get-app for-mac" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Send the link to your Mac" data-copied="Link copied.">Download for Mac</a>
+            <a class="button main get-app for-win" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern-setup.exe" data-phone="Send the link to your PC" data-copied="Link copied.">Download for Windows</a>
             <a class="button" href="https://app.mindfern.app/">Open in browser</a>
             <a class="button" href="https://github.com/recepaydogdu/mindfern">GitHub</a>
           </div>
-          <p class="quiet req">Mac: 20 MB, Apple Silicon, macOS 14 or later. Browser: works on phones too, free, sign in with Google.</p>
+          <p class="quiet req"><span class="for-mac">Mac: 20 MB, Apple Silicon, macOS 14 or later. <a href="#windows">Also for Windows</a>.</span><span class="for-win">Windows: 15 MB, Windows 11. <a href="#mac">Also for Mac</a>.</span> Browser: works on phones too, free, sign in with Google.</p>
         </div>
         <div class="write">
           <label for="thought">Write something on your mind</label>
@@ -86,7 +87,7 @@
       <div class="wide same">
         <h2>The AI changes. The notebook stays put.</h2>
         <div class="text about">
-          <p>Connect Claude, ChatGPT / Codex, Cursor or another app on your Mac. When you switch, your notes stay where they are.</p>
+          <p>Connect Claude, ChatGPT / Codex, Cursor or another app on your computer. When you switch, your notes stay where they are.</p>
           <p>Access is off until you connect an app. Then it can read your notes, and asks before each change.</p>
           <div class="shot"><picture>
             <source media="(prefers-color-scheme: dark)" srcset="/img/izin-en-dark-640.webp 640w, /img/izin-en-dark-1180.webp 1180w" sizes="(min-width: 60em) 38vw, calc(100vw - 48px)">
@@ -107,19 +108,19 @@
               <p class="who">Claude</p>
               <p class="ask">Who is writing the labels?</p>
               <p class="answer">It is on your list: Defne is writing the labels.</p>
-              <p class="where quiet">On the same Mac. It sends the notes it reads to its own service.</p>
+              <p class="where quiet">On the same computer. It sends the notes it reads to its own service.</p>
             </div>
             <div class="say-2">
               <p class="who">ChatGPT / Codex</p>
               <p class="ask">When does the exhibition open?</p>
               <p class="answer">On November 6, at 2 pm.</p>
-              <p class="where quiet">On the same Mac. It sends the notes it reads to its own service.</p>
+              <p class="where quiet">On the same computer. It sends the notes it reads to its own service.</p>
             </div>
             <div class="say-3">
               <p class="who">Local model</p>
               <p class="ask">What goes at the entrance?</p>
               <p class="answer">The map of the valley.</p>
-              <p class="where quiet">The assistant inside Mindfern. The model is downloaded once; your questions and notes stay on your Mac.</p>
+              <p class="where quiet">The assistant inside Mindfern. The model is downloaded once; your questions aren’t sent to any service.</p>
             </div>
             </div>
             <div class="notebook" data-touch=".6">
@@ -138,7 +139,7 @@
           <div class="text">
             <h2>Write, organize, draw, talk</h2>
             <p>People and notes are made up; the screens are real.</p>
-            <p class="voice"><b>Talk.</b> Download the speech model once; recordings become text on your Mac.</p>
+            <p class="voice"><b>Talk.</b> Download the speech model once; recordings become text on your computer.</p>
           </div>
           <div class="movie">
             <a class="play" href="/video/film-en-yatay.mp4" data-tall="/video/film-en-dikey.mp4" data-name="The Mindfern film, with Potto and Ferni"><picture>
@@ -216,17 +217,18 @@
     <section data-root="left">
       <div class="wide out">
         <div class="text">
-          <h2>Know what leaves your Mac</h2>
-          <p>Your notes are in a folder on your Mac. Writing needs no account and no internet. Mindfern mainly goes online for:</p>
+          <h2>Know what leaves your computer</h2>
+          <p>Your notes are in a folder on your computer. Writing needs no account and no internet. Mindfern mainly goes online for:</p>
         </div>
         <dl class="ledger">
           <div data-touch=".5"><dt>New version check</dt><dd>Asks GitHub; sends nothing from your notes. You can turn it off.</dd></div>
           <div data-touch=".5"><dt>An app you connect</dt><dd>Sends the notes it reads to its own service.</dd></div>
           <div data-touch=".5"><dt>An online assistant service</dt><dd>Your questions and the notes it reads go there. Scheduled tasks send them on their own.</dd></div>
-          <div data-touch=".5"><dt>Speech to text</dt><dd>The model comes from Hugging Face; recordings stay on your Mac.</dd></div>
+          <div data-touch=".5"><dt>Speech to text</dt><dd>The model comes from Hugging Face. It runs on your computer; your sound isn’t sent anywhere for it.</dd></div>
           <div data-touch=".5"><dt>Calendars, bookmarks and videos you add</dt><dd>Opens the address you entered.</dd></div>
+          <div data-touch=".5"><dt>A workspace you choose to show on the web</dt><dd>Its notes and files are copied to our server. Off by default.</dd></div>
         </dl>
-        <p class="quiet">The <a href="https://github.com/recepaydogdu/mindfern/blob/main/README.en.md#privacy">full list is on GitHub</a>. Mindfern does not encrypt notes itself; FileVault protects your disk. In the next version you can choose to show a workspace on the web too. It will be off by default; if you turn it on, <a href="/privacy/">that workspace’s notes also go to our server</a>. What you write in Mindfern in the browser is always kept on our server; it is not end-to-end encrypted.</p>
+        <p class="quiet">The <a href="https://github.com/recepaydogdu/mindfern/blob/main/README.en.md#privacy">full list is on GitHub</a>. Mindfern does not encrypt notes itself; FileVault on a Mac, and BitLocker or device encryption on Windows, protect your disk. You can choose to show a workspace on the web too. It is off by default; if you turn it on, <a href="/privacy/">that workspace’s notes also go to our server</a>. What you write in Mindfern in the browser is always kept on our server; it is not end-to-end encrypted.</p>
       </div>
     </section>
 
@@ -263,25 +265,56 @@
 
     <section class="get band b-sun" id="download" data-root="right" data-end>
       <div class="wide">
-        <div class="text">
+        <div class="choose">
           <h2>Download Mindfern</h2>
-          <div class="buttons"><a class="button main get-app" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Send the link to your Mac" data-copied="Link copied.">Download for Mac</a><a class="button" href="https://github.com/recepaydogdu/mindfern">View on GitHub</a></div>
+          <fieldset class="os">
+            <legend class="sr">Which computer is it for?</legend>
+            <input type="radio" name="os" id="mac" autocomplete="off" checked><label for="mac">Mac</label>
+            <input type="radio" name="os" id="windows" autocomplete="off"><label for="windows">Windows</label>
+          </fieldset>
         </div>
-        <div class="after-download">
-          <h3 tabindex="-1">After the download</h3>
-          <ol class="steps">
-            <li>Open <b>Mindfern.dmg</b> and drag Mindfern to <b>Applications</b>.</li>
-            <li>Open Mindfern. macOS stops it the first time; close the warning.</li>
-            <li>In <b>System Settings &gt; Privacy &amp; Security</b>, scroll down, click <b>Open Anyway</b> and confirm with your password.</li>
-          </ol>
-          <p class="quiet">Why? Mindfern is not in Apple’s paid developer program, so macOS cannot verify its maker. I’m Recep Aydoğdu, and I make Mindfern. The code is open source, so we can build it together. <a href="https://recepaydogdu.com.tr/en/" rel="me author">You can reach me here</a>.</p>
-          <p class="quiet"><a href="/guide/#install">See every installation step</a></p>
+        <div class="get-how">
+          <div class="for-mac">
+            <div class="buttons"><a class="button main get-app" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Send the link to your Mac" data-copied="Link copied.">Download for Mac</a><a class="button" href="https://github.com/recepaydogdu/mindfern">View on GitHub</a></div>
+            <p class="quiet">20 MB, Apple Silicon, macOS 14 or later.</p>
+            <div class="after-download">
+              <h3 tabindex="-1">After the download</h3>
+              <ol class="steps">
+                <li>Open <b>Mindfern.dmg</b> and drag Mindfern to <b>Applications</b>.</li>
+                <li>Open Mindfern. macOS stops it the first time; close the warning.</li>
+                <li>In <b>System Settings &gt; Privacy &amp; Security</b>, scroll down, click <b>Open Anyway</b> and confirm with your password.</li>
+              </ol>
+              <p class="quiet">Why? Mindfern is not in Apple’s paid developer program, so macOS cannot verify its maker. I’m Recep Aydoğdu, and I make Mindfern. The code is open source, so we can build it together. <a href="https://recepaydogdu.com.tr/en/" rel="me author">You can reach me here</a>.</p>
+              <p class="quiet"><a href="/guide/#mac">See every installation step</a></p>
+            </div>
+          </div>
+          <div class="for-win">
+            <div class="buttons"><a class="button main get-app" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern-setup.exe" data-phone="Send the link to your PC" data-copied="Link copied.">Download for Windows</a><a class="button" href="https://github.com/recepaydogdu/mindfern">View on GitHub</a></div>
+            <p class="quiet">15 MB, Windows 11.</p>
+            <div class="after-download">
+              <h3 tabindex="-1">After the download</h3>
+              <ol class="steps">
+                <li>Open <b>Mindfern-setup.exe</b>.</li>
+                <li>If you see “Windows protected your PC”, click <b>More info</b>, then <b>Run anyway</b>.</li>
+                <li>In the installer, keep clicking <b>Next</b>, then click <b>Finish</b>. Mindfern opens.</li>
+              </ol>
+              <p class="quiet">Why? The installer is not signed with a paid certificate, so Windows cannot verify its maker. I’m Recep Aydoğdu, and I make Mindfern. The code is open source, so we can build it together. <a href="https://recepaydogdu.com.tr/en/" rel="me author">You can reach me here</a>.</p>
+              <p class="quiet">The Windows version is new: it was tested on a virtual Windows 11, but not on a real PC yet.</p>
+              <p class="quiet"><a href="/guide/#windows">See every installation step</a></p>
+            </div>
+          </div>
         </div>
-        <figure class="act">
-          <svg data-touch=".909" class="sahne" id="scene" viewBox="0 0 700 350" role="img" aria-label="Potto sees the warning and takes Mindfern to the trash. Ferni stops Potto with a smack of a frond and points to the Open Anyway button. Potto presses it and the app opens."></svg>
-          <figcaption>Potto and Ferni <button type="button" class="replay" data-play="Play again" data-stop="Stop" hidden></button></figcaption>
-        </figure>
-        <p class="soon"><b>In the browser and on your phone:</b> open <a href="https://app.mindfern.app/">app.mindfern.app</a> and sign in with Google. It is free; the number of accounts is limited, so it may fill up. <b>Coming next:</b> Windows.</p>
+        <div class="get-show">
+          <figure class="act for-mac">
+            <svg data-touch=".909" class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto sees the warning and takes Mindfern to the trash. Ferni stops Potto with a smack of a frond and points to the Open Anyway button. Potto presses it and the app opens."></svg>
+            <figcaption>Potto and Ferni <button type="button" class="replay" data-play="Play again" data-stop="Stop" hidden></button></figcaption>
+          </figure>
+          <figure class="act for-win">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="The blue warning window shows only a Don’t run button, and Potto runs back and forth in a panic. Ferni points a frond at More info, and a Run anyway button appears. Potto presses it, Mindfern installs and opens, and the two high-five."></svg>
+            <figcaption>Potto and Ferni <button type="button" class="replay" data-play="Play again" data-stop="Stop" hidden></button></figcaption>
+          </figure>
+        </div>
+        <p class="soon"><b>In the browser and on your phone:</b> open <a href="https://app.mindfern.app/">app.mindfern.app</a> and sign in with Google. It is free; the number of accounts is limited, so it may fill up.</p>
       </div>
     </section>
   </main>

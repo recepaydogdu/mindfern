@@ -68,8 +68,13 @@
       <div>
       <section class="topic b-sun" id="install">
         <h2>Install Mindfern</h2>
-        <p class="lead">Potto sees the macOS warning and throws the app away. All the warning says is that Apple doesn’t know Mindfern; the way in is through System Settings.</p>
-        <div class="both">
+        <fieldset class="os">
+          <legend class="sr">Which computer is it for?</legend>
+          <input type="radio" name="os" id="mac" autocomplete="off" checked><label for="mac">Mac</label>
+          <input type="radio" name="os" id="windows" autocomplete="off"><label for="windows">Windows</label>
+        </fieldset>
+        <p class="lead for-mac">Potto sees the macOS warning and throws the app away. All the warning says is that Apple doesn’t know Mindfern; the way in is through System Settings.</p>
+        <div class="both for-mac">
           <figure class="act" data-scene="kurulum">
             <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto sees the warning and takes Mindfern to the trash. Ferni stops Potto with a smack of a frond and points to the Open Anyway button. Potto presses it and the app opens."></svg>
             <figcaption>Potto and Ferni <button type="button" class="replay" data-play="Play again" data-stop="Stop" hidden></button></figcaption>
@@ -77,7 +82,7 @@
           <div class="how">
             <ol class="steps">
               <li>Check your Mac: Apple menu &gt; <b>About This Mac</b>. The chip should say <b>Apple</b>, and macOS should be 14 or later.</li>
-              <li><a class="get-app" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Send the link to your Mac" data-copied="Link copied.">Download Mindfern.dmg</a> (20 MB).</li>
+              <li><a class="get-app for-mac" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Send the link to your Mac" data-copied="Link copied.">Download Mindfern.dmg</a> (20 MB).</li>
               <li>In your Downloads folder, double-click <b>Mindfern.dmg</b>. In the window that opens, drag Mindfern to <b>Applications</b>.</li>
               <li>Open Mindfern from Applications. macOS says “Mindfern Not Opened”. Click <b>Done</b>, not <b>Move to Trash</b>.</li>
               <li>In <b>System Settings &gt; Privacy &amp; Security</b>, scroll to the bottom. Click <b>Open Anyway</b> next to Mindfern and confirm with your Mac password.</li>
@@ -86,6 +91,56 @@
             <p class="quiet">You can also use it without installing: <a href="https://app.mindfern.app/">open it in the browser</a> and sign in with Google. It is free; the number of accounts is limited. The screens in this guide are from the Mac app.</p>
             <p class="quiet">If you don’t see Open Anyway, try to open Mindfern once more, then look again.</p>
             <p class="quiet">Why? Mindfern is not in Apple’s paid developer program, so macOS cannot verify its maker. I’m Recep Aydoğdu, and I make Mindfern. The code is open source, so we can build it together. <a href="https://recepaydogdu.com.tr/en/" rel="me author">You can reach me here</a>.</p>
+          </div>
+        </div>
+        <p class="lead for-win">Potto sees only a Don’t run button in the blue window and panics. The real button is behind More info. All the window says is that Windows doesn’t know Mindfern yet.</p>
+        <div class="both for-win">
+          <figure class="act" data-scene="kurulum-win">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="The blue warning window shows only a Don’t run button, and Potto runs back and forth in a panic. Ferni points a frond at More info, and a Run anyway button appears. Potto presses it, Mindfern installs and opens, and the two high-five."></svg>
+            <figcaption>Potto and Ferni <button type="button" class="replay" data-play="Play again" data-stop="Stop" hidden></button></figcaption>
+          </figure>
+          <div class="how">
+            <ol class="steps">
+              <li>Check your PC: <b>Settings &gt; System &gt; About</b>. The edition should say <b>Windows 11</b>.</li>
+              <li><a class="get-app for-win" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern-setup.exe" data-phone="Send the link to your PC" data-copied="Link copied.">Download Mindfern-setup.exe</a> (15 MB).</li>
+              <li>In your Downloads folder, double-click <b>Mindfern-setup</b>.</li>
+              <li>If you see “Windows protected your PC”, click <b>More info</b>. Then click <b>Run anyway</b>, which appears at the bottom.</li>
+              <li>In the installer, click <b>Next</b>; you don’t need to change the folder. When it has installed, click <b>Next</b> again, then <b>Finish</b> in the last window.</li>
+              <li>Mindfern opens. After that, open it from the Start menu or the desktop.</li>
+            </ol>
+            <p class="quiet">You can also use it without installing: <a href="https://app.mindfern.app/">open it in the browser</a> and sign in with Google. It is free; the number of accounts is limited. The screens in the rest of this guide are from the Mac app; on Windows, press <kbd>Ctrl</kbd> instead of <kbd>⌘</kbd>.</p>
+            <p class="quiet">If Windows won’t open the file at all and there is no More info, Smart App Control may be on; it does not allow unsigned programs. You can use Mindfern in the browser instead.</p>
+            <p class="quiet">Why? The installer is not signed with a paid certificate, so Windows cannot verify its maker. I’m Recep Aydoğdu, and I make Mindfern. The code is open source, so we can build it together. <a href="https://recepaydogdu.com.tr/en/" rel="me author">You can reach me here</a>.</p>
+            <p class="quiet">The Windows version is new: it was tested on a virtual Windows 11, but not on a real PC yet. If something goes wrong, <a href="https://github.com/recepaydogdu/mindfern/issues">tell me</a>.</p>
+            <p class="quiet">To remove it, go to <b>Settings &gt; Apps &gt; Installed apps</b>. Unless you tick “Also permanently delete my notes and settings”, your notes stay on your computer.</p>
+          </div>
+          <div class="seen">
+            <h3>What you will see, in order</h3>
+            <p class="quiet">The pictures are from a virtual Windows 11 in Turkish; yours will be in your own language. The file name may differ a little.</p>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-dosya.webp" width="560" height="520" loading="lazy" alt="The Downloads folder with the Mindfern installer selected."></div>
+              <figcaption>Step 3: double-click the file.</figcaption>
+            </figure>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-uyari.webp" width="560" height="520" loading="lazy" alt="The blue “Windows protected your PC” window in Turkish: the More info link on the left, and only a Don’t run button at the bottom right."></div>
+              <figcaption>Step 4: click <b>More info</b> (here: Ek bilgi).</figcaption>
+            </figure>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-yine.webp" width="560" height="520" loading="lazy" alt="The same window after More info: the publisher is unknown, and Run anyway and Don’t run are at the bottom."></div>
+              <figcaption>Step 4: click <b>Run anyway</b> (here: Yine de çalıştır).</figcaption>
+            </figure>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-ileri.webp" width="560" height="520" loading="lazy" alt="The first window of the Mindfern installer, with Next and Cancel at the bottom."></div>
+              <figcaption>Step 5: click <b>Next</b> (here: İleri).</figcaption>
+            </figure>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-bitir.webp" width="560" height="520" loading="lazy" alt="The last window of the installer: the boxes for running Mindfern and creating a desktop shortcut are ticked, with Finish at the bottom."></div>
+              <figcaption>Step 5: click <b>Finish</b> (here: Bitir).</figcaption>
+            </figure>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-kaldir.webp" width="560" height="520" loading="lazy" alt="The Mindfern uninstaller: the box for permanently deleting notes and settings is empty, with Uninstall at the bottom."></div>
+              <figcaption>When removing: leave the box empty and your notes stay.</figcaption>
+            </figure>
           </div>
         </div>
       </section>
@@ -214,7 +269,7 @@
       <section class="topic" id="voice">
         <h2>Speak and it becomes text</h2>
         <div class="both with-film">
-          <p class="lead">Potto shouts into the microphone; the sound bends Ferni’s frond back until it springs. No need to shout. Your recording becomes text on this Mac.</p>
+          <p class="lead">Potto shouts into the microphone; the sound bends Ferni’s frond back until it springs. No need to shout. Your recording becomes text on your computer.</p>
           <figure class="act" data-scene="sesli">
             <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto shouts into the microphone and the sound bends Ferni’s frond back. When the shouting stops, the frond springs back and smacks Potto. Potto starts a recording, talks calmly, and the sound becomes text."></svg>
             <figcaption>Potto and Ferni <button type="button" class="replay" data-play="Play again" data-stop="Stop" hidden></button></figcaption>
