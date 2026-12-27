@@ -52,7 +52,7 @@ export function listen(address: string, outbox: Outbox, check: () => Promise<unk
     if (document.visibilityState === "hidden" || over()) return;
     failures = 0;
     if (!socket) connect();
-    if (outbox.state === "waiting" || outbox.state === "losing") outbox.retry();
+    if (["waiting", "losing", "filesWaiting"].includes(outbox.state)) outbox.retry();
   };
   addEventListener("online", hurry);
   document.addEventListener("visibilitychange", hurry);

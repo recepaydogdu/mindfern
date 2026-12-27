@@ -10,6 +10,7 @@ export function sqlOf(db: DatabaseSync): Sql {
       if (values.length > 100) throw new Error("bir sorguda en çok 100 değer");
       return db.prepare(sql).all(...values) as Record<string, Cell>[];
     },
+    each: (sql, ...values) => db.prepare(sql).iterate(...values) as Iterable<Record<string, Cell>>,
     whole(work) {
       db.exec("BEGIN");
       try {

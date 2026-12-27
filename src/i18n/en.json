@@ -614,7 +614,6 @@
   "import.reason.form": "The view came; the form's thank-you text was not brought",
   "import.reason.filter": "The view came; past and future filters are not available here",
   "import.reason.version": "This backup is from a version we do not know and cannot be read",
-  "import.reason.noFiles": "Images and files can't be added on the web yet; the text was imported",
   "import.tags": "Tags",
   "import.from": "Source",
   "mirror.title": "Folder mirror",
@@ -2310,5 +2309,17 @@
   "signIn.left.forever": "Delete permanently",
   "signIn.left.keep": "Cancel",
   "signIn.left.done": "The unsent writing was deleted from this browser.",
-  "signIn.left.failed": "It couldn't be deleted. Try again."
+  "signIn.left.failed": "It couldn't be deleted. Try again.",
+  "save.uploading": "Uploading file…",
+  "save.filesWaiting": "A file you added hasn't been uploaded yet. It's waiting in this browser and will upload when you're back online. You won't lose it if you close the tab.",
+  "save.filesFull": "Some files you added couldn't be uploaded because your account's 40 MB of file space is full. They're only in this browser. To free up space, delete pages you don't need and remove them from the trash too. We'll try again next time you open Mindfern.",
+  "save.filesRefused": "Some files you added couldn't be uploaded and are only in this browser. You can download them to keep them. We'll try again next time you open Mindfern.",
+  "file.accountFull": "“{name}” wasn't added because your account's 40 MB of file space is full. To free up space, delete pages with files and remove them from the trash too.",
+  "file.serverFull": "“{name}” wasn't added because the web version of Mindfern has no file space left right now. Your notes aren't affected.",
+  "image.accountFull": "The image wasn't added because your account's 40 MB of file space is full. To free up space, delete pages with files and remove them from the trash too.",
+  "image.serverFull": "The image wasn't added because the web version of Mindfern has no file space left right now. Your notes aren't affected.",
+  "backup.noRoom": "{count} attachments weren't restored because the file space is full. Free up space and restore the same backup again to get the rest.",
+  "import.reason.tooMuch": "Too large once unpacked. Split it into smaller parts and import them separately",
+  "import.reason.accountFull": "Your account's 40 MB of file space is full; the text was imported",
+  "import.reason.serverFull": "The server has no file space left; the text was imported"
 }

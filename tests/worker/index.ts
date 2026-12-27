@@ -1,10 +1,10 @@
 import { googleDoor } from "../../server/src/door";
-import { Account, Notebook, serve, type Env } from "../../server/src/index";
+import { Account, Depot, Notebook, serve, type Env } from "../../server/src/index";
 import { ALLOWED, CLIENT, fakeGoogle, PEOPLE } from "./google";
 
 /* Gerçek girişin sahte Google ile tarayıcıda denenmesi: gerçek kapı, gerçek Durable Object. Yalnız bu bilgisayarda. */
 
-export { Account, Notebook };
+export { Account, Depot, Notebook };
 const google = fakeGoogle("/sahte-google");
 const server = serve(googleDoor(google.provider));
 

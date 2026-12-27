@@ -6,8 +6,8 @@ import type { ChatRecord, FileInfo, Hit, Json, Mention, Note, Op, OpenTask, Rece
 /** `base64` verilirse parça yazı değil, onun açılmış hâlidir. */
 export type TextFile = { path: string; text: string; base64?: boolean };
 export type Attachment = { path: string; id: string };
-/** Geri gelen sayfalar, eski hâli geçmişine eklenenler ve bulunamayan ekler. */
-export type Restored = { pages: number; kept: number; missing_files: number };
+/** Geri gelen sayfalar, eski hâli geçmişine eklenenler ve gelmeyen ekler. `full`: ekler, web'de dosya yeri dolduğu için gelmedi. */
+export type Restored = { pages: number; kept: number; missing_files: number; full?: boolean };
 
 /** Notların klasörü ve kapladığı yer, bayt olarak. */
 export type PlaceInfo = { path: string; moved: boolean; database: number; files: number; file_count: number; backups: number };
@@ -70,6 +70,8 @@ export const backend = {
   openFile: (id: string, name: string) => invoke<void>("file_open", { id, name }),
   /** Dosyayı İndirilenler'e kopyalar; yeni yerini döndürür. */
   saveFile: (id: string, name: string) => invoke<string>("file_save", { id, name }),
+  /** Hazırlanan resmi İndirilenler'e kaydeder. */
+  savePicture: async (picture: Blob, name: string): Promise<string> => backend.saveFile((await backend.addFile(new File([picture], name, { type: picture.type }))).id, name),
   revealFile: (path: string) => invoke<void>("file_reveal", { path }),
   /** YouTube oynatıcısını taşıyan, yalnız bu bilgisayardan görünen sayfanın adresi. */
   playerAddress: () => invoke<string>("player_address"),
@@ -256,6 +258,9 @@ export interface PlugHas {
 }
 
 export const MAX_FILE_SIZE = 25 * 1024 * 1024;
+/** Bir içe aktarmada zip'lerin açılmış toplamı ve bunun belleğe alınan yazı kısmı. */
+export const MAX_UNPACKED = 4 * 1024 ** 3;
+export const MAX_TEXT = 500 * 1024 * 1024;
 
 /** Saklanan dosyanın ekranda kullanılacak adresi. */
 export const fileUrl = (id: string) => convertFileSrc(id, "mindfern-file");

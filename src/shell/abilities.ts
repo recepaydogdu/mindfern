@@ -29,6 +29,8 @@ export const abilities = {
   pdf: desktop,
   /** Kaydedilen dosyayı klasöründe gösterme. */
   reveal: desktop,
+  /** Ekli dosyayı kendi uygulamasında açma; tarayıcıda yalnız indirilir. */
+  openFiles: desktop,
 
   // Yalnız web'de:
   /** Her sayfanın tarayıcıda kendi adresi vardır; açık sekmeler tarayıcının sekmesinde saklanır. */
@@ -37,11 +39,7 @@ export const abilities = {
   account: WEB,
 
   // Web'e sonra gelecekler; sunucudaki karşılığı yazılınca açılır:
-  /** Resim, video, ses ve başka dosyaları saklama. */
-  files: desktop,
   voice: desktop,
-  /** Yer imi: sitenin başlığını ve resmini okuma. */
-  sites: desktop,
   /** Her gün kendiliğinden alınan yedek. */
   dailyBackups: desktop,
 } satisfies Record<string, boolean>;

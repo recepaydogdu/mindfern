@@ -33,6 +33,14 @@ describe("kâğıda hazırlama", () => {
 });
 
 describe("web sayfası", () => {
+  it("içe alınmış ya da elle değiştirilmiş renk adı sayfaya kod sokamaz", () => {
+    const bad = '"><img src=x onerror=alert(1)>';
+    const blocks = [block("text", [{ text: "a", color: bad }, { text: "b", background: bad }, { text: "c", color: "red" }] as never)];
+    const html = toHtml({ title: "x", drawings: new Map(), blocks }, { language: "tr", pictures: new Map(), math: () => "" });
+    expect(html).not.toContain("<img");
+    expect(html).toContain('<span class="c-red">c</span>');
+  });
+
   it("yazıdaki HTML çalışmaz, tehlikeli adres bağlantı olmaz, betik yoktur", () => {
     const html = toHtml({ title: "<img src=x onerror=1>", drawings: new Map(), blocks: [block("text", "<script>alert(1)</script>"), block("text", [{ text: "a", link: "javascript:alert(1)" }, { text: "b", link: "https://ornek.test/?a=1&b=2" }])] }, { language: "tr", pictures: new Map(), math: () => "" });
     const page = new DOMParser().parseFromString(html, "text/html");

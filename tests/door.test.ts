@@ -4,8 +4,8 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashOf } from "../server/src/google";
 import { SESSION_AGE } from "../server/src/sessions";
-import { ACCOUNT_WORKS, NOTEBOOK_WORKS, SESSION_WORKS, type Work } from "../server/src/works";
-import { Browser, type Cloud, cloud, SITE } from "./cloud";
+import { ACCOUNT_WORKS, FILE_WORKS, NOTEBOOK_WORKS, SESSION_WORKS, type Work } from "../server/src/works";
+import { Browser, type Cloud, cloud, idOf, SITE } from "./cloud";
 import { fakeGoogle, PEOPLE } from "./worker/google";
 
 const SECRET = "GIZLI";
@@ -53,8 +53,10 @@ async function filled(): Promise<Browser> {
   await b.post("open", {}, { space: "b-alan" });
   await fill("b-alan", "b-ikinci");
   expect((await b.post("delete", { id: "b-silinen", from: "b-alan" })).status).toBe(200);
+  for (const space of ["ilk", "b-alan"]) expect((await b.upload(PICTURE, `${SECRET}.png`, { space })).status).toBe(200);
   return b;
 }
+const PICTURE = new Uint8Array([...[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], ...new TextEncoder().encode(`${SECRET} resim`)]);
 /** Bir kişinin bütün veritabanlarının dökümü. */
 const dump = (who: string) =>
   JSON.stringify(
@@ -64,9 +66,11 @@ const dump = (who: string) =>
   );
 
 /** Her işin, B'nin kimlikleriyle istenişi. Listeye yeni iş eklenince burası derlenmez. */
-const TRIES: Record<Exclude<Work, "live">, object[]> = {
+const TRIES: Record<Exclude<Work, "live" | "file" | "addFile">, object[]> = {
   me: [{}],
   signOut: [{ everywhere: true }],
+  // Dışarıya gitmeden reddedilir; siteyi okuması `files.test.ts`te denenir.
+  outside: [{ url: "http://127.0.0.1/", kind: "page" }],
   list: [{}],
   add: [{ id: "a-yeni", name: "A", icon: null }],
   change: [{ id: "b-alan", name: "ele geçti" }],
@@ -97,10 +101,10 @@ const SPACES = [undefined, "ilk", "b-alan", "b-silinen"];
 
 describe("her adres", () => {
   it("sunucunun tanıdığı bütün işler bu sınamadadır; tanımadığı 404 alır", async () => {
-    expect([...WORKS, "live"].sort()).toEqual([...ACCOUNT_WORKS, ...NOTEBOOK_WORKS, ...SESSION_WORKS].sort());
+    expect([...WORKS, "live", "file", "addFile"].sort()).toEqual([...ACCOUNT_WORKS, ...NOTEBOOK_WORKS, ...FILE_WORKS, ...SESSION_WORKS].sort());
     const a = new Browser(world);
     await a.enter("a");
-    for (const work of ["inside", "wipe", "share", "where", "session", "check", "create", "constructor", "file", ""]) expect((await a.post(work)).status, work).toBe(404);
+    for (const work of ["inside", "wipe", "share", "where", "session", "check", "create", "constructor", "file", "depo", "reserve", "release", ""]) expect((await a.post(work)).status, work).toBe(404);
     for (const path of ["/api/session/check", "/api/inside/wipe", "/inside/wipe", "/session/check"]) expect((await a.fetch(path, { method: "POST", headers: { origin: SITE } })).status, path).toBe(404);
   });
 
@@ -161,6 +165,52 @@ describe("her adres", () => {
     const seen = await Promise.all((["open", "content", "search", "notes", "versions", "graph", "openTasks", "recentNotes", "backup", "changes", "pageStart"] as const).map(async (work) => [work, await (await b.post(work, TRIES[work][0]!, { space: "ilk" })).text()]));
     for (const [work, text] of seen.filter(([work]) => work !== "graph")) expect(text, work).toContain(SECRET);
     expect(await (await b.post("list")).text()).toContain("b-silinen");
+  });
+
+  it("B'nin dosyasına kimliği bilinse de ulaşılamaz", async () => {
+    const b = await filled();
+    const id = idOf(PICTURE);
+    const a = new Browser(world);
+    await a.enter("a");
+    await a.post("open");
+    const token = a.cookies.get(COOKIE)!.split(".")[1]!;
+    const kept = JSON.stringify([...world.bucket.kept.keys()]);
+    const before = dump(b.who!);
+    const forged = { "x-owner": b.who!, "x-space": "b-alan", "x-session": "yerel", "x-person": b.who! };
+    const paths = [id, id.toUpperCase(), `${b.who}/ilk/${id}`, encodeURIComponent(`../../${b.who}/ilk/${id}`), `..%2F..%2F${b.who}%2Filk%2F${id}`];
+    for (const method of ["GET", "HEAD"])
+      for (const space of ["ilk", "b-alan", "b-silinen", `../${b.who}/ilk`, encodeURIComponent(`../${b.who}/ilk`)])
+        for (const path of paths) {
+          for (const headers of [{}, forged, { ...forged, "if-none-match": "x", range: "bytes=0-3" }] as Record<string, string>[]) {
+            // Kendi oturumuyla sorunca yok, B'nin adıyla sorunca giriş ister.
+            const mine = await a.file(path, { space, method, headers });
+            expect(mine.status, `${space} ${path}`).toBe(404);
+            expect(await mine.text()).not.toContain(SECRET);
+            // Biçimi bozuk adres girişe bakılmadan 404 alır.
+            expect((await a.file(path, { space, method, headers, who: b.who })).status).toBe(path.includes("/") ? 404 : 401);
+          }
+          for (const cookie of [undefined, `${b.who}.`, `${b.who}.${token}`, `${b.who}/../${a.who}.${token}`]) {
+            const thief = new Browser(world);
+            if (cookie) thief.cookies.set(COOKIE, cookie);
+            const answer = await thief.file(path, { space, method, who: b.who, headers: forged });
+            // Biçimi bozuk adres girişe bakılmadan 404 alabilir; hiçbir durumda dosya gelmez.
+            expect([401, 404], `${path} ${cookie}`).toContain(answer.status);
+            if (path === id) expect(answer.status).toBe(401);
+            expect(await answer.text()).not.toContain(SECRET);
+            expect((await thief.upload(PICTURE, "x.png", { headers: forged })).status).toBe(401);
+          }
+        }
+    // A aynı dosyayı kendisi eklerse kendi kopyası olur; "sunucuda zaten var" denip B'ninki açılmaz.
+    expect((await a.upload(new Uint8Array([1]), "x.png", { id })).status).not.toBe(200);
+    expect((await a.file(id)).status).toBe(404);
+    expect((await a.upload(PICTURE, "x.png", { headers: { "x-owner": b.who! } })).status).toBe(200);
+    expect([...world.bucket.kept.keys()].filter((key) => key.startsWith(a.who!))).toEqual([`${a.who}/ilk/${id}`]);
+    expect(JSON.stringify([...world.bucket.kept.keys()].filter((key) => key.startsWith(b.who!)))).toBe(kept);
+    expect(dump(b.who!)).toBe(before);
+    for (const space of ["ilk", "b-alan"]) expect(await (await b.file(id, { space })).text(), "B kendisi görür").toContain(SECRET);
+    // Çıkınca aynı adres artık vermez.
+    await b.post("signOut");
+    expect((await b.file(id, { headers: { "if-none-match": `"${id}"` } })).status).toBe(401);
   });
 
   it("B'nin canlı haberi yalnız B'ye gider", async () => {

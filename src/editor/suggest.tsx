@@ -214,9 +214,9 @@ export function Suggestions({ editor, host, onWrite }: { editor: Editor; host: H
         },
         ]
       : []),
-    ...(abilities.files ? FILE_KINDS.map(describeFile) : []),
+    ...FILE_KINDS.map(describeFile),
     describeAddress("embed", <Browser />, "gömme embed youtube vimeo spotify figma harita maps google docs"),
-    ...(abilities.sites ? [describeAddress("bookmark", <BookmarkSimple />, "yer imi bağlantı kart site bookmark link card")] : []),
+    describeAddress("bookmark", <BookmarkSimple />, "yer imi bağlantı kart site bookmark link card"),
     ...RICH_KINDS.map((kind) => describeKind(kind, "editor.group.layout")),
     ...(host.inside
       ? []

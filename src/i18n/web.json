@@ -17,13 +17,17 @@
     "meet.calendar.body": "Ana sayfadaki kutuya yazdığın iş takvimine düşer.",
     "meet.ready.body": "Buraya Ayarlar'dan yeniden dönebilirsin.",
     "settings.links": "Bağlantılar",
-    "backup.export.help": "Tek zip: Markdown sayfaları ve geri yüklenebilir yedek.",
     "backup.full": "Bu yedek web sürümünde açılamayacak kadar büyük.",
-    "import.reason.pdf": "PDF düzenlenebilir sayfaya çevrilemiyor.",
     "spaces.help": "Her alanın sayfaları, araması, takvimi, çöpü ve yedekleri ayrıdır. Görünüm, dil ve kısayollar hepsinde ortaktır.",
     "spaces.deleteBody": "İçindeki sayfalar görünmez olur. Alan 30 gün boyunca Ayarlar'daki Silinen alanlar bölümünde durur; oradan geri getirebilirsin.",
     "spaces.eraseBody": "Alandaki bütün notlar silinir. Mindfern artık onları geri getiremez.",
-    "meet.backup.body": "Sayfaların eski hâline dönebilir, sildiğini çöpten çıkarabilirsin. Bütün notlarını tek dosyada indirebilirsin."
+    "meet.backup.body": "Sayfaların eski hâline dönebilir, sildiğini çöpten çıkarabilirsin. Bütün notlarını tek dosyada indirebilirsin.",
+    "image.url.help": "Resim bir kez indirilir, sonra notlarınla birlikte saklanır.",
+    "file.missing": "“{name}” burada bulunamadı. Silinmiş ya da eklendiği cihazdan daha yüklenmemiş olabilir.",
+    "file.save": "İndir",
+    "file.saved": "“{name}” indiriliyor.",
+    "file.saveFailed": "Dosya indirilemedi. Bağlantını denetleyip yeniden dene.",
+    "file.addFailed": "“{name}” eklenemedi ve bu tarayıcıda da saklanamadı. Bağlantını denetleyip yeniden dene."
   },
   "en": {
     "save.failed": "Your latest changes couldn't be sent and this browser can't store them. They're still on screen and we keep trying. If you close this tab now, they may be lost.",
@@ -43,12 +47,16 @@
     "meet.calendar.body": "What you type in the box on the home page lands in your calendar.",
     "meet.ready.body": "You can come back here from Settings.",
     "settings.links": "Connections",
-    "backup.export.help": "One zip: Markdown pages and a backup you can restore.",
     "backup.full": "This backup is too large to open on the web.",
-    "import.reason.pdf": "PDFs can't be turned into editable pages.",
     "spaces.help": "Each space has its own pages, search, calendar, trash and backups. Appearance, language and shortcuts are shared.",
     "spaces.deleteBody": "Its pages disappear from view. The space stays in Settings under Deleted spaces for 30 days, where you can bring it back.",
     "spaces.eraseBody": "All notes in the space are deleted. Mindfern can't bring them back.",
-    "meet.backup.body": "You can go back to an older version of a page or bring one back from the trash. You can also download all your notes in one file."
+    "meet.backup.body": "You can go back to an older version of a page or bring one back from the trash. You can also download all your notes in one file.",
+    "image.url.help": "The image is downloaded once and then stored with your notes.",
+    "file.missing": "“{name}” isn't available here. It may have been deleted, or not uploaded yet from the device it was added on.",
+    "file.save": "Download",
+    "file.saved": "Downloading “{name}”.",
+    "file.saveFailed": "Couldn't download the file. Check your connection and try again.",
+    "file.addFailed": "“{name}” couldn't be added or kept in this browser. Check your connection and try again."
   }
 }

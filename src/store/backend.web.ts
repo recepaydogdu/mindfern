@@ -1,19 +1,25 @@
-import { readZip } from "../import/zip";
+import { readZip, type Source } from "../import/zip";
 import { readAddress } from "../shell/address";
 import { never, only } from "./absent";
-import type { Account, backend as desktop, Restored } from "./backend";
+import type { Account, Attachment, backend as desktop, Restored } from "./backend";
+import { digestOf, fileIdsIn, HEAD, imageMime, isFileId, PLAIN } from "./kinds";
 import { linesFrom } from "./lines";
 import { listen } from "./live";
 import { Outbox, partsOf } from "./outbox";
-import { tabShelf } from "./shelf";
+import { fileShelf, tabShelf } from "./shelf";
 import type { Received, Sync } from "./sync";
-import type { FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, SpaceList, Task, Version } from "./types";
+import { errorKind, type FileInfo, type Hit, type Json, type Mention, type Note, type Op, type OpenTask, type RecentNote, type Snapshot, type SpaceList, type Task, type Version } from "./types";
+import { Uploads } from "./uploads";
 import { zipOf } from "./zip";
 
 type Backend = typeof desktop;
 
 export const MAX_FILE_SIZE = 25 * 1024 * 1024;
-export const fileUrl = (id: string) => `/api/file/${encodeURIComponent(id)}`;
+/** Sekmenin çökmemesi için Mac'tekinden dar. Hesaba zaten 40 MB dosya ve 20 MB not sığar. */
+export const MAX_UNPACKED = 500 * 1024 * 1024;
+export const MAX_TEXT = 60 * 1024 * 1024;
+const remoteUrl = (space: string, id: string) => `/api/file/${encodeURIComponent(id)}?space=${space}&who=${person?.who ?? ""}`;
+export const fileUrl = (id: string) => uploads.address(id) ?? remoteUrl(shown, id);
 
 async function post<T>(work: string, body: object = {}, { space = shown, last = false } = {}): Promise<T> {
   const answer = await fetch(`/api/${work}${space ? `?space=${space}` : ""}`, { method: "POST", headers: { "content-type": "application/json", ...(person && { "x-person": person.who }) }, body: JSON.stringify(body), keepalive: last });
@@ -29,15 +35,48 @@ let person: { who: string; email: string | null } | undefined;
 /** Ekrandaki notların alanı. */
 let shown = "";
 const tab = crypto.randomUUID();
+const uploads = new Uploads(
+  tab,
+  {
+    upload: async (space, id, name, blob) => {
+      if (!navigator.onLine) throw { kind: "other", message: "bağlantı yok" };
+      const answer = await fetch(`/api/addFile?space=${space}`, {
+        method: "POST",
+        headers: { "content-type": PLAIN, "x-person": person!.who, "x-digest": id, "x-name": encodeURIComponent(name.slice(0, 300)) },
+        body: blob,
+      });
+      const said = (await answer.json()) as unknown;
+      if (!answer.ok) throw said;
+    },
+    exists: async (space, id) => {
+      const { ok, status } = await fetch(remoteUrl(space, id), { method: "HEAD" });
+      if (!ok && status !== 404) throw { kind: "other", message: "dosyaya bakılamadı" };
+      return ok;
+    },
+    cached: async (space, id) => {
+      const answer = await fetch(remoteUrl(space, id), { cache: "force-cache" });
+      return answer.ok ? answer.blob() : undefined;
+    },
+  },
+  fileShelf(),
+);
 const outbox = new Outbox(
   tab,
   {
-    send: (space, body, last) => post("apply", body, { space, last }),
+    send: async (space, body, last) => {
+      const answer = await post<Received>("apply", body, { space, last });
+      const problems = new Set(answer.results.flatMap(({ id, problem }) => (problem ? [id] : [])));
+      const done = new Set(answer.results.map(({ id }) => id));
+      const ids = body.batches.flatMap(({ id, ops }) => (done.has(id) && !problems.has(id) ? fileIdsIn(JSON.stringify(ops)) : []));
+      uploads.delivered(space, ids, answer.lacking);
+      return answer;
+    },
     changes: (space, since) => post("changes", { since }, { space }),
     content: (space, id) => post("content", { id }, { space }),
   },
   tabShelf(tab),
 );
+outbox.attach(uploads);
 export const sync: Sync = outbox;
 /** Sayfa kapanıyor ya da arkaya geçiyor. */
 export const leave = () => outbox.leave();
@@ -48,11 +87,14 @@ let listening = false;
 async function open(): Promise<Snapshot> {
   person = await post<NonNullable<typeof person>>("me");
   outbox.enter(person.who);
+  await uploads.enter(person.who).catch((error) => console.error("Bekleyen dosyalar okunamadı", (error as Error).name));
   // Kapanan sekmede kalan yazılar, notlar okunmadan önce yerine ulaşsın.
   await outbox.sweep().catch((error) => console.error("Bekleyen yazılar gönderilemedi", (error as Error).name));
   const snapshot = await post<Snapshot & { rev: number }>("open", {}, { space: readAddress(location.pathname).space ?? "" });
   shown = snapshot.space!;
   outbox.start(snapshot);
+  uploads.start(shown);
+  void uploads.push();
   if (!listening) {
     listening = true;
     listen(`${location.origin.replace("http", "ws")}/api/live?space=${shown}&tab=${tab}&who=${person.who}`, outbox, () => post("me"));
@@ -67,16 +109,20 @@ export const account: Account = {
     return person?.email ?? null;
   },
   async signOut(everywhere) {
-    if (!(await outbox.send())) return false;
+    if (!(await outbox.send()) || !(await uploads.settle())) return false;
     await post("signOut", { everywhere });
+    await uploads.leave();
     outbox.signOut();
     // Açık sayfaların listesi sonraki hesaba kalmasın.
     sessionStorage.clear();
     location.replace("/");
     return true;
   },
-  leftovers: () => outbox.leftovers(),
-  discard: () => outbox.discard(),
+  leftovers: async () => (await outbox.leftovers()) || (await uploads.leftovers()),
+  discard: async () => {
+    const [texts, files] = [await outbox.discard(), await uploads.discard()];
+    return texts && files;
+  },
 };
 // Çıktıktan sonra "geri" tuşu eski ekranı bellekten getirmesin.
 addEventListener("pageshow", ({ persisted }) => persisted && location.reload());
@@ -152,18 +198,113 @@ const ofAccount = (work: string, body?: object) => post<SpaceList>(work, body, {
 const BACKUP_FILE = "mindfern.json";
 /** Sunucu daha büyüğünü bellekte açamaz. */
 const MAX_BACKUP = 32_000_000;
+const bad = (message: string) => ({ kind: "invalid", message });
+
+/** Saklanan dosyanın kendisi. Sunucuda da yoksa `undefined`; ulaşılamıyorsa hata verir. */
+async function blobOf(id: string): Promise<Blob | undefined> {
+  const here = uploads.blob(id);
+  if (here) return here;
+  const answer = await fetch(remoteUrl(shown, id));
+  if (answer.status === 404) return undefined;
+  if (!answer.ok) throw { kind: "other", message: "dosya okunamadı" };
+  return answer.blob();
+}
+/** İndirirken tarayıcı türe bakıp dosyayı açmaya kalkmasın. */
+const plain = (blob: Blob) => blob.slice(0, blob.size, PLAIN);
+
+const addFile = async (file: Blob, name: string): Promise<FileInfo> => {
+  if (file.size > MAX_FILE_SIZE) throw bad("dosya 25 MB sınırını aşıyor");
+  return uploads.add(file, name);
+};
+const addImage = async (image: Blob, name = ""): Promise<FileInfo> => {
+  if (!imageMime(new Uint8Array(await image.slice(0, HEAD).arrayBuffer()))) throw bad("dosya bir resim değil");
+  return addFile(image, name);
+};
+
+/** Dışarıdaki siteyi sunucu okur; tarayıcı başka sitelere doğrudan soramaz. */
+async function outside(url: string, kind: "page" | "image") {
+  const answer = await fetch("/api/outside", { method: "POST", headers: { "content-type": "application/json", "x-person": person!.who }, body: JSON.stringify({ url, kind }) });
+  if (!answer.ok) throw await answer.json();
+  const all = new Uint8Array(await answer.arrayBuffer());
+  const line = all.indexOf(10);
+  return { ...(JSON.parse(new TextDecoder().decode(all.subarray(0, line))) as { address: string; kind: string }), body: all.subarray(line + 1) };
+}
+
+type BackupFile = FileInfo & { path?: string };
+/** Yedekteki, sunucuda olmayan dosyaları gönderir. Yer dolarsa kalanlar gönderilmez. */
+async function restoreFiles(files: BackupFile[], folder: string, inside: Map<string, Source>): Promise<boolean> {
+  for (const { id, name, path } of files) {
+    if (!isFileId(id) || (await fetch(remoteUrl(shown, id), { method: "HEAD" })).ok) continue;
+    const source = path === undefined ? undefined : inside.get(folder + path);
+    if (!source || source.size > MAX_FILE_SIZE) continue;
+    const bytes = await source.read().catch(() => undefined);
+    // Bozulmuş ya da değiştirilmiş dosya, asıl dosyanın yerine geçmesin.
+    if (!bytes || (await digestOf(bytes)) !== id) continue;
+    try {
+      await uploads.add(new Blob([bytes]), typeof name === "string" ? name : "");
+    } catch (error) {
+      const kind = errorKind(error);
+      if (kind === "accountFull" || kind === "serverFull") return true;
+      throw error;
+    }
+  }
+  return false;
+}
+
 async function restoreFile(file: Blob): Promise<Restored> {
   let backup: Json;
+  let folder = "";
+  let inside = new Map<string, Source>();
   try {
     const packed = new Uint8Array(await file.slice(0, 2).arrayBuffer());
-    const inside = packed[0] === 0x50 && packed[1] === 0x4b ? (await readZip(file)).find(({ path }) => path === BACKUP_FILE) : undefined;
-    backup = JSON.parse(new TextDecoder().decode(inside ? await inside.read() : new Uint8Array(await file.arrayBuffer()))) as Json;
-  } catch {
+    let data: Source | undefined;
+    if (packed[0] === 0x50 && packed[1] === 0x4b) {
+      inside = new Map((await readZip(file)).map((source) => [source.path, source]));
+      // Zip'i elle açıp yeniden sıkıştıran biri dosyaları bir klasörün içine koyabilir.
+      data = inside.get(BACKUP_FILE) ?? [...inside.values()].find(({ path }) => path.endsWith(`/${BACKUP_FILE}`));
+      if (!data) throw bad("yedek yok");
+      folder = data.path.slice(0, -BACKUP_FILE.length);
+    }
+    // Küçük bir zip'ten çıkan dev yazı açılmadan reddedilir.
+    if ((data ?? file).size > MAX_BACKUP) throw { kind: "full", message: "yedek çok büyük" };
+    backup = JSON.parse(new TextDecoder().decode(data ? await data.read() : new Uint8Array(await file.arrayBuffer()))) as Json;
+  } catch (error) {
+    if (errorKind(error) === "full") throw error;
     throw { kind: "invalid", message: "dosya bir Mindfern yedeği değil" };
   }
   if (new Blob([JSON.stringify(backup)]).size > MAX_BACKUP) throw { kind: "full", message: "yedek çok büyük" };
   if (!(await outbox.send())) throw { kind: "other", message: "bekleyen kayıt gönderilemedi" };
-  return post("restore", { backup });
+  const { app, files } = (backup ?? {}) as { app?: Json; files?: Json };
+  const listed = (app === "mindfern" && Array.isArray(files) ? files.filter((each) => typeof each === "object" && each !== null) : []) as unknown as BackupFile[];
+  const full = await restoreFiles(listed, folder, inside);
+  const restored = await post<Restored>("restore", { backup });
+  // Yazıları da ulaştı; tarayıcıda kopyaları kalmasın.
+  uploads.delivered(shown, listed.map(({ id }) => id));
+  return { ...restored, ...(full && { full }) };
+}
+
+/** Her şeyin yedeğinde dosyalar da vardır; `src-tauri/src/store/backup.rs`teki `export_all` ile aynı düzen. */
+async function exportZip(name: string, texts: { path: string; text: string; base64?: boolean }[], attachments: Attachment[], all: boolean): Promise<string> {
+  const encode = new TextEncoder();
+  const files = texts.map(({ path, text, base64 }) => ({ path, bytes: base64 ? Uint8Array.from(atob(text), (char) => char.charCodeAt(0)) : encode.encode(text) }));
+  const places = new Map(attachments.map(({ id, path }) => [id, path]));
+  const put = async (id: string, path: string) => {
+    const blob = await blobOf(id);
+    if (blob) files.push({ path, bytes: new Uint8Array(await blob.arrayBuffer()) });
+    return !!blob;
+  };
+  if (!all) for (const [id, path] of places) await put(id, path);
+  else {
+    const backup = await settled<{ files: BackupFile[] }>("backup");
+    const known = new Set(backup.files.map(({ id }) => id));
+    backup.files.push(...uploads.unsent().filter(({ id }) => !known.has(id)));
+    for (const file of backup.files) {
+      const path = places.get(file.id) ?? `mindfern-files/${file.id}`;
+      if (await put(file.id, path)) file.path = path;
+    }
+    files.push({ path: BACKUP_FILE, bytes: encode.encode(JSON.stringify(backup)) });
+  }
+  return download(name, zipOf(files));
 }
 
 /** Dosyayı tarayıcının indirme yoluyla verir. */
@@ -175,6 +316,12 @@ function download(name: string, file: Blob): string {
   // Safari adresi tıklamadan biraz sonra okur.
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   return name;
+}
+
+async function saveFile(id: string, name: string): Promise<string> {
+  const blob = await blobOf(id);
+  if (!blob) throw { kind: "missing", message: "dosya yok" };
+  return download(name || "dosya", plain(blob));
 }
 
 /** Sayfayı görünmeyen bir çerçevede açıp tarayıcının yazdırma penceresini gösterir. */
@@ -236,12 +383,23 @@ export const backend: Backend = only<Backend>({
   backups: async () => [],
   restoreFile,
   exportText: async (name, text) => download(name, new Blob([text], { type: "text/plain" })),
-  exportZip: async (name, texts, _, all) => {
-    const encode = new TextEncoder();
-    const files = texts.map(({ path, text, base64 }) => ({ path, bytes: base64 ? Uint8Array.from(atob(text), (char) => char.charCodeAt(0)) : encode.encode(text) }));
-    if (all) files.push({ path: BACKUP_FILE, bytes: encode.encode(JSON.stringify(await settled<Json>("backup"))) });
-    return download(name, zipOf(files));
+  exportZip,
+  addImage: (image) => addImage(image),
+  fetchImage: async (url) => {
+    const { body } = await outside(url, "image");
+    return addImage(new Blob([body]), new URL(url).pathname.split("/").at(-1));
   },
+  addFile: (file) => addFile(file, file.name),
+  fileExists: async (id) => {
+    if (uploads.address(id)) return true;
+    const { ok, status } = await fetch(remoteUrl(shown, id), { method: "HEAD" });
+    if (!ok && status !== 404) throw { kind: "other", message: "dosyaya bakılamadı" };
+    return ok;
+  },
+  openFile: async (id, name) => void (await saveFile(id, name)),
+  saveFile,
+  savePicture: async (picture, name) => download(name, plain(picture)),
+  readSite: (url) => outside(url, "page"),
   print,
   spaces: {
     list: () => ofAccount("list"),

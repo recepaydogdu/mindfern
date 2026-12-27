@@ -116,7 +116,6 @@ import {
 import { drawBoard } from "./png";
 import { type Guide, snap } from "./snap";
 import { commandKey, keyText, mainKey, otherKey } from "../actions/modifier";
-import { abilities } from "../shell/abilities";
 
 type Tool = "select" | "hand" | "note" | "text" | "rect" | "oval" | "arrow" | "draw";
 const TOOLS: { id: Tool; key: string; icon: ReactElement }[] = [
@@ -639,8 +638,8 @@ export function BoardView({ page, board, space, host }: Props) {
     stopEditing();
     const blob = await drawBoard(board.items, world.current!, (id) => space.page(id)?.title || t("page.untitled"));
     const name = `${fileName(page.title, t("page.untitled"))}.png`;
-    const { id } = await backend.addFile(new File([blob], name, { type: "image/png" }));
-    host.saveFile(id, name);
+    await backend.savePicture(blob, name);
+    host.notify(t("file.saved", { name }));
   };
   const fromPage = async (id: string) => {
     const title = (other: string) => space.page(other)?.title || t("page.untitled");
@@ -798,7 +797,7 @@ export function BoardView({ page, board, space, host }: Props) {
         ]
       : []),
     command("fit", <CornersOut />, "board.fit", () => showAll()),
-    ...(abilities.files ? [command("png", <DownloadSimple />, "board.png", () => void exportImage().catch(() => host.notify(t("export.failed"))))] : []),
+    command("png", <DownloadSimple />, "board.png", () => void exportImage().catch(() => host.notify(t("export.failed")))),
   ];
   const pageMenu = (run: (id: string) => void): MenuItem[] =>
     host
@@ -1012,7 +1011,7 @@ export function BoardView({ page, board, space, host }: Props) {
             ))}
             <hr />
             <BarButton label={t("board.page")} icon={<FileText />} onClick={openPanel("page")} />
-            {abilities.files && <BarButton label={t("board.image")} icon={<ImageIcon />} onClick={() => void chooseFiles(IMAGES).then((files) => addImages(files, middle()))} />}
+            <BarButton label={t("board.image")} icon={<ImageIcon />} onClick={() => void chooseFiles(IMAGES).then((files) => addImages(files, middle()))} />
             <hr />
             {host.assistant && <BarButton label={t("board.askDraw")} icon={<Plant />} onClick={() => host.assistant!.ask(undefined, `${t("board.drawOpening")} `)} />}
             <BarButton label={t("board.arrangeAll")} icon={<MagicWand />} disabled={items.length < 2} onClick={openPanel("all")} />
@@ -1032,7 +1031,7 @@ export function BoardView({ page, board, space, host }: Props) {
           </button>
           <BarButton label={t("action.zoomIn")} icon={<Plus />} onClick={() => zoomBy(1.25)} />
           <BarButton label={t("board.fit")} icon={<CornersOut />} disabled={!items.length} onClick={() => showAll()} />
-          {abilities.files && <BarButton label={t("board.png")} icon={<DownloadSimple />} disabled={!items.length} onClick={() => void exportImage().catch(() => host.notify(t("export.failed")))} />}
+          <BarButton label={t("board.png")} icon={<DownloadSimple />} disabled={!items.length} onClick={() => void exportImage().catch(() => host.notify(t("export.failed")))} />
         </div>
       </div>
     </div>

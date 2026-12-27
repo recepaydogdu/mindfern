@@ -4,6 +4,7 @@ import { accountOf } from "./account";
 import { collect, restore } from "./backup";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
+import { Files } from "./files";
 import * as find from "./search";
 import { FIRST, gone, sharedOf, withShared } from "./spaces";
 import { StoreError } from "./sql";
@@ -23,6 +24,9 @@ const seenBy = (socket: WebSocket) => socket.deserializeAttachment() as Seen;
 /** Bir çalışma alanının defteri: kendi SQLite veritabanı olan Durable Object. */
 export class Notebook {
   private store: Store | undefined;
+  private files: Files | undefined;
+  /** Alan kalıcı silinirken yeni istek alınmaz. */
+  private closing = false;
 
   constructor(
     private readonly state: DurableObjectState,
@@ -37,7 +41,9 @@ export class Notebook {
       const { pathname, searchParams } = new URL(request.url);
       const [, side, work] = pathname.split("/");
       const [owner, space] = [request.headers.get("x-owner")!, request.headers.get("x-space")!];
+      this.files ??= new Files(this.env, owner, space, () => this.store);
       if (side === "inside") return this.inside(work!, (await request.json()) as { session?: string | null });
+      if (this.closing) throw gone();
       if (!this.store) {
         const sql = sqlOf(this.state);
         // Yalnız ilk alan kendiliğinden kurulur; öbürlerini hesap kurar. Silinen alanın yerine boşu açılmaz.
@@ -45,6 +51,7 @@ export class Notebook {
         this.store = new Store(sql);
       }
       if (work === "live") return this.listen(searchParams.get("tab"), request.headers.get("x-session")!, Number(request.headers.get("x-until")));
+      if (work === "addFile") return this.files.add(request);
       const body = ((await request.json()) ?? {}) as Record<string, unknown>;
       return this.answer(work as NotebookWork, body, owner, space);
     });
@@ -56,7 +63,14 @@ export class Notebook {
     if (work === "create") this.store = new Store(sqlOf(this.state));
     else if (work === "wipe") {
       this.store = undefined;
-      await this.state.storage.deleteAll();
+      // Önce dosyalar: yarıda kalırsa alan listede durur, yeniden denenir.
+      this.closing = true;
+      try {
+        await this.files!.wipe();
+        await this.state.storage.deleteAll();
+      } finally {
+        this.closing = false;
+      }
     }
     if (work !== "create") this.tell({ gone: true });
   }
@@ -79,6 +93,7 @@ export class Notebook {
         const sockets = this.state.getWebSockets().filter((socket) => !this.state.getTags(socket).includes(via));
         const { answer, others } = store.receive(body as unknown as Sent, sockets.length > 0);
         if (others) this.tell(others, sockets);
+        await this.dropFiles(store);
         const shared = this.sharedIn(body as unknown as Sent, answer.results);
         if (Object.keys(shared).length) await this.share(owner, shared);
         return answer;
@@ -106,7 +121,10 @@ export class Notebook {
       case "versions":
         return store.ofPage("versions", id);
       case "clean":
-        return store.clean();
+        if (!store.clean()) return null;
+        await this.dropFiles(store);
+        await this.files!.sweep();
+        return null;
       case "backup":
         return collect(store);
       case "restore": {
@@ -116,6 +134,12 @@ export class Notebook {
       }
     }
     throw new StoreError("missing", "böyle bir iş yok");
+  }
+
+  /** Defterden düşen dosyaları depodan da siler. Olmazsa yazılan kayıt geri alınmaz; kalanı günlük temizlik bulur. */
+  private async dropFiles(store: Store) {
+    const ids = store.dropped.splice(0);
+    if (ids.length) await this.files!.drop(ids).catch((error) => console.error("dosya silinemedi", (error as Error).name));
   }
 
   /** Yazılan ayarların bütün alanlarda aynı olanları. */

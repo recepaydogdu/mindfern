@@ -14,7 +14,7 @@ import { type MarkdownLinks, readMarkdown, readText } from "./markdown";
 import { readDocx } from "./office/docx";
 import { readPptx } from "./office/pptx";
 import { readXlsx } from "./office/xlsx";
-import { BadZip, decodeText, readZip, type Source, TooBig } from "./zip";
+import { BadZip, Budget, decodeText, readZip, type Source, TooBig, TooMuch } from "./zip";
 
 /** Dosya seçme penceresinde görünen türler. */
 export const IMPORTED = ".md,.markdown,.txt,.zip,.enex,.docx,.xlsx,.xlsm,.pptx,.html,.htm,.csv,.tsv,.json";
@@ -58,7 +58,9 @@ export async function bring(chosen: Source[], options: BringOptions): Promise<Ha
   const loose: Source[] = [];
   const folders = new Map<string, Source[]>();
   const boxes: Box[] = [];
-  for (const source of chosen) {
+  const budget = new Budget();
+  for (const one of chosen) {
+    const source = { ...one, budget };
     if (DUST.test(source.path)) continue;
     const slash = source.path.indexOf("/");
     if (slash > 0) {
@@ -95,13 +97,13 @@ export async function bring(chosen: Source[], options: BringOptions): Promise<Ha
 }
 
 const reasonOf = (error: unknown) => {
-  if (!(error instanceof BadZip || error instanceof BadFile || error instanceof TooBig)) console.error("Dosya okunamadı", error);
-  return error instanceof TooBig ? ("tooBig" as const) : ("broken" as const);
+  if (!(error instanceof BadZip || error instanceof BadFile || error instanceof TooBig || error instanceof TooMuch)) console.error("Dosya okunamadı", error);
+  return error instanceof TooMuch ? ("tooMuch" as const) : error instanceof TooBig ? ("tooBig" as const) : ("broken" as const);
 };
 
 /** Notion büyük dışa aktarmayı zip içinde zip'lere böler; hepsi tek ağaçta birleşir. */
 async function openZip(source: Source, haul: Haul, deep = 0): Promise<Source[]> {
-  const parts = (await readZip(source.blob ?? new Blob([await source.read()]))).filter(({ path }) => !DUST.test(path));
+  const parts = (await readZip(source.blob ?? new Blob([await source.read()]), source.budget)).filter(({ path }) => !DUST.test(path));
   const all: Source[] = [];
   for (const part of parts) {
     if (endOf(part.path) !== "zip" || deep >= 3) all.push(part);
@@ -168,6 +170,7 @@ async function readBox({ name, sources }: Box, haul: Haul, { language, words }: 
     if (!["markdown", "text", "html", "table"].includes(doc.type)) continue;
     try {
       if (doc.source.size > LARGEST_TEXT) throw new TooBig();
+      doc.source.budget?.text(doc.source.size);
       doc.text = decodeText(await doc.source.read());
       if (name === undefined && !doc.text.trim()) {
         haul.skip(label(doc.source.path), "empty");

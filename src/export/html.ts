@@ -30,7 +30,7 @@ function inline(items: StoredInline[] = []): string {
       if (item.italic) text = `<em>${text}</em>`;
       if (item.bold) text = `<strong>${text}</strong>`;
       const colors = [item.color && `c-${item.color}`, item.background && `b-${item.background}`].filter(Boolean).join(" ");
-      if (colors) text = item.background ? `<mark class="${colors}">${text}</mark>` : `<span class="${colors}">${text}</span>`;
+      if (colors) text = item.background ? `<mark class="${escapeHtml(colors)}">${text}</mark>` : `<span class="${escapeHtml(colors)}">${text}</span>`;
       const href = item.link && address(item.link);
       return href ? `<a href="${escapeHtml(href)}">${text}</a>` : text;
     })

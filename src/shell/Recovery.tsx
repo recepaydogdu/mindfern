@@ -10,7 +10,7 @@ interface Props {
 
 /** Notlar açılamadığında görünür. Hiçbir düğme veri silmez. */
 export function Recovery({ language, kind, onRetry, onStartFresh }: Props) {
-  const reason = kind === "invalid" ? "other" : kind;
+  const reason = kind === "invalid" || kind === "accountFull" || kind === "serverFull" ? "other" : kind;
   return (
     <main className="recovery" data-tauri-drag-region>
       <div className="recovery-card" role="alert">

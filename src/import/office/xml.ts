@@ -1,5 +1,5 @@
 import { TAG_COLORS, type TagColor } from "../../store/look";
-import { BadZip, decodeText, readZip, type Source } from "../zip";
+import { BadZip, Budget, decodeText, readZip, type Source } from "../zip";
 
 export const PIXEL = 9525;
 
@@ -14,13 +14,16 @@ export type Rels = ReadonlyMap<string, Rel>;
 
 /** .docx, .xlsx ya da .pptx paketi. */
 export class Pack {
+  /** Belge ağaca çevrilince büyür; yazısının toplamı ayrıca sınırlıdır. */
+  private readonly budget = new Budget();
+
   private constructor(
     private readonly source: Source,
     private readonly parts: ReadonlyMap<string, Source>,
   ) {}
 
   static async open(source: Source): Promise<Pack> {
-    const parts = await readZip(new Blob([await source.read()]));
+    const parts = await readZip(new Blob([await source.read()]), source.budget);
     return new Pack(source, new Map(parts.map((part) => [part.path.toLowerCase(), part])));
   }
 
@@ -32,7 +35,9 @@ export class Pack {
 
   async xml(path: string): Promise<Element | undefined> {
     const part = this.parts.get(path.toLowerCase());
-    return part && parseXml(decodeText(await part.read()));
+    if (!part) return undefined;
+    this.budget.text(part.size);
+    return parseXml(decodeText(await part.read()));
   }
 
   async rels(path: string): Promise<Rels> {

@@ -1,9 +1,8 @@
 import type { Commands } from "../commands";
 import { swapIds } from "../templates/seed";
 import { backend, MAX_FILE_SIZE } from "../store/backend";
-import type { Json } from "../store/types";
+import { errorKind, type Json } from "../store/types";
 import type { Workspace } from "../store/workspace";
-import { abilities } from "../shell/abilities";
 import { DAILY_PARENT } from "../home/capture";
 import { bringProgress } from "../study/cards";
 import type { Haul, Skipped } from "./haul";
@@ -25,21 +24,31 @@ export async function saveHaul(haul: Haul, space: Workspace, commands: Commands,
   const ids = new Map<string, string>();
   const failed = new Set<string>();
   let done = 0;
+  /** Web'de yer dolduysa: sığmayan ilk ekin boyu ve nedeni. Ondan büyükler boşuna gönderilmez. */
+  let full: { size: number; reason: "accountFull" | "serverFull" } | undefined;
   for (const { id, name, path, read } of haul.files.values()) {
-    if (!abilities.files) {
-      haul.skip(path, "noFiles");
-      failed.add(id);
-      continue;
-    }
+    let size = 0;
     try {
       const bytes = await read();
       if (bytes.length > MAX_FILE_SIZE) {
         haul.skip(path, "tooBig");
         failed.add(id);
-      } else ids.set(id, (await backend.addFile(new File([bytes], name))).id);
+      } else if (full && bytes.length >= full.size) {
+        haul.skip(path, full.reason);
+        failed.add(id);
+      } else {
+        size = bytes.length;
+        ids.set(id, (await backend.addFile(new File([bytes], name))).id);
+      }
     } catch (error) {
-      console.error("Ek alınamadı", error);
-      haul.skip(path, "broken");
+      const kind = errorKind(error);
+      if (kind === "accountFull" || kind === "serverFull") {
+        full = { size, reason: kind };
+        haul.skip(path, kind);
+      } else {
+        console.error("Ek alınamadı", error);
+        haul.skip(path, "broken");
+      }
       failed.add(id);
     }
     onProgress?.(++done, haul.files.size);

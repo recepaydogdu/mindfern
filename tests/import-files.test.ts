@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { StoredBlock } from "../src/editor/format";
 import { bring, dates } from "../src/import/bring";
 import { type Haul, plain } from "../src/import/haul";
-import { BadZip, decodeText, readZip, type Source } from "../src/import/zip";
+import { BadZip, Budget, decodeText, readZip, type Source, TooMuch } from "../src/import/zip";
 
 const bytes = (text: string | Uint8Array) => (typeof text === "string" ? new TextEncoder().encode(text) : new Uint8Array(text));
 const source = (path: string, content: string | Uint8Array = ""): Source => ({ path, size: bytes(content).length, read: async () => bytes(content) });
@@ -49,6 +49,44 @@ const tree = (haul: Haul, parent: string | null = null): unknown[] =>
 const page = (haul: Haul, title: string) => haul.pages.find((each) => each.title === title)!;
 const blocks = (haul: Haul, title: string) => ((page(haul, title).content as unknown as { blocks: StoredBlock[] } | null)?.blocks ?? []);
 const skipped = (haul: Haul) => haul.skipped.map(({ path, reason }) => `${path}: ${reason}`).sort();
+
+describe("açılınca büyüyen dosya", () => {
+  const MB = 1024 * 1024;
+  /** Listesinde yazan boy değiştirilmiş zip; içi hiç açılmadan reddedilmeli. */
+  const claiming = (count: number, size: number, name = (i: number) => `${i}.md`) => {
+    const made = zip(Object.fromEntries(Array.from({ length: count }, (_, i) => [name(i), "x"])));
+    const view = new DataView(made.buffer);
+    for (let at = 0; at < made.length - 46; at++) if (view.getUint32(at, true) === 0x02014b50) view.setUint32(at + 24, size, true);
+    return made;
+  };
+
+  it("parçaların toplamı sınırı aşan zip hiç açılmaz, küçükleri birlikte sayılır", async () => {
+    // Tek tek hepsi izinli boyda.
+    const haul = await read(source("bomba.zip", claiming(30, 200 * MB)), source("not.md", "# Sağlam"));
+    expect(skipped(haul)).toEqual(["bomba.zip: tooMuch"]);
+    expect(haul.pages.map(({ title }) => title)).toEqual(["Sağlam"]);
+    const budget = new Budget(100, 10);
+    const small = new Blob([zip({ "a.md": "x".repeat(60) }) as never]);
+    await readZip(small, budget);
+    await expect(readZip(small, budget)).rejects.toBeInstanceOf(TooMuch);
+  });
+
+  it("iç içe zip'ler ve ofis belgeleri aynı hakkı kullanır", async () => {
+    const inner = claiming(9, 250 * MB);
+    const nested = await read(source("dis.zip", zip({ "bir.zip": inner, "iki.zip": inner, "not.md": "# Sağlam" })));
+    expect(skipped(nested)).toEqual(["dis.zip/iki.zip: tooMuch"].concat(skipped(nested).filter((line) => !line.includes("iki.zip"))).sort());
+    const office = await read(source("rapor.docx", claiming(30, 200 * MB, (i) => `word/${i}.xml`)));
+    expect(skipped(office)).toEqual(["rapor.docx: tooMuch"]);
+  });
+
+  it("listesinde yazandan büyük açılan parça reddedilir", async () => {
+    const lying = zip({ "a.md": "x".repeat(5000) });
+    const view = new DataView(lying.buffer);
+    for (let at = 0; at < lying.length - 46; at++) if (view.getUint32(at, true) === 0x02014b50) view.setUint32(at + 24, 10, true);
+    const [part] = await readZip(new Blob([lying as never]));
+    await expect(part!.read()).rejects.toBeInstanceOf(BadZip);
+  });
+});
 
 describe("zip", () => {
   it("açar; yukarı çıkan yolu temizler, kilitliyi ve bozuğu reddeder", async () => {

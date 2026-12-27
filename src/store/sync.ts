@@ -48,6 +48,8 @@ export interface Received {
   written: [string, number][];
   conflicts: string[];
   news?: Changes;
+  /** Yazılanlarda geçen ama sunucuda olmayan dosyalar; tarayıcıda kopyası varsa yeniden gönderilir. */
+  lacking?: string[];
 }
 
 /** Tarayıcıda bekleyen kayıt. */
@@ -76,8 +78,8 @@ export interface News {
 /** Yazılanların sunucuya gidişi. Mac uygulamasında yoktur: orada kayıt doğrudan diske yazılır. */
 export interface Sync {
   subscribe(listener: () => void): () => void;
-  /** `waiting`: gönderilemeyen yazılar tarayıcıda bekliyor. `losing`: tarayıcı saklayamadı. `gone`: alan silindi. `signedOut`: oturum kapandı ya da başka hesap açıldı. */
-  readonly state: "ok" | "waiting" | "losing" | "gone" | "signedOut" | "rejected";
+  /** `waiting`: gönderilemeyen yazılar tarayıcıda bekliyor. `losing`: tarayıcı saklayamadı. `gone`: alan silindi. `signedOut`: oturum kapandı ya da başka hesap açıldı. `files…`: eklenen dosya daha yüklenmedi ya da sunucu almadı. */
+  readonly state: "ok" | "waiting" | "losing" | "gone" | "signedOut" | "rejected" | "uploading" | "filesWaiting" | "filesFull" | "filesRefused";
   /** Şimdi gönderir ya da reddedilme uyarısını kapatır. */
   retry(): void;
   /** Başka yerden gelen değişiklikleri ekrandaki notlara bağlar. */

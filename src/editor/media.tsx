@@ -14,6 +14,7 @@ import {
 } from "@phosphor-icons/react";
 import { type PointerEvent, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
+import { abilities } from "../shell/abilities";
 import { backend, fileUrl } from "../store/backend";
 import { putBlock, writeAfter } from "./blocks";
 import { type Embed, readEmbed } from "./embeds";
@@ -316,7 +317,7 @@ export const fileBlock = createReactBlockSpec(
           <FileIcon weight="duotone" aria-hidden />
           <span className="file-name">{name || t("file.unnamed")}</span>
           <span className="file-size">{formatSize(size, host?.language ?? "en")}</span>
-          <Tool label={t("file.open")} Icon={ArrowSquareOut} onClick={() => host?.openFile(file, name)} />
+          {abilities.openFiles && <Tool label={t("file.open")} Icon={ArrowSquareOut} onClick={() => host?.openFile(file, name)} />}
           <Tool label={t("file.save")} Icon={DownloadSimple} onClick={() => host?.saveFile(file, name)} />
         </div>
       );

@@ -1,5 +1,5 @@
 import type { Door } from "../src/door";
-import { Account, Notebook, serve } from "../src/index";
+import { Account, Depot, Notebook, serve } from "../src/index";
 
 /*
  * Yalnız bu bilgisayarda deneme: girişsiz, tek kişilik defter (`npm run web`). Canlı sunucu `server/src/index.ts`ten
@@ -10,5 +10,5 @@ const local: Door = {
   answer: async () => new Response(null, { status: 404 }),
 };
 
-export { Account, Notebook };
+export { Account, Depot, Notebook };
 export default serve(local);

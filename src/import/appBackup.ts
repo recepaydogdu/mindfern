@@ -8,7 +8,7 @@ import { closeFormula, typedCell } from "../sheet/edit";
 import { type Cell, type CellStyle, newSheet, putCells, SHEET, type Sheet, toStoredSheets } from "../sheet/model";
 import { colIndex, type Spot } from "../sheet/ref";
 import type { Format } from "../sheet/value";
-import { MAX_FILE_SIZE } from "../store/backend";
+import { MAX_FILE_SIZE, MAX_TEXT } from "../store/backend";
 import { TAG_COLORS, type TagColor } from "../store/look";
 import type { Json, Note } from "../store/types";
 import { SYNCED } from "../store/workspace";
@@ -26,7 +26,7 @@ import { decodeText, type Source } from "./zip";
  */
 export const APP_BACKUP = /^[^/]+\/backup\.json$/;
 const VERSION = 1;
-const LARGEST = 500 * 1024 * 1024;
+const LARGEST = Math.min(500 * 1024 * 1024, MAX_TEXT);
 
 type Bag = Record<string, unknown>;
 const bag = (value: unknown): Bag => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Bag) : {});

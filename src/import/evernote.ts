@@ -18,6 +18,7 @@ const ENDS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", 
 
 /** Evernote'un .enex dosyası: her not bir sayfa olur; ekleri notun içindedir. */
 export async function readEvernote(source: Source, haul: Haul, words: { tags: string; from: string }): Promise<void> {
+  source.budget?.text(source.size);
   const text = decodeText(await source.read());
   // Büyük dosyada bütün notlar birden ağaca çevrilmez.
   const notes = text.match(/<note>[^]*?<\/note>/g);

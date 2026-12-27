@@ -1,3 +1,5 @@
+import { MAX_TEXT, MAX_UNPACKED } from "../store/backend";
+
 /** İçinden okunacak dosya: diskten, klasörden ya da bir zip'ten gelir. */
 export interface Source {
   /** Seçilen klasöre ya da zip'e göre yeri. */
@@ -6,12 +8,34 @@ export interface Source {
   read: () => Promise<Uint8Array<ArrayBuffer>>;
   /** Diskteki dosyanın kendisi. */
   blob?: Blob;
+  /** Bir aktarmanın bütün zip'leri ve belgeleri aynı hakkı kullanır. */
+  budget?: Budget;
 }
 
 /** Bozuk, şifreli ya da desteklenmeyen zip. */
 export class BadZip extends Error {}
 /** Açılınca izin verilenden büyük çıkan parça. */
 export class TooBig extends Error {}
+/** Zip'lerin açılmış toplamı ya da yazıların toplamı sınırı aştı. */
+export class TooMuch extends Error {}
+
+/** Küçük ama açılınca çok büyüyen dosya sekmeyi çökertmesin diye tutulan hak. */
+export class Budget {
+  constructor(
+    private unpacked = MAX_UNPACKED,
+    private texts = MAX_TEXT,
+  ) {}
+  /** Zip'in listesinde yazan toplam. Parça, yazandan büyük açılamaz; o yüzden hiçbir şey açılmadan sayılabilir. */
+  unpack(size: number) {
+    if (size > this.unpacked) throw new TooMuch();
+    this.unpacked -= size;
+  }
+  /** Bellekte bütünüyle duracak yazı. */
+  text(size: number) {
+    if (size > this.texts) throw new TooMuch();
+    this.texts -= size;
+  }
+}
 
 /** Zip'in içindeki bir parçanın açılmış en büyük hâli. */
 const LARGEST = 256 * 1024 * 1024;
@@ -24,7 +48,7 @@ const LOCKED = 1;
 const view = async (file: Blob, from: number, to: number) => new DataView(await file.slice(Math.max(0, from), to).arrayBuffer());
 
 /** Zip'in içindekileri listeler. Parçalar ancak istenince açılır; büyük dosya belleğe bütünüyle alınmaz. */
-export async function readZip(file: Blob): Promise<Source[]> {
+export async function readZip(file: Blob, budget = new Budget()): Promise<Source[]> {
   const tailAt = Math.max(0, file.size - 65_557);
   const tail = await view(file, tailAt, file.size);
   let end = tail.byteLength - 22;
@@ -49,8 +73,9 @@ export async function readZip(file: Blob): Promise<Source[]> {
     at += 46 + nameSize + list.getUint16(at + 30, true) + list.getUint16(at + 32, true);
     const path = readName(name, !!(flags & UTF8));
     if (path.endsWith("/")) continue;
-    found.push({ path, size: open, read: () => unpack(file, { local, packed, open, method, locked: !!(flags & LOCKED) }) });
+    found.push({ path, size: open, budget, read: () => unpack(file, { local, packed, open, method, locked: !!(flags & LOCKED) }) });
   }
+  budget.unpack(found.reduce((sum, part) => sum + part.size, 0));
   return found;
 }
 
@@ -82,7 +107,10 @@ async function unpack(file: Blob, { local, packed, open, method, locked }: Entry
   if (head.byteLength < 30) throw new BadZip();
   const from = local + 30 + head.getUint16(26, true) + head.getUint16(28, true);
   const body = file.slice(from, from + packed);
-  if (method === 0) return new Uint8Array(await body.arrayBuffer());
+  if (method === 0) {
+    if (packed !== open) throw new BadZip();
+    return new Uint8Array(await body.arrayBuffer());
+  }
   const whole = new Uint8Array(open);
   let filled = 0;
   try {

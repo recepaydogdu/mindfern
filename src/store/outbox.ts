@@ -1,5 +1,6 @@
 import { merge, same } from "./merge";
 import { type Changes, type Followed, type News, type Parcel, type Received, type Sent, type SentOp, stepsOf, type Sync } from "./sync";
+import type { Uploads } from "./uploads";
 import { type Json, type Note, type Op, type Page, type Snapshot, type Task, errorKind } from "./types";
 
 /*
@@ -107,6 +108,13 @@ export class Outbox implements Sync {
     private readonly now: () => number = Date.now,
   ) {}
 
+  private files: Uploads | undefined;
+  /** Eklenen dosyaların durumu da buradan söylenir. */
+  attach(files: Uploads) {
+    this.files = files;
+    files.onChange = () => this.changed();
+  }
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
@@ -119,7 +127,7 @@ export class Outbox implements Sync {
     if (this.signedOut) return "signedOut";
     if (this.gone) return "gone";
     if (this.failures && this.pending.length) return this.broken ? "losing" : "waiting";
-    return this.rejected ? "rejected" : "ok";
+    return this.rejected ? "rejected" : (this.files?.state ?? "ok");
   }
   private get pending(): Parcel[] {
     return this.open ? [...this.frozen, this.open] : this.frozen;
@@ -329,7 +337,7 @@ export class Outbox implements Sync {
     if (this.rejected) {
       this.rejected = false;
       this.changed();
-    }
+    } else if (!this.failures) return this.files?.retry();
     void this.send();
   }
 

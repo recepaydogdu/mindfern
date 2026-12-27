@@ -175,6 +175,7 @@ import { PROFILE, readProfile } from "../settings/profile";
 import { canPlay, Intro } from "../welcome/Intro";
 import { buildStart, buildSuggested } from "../welcome/startPage";
 import { Meet } from "../welcome/Meet";
+import { addProblem } from "../ui/images";
 import { VoiceContext } from "../voice/context";
 import { RecordingBar } from "../voice/RecordingBar";
 import { SPEECH_LANGUAGE, useVoice, voiceName } from "../voice/useVoice";
@@ -424,7 +425,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     void addFiles(
       editor,
       files,
-      ({ name }, error) => setToast({ text: t(errorKind(error) === "invalid" ? "file.tooBig" : "file.addFailed", { name }) }),
+      ({ name }, error) => setToast({ text: t(addProblem(error), { name }) }),
       at,
     );
   documents.onFiles = addTo;
@@ -506,8 +507,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           const { items } = await boards.get(id);
           if (!items.length) throw new ToolError("The board is empty; there is nothing to save.");
           const name = `${fileName(space.page(id)!.title, t("page.untitled"))}.png`;
-          const { id: file } = await backend.addFile(new File([await pictureOf(items, space, language)], name, { type: "image/png" }));
-          const path = await backend.saveFile(file, name);
+          const path = await backend.savePicture(await pictureOf(items, space, language), name);
           saved(path);
           return path;
         }
@@ -1219,7 +1219,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         try {
           added.push({ file: (await backend.addFile(file)).id, name: file.name });
         } catch (error) {
-          setToast({ text: t(errorKind(error) === "invalid" ? "file.tooBig" : "file.addFailed", { name: file.name }) });
+          setToast({ text: t(addProblem(error), { name: file.name }) });
         }
       }
       return added;
@@ -1263,10 +1263,10 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     const done = sessionStorage.getItem(RESTORED);
     sessionStorage.removeItem(RESTORED);
     if (done) {
-      const { pages, kept, missing_files } = JSON.parse(done) as Restored;
+      const { pages, kept, missing_files, full } = JSON.parse(done) as Restored;
       const parts = [t(pages ? "backup.restored" : "backup.nothing", { count: String(pages) })];
       if (kept) parts.push(t("backup.kept", { count: String(kept) }));
-      if (missing_files) parts.push(t("backup.missing", { count: String(missing_files) }));
+      if (missing_files) parts.push(t(full ? "backup.noRoom" : "backup.missing", { count: String(missing_files) }));
       // Uzun bildirim okunabilsin diye düğmeli olanlar kadar kalır.
       setToast({ text: parts.join(" "), action: { label: t("dialog.close"), run: () => {} } });
     }

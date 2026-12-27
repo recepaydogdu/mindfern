@@ -1,5 +1,6 @@
 import type { Shelf } from "./outbox";
 import type { Parcel } from "./sync";
+import type { FileShelf } from "./uploads";
 
 const NAME = "mindfern";
 const STORE = "parcels";
@@ -9,10 +10,13 @@ const LOCK = "mindfern-tab-";
 /** Yenilenen sayfanın eskisi bu süre içinde kilidini bırakır. */
 const HANDOVER = 1500;
 
-function base(): Promise<IDBDatabase> {
+/** Dosyalar ayrı veritabanında: aynısına eklenseydi eski sürümle açık kalmış bir sekme yenisini kilitlerdi. */
+const FILES = "mindfern-files";
+
+function base(name = NAME, store = STORE, key = "id"): Promise<IDBDatabase> {
   return new Promise((done, fail) => {
-    const asked = indexedDB.open(NAME, 1);
-    asked.onupgradeneeded = () => void asked.result.createObjectStore(STORE, { keyPath: "id" });
+    const asked = indexedDB.open(name, 1);
+    asked.onupgradeneeded = () => void asked.result.createObjectStore(store, { keyPath: key });
     asked.onsuccess = () => done(asked.result);
     asked.onerror = () => fail(asked.error);
   });
@@ -22,6 +26,38 @@ const finished = (work: IDBTransaction) =>
     work.oncomplete = () => done();
     work.onerror = work.onabort = () => fail(work.error);
   });
+
+/** Açık sekmelerin adları. */
+async function aliveTabs(): Promise<Set<string>> {
+  const { held = [] } = await navigator.locks.query();
+  return new Set(held.flatMap(({ name }) => (name?.startsWith(LOCK) ? [name.slice(LOCK.length)] : [])));
+}
+
+/** Eklenen dosyaların, sunucuya ulaşana kadar durduğu yer. */
+export function fileShelf(): FileShelf {
+  let opening: Promise<IDBDatabase> | undefined;
+  const open = () => (opening ??= base(FILES, FILES, "key").catch((error) => ((opening = undefined), Promise.reject(error))));
+  return {
+    async put(file) {
+      const work = (await open()).transaction(FILES, "readwrite", { durability: "strict" });
+      work.objectStore(FILES).put(file);
+      await finished(work);
+    },
+    async all() {
+      const work = (await open()).transaction(FILES);
+      const asked = work.objectStore(FILES).getAll();
+      await finished(work);
+      return asked.result;
+    },
+    async drop(keys) {
+      if (!keys.length) return;
+      const work = (await open()).transaction(FILES, "readwrite");
+      for (const key of keys) work.objectStore(FILES).delete(key);
+      await finished(work);
+    },
+    tabs: aliveTabs,
+  };
+}
 
 /** Bu sekmenin adı. Yenilenince eskisinin yazdıkları hemen devralınsın diye oturumda durur. */
 export function tabShelf(tab: string): Shelf {
@@ -70,9 +106,8 @@ export function tabShelf(tab: string): Shelf {
       await finished(asked.transaction!);
       const last = Object.keys(localStorage).filter((key) => key.startsWith(LAST));
       for (const parcel of [...asked.result, ...last.map((key) => JSON.parse(localStorage.getItem(key)!) as Parcel)]) if (parcel.v >= (found.get(parcel.id)?.v ?? 0)) found.set(parcel.id, parcel);
-      const { held: taken = [] } = await navigator.locks.query();
-      const alive = new Set(taken.map(({ name }) => name));
-      return [...found.values()].filter((parcel) => !alive.has(LOCK + parcel.tab)).sort((a, b) => a.at - b.at);
+      const alive = await aliveTabs();
+      return [...found.values()].filter((parcel) => !alive.has(parcel.tab)).sort((a, b) => a.at - b.at);
     },
   };
 }

@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { googleDoor } from "../server/src/door";
-import { Account, type Env, Notebook, serve } from "../server/src/index";
+import { Account, Depot, type Env, Notebook, serve } from "../server/src/index";
 import { sqlOf } from "./sqlite";
 import { ALLOWED, CLIENT, fakeGoogle, PEOPLE } from "./worker/google";
 
@@ -15,6 +16,53 @@ export class FakeSocket {
   serializeAttachment = (value: unknown) => void (this.about = structuredClone(value));
   deserializeAttachment = () => this.about;
 }
+/** Bellekteki R2: özeti denetler, boyu bilinmeyen akışı ve aynı anda bitmeyen işi gerçeği gibi karşılar. */
+export class FakeBucket {
+  readonly kept = new Map<string, { bytes: Uint8Array<ArrayBuffer>; httpMetadata: { contentType: string } }>();
+  /** Bir sonraki saklama ya da silmeden önce çalışır; sırayı bozmak ve hata vermek için. */
+  before: (work: "put" | "delete", keys: string[]) => Promise<void> | void = () => {};
+  async put(key: string, value: ReadableStream | Uint8Array, { sha256, httpMetadata }: { sha256: string; httpMetadata: { contentType: string } }) {
+    if (value instanceof ReadableStream && !fixed.has(value)) throw new TypeError("Provided readable stream must have a known length");
+    const bytes = new Uint8Array(await new Response(value as BodyInit).arrayBuffer());
+    await this.before("put", [key]);
+    const actual = createHash("sha256").update(bytes).digest("hex");
+    if (actual !== sha256) throw new Error(`put: The SHA-256 checksum you specified did not match what we received.\nYou provided a SHA-256 checksum with value: ${sha256}\nActual SHA-256 was: ${actual} (10037)`);
+    this.kept.set(key, { bytes, httpMetadata });
+    return { size: bytes.length, httpMetadata };
+  }
+  async head(key: string) {
+    const found = this.kept.get(key);
+    return found ? { size: found.bytes.length, httpMetadata: found.httpMetadata } : null;
+  }
+  async get(key: string, { range }: { range?: { offset: number; length: number } } = {}) {
+    const found = this.kept.get(key);
+    if (!found) return null;
+    const bytes = range ? found.bytes.slice(range.offset, range.offset + range.length) : found.bytes;
+    return { size: found.bytes.length, httpMetadata: found.httpMetadata, body: new Response(bytes).body! };
+  }
+  async delete(keys: string[]) {
+    await this.before("delete", keys);
+    for (const key of keys) this.kept.delete(key);
+  }
+}
+const fixed = new WeakSet<ReadableStream>();
+/** Fazla ya da eksik veri gelirse hata verir. */
+class FakeFixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
+  constructor(length: number) {
+    let left = length;
+    super({
+      transform(part, to) {
+        left -= part.length;
+        if (left < 0) to.error(new TypeError("çok veri geldi"));
+        else to.enqueue(part);
+      },
+      flush(to) {
+        if (left > 0) to.error(new TypeError("eksik veri geldi"));
+      },
+    });
+    fixed.add(this.readable);
+  }
+}
 /** Node 101 yanıtı kurmaz; Cloudflare'de WebSocket yanıtı budur. */
 class LiveResponse extends Response {
   readonly webSocket: FakeSocket | undefined;
@@ -28,6 +76,7 @@ class LiveResponse extends Response {
 export function cloud() {
   Object.assign(globalThis, {
     Response: LiveResponse,
+    FixedLengthStream: FakeFixedLengthStream,
     WebSocketRequestResponsePair: class {},
     // İki uç tek nesnedir: sunucunun gönderdiği, tarayıcının aldığıdır.
     WebSocketPair: function (this: Record<number, FakeSocket>) {
@@ -36,7 +85,7 @@ export function cloud() {
   });
   /** Bütün nesneler ve veritabanları, adlarıyla. */
   const objects = new Map<string, { db: DatabaseSync; fetch(request: Request): Promise<Response> }>();
-  const space = (kind: "Notebook" | "Account") => ({
+  const space = (kind: "Notebook" | "Account" | "Depot") => ({
     getByName(name: string) {
       const key = `${kind} ${name}`;
       let found = objects.get(key);
@@ -49,7 +98,7 @@ export function cloud() {
             sql: {
               exec(sql: string, ...values: (string | number | null)[]) {
                 const rows = exec.run(sql, ...values);
-                return { toArray: () => rows, rowsRead: 0, rowsWritten: 0 };
+                return { toArray: () => rows, [Symbol.iterator]: () => rows[Symbol.iterator](), rowsRead: 0, rowsWritten: 0 };
               },
             },
             transactionSync: exec.whole,
@@ -61,17 +110,19 @@ export function cloud() {
           getTags: (socket: FakeSocket) => sockets.find(([each]) => each === socket)![1],
         } as unknown as DurableObjectState;
         objects.set(key, (found = { db, fetch: (request) => made.fetch(request) }));
-        const made = kind === "Notebook" ? new Notebook(state, env) : new Account(state, env);
+        const made = kind === "Notebook" ? new Notebook(state, env) : kind === "Depot" ? new Depot(state) : new Account(state, env);
       }
       return found;
     },
   });
-  const env: Env = { NOTEBOOK: space("Notebook"), ACCOUNT: space("Account"), GOOGLE_CLIENT_ID: CLIENT.id, GOOGLE_CLIENT_SECRET: CLIENT.secret, ALLOWED_EMAILS: ALLOWED };
+  const bucket = new FakeBucket();
+  const env: Env = { NOTEBOOK: space("Notebook"), ACCOUNT: space("Account"), DEPOT: space("Depot"), FILES: bucket, GOOGLE_CLIENT_ID: CLIENT.id, GOOGLE_CLIENT_SECRET: CLIENT.secret, ALLOWED_EMAILS: ALLOWED };
   const google = fakeGoogle();
-  return { env, objects, google, server: serve(googleDoor(google.provider)) };
+  return { env, objects, bucket, google, server: serve(googleDoor(google.provider)) };
 }
 export type Cloud = ReturnType<typeof cloud>;
 
+export const idOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 export const SITE = "https://app.ornek.test";
 /** Bir tarayıcı: çerezleri vardır, girince kendi kimliğini her istekte söyler. */
 export class Browser {
@@ -97,6 +148,17 @@ export class Browser {
       body: text,
       headers: { origin: SITE, "content-type": "application/json", "content-length": String(new TextEncoder().encode(text).length), ...(this.who && { "x-person": this.who }), ...headers },
     });
+  }
+  /** Dosya yükler. Özet ve boy, denemek için yanlış da verilebilir. */
+  upload(bytes: Uint8Array<ArrayBuffer>, name = "dosya.bin", { space = "ilk", id = idOf(bytes), headers = {} }: { space?: string; id?: string; headers?: Record<string, string> } = {}) {
+    return this.fetch(`/api/addFile?space=${space}`, {
+      method: "POST",
+      body: bytes,
+      headers: { origin: SITE, "content-type": "application/octet-stream", "content-length": String(bytes.length), "x-digest": id, "x-name": encodeURIComponent(name), ...(this.who && { "x-person": this.who }), ...headers },
+    });
+  }
+  file(id: string, { space = "ilk", who = this.who, headers = {}, method = "GET" }: { space?: string; who?: string; headers?: Record<string, string>; method?: string } = {}) {
+    return this.fetch(`/api/file/${id}?space=${space}&who=${who ?? ""}`, { method, headers });
   }
   live(space = "ilk", who = this.who, headers: Record<string, string> = {}) {
     return this.fetch(`/api/live?space=${space}&tab=${crypto.randomUUID()}&who=${who}`, { headers: { origin: SITE, upgrade: "websocket", ...headers } });

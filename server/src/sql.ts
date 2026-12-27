@@ -5,6 +5,8 @@ export type Cell = string | number | null;
 export interface Sql {
   /** Çalıştırır ve bütün satırları verir. */
   run(sql: string, ...values: Cell[]): Record<string, Cell>[];
+  /** Satırları birer birer verir; uzun yazıların hepsi aynı anda belleğe alınmaz. Sürerken yazılmaz. */
+  each(sql: string, ...values: Cell[]): Iterable<Record<string, Cell>>;
   /** Ya bütünüyle yazılır ya da hiç. */
   whole<T>(work: () => T): T;
 }

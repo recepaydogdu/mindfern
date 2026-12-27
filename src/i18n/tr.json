@@ -614,7 +614,6 @@
   "import.reason.form": "Görünüm geldi; formun teşekkür yazısı alınmadı",
   "import.reason.filter": "Görünüm geldi; geçmiş ve gelecek süzgeci bizde yok",
   "import.reason.version": "Bu yedek tanımadığımız bir sürümden; okunamıyor",
-  "import.reason.noFiles": "Resim ve dosya eklemek web sürümüne daha gelmedi; yazısı alındı",
   "import.tags": "Etiketler",
   "import.from": "Kaynak",
   "mirror.title": "Klasör aynası",
@@ -2310,5 +2309,17 @@
   "signIn.left.forever": "Kalıcı olarak sil",
   "signIn.left.keep": "Vazgeç",
   "signIn.left.done": "Gönderilmemiş yazılar bu tarayıcıdan silindi.",
-  "signIn.left.failed": "Silinemedi. Yeniden dene."
+  "signIn.left.failed": "Silinemedi. Yeniden dene.",
+  "save.uploading": "Dosya yükleniyor…",
+  "save.filesWaiting": "Eklediğin dosya daha yüklenemedi. Bu tarayıcıda bekliyor; bağlantı gelince kendiliğinden yüklenir. Sekmeyi kapatsan da kaybolmaz.",
+  "save.filesFull": "Eklediğin bazı dosyalar yüklenemedi: hesabındaki 40 MB dosya yeri dolu. Dosyalar yalnız bu tarayıcıda duruyor. Kullanmadığın sayfaları çöpten de silersen yer açılır; Mindfern'i yeniden açınca bir daha denenir.",
+  "save.filesRefused": "Eklediğin bazı dosyalar yüklenemedi ve yalnız bu tarayıcıda duruyor. İndirip saklayabilirsin; Mindfern'i yeniden açınca bir daha denenir.",
+  "file.accountFull": "“{name}” eklenmedi: hesabındaki 40 MB dosya yeri dolu. Dosyalı sayfaları çöpten de silersen yer açılır.",
+  "file.serverFull": "“{name}” eklenmedi: Mindfern'in web sürümünde dosyalara ayrılan yer şu an dolu. Notların bundan etkilenmez.",
+  "image.accountFull": "Resim eklenmedi: hesabındaki 40 MB dosya yeri dolu. Dosyalı sayfaları çöpten de silersen yer açılır.",
+  "image.serverFull": "Resim eklenmedi: Mindfern'in web sürümünde dosyalara ayrılan yer şu an dolu. Notların bundan etkilenmez.",
+  "backup.noRoom": "{count} ek, dosya yeri dolduğu için gelmedi. Yer açıp aynı yedeği yeniden yüklersen kalanlar da gelir.",
+  "import.reason.tooMuch": "Açılınca çok büyüyor. Daha küçük parçalara bölüp ayrı ayrı getir",
+  "import.reason.accountFull": "Hesabındaki 40 MB dosya yeri doldu; yazısı alındı",
+  "import.reason.serverFull": "Sunucuda dosyalara ayrılan yer dolu; yazısı alındı"
 }

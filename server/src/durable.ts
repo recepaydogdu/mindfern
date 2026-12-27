@@ -10,6 +10,7 @@ export function sqlOf({ storage }: DurableObjectState, count = { read: 0, writte
       count.written += cursor.rowsWritten;
       return rows;
     },
+    each: (sql, ...values) => storage.sql.exec(sql, ...values),
     whole: (work) => storage.transactionSync(work),
   };
 }

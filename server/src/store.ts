@@ -1,7 +1,8 @@
 import schema from "../../src-tauri/src/store/schema.sql";
 import { merge, same } from "../../src/store/merge";
 import { type Batch, type Changes, MOST_STEPS, type Received, type Sent, stepsOf } from "../../src/store/sync";
-import type { Json, Page, Snapshot, Task } from "../../src/store/types";
+import { fileIdsIn } from "../../src/store/kinds";
+import type { FileInfo, Json, Page, Snapshot, Task } from "../../src/store/types";
 import { type Cell, fold, invalid, isRecord, isText, type Sql, StoreError, tooDeep } from "./sql";
 
 /*
@@ -15,10 +16,12 @@ const MIGRATIONS = [
   schema,
   // İçeriğin son yazılışı ve yazan sekme; başka yerde değiştiği bununla anlaşılır.
   "ALTER TABLE contents ADD COLUMN rev INTEGER NOT NULL DEFAULT 0; ALTER TABLE contents ADD COLUMN tab TEXT NOT NULL DEFAULT '';",
+  // Dosyanın hiçbir yerde geçmediğinin anlaşıldığı an; kullanılan dosyada boştur.
+  "ALTER TABLE files ADD COLUMN loose INTEGER;",
 ];
 const VERSION_GAP = 10 * 60 * 1000;
 const VERSIONS_KEPT = 40;
-/** Bir günden eski olmayan eşzamanlı içerik, geri alınabilir diye silinmez. */
+/** Bir günden kısa süredir boşta olan eşzamanlı içerik ve dosya silinmez: geri alınabilir ya da yazısı daha yolda olabilir. */
 const LOOSE_AGE = 24 * 60 * 60 * 1000;
 /** Yanıtı yolda kaybolan kayıt ikinci kez gelirse tanınsın diye son kayıtların kimlikleri tutulur. */
 const BATCHES_KEPT = 40;
@@ -69,7 +72,29 @@ interface Touched {
   erased: [string, string][];
 }
 
+/** Dosyanın geçebileceği her yer; `src-tauri/src/store/mod.rs`teki `used_files` ile aynı. Yeni bir yer eklenirse buraya da eklenir, yoksa kullanılan dosya silinir. */
+const PLACES: [sql: string, page: string][] = [
+  ["SELECT coalesce(icon, '') || ' ' || coalesce(cover, '') || ' ' || coalesce(props, '') || ' ' || coalesce(fields, '') || ' ' || coalesce(views, '') || ' ' || coalesce(style, '') AS text FROM pages", "id"],
+  ["SELECT content AS text FROM contents", "page"],
+  ["SELECT content AS text FROM versions", "page"],
+  ["SELECT coalesce(anchor, '') || ' ' || text AS text FROM comments", "page"],
+  ["SELECT messages AS text FROM chats", ""],
+  ["SELECT value AS text FROM settings", ""],
+];
+/** Bir sayfada ya da bütün defterde geçen dosyalar. */
+function usedFiles(sql: Sql, page?: string): Set<string> {
+  const found = new Set<string>();
+  for (const [query, column] of PLACES) {
+    if (page !== undefined && !column) continue;
+    for (const { text } of page === undefined ? sql.each(query) : sql.each(`${query} WHERE ${column} = ?`, page)) for (const id of fileIdsIn(text as string)) found.add(id);
+  }
+  return found;
+}
+
 export class Store {
+  /** Defterden düşen, depodan da silinmesi gereken dosyalar. */
+  readonly dropped: string[] = [];
+
   constructor(
     readonly sql: Sql,
     private readonly now: () => number = Date.now,
@@ -98,6 +123,39 @@ export class Store {
       .map((row) => ({ id: row.id as string, ...Object.fromEntries(columns.map(([name, kind]) => [name, valueOf(kind, row[name]!)])) }));
   }
   ofPage = (table: "comments" | "versions", page: unknown) => this.records(table, "page = ?", named(page));
+
+  file(id: string): FileInfo | undefined {
+    return this.sql.run("SELECT id, name, mime, size FROM files WHERE id = ?", id)[0] as unknown as FileInfo | undefined;
+  }
+  /** Saklanmış dosyayı deftere yazar. Yazısı gelene kadar boşta sayılır; bir gün içinde gelmezse silinir. */
+  addFile({ id, name, mime, size }: FileInfo) {
+    const now = this.now();
+    this.sql.run("INSERT INTO files (id, name, mime, size, created_at, loose) VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT (id) DO UPDATE SET created_at = ?5, loose = ?5", id, name, mime, size, now);
+  }
+  /** Kalıcı silinen sayfalarda geçenlerden artık hiçbir yerde olmayanları düşürür. Yazısı daha yolda olan kalır. */
+  private free(ids: Set<string>) {
+    const known = [...ids].filter((id) => this.sql.run("SELECT 1 FROM files WHERE id = ? AND loose IS NULL", id).length);
+    if (!known.length) return;
+    const used = usedFiles(this.sql);
+    this.forgetFiles(known.filter((id) => !used.has(id)));
+  }
+  private forgetFiles(ids: string[]) {
+    for (const id of ids) this.sql.run("DELETE FROM files WHERE id = ?", id);
+    this.dropped.push(...ids);
+  }
+  /** Bir günden uzun süredir hiçbir sayfada, geçmişte ve çöpte geçmeyen dosyaları düşürür. */
+  private cleanFiles() {
+    const files = this.sql.run("SELECT id, loose FROM files");
+    if (!files.length) return;
+    const used = usedFiles(this.sql);
+    const old: string[] = [];
+    for (const { id, loose } of files as { id: string; loose: number | null }[]) {
+      if (used.has(id)) loose !== null && this.sql.run("UPDATE files SET loose = NULL WHERE id = ?", id);
+      else if (loose === null) this.sql.run("UPDATE files SET loose = ? WHERE id = ?", this.now(), id);
+      else if (this.now() - loose > LOOSE_AGE) old.push(id);
+    }
+    this.forgetFiles(old);
+  }
 
   snapshot(): Snapshot & { rev: number } {
     const settings = Object.fromEntries(this.records("settings").map(({ id, value }) => [id, value!]));
@@ -142,7 +200,7 @@ export class Store {
   /** Bütün işlemleri tek seferde yazar. Biri bile olmazsa hiçbiri yazılmaz. */
   apply(ops: unknown) {
     if (!Array.isArray(ops)) throw invalid("işlem listesi bekleniyor");
-    this.writing((writer) => ops.forEach((op) => writer.write(op)));
+    this.free(this.writing((writer) => (ops.forEach((op) => writer.write(op)), writer)).freed);
   }
 
   /**
@@ -159,10 +217,13 @@ export class Store {
     const all: Touched = { pages: new Set(), settings: new Set(), comments: new Set(), contents: new Set(), erased: [] };
     const conflicts = new Set<string>();
     let settled = true;
+    const [freed, lacking] = [new Set<string>(), new Set<string>()];
     const results: Received["results"] = [];
     for (const batch of batches) {
       const id = named(batch?.id);
       if (this.meta().batches.includes(id)) {
+        // Yanıtı kaybolan kayıtta eksik dosya söylenmişti; yeniden söylenir.
+        for (const file of fileIdsIn(JSON.stringify(batch.ops) ?? "")) if (!this.file(file)) lacking.add(file);
         results.push({ id });
         continue;
       }
@@ -173,6 +234,8 @@ export class Store {
         if (writer.adjusted) settled = false;
         for (const name of ["pages", "settings", "comments", "contents"] as const) for (const each of writer.touched[name]) all[name].add(each);
         all.erased.push(...writer.touched.erased);
+        for (const file of writer.freed) freed.add(file);
+        for (const file of writer.lacking) lacking.add(file);
         results.push({ id });
       } catch (error) {
         if (!(error instanceof StoreError)) throw error;
@@ -180,13 +243,15 @@ export class Store {
         break;
       }
     }
+    // Bütün kayıtlardan sonra: silinen sayfadaki resim, sıradaki kayıtla başka sayfaya konmuş olabilir.
+    this.free(freed);
     const { rev } = this.meta();
     const wrote = rev !== before.rev;
     const own = !wrote || (settled && !tell) ? undefined : this.collect(before.rev, rev, all, [...conflicts]);
     const written = [...all.contents].flatMap((page) => this.sql.run("SELECT page, rev FROM contents WHERE page = ?", page).map((row): [string, number] => [row.page as string, row.rev as number]));
     // Sekme geride kalmışsa aradakilerin hepsi, kalmamışsa yalnız sunucunun değiştirdikleri gider.
     const news = since === null ? undefined : since !== before.rev ? this.changes(since) : settled ? undefined : own;
-    return { answer: { rev, results, written, conflicts: [...conflicts], ...(news && { news }) }, ...(tell && wrote && { others: own }) };
+    return { answer: { rev, results, written, conflicts: [...conflicts], ...(news && { news }), ...(lacking.size && { lacking: [...lacking] }) }, ...(tell && wrote && { others: own }) };
   }
 
   /** Verilen numaradan sonra değişen her şey. */
@@ -219,10 +284,10 @@ export class Store {
     };
   }
 
-  /** Hiçbir sayfada, geçmişte ve çöpte kalmamış eşzamanlı içerikleri siler; bütün yazıları okuduğu için günde bir kez. */
-  clean() {
+  /** Hiçbir sayfada, geçmişte ve çöpte kalmamış eşzamanlı içerikleri ve dosyaları siler; bütün yazıları okuduğu için günde bir kez. Yapıldıysa `true`. */
+  clean(): boolean {
     const day = String(Math.floor(this.now() / LOOSE_AGE));
-    if (this.sql.run("SELECT value FROM meta WHERE key = 'cleaned'")[0]?.value === day) return;
+    if (this.sql.run("SELECT value FROM meta WHERE key = 'cleaned'")[0]?.value === day) return false;
     // Eşzamanlı içerik yoksa sayfalar okunur, yazılar okunmaz.
     const loose = this.sql.run(
       `SELECT id FROM pages p WHERE kind = 'synced' AND changed_at < ?1
@@ -232,7 +297,9 @@ export class Store {
       this.now() - LOOSE_AGE,
     );
     if (loose.length) this.apply([{ op: "erase", table: "pages", ids: loose.map(({ id }) => id) }]);
+    this.cleanFiles();
     this.sql.run("INSERT OR REPLACE INTO meta VALUES ('cleaned', ?)", day);
+    return true;
   }
 }
 
@@ -241,6 +308,10 @@ export class Writer {
   readonly touched: Touched = { pages: new Set(), settings: new Set(), comments: new Set(), contents: new Set(), erased: [] };
   /** Başka yerde de değişmiş, eski hâli geçmişe konmuş sayfalar. */
   readonly conflicts = new Set<string>();
+  /** Kalıcı silinen sayfalarda geçen dosyalar. */
+  readonly freed = new Set<string>();
+  /** Yazılanlarda geçen ama defterde olmayan dosyalar. */
+  readonly lacking = new Set<string>();
   /** Yazılan, gönderilenden başka mı? */
   adjusted = false;
 
@@ -272,6 +343,15 @@ export class Writer {
     throw invalid("böyle bir işlem yok");
   }
 
+  /** Yazıda geçen dosya artık kullanılıyordur. */
+  private mention(text: string) {
+    for (const id of new Set(fileIdsIn(text))) {
+      const file = this.sql.run("SELECT loose FROM files WHERE id = ?", id)[0];
+      if (!file) this.lacking.add(id);
+      else if (file.loose !== null) this.sql.run("UPDATE files SET loose = NULL WHERE id = ?", id);
+    }
+  }
+
   put(table: Table, id: string, given: unknown, was?: unknown) {
     if (!isRecord(given)) throw invalid("değerler okunamadı");
     const columns: Record<string, Kind> = COLUMNS[table];
@@ -284,7 +364,10 @@ export class Writer {
     for (const [name, value] of Object.entries(set)) {
       const cell = cellOf(columns[name]!, value);
       if (cell === undefined) throw invalid(`${name} değeri uygun değil`);
-      if (isText(cell)) size += bytes(cell);
+      if (isText(cell)) {
+        size += bytes(cell);
+        this.mention(cell);
+      }
       assigned.push(`${name} = ?`);
       values.push(cell);
     }
@@ -374,6 +457,7 @@ export class Writer {
       id, next, text, this.rev, this.tab,
     );
     this.touched.contents.add(id);
+    this.mention(next);
     // Rust hepsini silip yeniden yazar. Burada yalnız değişen yazılır: günlük satır sınırı en dar yerdir.
     const targets = new Set(links);
     for (const { target } of this.sql.run("SELECT target FROM links WHERE source = ?", id)) if (!targets.delete(target as string)) this.sql.run("DELETE FROM links WHERE source = ? AND target = ?", id, target!);
@@ -435,6 +519,7 @@ export class Writer {
         this.adjusted = true;
         return;
       }
+      for (const file of usedFiles(this.sql, id)) this.freed.add(file);
       this.sql.run("DELETE FROM search WHERE rowid = (SELECT n FROM pages WHERE id = ?)", id);
       this.touched.pages.delete(id);
       this.touched.contents.delete(id);

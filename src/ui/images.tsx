@@ -39,7 +39,12 @@ export async function saveIcon(file: Blob): Promise<FileInfo> {
   return backend.addImage(small);
 }
 
-const REASONS: Partial<Record<ReturnType<typeof errorKind>, MessageKey>> = { invalid: "image.invalid", full: "save.full" };
+const REASONS: Partial<Record<ReturnType<typeof errorKind>, MessageKey>> = { invalid: "image.invalid", full: "save.full", accountFull: "image.accountFull", serverFull: "image.serverFull" };
+/** Eklenemeyen dosyanın adıyla söylenecek nedeni. */
+export function addProblem(error: unknown): MessageKey {
+  const kind = errorKind(error);
+  return kind === "invalid" ? "file.tooBig" : kind === "accountFull" ? "file.accountFull" : kind === "serverFull" ? "file.serverFull" : "file.addFailed";
+}
 
 /** Resim ekleme işinin durumu. Pencere kapanırsa geç gelen sonuç kullanılmaz. */
 export function useImageJob(onDone: (file: string) => void) {

@@ -77,7 +77,7 @@ describe("web sürümünün tuşları", () => {
 describe("web sürümünün işleri", () => {
   it("web'de olmayan işi sessizce yapmış gibi davranmaz", async () => {
     const { web, system } = await load("MacIntel");
-    await expect(web.backend.addFile(new File([], "a"))).rejects.toMatchObject({ kind: "other" });
+    await expect(web.backend.readPath("/a")).rejects.toMatchObject({ kind: "other" });
     await expect(system.openUrl("javascript:alert(1)")).rejects.toMatchObject({ kind: "invalid" });
   });
 
