@@ -223,7 +223,7 @@ class Tab {
     if (this.name !== name) return false;
     if (!found || (away && kit !== here)) return (this.name = ""), false;
     outbox.start(found);
-    if (away) outbox.leaveLine(1);
+    if (away) outbox.leaveLine?.(1);
     const snapshot = await outbox.adopt(found);
     if (this.name !== name) return false;
     outbox.onBase = () => {
@@ -274,7 +274,7 @@ class Tab {
     if (!net.online) {
       this.socket?.close();
       this.socket = undefined;
-      return this.outbox.leaveLine(Date.now());
+      return this.outbox.leaveLine?.(Date.now());
     }
     if (this.socket) return;
     const { name, outbox } = this;
@@ -448,6 +448,8 @@ async function play(seed: number) {
       excuse([...wordsIn(space.page(id)), ...(await tab.shown(id)), ...told, ...threads], `kalıcı sildi ${tab.label}`);
       // Kenar notları açılmamışsa silen onları da siler; yalnız bildiği ana kadarkiler.
       excuse((book().prepare("SELECT text FROM comments WHERE page = ?").all(id) as { text: string }[]).flatMap(({ text }) => wordsIn(text)), "sayfasıyla");
+      // Bu arada kendisinin aynı anda yazdığı da ekrandaydı.
+      excuse(wordsIn((space as unknown as { contents: Map<string, Json> }).contents.get(id)), `kalıcı sildi ${tab.label}`);
       single.set(id, undefined);
       space.erasePages([id]);
       erasedHere.set(space, new Set([...(erasedHere.get(space) ?? []), id]));
