@@ -510,7 +510,8 @@ describe("canlıya çıkan sunucu", () => {
     expect(readFileSync("server/public/_headers", "utf8")).toMatch(/X-Robots-Tag: noindex/);
     const { secrets, vars, workers_dev, preview_urls } = settings("server/wrangler.jsonc") as { secrets: { required: string[] }; vars?: unknown; workers_dev: boolean; preview_urls: boolean };
     expect(secrets.required.sort()).toEqual(["ALLOWED_EMAILS", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]);
-    // Herkese açma anahtarı depoda kapalı durur.
-    expect([vars, workers_dev, preview_urls]).toEqual([{ OPEN_TO_ALL: "kapali" }, false, false]);
+    // Web 27 Aralık 2026'da herkese açıldı. Fren "mevcut"tur; "kapali" insanları notlarından koparır, yanlışlıkla geri gelmesin.
+    expect(["acik", "mevcut"]).toContain((vars as { OPEN_TO_ALL: string }).OPEN_TO_ALL);
+    expect([workers_dev, preview_urls]).toEqual([false, false]);
   });
 });
