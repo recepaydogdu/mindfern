@@ -1,4 +1,5 @@
 import type { ErrorKind } from "../../src/store/types";
+import { BACKUP_LIMIT, backupKey, heldKey } from "./backups";
 import { isIn } from "./blocked";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
@@ -15,6 +16,11 @@ export const ACCOUNT_LIMIT = 40 * MB;
 /** R2'nin ücretsiz payı 10 GB; altında kalınır. */
 export const TOTAL_LIMIT = 8 * 1024 * MB;
 
+/** Yedekte geçtiği için bekletilen silinmiş dosyalar: hesap başına ve toplam yer, bir günde konan kopya. Sığmayan bekletilmez. */
+export const HELD_LIMIT = { own: 40 * MB, all: 256 * MB, aDay: 5000 };
+/** Bekletilenlerin günlük sayısı `uploads`ta bu adla durur; hesap adları onaltılıktır. */
+const HOLDS = "yedek";
+
 export class Ledger {
   constructor(
     private readonly sql: Sql,
@@ -22,6 +28,8 @@ export class Ledger {
   ) {
     sql.run(
       `CREATE TABLE IF NOT EXISTS files (owner TEXT NOT NULL, space TEXT NOT NULL, id TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (owner, space, id)) WITHOUT ROWID;
+       CREATE TABLE IF NOT EXISTS held (owner TEXT NOT NULL, space TEXT NOT NULL, id TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (owner, space, id)) WITHOUT ROWID;
+       CREATE TABLE IF NOT EXISTS backed (owner TEXT NOT NULL, space TEXT NOT NULL, id TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (owner, space, id)) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS totals (owner TEXT PRIMARY KEY, bytes INTEGER NOT NULL) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS accounts (person TEXT PRIMARY KEY, owner TEXT NOT NULL, bytes INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS uploads (owner TEXT PRIMARY KEY, day INTEGER NOT NULL, count INTEGER NOT NULL) WITHOUT ROWID;
@@ -64,6 +72,41 @@ export class Ledger {
         this.sql.run("UPDATE totals SET bytes = bytes - ? WHERE owner = ?", row.size!, owner);
       }
     });
+  }
+
+  // ——— Yedekler ———
+
+  private sum = (table: "held" | "backed", owner?: string) => Number(this.sql.run(`SELECT coalesce(sum(size), 0) AS bytes FROM ${table} WHERE ?1 IS NULL OR owner = ?1`, owner ?? null)[0]!.bytes);
+  private put(table: "held" | "backed", owner: string, space: string, id: string, size: number) {
+    this.sql.run(`INSERT OR REPLACE INTO ${table} VALUES (?, ?, ?, ?)`, owner, space, id, size);
+    return true;
+  }
+  private take(table: "held" | "backed", owner: string, space: string, ids: string[]) {
+    this.sql.whole(() => {
+      for (const id of ids) this.sql.run(`DELETE FROM ${table} WHERE owner = ? AND space = ? AND id = ?`, owner, space, id);
+    });
+  }
+  private isLeaving = (owner: string) => this.sql.run("SELECT 1 FROM leaving WHERE owner = ?", owner).length > 0;
+  /** Silinen dosyanın bekletilecek kopyasına yer ayırır. Hesabın kendi yerinden sayılmaz; yer yoksa `false`. */
+  hold(owner: string, space: string, id: string, size: number): boolean {
+    if (this.isLeaving(owner) || this.sum("held", owner) + size > HELD_LIMIT.own || this.sum("held") + size > HELD_LIMIT.all) return false;
+    const day = dayOf(this.now());
+    const today = Number(this.sql.run("SELECT count FROM uploads WHERE owner = ? AND day = ?", HOLDS, day)[0]?.count ?? 0);
+    if (today >= HELD_LIMIT.aDay) return false;
+    this.sql.run("INSERT OR REPLACE INTO uploads VALUES (?, ?, ?)", HOLDS, day, today + 1);
+    return this.put("held", owner, space, id, size);
+  }
+  unhold = (owner: string, space: string, ids: string[]) => this.take("held", owner, space, ids);
+  /** Yedeğe yer ayırır; sığmıyorsa `false`. `last`: hesabın elinde silinecek eskisi kalmadı, yenisi onun yerine geçecek. */
+  back(owner: string, space: string, id: string, size: number, last: boolean): boolean {
+    if (this.isLeaving(owner) || size > BACKUP_LIMIT.own || this.sum("backed", owner) + size > BACKUP_LIMIT.own * (last ? 2 : 1) || this.sum("backed") + size > BACKUP_LIMIT.all) return false;
+    return this.put("backed", owner, space, id, size);
+  }
+  unback = (owner: string, space: string, ids: string[]) => this.take("backed", owner, space, ids);
+  /** Alanın dosya listesinde görünmeyen, R2'de duran öbür şeyleri. */
+  extras(owner: string, space: string) {
+    const ids = (table: "held" | "backed") => this.sql.run(`SELECT id FROM ${table} WHERE owner = ? AND space = ?`, owner, space).map(({ id }) => id as string);
+    return { held: ids("held"), backups: ids("backed") };
   }
 
   // ——— Günlük toplamlar ———
@@ -143,12 +186,16 @@ export class Ledger {
   /** Silme bitti; hesaptan burada hiçbir iz kalmaz. */
   gone(owner: string) {
     this.sql.whole(() => {
-      for (const table of ["files", "totals", "uploads", "leaving"]) this.sql.run(`DELETE FROM ${table} WHERE owner = ?`, owner);
+      for (const table of ["files", "held", "backed", "totals", "uploads", "leaving"]) this.sql.run(`DELETE FROM ${table} WHERE owner = ?`, owner);
     });
   }
   leaving = () => this.sql.run("SELECT owner FROM leaving LIMIT 5").map(({ owner }) => owner as string);
-  /** Hesabın bütün alanlarındaki dosyalar. */
-  all = (owner: string) => this.sql.run("SELECT space, id FROM files WHERE owner = ?", owner) as { space: string; id: string }[];
+  /** Hesabın bütün alanlarında R2'de duran her şey: dosyalar, bekletilenler ve yedekler. */
+  all = (owner: string) => [
+    ...(this.sql.run("SELECT space, id FROM files WHERE owner = ?", owner) as { space: string; id: string }[]),
+    ...this.sql.run("SELECT space, id FROM held WHERE owner = ?", owner).map(({ space, id }) => ({ space: space as string, id: heldKey(id as string) })),
+    ...this.sql.run("SELECT space, id FROM backed WHERE owner = ?", owner).map(({ space, id }) => ({ space: space as string, id: backupKey(Number(id)) })),
+  ];
 
   list = (owner: string, space: string) => this.sql.run("SELECT id FROM files WHERE owner = ? AND space = ?", owner, space).map(({ id }) => id as string);
 }
@@ -183,10 +230,15 @@ export class Depot {
     return all;
   }
   private async answer(request: Request): Promise<unknown> {
-    const { owner, space, id, ids, size, person, free, counts, bytes, names, shut } = (await request.json()) as { owner: string; space: string; id: string; ids: string[]; size: number; person: string; free: boolean; counts: Partial<Counts>; bytes?: number; names: string[]; shut?: boolean };
+    const { owner, space, id, ids, size, last, person, free, counts, bytes, names, shut } = (await request.json()) as { owner: string; space: string; id: string; ids: string[]; size: number; last?: boolean; person: string; free: boolean; counts: Partial<Counts>; bytes?: number; names: string[]; shut?: boolean };
     const work = new URL(request.url).pathname;
     if (work === "/reserve") return this.ledger.reserve(owner, space, id, size);
     if (work === "/release") return this.ledger.release(owner, space, ids);
+    if (work === "/hold") return this.ledger.hold(owner, space, id, size);
+    if (work === "/unhold") return this.ledger.unhold(owner, space, ids);
+    if (work === "/back") return this.ledger.back(owner, space, id, size, last === true);
+    if (work === "/unback") return this.ledger.unback(owner, space, ids);
+    if (work === "/extras") return this.ledger.extras(owner, space);
     if (work === "/room") return this.ledger.room(owner);
     if (work === "/list") return this.ledger.list(owner, space);
     if (work === "/ownerOf") return this.ledger.ownerOf(person);

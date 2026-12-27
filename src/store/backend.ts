@@ -218,8 +218,11 @@ export const backend = {
   clean: () => invoke<void>("store_clean"),
   /** Bugünün yedeği yoksa alır. */
   backUp: () => invoke<boolean>("backup_today"),
+  /** `day`: Mac'te gün, web'de yedeğin alındığı an. */
   backups: () => invoke<{ day: string; size: number }[]>("backup_days"),
   restoreDay: (day: string) => invoke<Restored>("backup_restore", { day }),
+  /** Yalnız web'de: yedeği bildiğimiz zip olarak indirir. Artık bulunamayan dosyaların adlarını verir. */
+  saveDay: undefined as ((day: string, name: string, readable: Everything["readable"]) => Promise<{ name: string; missing: string[] }>) | undefined,
   restoreFile: async (file: Blob) => {
     for (let at = 0; at === 0 || at < file.size; at += UPLOAD_STEP) {
       const part = new Uint8Array(await file.slice(at, at + UPLOAD_STEP).arrayBuffer());

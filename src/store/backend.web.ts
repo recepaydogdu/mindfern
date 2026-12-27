@@ -406,11 +406,11 @@ const BACKUP_FILE = "mindfern.json";
 const MAX_BACKUP = 200_000_000;
 const bad = (message: string) => ({ kind: "invalid", message });
 
-/** Saklanan dosyanın kendisi. Sunucuda da yoksa `undefined`; ulaşılamıyorsa hata verir. */
-async function blobOf(id: string, space = shown): Promise<Blob | undefined> {
+/** Saklanan dosyanın kendisi. Sunucuda da yoksa `undefined`; ulaşılamıyorsa hata verir. `old`: silinmişse yedek için bekletilen kopyası. */
+async function blobOf(id: string, space = shown, old = false): Promise<Blob | undefined> {
   const here = uploads.blob(id, space);
   if (here) return here;
-  const answer = await patient(remoteUrl(space, id));
+  const answer = await patient(`${remoteUrl(space, id)}${old ? "&old=1" : ""}`);
   if (answer.status === 404) return undefined;
   if (!answer.ok) throw { kind: "other", message: "dosya okunamadı" };
   return answer.blob();
@@ -494,19 +494,19 @@ async function restoreFile(file: Blob): Promise<Restored> {
 
 type Texts = { path: string; text: string; base64?: boolean }[];
 /** Alanın yazıları, ekleri ve istenirse yedeği. Yedekte bütün dosyalar da vardır; `src-tauri/src/store/backup.rs`teki `export_all` ile aynı düzen. */
-async function pack(space: string, texts: Texts, attachments: Attachment[], backup?: { files: BackupFile[] }, missing: string[] = []) {
+async function pack(space: string, texts: Texts, attachments: Attachment[], backup?: { files: BackupFile[] }, missing: string[] = [], old = false) {
   const encode = new TextEncoder();
   const files = texts.map(({ path, text, base64 }) => ({ path, bytes: base64 ? Uint8Array.from(atob(text), (char) => char.charCodeAt(0)) : encode.encode(text) }));
   const places = new Map(attachments.map(({ id, path }) => [id, path]));
   const put = async (id: string, path: string) => {
-    const blob = await blobOf(id, space);
+    const blob = await blobOf(id, space, old);
     if (blob) files.push({ path, bytes: new Uint8Array(await blob.arrayBuffer()) });
     return !!blob;
   };
   if (!backup) for (const [id, path] of places) await put(id, path);
   else {
     const known = new Set(backup.files.map(({ id }) => id));
-    backup.files.push(...uploads.unsent(space).filter(({ id }) => !known.has(id)));
+    if (!old) backup.files.push(...uploads.unsent(space).filter(({ id }) => !known.has(id)));
     for (const file of backup.files) {
       const path = places.get(file.id) ?? `mindfern-files/${file.id}`;
       if (await put(file.id, path)) file.path = path;
@@ -520,6 +520,33 @@ const exportZip = async (name: string, texts: Texts, attachments: Attachment[], 
 
 /** Bir alanın yedeği; sunucu büyüğünü parça parça verir. */
 const backupOf = (space: string) => wholeBackup((after) => post<BackupPart | null>("backup", { parts: true, after }, { space, ask: patient })) as unknown as Promise<({ files: BackupFile[] } & Json) | undefined>;
+/** Kendiliğinden alınmış bir yedek; her satırı bir parçadır. Yarıda kopan yanıtın sonu eksik kalır, o zaman hiç verilmez. */
+async function dayOf(day: string): Promise<{ files: BackupFile[] } & Json> {
+  let text: string;
+  let answer: Response;
+  try {
+    answer = await patient(`/api/backupDay?space=${shown}`, { method: "POST", headers: { "content-type": "application/json", "x-person": person!.who }, body: JSON.stringify({ at: Number(day) }) });
+    text = await answer.text();
+  } catch (error) {
+    throw { kind: "offline", message: `sunucuya ulaşılamadı: ${(error as Error).name}` };
+  }
+  if (!answer.ok) throw JSON.parse(text);
+  const parts = text.trimEnd().split("\n").map((line) => JSON.parse(line) as BackupPart);
+  if (parts.at(-1)!.next) throw { kind: "other", message: "yedek yarım geldi" };
+  return (await wholeBackup(async () => parts.shift()!)) as unknown as { files: BackupFile[] } & Json;
+}
+/** Dosyaların kopyasını sunucu kendisi geri koyar. */
+async function restoreDay(day: string): Promise<Restored> {
+  const backup = await dayOf(day);
+  if (!(await outbox.send())) throw { kind: "other", message: "bekleyen kayıt gönderilemedi" };
+  return restoreParts(backup, (part) => post<Restored>("restore", { backup: part }));
+}
+async function saveDay(day: string, name: string, readable: Everything["readable"]) {
+  const backup = await dayOf(day);
+  const { texts, attachments } = await readable(backup);
+  const missing: string[] = [];
+  return { name: download(`${name}.zip`, zipOf(await pack(shown, texts, attachments, backup, missing, true))), missing };
+}
 /** Bu tarayıcıda gönderilememiş yazısı ya da dosyası olan alanların adları. */
 async function waitingIn({ list, deleted }: SpaceList, nameOf: Everything["nameOf"]): Promise<string[]> {
   const ids = new Set([...(await outbox.waitingSpaces()), ...uploads.waitingSpaces()]);
@@ -619,7 +646,9 @@ export const backend: Backend = only<Backend>({
   versions: (id) => settled<Version[]>("versions", { id }),
   clean: () => post("clean"),
   backUp: async () => false,
-  backups: async () => [],
+  backups: () => post<{ at: number; size: number }[]>("backups").then((found) => found.map(({ at, size }) => ({ day: String(at), size }))),
+  restoreDay,
+  saveDay,
   restoreFile,
   exportText: async (name, text) => download(name, new Blob([text], { type: "text/plain" })),
   exportZip,

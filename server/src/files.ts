@@ -1,5 +1,6 @@
 import { HEAD, isFileId, mimeOf, PLAIN, SHOWN } from "../../src/store/kinds";
 import type { FileInfo } from "../../src/store/types";
+import { backupKey, heldKey } from "./backups";
 import { askDepot } from "./depot";
 import type { Env } from "./index";
 import { invalid, StoreError } from "./sql";
@@ -35,11 +36,11 @@ const SAFE = {
   "cache-control": "private, no-cache",
 };
 
-/** Dosyayı verir. Çağıran, oturumu çoktan denetlemiştir. */
-export async function serveFile(request: Request, { FILES }: Env, owner: string, space: string, id: string): Promise<Response> {
+/** Dosyayı verir. Çağıran, oturumu çoktan denetlemiştir. `old`: yedek indiriliyor; silinmişse kenardaki kopyası verilir. */
+export async function serveFile(request: Request, { FILES }: Env, owner: string, space: string, id: string, old = false): Promise<Response> {
   const missing = () => new Response(null, { status: 404, headers: { ...SAFE, "cache-control": "no-store" } });
   if (!isFileId(id)) return missing();
-  const key = keyOf(owner, space, id);
+  const key = keyOf(owner, space, old && !(await FILES.head(keyOf(owner, space, id))) ? heldKey(id) : id);
   const headers = new Headers({ ...SAFE, etag: `"${id}"` });
   // Kimlik içeriğin özetidir: aynı kimlikli dosya hiç değişmez.
   if (request.headers.get("if-none-match")?.includes(id)) return new Response(null, { status: 304, headers });
@@ -111,6 +112,8 @@ export class Files {
     private readonly space: string,
     /** Defter silindiyse `undefined`. */
     private readonly store: () => Store | undefined,
+    /** Duran yedeklerde geçen dosyalar; bunlar silinince kopyaları kenara konur. */
+    private readonly inBackups: () => ReadonlySet<string> = () => new Set(),
   ) {}
 
   private alone<T>(id: string, work: () => Promise<T>): Promise<T> {
@@ -161,20 +164,72 @@ export class Files {
       store.addFile(info);
       return info;
     } catch (error) {
-      await this.discard([id]).catch(() => {});
+      await this.letGo([id]).catch(() => {});
       // R2 hata kodunu yalnız iletinin sonuna, ayraç içinde yazar; 10037 özet uyuşmazlığıdır. Öbür R2 hataları geçici olabilir, tarayıcı onları yeniden dener.
       if (error instanceof Error && error.message.endsWith("(10037)")) throw invalid("dosyanın içeriği özetini tutmuyor");
       throw error;
     }
   }
 
+  private async remove(names: string[]) {
+    for (let at = 0; at < names.length; at += DELETED_AT_ONCE) await this.env.FILES.delete(names.slice(at, at + DELETED_AT_ONCE).map((name) => keyOf(this.owner, this.space, name)));
+  }
   /** Önce dosyaları siler, sonra yerlerini açar. */
   private async discard(ids: string[]) {
     for (let at = 0; at < ids.length; at += DELETED_AT_ONCE) {
       const some = ids.slice(at, at + DELETED_AT_ONCE);
-      await this.env.FILES.delete(some.map((id) => keyOf(this.owner, this.space, id)));
+      await this.remove(some);
       await this.depot("release", { ids: some });
     }
+  }
+
+  /**
+   * Defterden düşenleri siler. Yedekte geçenin kopyası önce kenara konur; geri yükleme onu buradan alır. Asıl yeri her
+   * durumda boşalır: tarayıcı, silinmiş dosyayı hâlâ sunucuda sanıp yeniden göndermekten vazgeçmesin.
+   */
+  private async letGo(ids: string[]) {
+    if (!ids.length) return;
+    const wanted = this.inBackups();
+    const some = ids.filter((id) => wanted.has(id));
+    const held = new Set(some.length ? (await this.extras()).held : []);
+    // Yeri ayrılmış ama kopyası yarıda kalmış olabilir.
+    for (const id of some) if (!held.has(id) || !(await this.env.FILES.head(this.held(id)))) await this.hold(id, held.has(id));
+    await this.discard(ids);
+  }
+  private extras = () => this.depot<{ held: string[]; backups: string[] }>("extras", {});
+  private held = (id: string) => keyOf(this.owner, this.space, heldKey(id));
+  private async hold(id: string, reserved: boolean) {
+    const file = await this.env.FILES.get(keyOf(this.owner, this.space, id));
+    if (!file) return;
+    if (!reserved && !(await this.depot<boolean>("hold", { id, size: file.size }))) return void (await file.body.cancel());
+    await this.env.FILES.put(this.held(id), file.body, { sha256: id, httpMetadata: { contentType: file.httpMetadata?.contentType ?? PLAIN } });
+  }
+  /** Artık hiçbir yedekte geçmeyen kopyaları siler. */
+  async letHeldGo() {
+    const wanted = this.inBackups();
+    const loose = (await this.extras()).held.filter((id) => !wanted.has(id));
+    if (!loose.length) return;
+    await this.remove(loose.map(heldKey));
+    await this.depot("unhold", { ids: loose });
+  }
+  /** Geri yüklenen yedekte geçip defterde olmayanları, kopyası duruyorsa geri koyar. Yer ya da günlük hak dolarsa durur. */
+  async bring(listed: unknown): Promise<{ full?: true; filesUntil?: number }> {
+    const missing = (Array.isArray(listed) ? listed : []).filter((file): file is { id: string; name?: unknown } => isFileId(file?.id) && !this.known(file.id));
+    if (!missing.length) return {};
+    const held = new Set((await this.extras()).held);
+    for (const { id, name } of missing.filter(({ id }) => held.has(id))) {
+      const file = await this.env.FILES.get(this.held(id));
+      if (!file) continue;
+      try {
+        await this.alone(id, () => this.save(id, typeof name === "string" ? name.slice(0, 300) : "", file.size, file.body));
+      } catch (error) {
+        if (!(error instanceof StoreError)) throw error;
+        if (error.kind === "accountFull" || error.kind === "serverFull") return { full: true };
+        if (error.until) return { filesUntil: error.until };
+        throw error;
+      }
+    }
+    return {};
   }
 
   /** Defterden düşmüş dosyaları depodan da siler. O sırada yeniden eklenen kalır. */
@@ -190,7 +245,7 @@ export class Files {
     });
     await Promise.all(waiting);
     try {
-      await this.discard(ids.filter((id) => !this.known(id)));
+      await this.letGo(ids.filter((id) => !this.known(id)));
     } finally {
       go();
       await Promise.all(turns);
@@ -204,9 +259,13 @@ export class Files {
     await this.drop(kept.filter((id) => !busy.has(id) && !this.lanes.has(id) && !this.known(id)));
   }
 
-  /** Alan kalıcı siliniyor. `store` artık boştur; süren yüklemeler bitince kendilerini siler. */
+  /** Alan kalıcı siliniyor; yedekleri de gider. `store` artık boştur; süren yüklemeler bitince kendilerini siler. */
   async wipe() {
     await Promise.all(this.lanes.values());
     await this.discard(await this.depot<string[]>("list", {}));
+    const { held, backups } = await this.extras();
+    await this.remove([...held.map(heldKey), ...backups.map((at) => backupKey(Number(at)))]);
+    if (held.length) await this.depot("unhold", { ids: held });
+    if (backups.length) await this.depot("unback", { ids: backups });
   }
 }

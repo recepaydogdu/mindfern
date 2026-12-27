@@ -212,7 +212,7 @@ export const serve = (door: Door) => ({
       return answered(await notebookOf(env, owner, space).fetch(new Request(`${origin}/api/${work}`, { method: "POST", headers, body: JSON.stringify({ shared: found.shared }) })));
     }
     if (space === null) return no(404, "alan belirtilmedi");
-    if (file) return answered(await serveFile(request, env, owner, space, more!));
+    if (file) return answered(await serveFile(request, env, owner, space, more!, searchParams.has("old")));
     headers.set("x-space", space);
     return answered(await notebookOf(env, owner, space).fetch(passed(`${origin}/api/${work}${search}`)));
   },

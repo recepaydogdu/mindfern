@@ -38,7 +38,10 @@ export class FakeBucket {
     const found = this.kept.get(key);
     if (!found) return null;
     const bytes = range ? found.bytes.slice(range.offset, range.offset + range.length) : found.bytes;
-    return { size: found.bytes.length, httpMetadata: found.httpMetadata, body: new Response(bytes).body! };
+    // R2'nin verdiği akışın boyu bilinir; olduğu gibi yeniden saklanabilir.
+    const body = new Response(bytes).body!;
+    fixed.add(body);
+    return { size: found.bytes.length, httpMetadata: found.httpMetadata, body };
   }
   async delete(keys: string[]) {
     await this.before("delete", keys);

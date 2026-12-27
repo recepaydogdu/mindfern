@@ -1262,7 +1262,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       removeEventListener("drop", stop);
     };
   }, []);
-  const daily = abilities.dailyBackups && space.setting(BACKUP) !== false;
+  const daily = space.setting(BACKUP) !== false;
   const backUp = useRef(() => {});
   const backupWarned = useRef(false);
   backUp.current = () => {
@@ -1325,6 +1325,13 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     const { texts, attachments } = await toMarkdown(space, space.livePages(), exportNames);
     const day = new Date().toLocaleDateString("sv");
     saved(await backend.exportZip(`Mindfern ${spaces?.many ? `${fileName(spaceName(spaces.open, t), "")} ` : ""}${day}.zip`, texts, attachments, true));
+  };
+  /** Kendiliğinden alınmış bir yedek, `exportAll` ile aynı düzende. */
+  const saveDay = async (day: string) => {
+    const at = new Date(Number(day)).toLocaleDateString("sv");
+    const { name, missing } = await backend.saveDay!(day, `Mindfern ${spaces?.many ? `${fileName(spaceName(spaces.open, t), "")} ` : ""}${t("backup.fileName")} ${at}`, everything(language).readable);
+    if (missing.length) setToast({ text: t("backup.missing", { count: String(missing.length) }), action: { label: t("dialog.close"), run: () => {} } });
+    else saved(name);
   };
   /** Bütün alanlar, hesapla birlikte; `exportAll` yalnız açık olanı verir. */
   const downloadAll = async () => {
@@ -2335,6 +2342,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             onDaily: (on) => space.putSetting(BACKUP, on),
             onRestore: restoreBackup,
             onExport: exportAll,
+            onSaveDay: backend.saveDay && saveDay,
             onImport: run.import,
           }}
           shortcuts={shortcuts}

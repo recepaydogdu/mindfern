@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
-import { abilities } from "../shell/abilities";
 import { backend, type Restored } from "../store/backend";
 import { errorKind } from "../store/types";
 import { chooseFiles } from "../ui/files";
@@ -8,7 +7,7 @@ import { Confirm } from "../ui/Confirm";
 import { Select, SettingRow, Switch } from "../ui/Controls";
 
 export const BACKUP = "backup";
-export const BACKUP_KEYS: MessageKey[] = [...(abilities.dailyBackups ? (["backup.daily", "backup.day"] as const) : []), "backup.file", "backup.export", "import.title"];
+export const BACKUP_KEYS: MessageKey[] = ["backup.daily", "backup.day", "backup.file", "backup.export", "import.title"];
 
 export interface BackupProps {
   language: Language;
@@ -19,12 +18,15 @@ export interface BackupProps {
   /** Bekleyen kayıtları yazıp yedeği uygular, sonra uygulamayı yeniden açar. */
   onRestore: (restore: () => Promise<Restored>) => Promise<void>;
   onExport: () => Promise<void>;
+  /** Yalnız web'de: kendiliğinden alınmış yedeği indirir. */
+  onSaveDay?: (day: string) => Promise<void>;
   onImport: () => void;
 }
 
-export function Backup({ language, space, daily, onDaily, onRestore, onExport, onImport }: BackupProps) {
+export function Backup({ language, space, daily, onDaily, onRestore, onExport, onSaveDay, onImport }: BackupProps) {
   const t = useTranslate();
-  const [days, setDays] = useState<string[]>();
+  /** `null`: sorulamadı. */
+  const [days, setDays] = useState<string[] | null>();
   const [day, setDay] = useState("");
   const [asking, setAsking] = useState<{ name: string; restore: () => Promise<Restored> }>();
   const [busy, setBusy] = useState(false);
@@ -35,12 +37,14 @@ export function Backup({ language, space, daily, onDaily, onRestore, onExport, o
         setDays(found.map((one) => one.day));
         setDay(found[0]?.day ?? "");
       },
-      () => setDays([]),
+      () => setDays(null),
     );
   }, []);
-  // Günün başı yerel saatle okunur; yoksa batıdaki saat dilimlerinde bir gün geri kayardı.
+  // Günün başı yerel saatle okunur; yoksa batıdaki saat dilimlerinde bir gün geri kayardı. Web'de yedeğin saati de bilinir.
   const dayName = (value: string) =>
-    new Date(`${value}T00:00`).toLocaleDateString(language, { day: "numeric", month: "long", year: "numeric" });
+    /^\d+$/.test(value)
+      ? new Date(Number(value)).toLocaleString(language, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })
+      : new Date(`${value}T00:00`).toLocaleDateString(language, { day: "numeric", month: "long", year: "numeric" });
   const work = async (job: () => Promise<void>, failed: MessageKey) => {
     setBusy(true);
     setProblem(undefined);
@@ -57,12 +61,10 @@ export function Backup({ language, space, daily, onDaily, onRestore, onExport, o
     <>
       {space && <p className="calendar-note">{t("backup.space", { space })}</p>}
       <ul className="settings-list" aria-busy={busy}>
-        {abilities.dailyBackups && (
-          <SettingRow label={t("backup.daily")} help={t("backup.daily.help")}>
-            {(id) => <Switch labelId={id} on={daily} onChange={onDaily} />}
-          </SettingRow>
-        )}
-        {abilities.dailyBackups && <SettingRow label={t("backup.day")} help={t("backup.day.help")}>
+        <SettingRow label={t("backup.daily")} help={t("backup.daily.help")}>
+          {(id) => <Switch labelId={id} on={daily} onChange={onDaily} />}
+        </SettingRow>
+        <SettingRow label={t("backup.day")} help={t("backup.day.help")}>
           {(id) =>
             days?.length ? (
               <>
@@ -75,12 +77,17 @@ export function Backup({ language, space, daily, onDaily, onRestore, onExport, o
                 >
                   {t("backup.restore")}
                 </button>
+                {onSaveDay && (
+                  <button type="button" className="button" disabled={busy} onClick={() => void work(() => onSaveDay(day), "backup.saveDayFailed")}>
+                    {t("backup.saveDay")}
+                  </button>
+                )}
               </>
             ) : (
-              days && <small>{t("backup.noDays")}</small>
+              days !== undefined && <small>{t(days ? "backup.noDays" : "backup.daysFailed")}</small>
             )
           }
-        </SettingRow>}
+        </SettingRow>
         <SettingRow label={t("backup.file")} help={t("backup.file.help")}>
           {() => (
             <button

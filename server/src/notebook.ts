@@ -5,6 +5,7 @@ import { SNOOZED } from "../../src/reminders/turns";
 import type { Translate } from "../../src/i18n";
 import { accountOf } from "./account";
 import { collectPart, collectWhole, recordsOf, restore, ROWS_PER_RECORD } from "./backup";
+import { Backups } from "./backups";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
 import { Files } from "./files";
@@ -65,10 +66,19 @@ function touches({ batches }: Sent): { rows: string[]; all: boolean } {
   return found;
 }
 
+/** Yedekleme bir nedenle olmadıysa bu kadar sonra yeniden denenir. */
+const BACKUP_AGAIN = 6 * 60 * 60 * 1000;
+/** Notlardan bir şey değişti mi; açık sekme ve kenar çubuğu genişliği gibi ayarlar yeni bir yedek gerektirmez. */
+const changesNotes = ({ batches }: Sent) => batches.some(({ ops }) => Array.isArray(ops) && ops.some((op) => op && !("table" in op && op.table === "settings")));
+
 /** Bir çalışma alanının defteri: kendi SQLite veritabanı olan Durable Object. */
 export class Notebook {
   private store: Store | undefined;
   private files: Files | undefined;
+  /** Süren yedekleme; alan silinirken bitmesi beklenir ki silinmiş alandan yedek kalmasın. */
+  private backing: Promise<void> | undefined;
+  /** Olmayan temizlik bundan önce yeniden denenmez. */
+  private notBefore = 0;
   /** Alan kalıcı silinirken yeni istek alınmaz. */
   private closing = false;
   /** Yazılan satırlar; toplu yükleme günlük hakka göre yavaşlar. */
@@ -101,7 +111,7 @@ export class Notebook {
       const { pathname, searchParams } = new URL(request.url);
       const [, side, work] = pathname.split("/");
       const [owner, space] = [request.headers.get("x-owner")!, request.headers.get("x-space")!];
-      this.files ??= new Files(this.env, owner, space, () => this.store);
+      this.know(owner, space);
       if (side === "inside") {
         const body = (await request.json()) as { session?: string | null; place?: Place | null };
         return work === "push" ? this.remindIn(owner, space, body.place ?? null) : this.inside(work!, body);
@@ -121,7 +131,7 @@ export class Notebook {
       if (work === "live") return this.listen(searchParams.get("tab"), request.headers.get("x-session")!, Number(request.headers.get("x-until")), request.headers.has("x-app"));
       this.flying++;
       try {
-        if (work === "addFile") return await this.files.add(request);
+        if (work === "addFile") return await this.files!.add(request);
         const body = ((await request.json()) ?? {}) as Record<string, unknown>;
         if (limited) await this.afford(owner, space, work!, body, Number(request.headers.get("content-length")));
         return await this.answer(work as NotebookWork, body, owner, space, request.headers);
@@ -132,6 +142,10 @@ export class Notebook {
     });
   }
 
+  private know(owner: string, space: string): Files {
+    return (this.files ??= new Files(this.env, owner, space, () => this.store, (): ReadonlySet<string> => (this.store ? this.backups(owner, space, this.store).mentioned() : new Set())));
+  }
+  private backups = (owner: string, space: string, store: Store) => new Backups(this.env, owner, space, store, this.know(owner, space));
   private size = () => this.state.storage.sql.databaseSize;
   private unbound(work: () => void) {
     this.free = true;
@@ -196,7 +210,7 @@ export class Notebook {
     return this.lease > before ? work() : done;
   }
   /** Kullanılanı önce ayrılmış haktan düşer. Kalanı hesaba bildirir; çoğu istekte bildirecek bir şey çıkmaz. */
-  private async report(owner: string, space: string) {
+  private async report(owner: string, space: string, always = false) {
     const { read, written } = this.count;
     const used = { rows: written - this.told.written, reads: read - this.told.read };
     this.told = { read, written };
@@ -212,7 +226,7 @@ export class Notebook {
     const idle = this.lease! - bytes;
     const size = idle < 0 ? { space, bytes } : idle > LEASE.idle && !this.flying ? { space, bytes: bytes + LEASE.more } : undefined;
     if (size) this.lease = size.bytes;
-    if (!counts.rows && !counts.reads && !size) return;
+    if (!always && !counts.rows && !counts.reads && !size) return;
     await this.ask(owner, "spent", { counts, size });
   }
 
@@ -227,6 +241,7 @@ export class Notebook {
       // Önce dosyalar: yarıda kalırsa alan listede durur, yeniden denenir.
       this.closing = true;
       try {
+        await this.backing;
         await this.files!.wipe();
         await this.state.storage.deleteAlarm();
         await this.state.storage.deleteAll();
@@ -260,7 +275,9 @@ export class Notebook {
   private async arm() {
     if (!this.store) return;
     const { next, left } = this.kept<Reminding>("push") ?? { left: [] };
-    const times = [next, ...left.map(({ at }) => at)].filter((time) => time !== undefined);
+    const home = this.kept<{ owner: string; space: string }>("home");
+    const old = home && this.backups(home.owner, home.space, this.store).oldAt();
+    const times = [next, ...left.map(({ at }) => at), this.kept<number>("backup"), old && Math.max(old, this.notBefore)].filter((time) => time !== undefined);
     const { storage } = this.state;
     const now = await storage.getAlarm();
     if (!times.length) {
@@ -274,14 +291,61 @@ export class Notebook {
     const store = this.ready();
     const home = store && this.kept<{ owner: string; space: string }>("home");
     if (!home) return;
-    this.files ??= new Files(this.env, home.owner, home.space, () => this.store);
+    this.know(home.owner, home.space);
     // Cloudflare hata veren saati yalnız birkaç kez yeniden çalar; onun yerine burada yakalanıp yeniden kurulur.
     await this.remindNow(store, home.owner, home.space).catch((error) => console.error("hatırlatma gönderilemedi", (error as Error).name));
+    this.backing = this.backUp(store, home.owner, home.space).finally(() => (this.backing = undefined));
+    await this.backing;
     await this.arm();
-    const { read, written } = this.count;
-    const counts = { rows: chance(written - this.told.written, LIMITS.rows.step), reads: chance(read - this.told.read, LIMITS.reads.step), asks: chance(0.5, LIMITS.asks.step) };
-    this.told = { read, written };
-    await this.ask(home.owner, "spent", { counts }).catch((error) => console.error("kullanım bildirilemedi", (error as Error).name));
+    await this.report(home.owner, home.space, true).catch((error) => console.error("kullanım bildirilemedi", (error as Error).name));
+  }
+
+  // ——— Kendiliğinden yedek ———
+
+  /** Notlar değişti: bugünkü yedek planlanmamışsa planlanır. */
+  private async backUpLater(owner: string, space: string, store: Store) {
+    const due = this.kept<number>("backup");
+    if (due !== undefined) {
+      // Saat kurulu olmalı; eski bir sürüm çalarken kaybettiyse yeniden kurulur.
+      if (due < Date.now() - BACKUP_AGAIN) await this.arm();
+      return;
+    }
+    this.unbound(() => {
+      if (!this.kept("home")) this.keep("home", { owner, space });
+      this.keep("backup", this.backups(owner, space, store).dueAt());
+    });
+    await this.arm();
+  }
+  /** Vakti geldiyse yedeği alır, süresi dolanı siler. Hata vermez; olmadıysa sonra yeniden denenir. */
+  private async backUp(store: Store, owner: string, space: string): Promise<void> {
+    const backups = this.backups(owner, space, store);
+    const now = Date.now();
+    // Bu sırada alan silinmiş olabilir.
+    const plan = (at?: number) => this.store && this.unbound(() => this.keep("backup", at));
+    try {
+      if ((this.kept<number>("backup") ?? Number.POSITIVE_INFINITY) > now) {
+        if ((backups.oldAt() ?? Number.POSITIVE_INFINITY) <= now) await backups.sweep();
+        return;
+      }
+      // Yarıda kesilirse unutulmasın.
+      plan(now + BACKUP_AGAIN);
+      const where = await accountOf(this.env, owner).fetch(new Request("https://hesap/where", { method: "POST", headers: { "x-owner": owner }, body: JSON.stringify({ space }) }));
+      if (!where.ok) throw new Error("hesaba sorulamadı");
+      const found = (await where.json()) as { space: string; shared: Record<string, Json> | null };
+      // Silinmiş alan 30 gün olduğu gibi durur; kişi kapattıysa yedek alınmaz.
+      if (found.space !== space || found.shared?.backup === false) {
+        plan();
+        return void (await backups.sweep());
+      }
+      await this.reserve(owner, { reads: backups.weight() });
+      const rev = store.rev();
+      await backups.take(() => this.count.read);
+      plan(store.rev() === rev ? undefined : backups.dueAt());
+    } catch (error) {
+      console.error("yedek alınamadı", (error as Error).name);
+      this.notBefore = now + BACKUP_AGAIN;
+      plan(error instanceof StoreError && error.until ? error.until : now + BACKUP_AGAIN);
+    }
   }
 
   // ——— Hatırlatmalar ———
@@ -371,6 +435,7 @@ export class Notebook {
         if (others) this.tell(others, sockets);
         await this.dropFiles(store);
         await this.remindLater(store, body as unknown as Sent).catch((error) => console.error("hatırlatma planlanamadı", (error as Error).name));
+        if (answer.results.some(({ problem }) => !problem) && changesNotes(body as unknown as Sent)) await this.backUpLater(owner, space, store).catch((error) => console.error("yedek planlanamadı", (error as Error).name));
         // Uygulamanın yazabildiği ayarların hiçbiri alanlar arasında ortak değildir.
         const shared = app ? {} : this.sharedIn(body as unknown as Sent, answer.results);
         if (Object.keys(shared).length) await this.share(owner, shared);
@@ -409,7 +474,13 @@ export class Notebook {
         return null;
       case "backup":
         return body.parts === true ? collectPart(store, body.after) : collectWhole(store);
+      case "backups":
+        return this.backups(owner, space, store).list();
+      case "backupDay":
+        return this.backups(owner, space, store).open(body.at);
       case "restore": {
+        // Silinmiş ama kopyası duran dosyalar yazılardan önce döner.
+        const files = await this.files!.bring((body.backup as { files?: unknown } | null)?.files);
         const done = await this.roomy(
           owner,
           space,
@@ -426,7 +497,8 @@ export class Notebook {
         if (done instanceof StoreError) throw done;
         this.tell({ rev: store.rev() });
         await this.remindLater(store, undefined).catch((error) => console.error("hatırlatma planlanamadı", (error as Error).name));
-        return done;
+        await this.backUpLater(owner, space, store).catch((error) => console.error("yedek planlanamadı", (error as Error).name));
+        return { ...done, ...files };
       }
     }
     throw new StoreError("missing", "böyle bir iş yok");

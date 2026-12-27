@@ -123,7 +123,17 @@ async function until(time: number) {
   }
   vi.setSystemTime(time);
 }
-const alarms = () => [...world.objects.entries()].filter(([name]) => name.startsWith("Notebook")).map(([, { alarm }]) => alarm).filter((alarm) => alarm !== undefined);
+/** Hatırlatmaların beklediği anlar. Çalar saat yedekle ortaktır: daha erkene kurulu olabilir, geç kalamaz. */
+const alarms = () =>
+  [...world.objects].filter(([name]) => name.startsWith("Notebook")).flatMap(([, { db, alarm }]) => {
+    const [row] = db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'meta'").all().length ? db.prepare("SELECT value FROM meta WHERE key = 'push'").all() : [];
+    if (!row) return [];
+    const { next, left } = JSON.parse(row.value as string) as { next?: number; left: { at: number }[] };
+    const times = [...(next === undefined ? [] : [next]), ...left.map(({ at }) => at)];
+    if (!times.length) return [];
+    expect(alarm).toBeLessThanOrEqual(Math.min(...times));
+    return [Math.min(...times)];
+  });
 const titles = (to: Phone) => to.got.map(({ title }) => title);
 
 describe("hatırlatma", () => {

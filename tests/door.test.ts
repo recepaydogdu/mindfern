@@ -108,6 +108,9 @@ const TRIES: Record<Exclude<Work, "live" | "file" | "addFile">, object[]> = {
   versions: [{ id: "b-sayfa" }],
   clean: [{}],
   backup: [{}],
+  // İçeriği `backups.test.ts`te denenir.
+  backups: [{}],
+  backupDay: [{ at: 1 }, {}],
   restore: [{ backup: { app: "mindfern", v: 1, pages: [{ id: "b-sayfa", title: "ele geçti", trashed_at: null }], contents: [] } }],
 };
 const WORKS = Object.keys(TRIES) as (keyof typeof TRIES)[];

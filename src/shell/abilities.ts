@@ -50,6 +50,4 @@ export const abilities = {
 
   // Web'e sonra gelecekler; sunucudaki karşılığı yazılınca açılır:
   voice: desktop,
-  /** Her gün kendiliğinden alınan yedek. */
-  dailyBackups: desktop,
 } satisfies Record<string, boolean>;

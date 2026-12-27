@@ -18,9 +18,9 @@ export const ROWS_PER_RECORD = 6;
 
 /**
  * Bütün notlar, uygulamanın yedek dosyasındaki biçimde. Büyükse parça parça verilir: yanıtta `next` varsa kalanı
- * `after` ile istenir, listeler uç uca eklenir. Ayarlar ve dosya listesi ilk parçadadır.
+ * `after` ile istenir, listeler uç uca eklenir. Ayarlar ve dosya listesi ilk parçadadır. `wanted`da olmayan liste boş kalır.
  */
-export function collectPart(store: Store, after?: unknown, now = Date.now()) {
+export function collectPart(store: Store, after?: unknown, now = Date.now(), wanted: readonly (typeof LISTS)[number][] = LISTS) {
   const { sql } = store;
   const [, from, last] = after == null ? [] : (/^(\w+) (.*)$/s.exec(String(after)) ?? []);
   if (after != null && !LISTS.includes(from as (typeof LISTS)[number])) throw invalid("yedeğin sırası okunamadı");
@@ -28,6 +28,7 @@ export function collectPart(store: Store, after?: unknown, now = Date.now()) {
   let size = 0;
   let next: string | undefined;
   for (const name of LISTS.slice(from ? LISTS.indexOf(from as (typeof LISTS)[number]) : 0)) {
+    if (!wanted.includes(name)) continue;
     const key = name === "contents" ? "page" : "id";
     const start = name === from ? last! : "";
     const ids: string[] = [];
