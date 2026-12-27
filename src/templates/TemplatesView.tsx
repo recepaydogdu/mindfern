@@ -2,7 +2,7 @@ import { DownloadSimple, FolderOpen, MagnifyingGlass, PencilSimple, Star, Trash,
 import { type DragEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
 import { readCover, readColor } from "../store/look";
-import { fileUrl } from "../store/backend";
+import { Picture } from "../ui/Picture";
 import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { CoverArt } from "../ui/CoverArt";
@@ -49,7 +49,7 @@ export function TemplatesView({ space, language, preview, standard, seedOf, onUs
     return [
       ...own.map((page): Card => {
         const cover = readCover(page.cover);
-        return { id: page.id, name: page.title || t("page.untitled"), about: t("templates.ownAbout"), icon: page.icon, shelf: "own", words: "", seed: () => seedOf(page.id), cover: !cover ? null : "seed" in cover ? <CoverArt {...cover} /> : <img src={fileUrl(cover.file)} alt="" /> };
+        return { id: page.id, name: page.title || t("page.untitled"), about: t("templates.ownAbout"), icon: page.icon, shelf: "own", words: "", seed: () => seedOf(page.id), cover: !cover ? null : "seed" in cover ? <CoverArt {...cover} /> : <Picture file={cover.file} alt="" loading="lazy" /> };
       }),
       ...LIBRARY.map((template): Card => ({
         id: template.id, name: say(template.name), about: say(template.about), icon: { name: template.icon, color: readColor(template.color) }, shelf: template.shelf, star: template.star,

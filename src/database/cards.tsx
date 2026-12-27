@@ -1,7 +1,7 @@
 import { Plus } from "@phosphor-icons/react";
 import { memo, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
-import { fileUrl } from "../store/backend";
+import { Picture } from "../ui/Picture";
 import { type Cover, readCover, TAG_COLORS } from "../store/look";
 import type { Page } from "../store/types";
 import { CoverArt } from "../ui/CoverArt";
@@ -40,7 +40,7 @@ export function CardCover({ row }: { row: Page }) {
   const cover = readCover(row.cover) ?? drawnCover(row.id);
   return (
     <div className="card-cover" aria-hidden>
-      {"seed" in cover ? <CoverArt {...cover} /> : <img src={fileUrl(cover.file)} alt="" loading="lazy" draggable={false} />}
+      {"seed" in cover ? <CoverArt {...cover} /> : <Picture file={cover.file} alt="" loading="lazy" />}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { readZip } from "../src/import/zip";
 import type { Everything } from "../src/store/backend";
 import type { Op } from "../src/store/types";
 import { Browser, cloud, type Cloud, SITE } from "./cloud";
+import { PEOPLE } from "./worker/google";
 
 /* "Her şeyi indir" ve "Hesabımı sil"in tarayıcı tarafı, gerçek sunucuya karşı. Notlar uydurmadır. */
 
@@ -196,4 +197,34 @@ it("indirilene girmeyenler adıyla söylenir: başka alanda bekleyen yazı, bulu
   expect((await account.download(about)).waiting).toEqual([]);
   const work = (await inside(saved.at(-1)!.file)).get("İş.zip")!;
   expect(JSON.stringify(JSON.parse(new TextDecoder().decode(await (await inside(new Blob([await work.read()]))).get("mindfern.json")!.read())))).toContain("Bekleyen");
+});
+
+it("indirirken hız sınırına takılan dosya ve yedek beklenip yeniden istenir; günlük hak beklenmez", async () => {
+  const { account } = await filled(["ilk"]);
+  const real = globalThis.fetch;
+  const later = globalThis.setTimeout;
+  const wait = vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => (ms === 10_500 ? (queueMicrotask(run), 0) : later(run, ms))) as never);
+  const tries: Record<string, number> = {};
+  let after = "10";
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const work = path.split(/[/?]/)[2]!;
+    tries[work] = (tries[work] ?? 0) + 1;
+    return /^(file|backup)$/.test(work) && (after !== "10" || tries[work]! < 3) ? new Response("<html>", { status: 429, headers: { "retry-after": after } }) : real(path, init);
+  });
+  expect(await account.download(about)).toEqual({ waiting: [], missing: [], deleted: [] });
+  expect([tries.backup, tries.file]).toEqual([3, 3]);
+  expect(wait.mock.calls.filter(([, ms]) => ms === 10_500)).toHaveLength(4);
+  [after, tries.backup] = ["40000", 0];
+  await expect(account.download(about)).rejects.toBeDefined();
+  expect(tries.backup).toBe(1);
+});
+
+it("kapatılmış ve hiç açılmamış hesapta indirme boş olduğunu söyler, dosya vermez", async () => {
+  await one.enter("a");
+  world.env.BLOCKED_EMAILS = "ayse@ornek.test";
+  await one.fetch(await one.ask(PEOPLE.a));
+  const { account, backend } = await import("../src/store/backend.web");
+  await expect(backend.open()).rejects.toMatchObject({ kind: "accountClosed" });
+  expect(await account.download(about)).toMatchObject({ empty: true });
+  expect(saved).toEqual([]);
 });

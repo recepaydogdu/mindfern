@@ -6,6 +6,7 @@ import { addTimeNote, clock, Missing, Tool, usePlayer } from "../editor/media";
 import type { Editor } from "../editor/schema";
 import { useTranslate } from "../i18n";
 import { fileUrl } from "../store/backend";
+import { useFile } from "../ui/useFile";
 import { Draft, type DraftJob } from "../assistant/Draft";
 import { toStored } from "../editor/format";
 import { VoiceContext } from "./context";
@@ -99,7 +100,7 @@ function Player({ block, editor }: Props) {
   const voice = use(VoiceContext);
   const { file, name, seconds, peaks } = block.props;
   const player = useRef<HTMLAudioElement>(null);
-  const [lost, setLost] = useState(false);
+  const { key, lost, onError } = useFile(file);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
   const [length, setLength] = useState(seconds);
@@ -140,6 +141,7 @@ function Player({ block, editor }: Props) {
   return (
     <div className="voice" data-wide contentEditable={false}>
       <audio
+        key={key}
         ref={player}
         src={fileUrl(file)}
         preload="metadata"
@@ -150,7 +152,7 @@ function Player({ block, editor }: Props) {
           setPlaying(false);
           setNow(0);
         }}
-        onError={() => setLost(true)}
+        onError={onError}
       />
       <button type="button" className="voice-play" aria-label={t(playing ? "voice.stopPlaying" : "voice.play")} title={t(playing ? "voice.stopPlaying" : "voice.play")} onClick={() => (playing ? player.current!.pause() : play())}>
         {playing ? <Pause weight="fill" /> : <Play weight="fill" />}

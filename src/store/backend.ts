@@ -74,6 +74,8 @@ export interface Downloaded {
   missing: string[];
   /** Silinmiş, daha geri getirilebilen alanlar. */
   deleted: string[];
+  /** Hesapta defter hiç açılmamış; indirilecek bir şey yok. */
+  empty?: true;
 }
 /** İndirilen dosyanın adları ve okunur yazıları. */
 export interface Everything {

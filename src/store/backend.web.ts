@@ -5,6 +5,7 @@ import { never, only } from "./absent";
 import type { Account, Attachment, backend as desktop, Cloud, Downloaded, Everything, Restored } from "./backend";
 import { type BackupPart, restoreParts, wholeBackup } from "./backup-parts";
 import { digestOf, fileIdsIn, HEAD, imageMime, isFileId, PLAIN } from "./kinds";
+import { busyFor, patient } from "./busy";
 import { linesFrom } from "./lines";
 import { listen } from "./live";
 import { Outbox, partsOf } from "./outbox";
@@ -24,8 +25,8 @@ export const MAX_TEXT = 60 * 1024 * 1024;
 const remoteUrl = (space: string, id: string) => `/api/file/${encodeURIComponent(id)}?space=${space}&who=${person?.who ?? ""}`;
 export const fileUrl = (id: string) => uploads.address(id) ?? remoteUrl(shown, id);
 
-async function post<T>(work: string, body: object = {}, { space = shown, last = false } = {}): Promise<T> {
-  const answer = await fetch(`/api/${work}${space ? `?space=${space}` : ""}`, { method: "POST", headers: { "content-type": "application/json", ...(person && { "x-person": person.who }) }, body: JSON.stringify(body), keepalive: last });
+async function post<T>(work: string, body: object = {}, { space = shown, last = false, ask = fetch as typeof patient } = {}): Promise<T> {
+  const answer = await ask(`/api/${work}${space ? `?space=${space}` : ""}`, { method: "POST", headers: { "content-type": "application/json", ...(person && { "x-person": person.who }) }, body: JSON.stringify(body), keepalive: last });
   // Sunucu yerine başka bir şey yanıt verdiyse gövde okunamaz; o da kayıt hatasıdır.
   const said = (await answer.json()) as T;
   if ((said as { kind?: unknown } | null)?.kind === "signedOut" && answer.status === 401) outbox.signOut();
@@ -58,7 +59,7 @@ const uploads = new Uploads(
     exists: async (space, id) => {
       const { ok, status, headers } = await fetch(remoteUrl(space, id), { method: "HEAD" });
       // Yalnız başlıkları gelen yanıtta nedeni yazmaz.
-      if (status === 429) throw { kind: "dayLimit", message: "", until: Date.now() + Number(headers.get("retry-after")) * 1000 };
+      if (status === 429 && busyFor({ status, headers }) === undefined) throw { kind: "dayLimit", message: "", until: Date.now() + Number(headers.get("retry-after")) * 1000 };
       if (!ok && status !== 404) throw { kind: "other", message: "dosyaya bakılamadı" };
       return ok;
     },
@@ -239,7 +240,7 @@ const bad = (message: string) => ({ kind: "invalid", message });
 async function blobOf(id: string, space = shown): Promise<Blob | undefined> {
   const here = uploads.blob(id, space);
   if (here) return here;
-  const answer = await fetch(remoteUrl(space, id));
+  const answer = await patient(remoteUrl(space, id));
   if (answer.status === 404) return undefined;
   if (!answer.ok) throw { kind: "other", message: "dosya okunamadı" };
   return answer.blob();
@@ -348,7 +349,7 @@ async function pack(space: string, texts: Texts, attachments: Attachment[], back
 const exportZip = async (name: string, texts: Texts, attachments: Attachment[], all: boolean) => download(name, zipOf(await pack(shown, texts, attachments, all ? await outbox.send().then(() => backupOf(shown)) : undefined)));
 
 /** Bir alanın yedeği; sunucu büyüğünü parça parça verir. */
-const backupOf = (space: string) => wholeBackup((after) => post<BackupPart>("backup", { parts: true, after }, { space })) as unknown as Promise<{ files: BackupFile[] } & Json>;
+const backupOf = (space: string) => wholeBackup((after) => post<BackupPart | null>("backup", { parts: true, after }, { space, ask: patient })) as unknown as Promise<({ files: BackupFile[] } & Json) | undefined>;
 /** Bu tarayıcıda gönderilememiş yazısı ya da dosyası olan alanların adları. */
 async function waitingIn({ list, deleted }: SpaceList, nameOf: Everything["nameOf"]): Promise<string[]> {
   const ids = new Set([...(await outbox.waitingSpaces()), ...uploads.waitingSpaces()]);
@@ -371,6 +372,7 @@ async function downloadAll({ name, nameOf, readable, note }: Everything): Promis
   const all: Parameters<typeof zipOf>[0] = [];
   for (const space of list) {
     const backup = await backupOf(space.id);
+    if (!backup) continue;
     const { texts, attachments } = await readable(backup);
     const files = await pack(space.id, texts, attachments, backup, told.missing);
     if (list.length === 1) {
@@ -381,6 +383,7 @@ async function downloadAll({ name, nameOf, readable, note }: Everything): Promis
     for (let n = 2; all.some((each) => each.path.toLowerCase() === path.toLowerCase()); n++) path = `${nameOf(space)} ${n}.zip`;
     all.push({ path, bytes: new Uint8Array(await zipOf(files).arrayBuffer()) });
   }
+  if (!all.length) return { ...told, empty: true };
   all.push({ path: note.path, bytes: new TextEncoder().encode(note.text) });
   download(`${name}.zip`, zipOf(all));
   return told;
@@ -453,8 +456,8 @@ export const backend: Backend = only<Backend>({
   addFile: (file) => addFile(file, file.name),
   fileExists: async (id) => {
     if (uploads.address(id)) return true;
-    const { ok, status } = await fetch(remoteUrl(shown, id), { method: "HEAD" });
-    if (!ok && status !== 404) throw { kind: "other", message: "dosyaya bakılamadı" };
+    const { ok, status, headers } = await fetch(remoteUrl(shown, id), { method: "HEAD" });
+    if (!ok && status !== 404) throw { kind: "other", message: "dosyaya bakılamadı", busy: busyFor({ status, headers }) };
     return ok;
   },
   openFile: async (id, name) => void (await saveFile(id, name)),

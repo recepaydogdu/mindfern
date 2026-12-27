@@ -2,7 +2,7 @@ import { ChatCircleText, CaretLeft, DotsThree, ImageSquare, Lock, Plant, Smiley 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Commands } from "../commands";
 import { useTranslate } from "../i18n";
-import { fileUrl } from "../store/backend";
+import { Picture } from "../ui/Picture";
 import { type Cover, newCover, readCover, readStyle } from "../store/look";
 import type { pagePaper } from "../theme/look";
 import type { Json, Page } from "../store/types";
@@ -42,15 +42,12 @@ export function Paper(props: {
 
 function CoverView({ cover, onChange }: { cover: Cover; onChange?: (anchor: Anchor) => void }) {
   const t = useTranslate();
-  const [lost, setLost] = useState<string>();
   return (
     <div className="cover">
       {"seed" in cover ? (
         <CoverArt {...cover} />
-      ) : cover.file === lost ? (
-        <p role="status">{t("cover.lost")}</p>
       ) : (
-        <img src={fileUrl(cover.file)} alt="" draggable={false} onError={() => setLost(cover.file)} />
+        <Picture file={cover.file} alt="" lost={<p role="status">{t("cover.lost")}</p>} />
       )}
       {onChange && (
         <button

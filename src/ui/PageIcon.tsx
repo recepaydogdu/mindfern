@@ -1,9 +1,7 @@
-import { useState } from "react";
-import { fileUrl } from "../store/backend";
+import { Picture } from "./Picture";
 import { PAGE_ICONS, readIcon } from "./icons";
 
 export function PageIcon({ value }: { value: unknown }) {
-  const [lost, setLost] = useState<string>();
   const icon = readIcon(value);
   if ("emoji" in icon) {
     return (
@@ -12,21 +10,13 @@ export function PageIcon({ value }: { value: unknown }) {
       </span>
     );
   }
-  if ("file" in icon && icon.file !== lost) {
-    return (
-      <img
-        className="page-icon"
-        src={fileUrl(icon.file)}
-        alt=""
-        draggable={false}
-        onError={() => setLost(icon.file)}
-      />
-    );
-  }
-  const { name, color } = "name" in icon ? icon : { name: "file", color: "gray" };
+  if ("file" in icon) return <Picture className="page-icon" file={icon.file} alt="" loading="lazy" lost={<Drawn name="file" color="gray" isDefault={false} />} />;
+  return <Drawn {...icon} isDefault={value === null} />;
+}
+function Drawn({ name, color, isDefault }: { name: string; color: string; isDefault: boolean }) {
   const [Icon] = PAGE_ICONS[name]!;
   return (
-    <span className="page-icon page-icon-drawn" data-default={value === null ? "" : undefined} style={{ "--tone": `var(--tag-${color}-fill)`, "--tone-text": `var(--tag-${color})` } as React.CSSProperties} aria-hidden>
+    <span className="page-icon page-icon-drawn" data-default={isDefault ? "" : undefined} style={{ "--tone": `var(--tag-${color}-fill)`, "--tone-text": `var(--tag-${color})` } as React.CSSProperties} aria-hidden>
       <Icon weight="bold" />
     </span>
   );

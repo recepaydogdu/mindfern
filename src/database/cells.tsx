@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowsClockwise, Bell, File as FileGlyph, PencilSimple, Plus, Star, Trash, X } from "@phosphor-icons/react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { type Translate, useTranslate } from "../i18n";
-import { fileUrl } from "../store/backend";
+import { Picture } from "../ui/Picture";
 import type { Page } from "../store/types";
 import { Colors } from "../ui/Colors";
 import { Switch } from "../ui/Controls";
@@ -147,7 +147,7 @@ export function ValueView({ row, field, fields, onChange }: ViewProps) {
         <span className="chips">
           {(value as FileValue[]).map(({ file, name }) =>
             PICTURE.test(name) ? (
-              <img key={file} src={fileUrl(file)} alt={name} draggable={false} />
+              <Picture key={file} file={file} alt={name} loading="lazy" />
             ) : (
               <span key={file} className="chip">
                 <FileGlyph aria-hidden />

@@ -222,6 +222,52 @@ describe("kim girer", () => {
   });
 });
 
+describe("ucuz ve anlaşılır yanıtlar", () => {
+  const block = (email: string = PEOPLE.a.email) => void (world.env.BLOCKED_EMAILS = email);
+
+  it("hakkı dolmuş kapatılmış hesapta kim olduğu yine söylenir; hesaba en çok dakikada bir sorulur", async () => {
+    const who = (await filled()).who!;
+    block();
+    const one = await narrow(who);
+    const { db } = world.objects.get(`Account ${who}`)!;
+    const used = JSON.parse(db.prepare("SELECT value FROM used").get()!.value as string) as { all: object };
+    db.prepare("UPDATE used SET value = ?").run(JSON.stringify({ ...used, all: { ...used.all, asks: 1e9 } }));
+    expect(await status(one.post("me"))).toBe(200);
+    const asked = vi.spyOn(world.objects.get(`Account ${who}`)!, "fetch");
+    for (let i = 0; i < 20; i++) expect(await (await one.post("me")).json()).toMatchObject({ who, closed: true });
+    expect(await status(one.post("backup", { parts: true }, { space: "ilk" }))).toBe(429);
+    expect(asked.mock.calls.length).toBeLessThanOrEqual(1);
+    expect(await status(one.post("deleteAccount", { sure: true }))).toBe(200);
+    expect(await status(one.post("me"))).toBe(401);
+  });
+
+  it("hiç açılmamış hesapta indirilecek not yoktur; bunu sormak defteri kurmaz", async () => {
+    const old = new Browser(world);
+    await old.enter("a");
+    block();
+    const one = await narrow(old.who!);
+    const answer = await one.post("backup", { parts: true }, { space: "ilk" });
+    expect([answer.status, await answer.json()]).toEqual([200, null]);
+    expect(await status(one.post("backup", { parts: true }, { space: "olmayan" }))).toBe(422);
+    expect(world.objects.get(`Notebook ${old.who}`)!.db.prepare("SELECT count(*) AS n FROM sqlite_schema").get()!.n).toBe(0);
+  });
+
+  it("kapatılmış hesabın eski oturumu dakikada bir sorulur; kapatma kalkınca geçer", async () => {
+    const one = await filled();
+    block();
+    const asked = vi.spyOn(world.objects.get(`Account ${one.who}`)!, "fetch");
+    for (let i = 0; i < 50; i++) expect(await status(one.post("list"))).toBe(401);
+    expect(asked).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + 61_000);
+    expect(await status(one.post("list"))).toBe(401);
+    expect(asked).toHaveBeenCalledTimes(2);
+    // Başka biri kapalı kalsa da süre dolunca yeniden sorulur.
+    block("baskasi@ornek.test");
+    vi.setSystemTime(Date.now() + 61_000);
+    expect(await status(one.post("list"))).toBe(200);
+  });
+});
+
 describe("hesabını silince", () => {
   const erase = async (one: Browser) => {
     expect(await status(one.post("deleteAccount", {}))).toBe(400);

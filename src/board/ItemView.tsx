@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { useTranslate } from "../i18n";
-import { fileUrl } from "../store/backend";
+import { Picture } from "../ui/Picture";
 import type { Page } from "../store/types";
 import { PageIcon } from "../ui/PageIcon";
 import { type Arrow, arrowRoute, type Box, isWritten, type Rect, type Route, strokePath } from "./model";
@@ -45,7 +45,7 @@ export const BoxView = memo(function BoxView({ box, chosen, aimed, editing, page
           <path className="stroke" d={strokePath(box)} />
         </svg>
       )}
-      {type === "image" && <img src={fileUrl(box.file!)} alt="" draggable={false} />}
+      {type === "image" && <Picture file={box.file!} alt="" loading="lazy" />}
       {type === "page" && (
         <span className="board-page-card">
           <PageIcon value={page?.icon ?? null} />

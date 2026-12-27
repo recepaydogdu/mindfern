@@ -32,7 +32,7 @@ export interface Env {
    * Kişisel olduğundan `wrangler secret put` ile girilir.
    */
   BLOCKED_EMAILS?: string;
-  /** Herkese açma anahtarı: yalnız `acik` yazınca izin listesinde olmayan da girebilir (`wrangler.jsonc`). */
+  /** Herkese açma anahtarı: `acik`, `mevcut` ya da `kapali` (`door.ts`, `wrangler.jsonc`). */
   OPEN_TO_ALL?: string;
 }
 
@@ -110,7 +110,8 @@ export const serve = (door: Door) => ({
     if (!live && !file) {
       const size = Number(request.headers.get("content-length") ?? Number.NaN);
       if (!(size <= (adding ? MAX_FILE : MAX_BODY))) return no(413, "istek çok büyük", "invalid");
-      const stop = person.allowance?.stop;
+      // Hakkı dolmuş kapatılmış hesap da ekranını açıp hesabını silebilsin; bunun sınırı `door.ts`tedir.
+      const stop = person.closed && work === "me" ? undefined : person.allowance?.stop;
       if (stop && isStopped(stop, work)) return refuse(request, stop, work);
       try {
         held.drop = hold(owner, size);

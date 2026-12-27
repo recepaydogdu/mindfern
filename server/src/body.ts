@@ -12,10 +12,15 @@ export const PATIENCE = { first: 30_000, bytesPerSecond: 100_000 };
 export const SHARE = { bytes: 30_000_000, count: 40 };
 /** Worker kopyasının 128 MB belleği var; aynı anda açılan gövdelerin toplamı bunu geçmez. */
 const MOST_LOAD = 80_000_000;
+/**
+ * Küçük gövdelerin ayrı payı: başkalarının büyük ve bitmeyen yüklemeleri belleği doldursa da kayıtlar geçer. Bir hesap bu
+ * paydan en çok `each` tutar; kalanı büyüklerin payından, orada yer varsa alınır.
+ */
+export const SMALL = { size: 1_000_000, each: 2_000_000, all: 20_000_000 };
 const RETRY_AFTER = 5;
 
-const taken = new Map<string, { bytes: number; count: number }>();
-let load = 0;
+const taken = new Map<string, { bytes: number; count: number; small: number }>();
+const load = { big: 0, small: 0 };
 
 /** Gövde alınamadı; biraz sonra yeniden denenmeli. */
 export class Slow extends StoreError {
@@ -38,16 +43,17 @@ export async function within<T>(ms: number, work: Promise<T>): Promise<T> {
 
 /** Gövdeye yer ayırır; verdiği işlev geri bırakır. Gövde, nesne yanıtlayana kadar bellekte durduğundan o zaman bırakılır. */
 export function hold(owner: string, size: number): () => void {
-  const mine = taken.get(owner) ?? { bytes: 0, count: 0 };
-  if (mine.count >= SHARE.count || mine.bytes + size > SHARE.bytes || load + size > MOST_LOAD) throw new Slow("aynı anda çok fazla istek var");
+  const mine = taken.get(owner) ?? { bytes: 0, count: 0, small: 0 };
+  const small = size <= SMALL.size && mine.small + size <= SMALL.each && load.small + size <= SMALL.all;
+  if (mine.count >= SHARE.count || (!small && (mine.bytes + size > SHARE.bytes || load.big + size > MOST_LOAD))) throw new Slow("aynı anda çok fazla istek var");
   mine.count++;
-  mine.bytes += size;
-  load += size;
+  mine[small ? "small" : "bytes"] += size;
+  load[small ? "small" : "big"] += size;
   taken.set(owner, mine);
   return () => {
     mine.count--;
-    mine.bytes -= size;
-    load -= size;
+    mine[small ? "small" : "bytes"] -= size;
+    load[small ? "small" : "big"] -= size;
     if (!mine.count) taken.delete(owner);
   };
 }

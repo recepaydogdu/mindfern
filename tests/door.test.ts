@@ -290,6 +290,19 @@ describe("Google ile giriş", () => {
     expect(dump(me.who)).not.toContain(a.cookies.get(COOKIE)!.split(".")[1]);
   });
 
+  it("dönüşte depo ya da hesap yanıt vermezse giriş ekranına dönülür", async () => {
+    for (const name of ["Depot depo", "Account"]) {
+      const world = cloud();
+      const one = new Browser(world);
+      const to = await one.ask(PEOPLE.a);
+      const { getByName } = name === "Account" ? world.env.ACCOUNT : world.env.DEPOT;
+      const broken = { getByName: (id: string) => Object.assign(Object.create(getByName(id)), { fetch: async () => Response.json({ kind: "other" }, { status: 500 }) }) };
+      Object.assign(world.env, name === "Account" ? { ACCOUNT: broken } : { DEPOT: broken });
+      const answer = await one.fetch(to);
+      expect([answer.status, answer.headers.get("location"), one.cookies.has("__Host-mindfern")], name).toEqual([302, "/?giris=olmadi", false]);
+    }
+  });
+
   it("izinsiz hesap giremez; liste boşsa kimse giremez", async () => {
     const x = new Browser(world);
     expect(await came(x, await x.ask(PEOPLE.yabanci))).toEqual({ to: "/?giris=izinsiz", in: false });

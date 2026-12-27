@@ -183,7 +183,7 @@ export class Depot {
     return all;
   }
   private async answer(request: Request): Promise<unknown> {
-    const { owner, space, id, ids, size, person, free, counts, bytes, names } = (await request.json()) as { owner: string; space: string; id: string; ids: string[]; size: number; person: string; free: boolean; counts: Partial<Counts>; bytes?: number; names: string[] };
+    const { owner, space, id, ids, size, person, free, counts, bytes, names, shut } = (await request.json()) as { owner: string; space: string; id: string; ids: string[]; size: number; person: string; free: boolean; counts: Partial<Counts>; bytes?: number; names: string[]; shut?: boolean };
     const work = new URL(request.url).pathname;
     if (work === "/reserve") return this.ledger.reserve(owner, space, id, size);
     if (work === "/release") return this.ledger.release(owner, space, ids);
@@ -192,6 +192,8 @@ export class Depot {
     if (work === "/ownerOf") return this.ledger.ownerOf(person);
     if (work === "/bar") return this.ledger.bar(owner, names);
     if (work === "/join" && !this.ledger.ownerOf(person) && this.ledger.isBarred(person, this.env.BLOCKED_EMAILS)) return false;
+    // Yeni hesap alınmıyor.
+    if (work === "/join" && shut && !this.ledger.ownerOf(person)) return null;
     if (work === "/join") return this.ledger.join(person, owner, free);
     if (work === "/leave") return this.ledger.leave(owner);
     if (work === "/all") return this.ledger.all(owner);

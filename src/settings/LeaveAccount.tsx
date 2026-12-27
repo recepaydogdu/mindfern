@@ -34,7 +34,8 @@ export function LeaveAccount({ account, onDownload, onWaiting, onExpired }: Prop
     setSaid(undefined);
     setSaid(
       await onDownload().then(
-        ({ waiting, missing, deleted }) => {
+        ({ waiting, missing, deleted, empty }) => {
+          if (empty) return { text: t("account.download.empty") };
           const parts = [t("account.download.done")];
           if (waiting.length) parts.push(t(closed ? "closed.waiting" : "account.download.waiting", { names: named(waiting) }));
           if (missing.length) parts.push(t("account.download.missing", { count: String(missing.length), names: named(missing) }));

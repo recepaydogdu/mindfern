@@ -175,6 +175,21 @@ describe("onay sayfası", () => {
     }
   });
 
+  it("mevcut: hesabı olan Mac'ini bağlar; hesabı olmayana bağlanırken de hesap açılmaz", async () => {
+    world.env.OPEN_TO_ALL = "mevcut";
+    const link = async () => {
+      const x = new Browser(world);
+      await x.fetch(new Mac(world).address);
+      return (await x.fetch(await x.ask(PEOPLE.yabanci, {}, undefined, "?next=/auth/app"))).headers.get("location")!;
+    };
+    expect(new URL(await link()).searchParams.get("error")).toBe("not_allowed");
+    expect(world.objects.get("Depot depo")!.db.prepare("SELECT count(*) AS n FROM accounts").get()!.n).toBe(0);
+    world.env.OPEN_TO_ALL = "acik";
+    expect(await link()).toBe("/auth/app");
+    world.env.OPEN_TO_ALL = "mevcut";
+    expect(await link()).toBe("/auth/app");
+  });
+
   it("yabancı site onaylatamaz; düğme yalnız ekrandaki isteği ve oturumu onaylar", async () => {
     const a = await signedIn("a");
     const mac = new Mac(world);

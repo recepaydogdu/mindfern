@@ -1,4 +1,5 @@
 import { fileUrl } from "../store/backend";
+import { loadImage } from "../ui/useFile";
 import { curve, head } from "./ItemView";
 import { around, arrowRoute, type Box, boxesOf, isArrow, isBox, type Item, routeRect, strokePath, twins } from "./model";
 
@@ -29,15 +30,6 @@ export function wrap(text: string, width: number, measure: (text: string) => num
   });
 }
 
-const loadImage = (file: string) =>
-  new Promise<HTMLImageElement | undefined>((done) => {
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.onload = () => done(image);
-    image.onerror = () => done(undefined);
-    image.src = fileUrl(file);
-  });
-
 /** Tahtayı resme çevirir. Renkler ve yazı tipleri ekrandaki öğelerden okunur. */
 export async function drawBoard(items: readonly Item[], world: HTMLElement, pageTitle: (id: string) => string): Promise<Blob> {
   const boxes = boxesOf(items);
@@ -54,7 +46,7 @@ export async function drawBoard(items: readonly Item[], world: HTMLElement, page
   paint.fillRect(0, 0, canvas.width, canvas.height);
   paint.translate(EDGE - area.x, EDGE - area.y);
   paint.lineCap = paint.lineJoin = "round";
-  const images = new Map(await Promise.all(items.flatMap((item) => (item.type === "image" ? [loadImage(item.file!).then((image) => [item.id, image] as const)] : []))));
+  const images = new Map(await Promise.all(items.flatMap((item) => (item.type === "image" ? [loadImage(fileUrl(item.file!), item.file!).then((image) => [item.id, image] as const)] : []))));
   await document.fonts.ready;
 
   const write = (style: CSSStyleDeclaration, text: string, box: Pick<Box, "x" | "y" | "w" | "h">, centered: boolean) => {

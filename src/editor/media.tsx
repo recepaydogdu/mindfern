@@ -16,6 +16,7 @@ import { type PointerEvent, type ReactNode, use, useEffect, useRef, useState } f
 import { useTranslate } from "../i18n";
 import { abilities } from "../shell/abilities";
 import { backend, FILES_CAME, fileUrl } from "../store/backend";
+import { useFile } from "../ui/useFile";
 import { putBlock, writeAfter } from "./blocks";
 import { type Embed, readEmbed } from "./embeds";
 import { HostContext } from "./host";
@@ -215,10 +216,10 @@ export const imageBlock = createReactBlockSpec(
     render: function ImageBlock({ block, editor }) {
       const t = useTranslate();
       const host = use(HostContext);
-      const [lost, setLost] = useState(false);
       const { file, name, width, caption } = block.props;
+      const { key, lost, onError, retry } = useFile(file);
       const set = (props: { width?: number; caption?: string }) => editor.updateBlock(block, { props });
-      useArrival(file, () => setLost(false));
+      useArrival(file, retry);
       if (lost) return <Missing name={name} />;
       return (
         <figure className="media" contentEditable={false}>
@@ -229,7 +230,7 @@ export const imageBlock = createReactBlockSpec(
               aria-label={t("media.enlarge", { name: caption || name })}
               onClick={() => host?.edit({ name: "viewer", block: block.id, anchor: { x: 0, y: 0 } })}
             >
-              <img src={fileUrl(file)} alt={caption || name} draggable={false} onError={() => setLost(true)} />
+              <img key={key} src={fileUrl(file)} alt={caption || name} draggable={false} onError={onError} />
             </button>
           </Sized>
           <Caption
@@ -254,8 +255,8 @@ export const videoBlock = createReactBlockSpec(
     render: function VideoBlock({ block, editor }) {
       const t = useTranslate();
       const player = useRef<HTMLVideoElement>(null);
-      const [lost, setLost] = useState(false);
       const { file, name, caption } = block.props;
+      const { key, lost, onError, retry } = useFile(file);
       usePlayer(block.id, (seconds) => {
         if (!player.current) return;
         player.current.currentTime = seconds;
@@ -263,13 +264,13 @@ export const videoBlock = createReactBlockSpec(
         // Sona gelmiş videoyu oynatmak onu başa sarardı.
         if (!(seconds >= Math.floor(player.current.duration))) void player.current.play();
       });
-      useArrival(file, () => setLost(false));
+      useArrival(file, retry);
       if (lost) return <Missing name={name} />;
       return (
         <figure className="media" contentEditable={false}>
           <div className="media-frame">
             {/* Adresin sonundaki an, oynatmadan önce ilk karenin görünmesini sağlar. */}
-            <video ref={player} src={`${fileUrl(file)}#t=0.001`} controls preload="metadata" aria-label={name} onError={() => setLost(true)} />
+            <video key={key} ref={player} src={`${fileUrl(file)}#t=0.001`} controls preload="metadata" aria-label={name} onError={onError} />
             {editor.isEditable && (
               <div className="media-tools">
                 <Tool
@@ -467,9 +468,9 @@ export const bookmarkBlock = createReactBlockSpec(
   {
     render: function Bookmark({ block }) {
       const host = use(HostContext);
-      const [lost, setLost] = useState(false);
       const { url, title, description, file } = block.props;
-      useArrival(file, () => setLost(false));
+      const { key, lost, onError, retry } = useFile(file);
+      useArrival(file, retry);
       return (
         <button type="button" className="bookmark" onClick={() => host?.openLink(url)}>
           <span className="bookmark-text">
@@ -480,7 +481,7 @@ export const bookmarkBlock = createReactBlockSpec(
               {shortAddress(url)}
             </span>
           </span>
-          {file && !lost && <img src={fileUrl(file)} alt="" draggable={false} onError={() => setLost(true)} />}
+          {file && !lost && <img key={key} src={fileUrl(file)} alt="" loading="lazy" draggable={false} onError={onError} />}
         </button>
       );
     },

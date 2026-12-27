@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OLD_MISSES, OLD_UNTIL } from "../server/src/door";
-import { PATIENCE, SHARE } from "../server/src/body";
+import { hold, PATIENCE, SHARE, SMALL } from "../server/src/body";
 import { ACCOUNTS, chance, type Counts, dayOf, LIMITS, MOST_SPACES, NOTES, nextDay, OUTSIDE_A_DAY, UPLOADS } from "../server/src/limits";
 import { type Op } from "../src/store/types";
 import { Browser, cloud, type Cloud, SITE } from "./cloud";
@@ -342,6 +342,25 @@ describe("yeni hesaplar", () => {
     expect(await join("n1")).toEqual(come);
   });
 
+  it("mevcut: hesabı olan olağan çalışır, yeni hesap açılmaz; listedeki açabilir, kapatılan giremez", async () => {
+    const old = new Browser(world);
+    await old.fetch(await old.ask(PEOPLE.yabanci));
+    old.who = ((await (await old.post("me")).json()) as { who: string }).who;
+    world.env.OPEN_TO_ALL = "mevcut";
+    expect((await old.post("open")).status).toBe(200);
+    expect((await old.post("apply", batch([page("p")]), { space: "ilk" })).status).toBe(200);
+    const again = new Browser(world);
+    expect((await again.fetch(await again.ask(PEOPLE.yabanci))).headers.get("location")).toBe("/");
+    expect(await join("n1")).toEqual(full);
+    expect(Number(db("Depot", "depo").prepare("SELECT count(*) AS n FROM accounts").get()!.n)).toBe(1);
+    await enter("a");
+    // Silinen hesabın yerine yenisi açılmaz.
+    expect((await old.post("deleteAccount", { sure: true })).status).toBe(200);
+    expect((await old.fetch(await old.ask(PEOPLE.yabanci))).headers.get("location")).toBe("/?giris=dolu");
+    world.env.BLOCKED_EMAILS = PEOPLE.b.email;
+    expect((await old.fetch(await old.ask(PEOPLE.b))).headers.get("location")).toBe("/?giris=izinsiz");
+  });
+
   it("anahtar kapatılınca listede olmayanın açık oturumu da geçmez", async () => {
     const one = new Browser(world);
     await one.fetch(await one.ask(PEOPLE.yabanci));
@@ -390,6 +409,19 @@ describe("nesneleri uyanık tutan istekler", () => {
     await vi.advanceTimersByTimeAsync(PATIENCE.first + 2_000_000 / PATIENCE.bytesPerSecond * 1000 + 1);
     expect((await late.answer).status).toBe(503);
   });
+});
+
+it("başkalarının büyük ve bitmeyen gövdeleri küçük kaydı durdurmaz; küçüklerin payı da sınırlıdır", () => {
+  const drops = ["x", "y", "z"].map((who) => hold(who, 26_600_000));
+  expect(() => hold("d", 2_000_000)).toThrow();
+  drops.push(hold("d", 50_000));
+  // Bir hesap küçüklerin payından yalnız `each` kadarını tutar.
+  drops.push(hold("e", SMALL.size), hold("e", SMALL.size));
+  expect(() => hold("e", SMALL.size)).toThrow();
+  for (let i = 0; i < 40; i++) try { drops.push(hold(`f${i}`, SMALL.size)); } catch { /* pay doldu */ }
+  expect(() => hold("g", SMALL.size)).toThrow();
+  for (const drop of drops) drop();
+  for (const drop of [hold("g", 26_000_000), hold("h", 26_000_000), hold("i", 26_000_000), hold("j", SMALL.size)]) drop();
 });
 
 it("aynı anda gelen büyük yazılar 50 MB'ı birlikte aşamaz", { timeout: 60_000 }, async () => {

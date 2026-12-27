@@ -6,7 +6,7 @@ import { EditorSurface } from "../editor/EditorSurface";
 import type { EditorViewProps } from "../editor/EditorView";
 import { type EditorBlock, fromStored, type StoredBlock, type StoredContent } from "../editor/format";
 import { type Language, useTranslate } from "../i18n";
-import { fileUrl } from "../store/backend";
+import { Picture } from "../ui/Picture";
 import { readCover, readStyle } from "../store/look";
 import type { Json, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
@@ -140,7 +140,7 @@ export function Present({ space, page, host, language, onFullscreen, onClose }: 
       <div ref={box} tabIndex={-1} data-autofocus className="present-body page-look" data-font={font} data-idle={idle || undefined} onPointerMove={wake} onPointerDown={wake} onClick={click}>
         {at === 0 ? (
           <div className="slide-cover" data-plain={cover ? undefined : ""}>
-            {cover && <div aria-hidden>{"seed" in cover ? <CoverArt {...cover} /> : <img src={fileUrl(cover.file)} alt="" draggable={false} />}</div>}
+            {cover && <div aria-hidden>{"seed" in cover ? <CoverArt {...cover} /> : <Picture file={cover.file} alt="" />}</div>}
             {page.icon !== null && <PageIcon value={page.icon} />}
             <h1>{page.title || t("page.untitled")}</h1>
             {failed && <p role="alert">{t("study.failed")}</p>}

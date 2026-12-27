@@ -9,11 +9,13 @@ export type BackupPart = { [K in (typeof LISTS)[number]]: Item[] } & Item & { ne
 
 const compare = (a: unknown, b: unknown) => (a === b ? 0 : (a as string) < (b as string) ? -1 : 1);
 
-/** Yedeği baştan sona ister; tek yedek gibi verir. */
-export async function wholeBackup(ask: (after?: string) => Promise<BackupPart>): Promise<BackupPart> {
-  const { next, ...whole } = await ask();
+/** Yedeği baştan sona ister; tek yedek gibi verir. Defter hiç açılmamışsa yedek yoktur. */
+export async function wholeBackup(ask: (after?: string) => Promise<BackupPart | null>): Promise<BackupPart | undefined> {
+  const first = await ask();
+  if (!first) return undefined;
+  const { next, ...whole } = first;
   for (let after = next; after; ) {
-    const part = await ask(after);
+    const part = (await ask(after))!;
     for (const name of LISTS) for (const item of part[name]) whole[name]!.push(item);
     after = part.next;
   }

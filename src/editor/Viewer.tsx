@@ -1,7 +1,7 @@
 import { CaretLeft, CaretRight, DownloadSimple, MagnifyingGlassMinus, MagnifyingGlassPlus, X } from "@phosphor-icons/react";
 import { type PointerEvent, use, useEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
-import { fileUrl } from "../store/backend";
+import { Picture } from "../ui/Picture";
 import { Layer } from "../ui/Layer";
 import { HostContext } from "./host";
 import type { Editor } from "./schema";
@@ -100,10 +100,9 @@ export function Viewer({ editor, start, onClose }: { editor: Editor; start: stri
             if (event.target === event.currentTarget && !step) onClose();
           }}
         >
-          <img
-            src={fileUrl(picture.file)}
+          <Picture
+            file={picture.file}
             alt={picture.caption || picture.name}
-            draggable={false}
             style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}
             onDoubleClick={() => setStep(step ? 0 : 2)}
           />

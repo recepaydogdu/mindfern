@@ -6,6 +6,7 @@ import { useTranslate } from "../i18n";
 import type { PreviewCard } from "../shell/LinkPreview";
 import { PreviewCard as Preview, WAIT_MS } from "../shell/LinkPreview";
 import { fileUrl } from "../store/backend";
+import { loadImage } from "../ui/useFile";
 import type { TagColor } from "../store/look";
 import type { Json } from "../store/types";
 import { PAGE_ICONS, readIcon } from "../ui/icons";
@@ -570,11 +571,7 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
     let current = true;
     for (const file of wantedIcons.files) {
       if (pictures.has(file)) continue;
-      const image = new Image();
-      // Dış yüzeye bulaşan resim, haritanın kaydedilmesini engeller.
-      image.crossOrigin = "anonymous";
-      image.onload = () => current && setPictures((now) => new Map(now).set(file, image));
-      image.src = fileUrl(file);
+      void loadImage(fileUrl(file), file).then((image) => image && current && setPictures((now) => new Map(now).set(file, image)));
     }
     return () => void (current = false);
   }, [wantedIcons.files.join()]);

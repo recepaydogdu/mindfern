@@ -65,6 +65,8 @@ export class Notebook {
       if (this.closing) throw gone();
       if (!this.store) {
         const sql = this.sql();
+        // Hiç açılmamış hesap: indirilecek not yok. Bunu sormak defteri kurmaz.
+        if (space === FIRST && work === "backup" && !Store.exists(sql)) return null;
         // Yalnız ilk alan kendiliğinden kurulur; öbürlerini hesap kurar. Silinen alanın yerine boşu açılmaz.
         if (!(space === FIRST && work === "open") && !Store.exists(sql)) throw gone();
         // Yeni sürümün tabloları, yeri dolmuş alanda da kurulur; yoksa defter açılamazdı.

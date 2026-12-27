@@ -1,4 +1,5 @@
 import { fileUrl, type Attachment, type TextFile } from "../store/backend";
+import { loadImage } from "../ui/useFile";
 import type { StoredBlock } from "../editor/format";
 import type { Paper } from "./gather";
 
@@ -18,15 +19,6 @@ export interface Package {
   attachments: Attachment[];
 }
 
-
-const load = (src: string) =>
-  new Promise<HTMLImageElement | undefined>((done) => {
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.onload = () => done(image);
-    image.onerror = () => done(undefined);
-    image.src = src;
-  });
 
 const base64Of = (blob: Blob) =>
   new Promise<string>((done, failed) => {
@@ -50,7 +42,7 @@ export async function loadPictures({ blocks, drawings }: Pick<Paper, "blocks" | 
     if (pictures.has(file)) continue;
     const svg = drawings.get(file);
     const address = svg === undefined ? fileUrl(file) : URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-    const image = await load(address);
+    const image = await loadImage(address, svg === undefined ? file : undefined);
     const { naturalWidth: width = 0, naturalHeight: height = 0 } = image ?? {};
     if (image && width && height) {
       // Çizgiler büyütülünce de keskin kalsın diye çizim iki kat ayrıntıyla alınır.

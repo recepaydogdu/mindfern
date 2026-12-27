@@ -65,10 +65,14 @@ function cookieOf(request: Request, name: string): string | undefined {
 }
 
 const isListed = ({ ALLOWED_EMAILS }: Env, email: string) => isIn(ALLOWED_EMAILS, email);
-/** Herkese açık mı? Yalnız tam bu sözle açılır; boş, eksik ya da yanlış yazılmış ayar kapalı demektir. */
-export const isOpen = ({ OPEN_TO_ALL }: Env) => OPEN_TO_ALL === "acik";
-/** Kapalıyken yalnız listedekiler girer; listede de kimse yoksa kimse giremez. Sahibin kapattığı hesap hiçbir durumda giremez. */
-export const allowed = (env: Env, email: string) => !isIn(env.BLOCKED_EMAILS, email) && (isOpen(env) || isListed(env, email));
+/**
+ * `acik`: herkes girer. `mevcut`: hesabı olan girer, yeni hesap açılmaz; açıldıktan sonraki fren budur. Başka her değer,
+ * boş ve yanlış yazılmış olanlar da, kapalıdır: yalnız izin listesindekiler girer, listede kimse yoksa kimse giremez.
+ */
+const isOpen = ({ OPEN_TO_ALL }: Env) => OPEN_TO_ALL === "acik";
+const isOpenToOld = (env: Env) => isOpen(env) || env.OPEN_TO_ALL === "mevcut";
+/** Bu adresle girilebilir mi? Yeni hesap açılıp açılamayacağına `findOwner` bakar. Sahibin kapattığı hesap hiçbir durumda giremez. */
+export const allowed = (env: Env, email: string) => !isIn(env.BLOCKED_EMAILS, email) && (isOpenToOld(env) || isListed(env, email));
 
 /** Hesap ve belirteç: çerezde, uygulamanın başlığında ve kodunda aynı biçimdedir ama hiçbiri öbürünün yerine geçmez. */
 const TOKEN = /^([0-9a-f]{64})\.([\w-]{43})$/;
@@ -120,6 +124,14 @@ const old = { known: new Set<string>(), misses: 0, since: 0 };
 export const OLD_MISSES = { most: 5, within: 10 * 60 * 1000 };
 /** Mühürlü ama oturumu kapanmış belirteçler: bir daha açılmaz, o yüzden yeniden sorulmaz. */
 const closed = new Set<string>();
+/**
+ * Sahibin kapattığı hesaplar: tam oturumları ve uygulamaları hesaba dakikada bir sorulur, arada sorulmadan geri çevrilir.
+ * Süresi kısadır; kapatma kalkınca hesap nesnesi yeni listeyi biraz geç görse de kişi dışarıda kalmaz.
+ */
+const blocked = new Map<string, number>();
+/** Hakkı dolmuş dar oturumun kimliği. Ekran açılabilsin diye `me` yanıtlanır; hesaba en çok dakikada bir sorulur. */
+const seen = new Map<string, { session: object; until: number }>();
+const SEEN_FOR = 60_000;
 /** Şimdi bakılamıyor; biraz sonra yeniden denenmeli. */
 export class NotNow extends Error {}
 
@@ -139,13 +151,24 @@ async function check<T extends { email: string; until: number }>(env: Env, token
   return session;
 }
 async function ask<T extends { email: string; until: number }>(env: Env, { owner, hash }: Token, work: Check, about?: About): Promise<(T & Allowance) | null> {
+  const narrow = work === "checkClosed";
+  if (!narrow && env.BLOCKED_EMAILS && (blocked.get(owner) ?? 0) > Date.now()) return null;
   const stop = resting.get(owner);
+  const isResting = !!stop && stop.until > Date.now();
+  const asksWho = narrow && about?.work === "me";
+  const known = asksWho && isResting ? seen.get(hash) : undefined;
+  if (known && known.until > Date.now()) return known.session as T & Allowance;
   // Çıkmak ve hesabı silmek her zaman hesaba sorulur.
-  if (stop && stop.until > Date.now() && about && about.work !== "signOut" && about.work !== "deleteAccount") throw new Resting(stop);
+  if (isResting && about && !asksWho && about.work !== "signOut" && about.work !== "deleteAccount") throw new Resting(stop);
   if (closed.has(hash)) return null;
   const session = await askAccount<(T & Allowance) | null | false>(env, owner, work, { hash, ...about });
   // `false`: hesabı sahip kapatmış. Oturum durur, listeden çıkınca yine geçer. Dar oturumda tersi: kapatma kalkmış.
-  if (session === false) return null;
+  if (session === false) {
+    if (narrow) return null;
+    if (blocked.size >= MOST_RESTING) blocked.clear();
+    blocked.set(owner, Date.now() + SEEN_FOR);
+    return null;
+  }
   if (!session) {
     if (closed.size >= MOST_RESTING) closed.clear();
     closed.add(hash);
@@ -153,6 +176,10 @@ async function ask<T extends { email: string; until: number }>(env: Env, { owner
   if (session?.stop?.what === "all") {
     if (resting.size >= MOST_RESTING) resting.clear();
     resting.set(owner, session.stop);
+    if (asksWho) {
+      if (seen.size >= MOST_RESTING) seen.clear();
+      seen.set(hash, { session, until: Math.min(session.until, Date.now() + SEEN_FOR) });
+    }
   }
   return session;
 }
@@ -244,14 +271,14 @@ async function exchange(request: Request, env: Env): Promise<Response> {
 /**
  * Kişinin hesabı. Yeni gelene rastgele bir kimlik verilir: hesabını silen kişi yeniden girince eskisiyle hiç ilgisi
  * olmayan boş bir hesap açılır, eskisinin silinmesi arkada sürebilir. İlk hesapların kimliği kişiden türemişti; onlar
- * tanınır ve olduğu gibi kalır. Yeni hesaba yer yoksa `null`; kişi kapatılmış hesabını silmişse `false`.
+ * tanınır ve olduğu gibi kalır. Yeni hesaba yer yoksa ya da yeni hesap alınmıyorsa `null`; kişi kapatılmış hesabını silmişse `false`.
  */
 async function findOwner(env: Env, person: string, email: string): Promise<string | null | false> {
   const known = await askDepot<string | null>(env, "ownerOf", { person });
   if (known) return known;
   const old = await askAccount<boolean>(env, person, "lives", {});
   const fresh = [...crypto.getRandomValues(new Uint8Array(32))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return askDepot<string | null | false>(env, "join", { person, owner: old ? person : fresh, free: old || isListed(env, email) });
+  return askDepot<string | null | false>(env, "join", { person, owner: old ? person : fresh, free: old || isListed(env, email), shut: !old && !isOpen(env) && !isListed(env, email) });
 }
 
 /** Kişinin var olan hesabı; yoksa açılmaz. */
@@ -326,42 +353,49 @@ export const googleDoor = (google: Provider): Door => ({
       console.error("giriş olmadı", (error as Error).name);
       return fail("olmadi", next);
     }
-    const { email } = someone;
-    const person = await hashOf(`google:${someone.sub}`);
-    // Bu tarayıcıdaki eski oturum açık kalmaz; onun sekmeleri de kapanır.
-    const leaveOld = async () => {
-      const old = await readSession(request, env);
-      if (old) await signOut(env, old.owner, old.hash).catch(() => {});
-    };
-    /** Sahibin kapattığı hesap: kişi kim olduğunu az önce kanıtladı, yalnız dar oturum alır. Uygulama bağlanamaz; hesabı olmayana hesap açılmaz. */
-    const enterClosed = async (owner: string | null) => {
-      if (!owner || next === APPROVE) return fail("izinsiz", next);
-      const token = await makeToken(client.secret, "kapali", owner);
-      if (!(await askAccount<boolean | null>(env, owner, "enterClosed", { hash: await hashOf(token), email, person }))) return fail("izinsiz", next);
+    const comeIn = async () => {
+      const { email } = someone;
+      const person = await hashOf(`google:${someone.sub}`);
+      // Bu tarayıcıdaki eski oturum açık kalmaz; onun sekmeleri de kapanır.
+      const leaveOld = async () => {
+        const old = await readSession(request, env);
+        if (old) await signOut(env, old.owner, old.hash).catch(() => {});
+      };
+      /** Sahibin kapattığı hesap: kişi kim olduğunu az önce kanıtladı, yalnız dar oturum alır. Uygulama bağlanamaz; hesabı olmayana hesap açılmaz. */
+      const enterClosed = async (owner: string | null) => {
+        if (!owner || next === APPROVE) return fail("izinsiz", next);
+        const token = await makeToken(client.secret, "kapali", owner);
+        if (!(await askAccount<boolean | null>(env, owner, "enterClosed", { hash: await hashOf(token), email, person }))) return fail("izinsiz", next);
+        await leaveOld();
+        return go("/", done, FORGET, cookie(CLOSED, `${owner}.${token}`, CLOSED_AGE / 1000));
+      };
+      if (isIn(env.BLOCKED_EMAILS, email) || isIn(env.BLOCKED_EMAILS, person)) return enterClosed(await ownerOf(env, person));
+      if (!allowed(env, email)) return fail("izinsiz", next);
+      let owner = await findOwner(env, person, email);
+      if (!owner) return fail(owner === false ? "izinsiz" : "dolu", next);
       await leaveOld();
-      return go("/", done, FORGET, cookie(CLOSED, `${owner}.${token}`, CLOSED_AGE / 1000));
+      const enter = async (owner: string) => {
+        const token = await makeToken(client.secret, "oturum", owner);
+        const entered = await askAccount<boolean | null>(env, owner, "enter", { hash: await hashOf(token), email, person });
+        // `false`: hesap, eski adresiyle kapatılmış.
+        return entered === false ? false : entered ? token : undefined;
+      };
+      let token = await enter(owner);
+      if (token === undefined) {
+        // Hesap tam o sırada siliniyordu ve listeden daha düşmemişti; yerine yenisi açılır.
+        await askDepot(env, "leave", { owner });
+        owner = await findOwner(env, person, email);
+        if (owner === false) return fail("izinsiz", next);
+        token = owner ? await enter(owner) : undefined;
+        if (token === undefined) return fail("olmadi", next);
+      }
+      if (token === false) return enterClosed(owner);
+      return go(next, done, cookie(SESSION, `${owner}.${token}`, SESSION_AGE / 1000), ...(cookieOf(request, CLOSED) === undefined ? [] : [FORGET_CLOSED]));
     };
-    if (isIn(env.BLOCKED_EMAILS, email) || isIn(env.BLOCKED_EMAILS, person)) return enterClosed(await ownerOf(env, person));
-    if (!allowed(env, email)) return fail("izinsiz", next);
-    let owner = await findOwner(env, person, email);
-    if (!owner) return fail(owner === false ? "izinsiz" : "dolu", next);
-    await leaveOld();
-    const enter = async (owner: string) => {
-      const token = await makeToken(client.secret, "oturum", owner);
-      const entered = await askAccount<boolean | null>(env, owner, "enter", { hash: await hashOf(token), email, person });
-      // `false`: hesap, eski adresiyle kapatılmış.
-      return entered === false ? false : entered ? token : undefined;
-    };
-    let token = await enter(owner);
-    if (token === undefined) {
-      // Hesap tam o sırada siliniyordu ve listeden daha düşmemişti; yerine yenisi açılır.
-      await askDepot(env, "leave", { owner });
-      owner = await findOwner(env, person, email);
-      if (owner === false) return fail("izinsiz", next);
-      token = owner ? await enter(owner) : undefined;
-      if (token === undefined) return fail("olmadi", next);
-    }
-    if (token === false) return enterClosed(owner);
-    return go(next, done, cookie(SESSION, `${owner}.${token}`, SESSION_AGE / 1000), ...(cookieOf(request, CLOSED) === undefined ? [] : [FORGET_CLOSED]));
+    return comeIn().catch((error) => {
+      // Hesap ya da depo yanıt vermediyse kişi hata sayfası değil, giriş ekranını görür.
+      console.error("giriş olmadı", (error as Error).name);
+      return fail("olmadi", next);
+    });
   },
 });

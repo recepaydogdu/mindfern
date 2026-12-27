@@ -44,3 +44,20 @@ it("oturumun süresi dolduysa yeniden giriş ister", async () => {
   await press("Her şeyi indir");
   expect(text()).toContain("Google ile giriş yap");
 });
+
+it("defteri hiç açılmamış hesapta indirilecek not olmadığı söylenir", async () => {
+  account.download.mockResolvedValueOnce({ waiting: [], missing: [], deleted: [], empty: true } as never);
+  await press("Her şeyi indir");
+  expect(text()).toContain("İndirilecek not yok");
+  expect(text()).not.toContain("İndirme başladı");
+});
+
+it("giremeyene söylenen her durumda doğrudur ve yazılacak adresi verir", async () => {
+  for (const file of ["tr", "en"]) {
+    const words = (await import(`../src/i18n/${file}.json`)).default as Record<string, string>;
+    for (const key of ["signIn.denied", "cloud.problem.denied"]) {
+      expect(words[key]).toContain("info@mindfern.app");
+      expect(words[key]).not.toMatch(/kapat|deneme|henüz|closed|yet|test/i);
+    }
+  }
+});
