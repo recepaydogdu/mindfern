@@ -47,15 +47,17 @@ const KIND = {
   ferni: { leg: 17, hip: 15, face: -54, eye: 16.5, top: -98, shoulder: [47, -62], bone: 25,
     pot: ["m-jade", "M-41-92H41C62-62 50-16 19-16H-19C-50-16-62-62-41-92Z"], shade: ["m-jade-2", "M-41-92H41C46-84 49-77 50.500-69Q0-52-50.500-69C-49-77-46-84-41-92Z"], rim: ["m-leaf", "M-41-101H41A7 7 0 0 1 48-94V-93A7 7 0 0 1 41-86H-41A7 7 0 0 1-48-93V-94A7 7 0 0 1-41-101Z"] },
 };
-export const REST = { x: 0, y: 0, rot: 0, squash: 0, turn: 0, bend: 0, curl: 1, l: [-13, 24], r: [13, 24], lw: null, rw: null, step: 0, walk: 0, open: 1, happy: 0, dizzy: 0, gaze: [0, 0], brow: 0, tilt: 0, mouth: [6, 5, 0], wobble: 0, blush: 1 };
+export const REST = { x: 0, y: 0, rot: 0, squash: 0, turn: 0, bend: 0, curl: 1, l: [-13, 24], r: [13, 24], lw: null, rw: null, step: 0, walk: 0, open: 1, happy: 0, dizzy: 0, gaze: [0, 0], brow: 0, tilt: 0, mouth: [6, 5, 0], wobble: 0, blush: 1, slip: 0, glint: 0 };
 
-export function mascot(kind, { small = false } = {}) {
+/** shades: siyah gözlük ve kulaklık teli takar (gizlilik ve koşullar sayfaları). */
+export function mascot(kind, { small = false, shades = false } = {}) {
   const K = KIND[kind], part = (cls, parent, name = "path") => { const e = el(name, { class: cls }); parent.append(e); return e; };
   const root = el("g", { class: `m m-${kind}` }), legs = part("m-limb", root), body = el("g"); root.append(body);
   const backLeaf = part("m-leaf", body), backStem = part("m-stem", body), frontLeaf = part(kind === "potto" ? "m-leaf" : "m-leaf-2", body), stem = part("m-stem", body);
   for (const [cls, d] of small ? [K.pot, K.rim] : [K.pot, K.shade, K.rim]) body.append(el("path", { class: cls, d }));
   const cheeks = [0, 1].map(() => part("m-cheek", body, "ellipse")), eyes = [0, 1].map(() => part("m-ink", body, "ellipse")), shine = [0, 1].map(() => part("m-shine", body, "circle"));
   const lines = part("m-line", body), mouth = part("m-mouth", body), arms = [0, 1].map(() => part("m-limb", root)), hands = [0, 1].map(() => part("m-hand", root, "circle"));
+  const [frame, lens, shimmer, cord] = shades ? ["m-frame", "m-dark", "m-glint", "m-cord"].map((cls) => part(cls, body)) : [];
   if (small) { [...cheeks, ...shine, ...hands].forEach((e) => e.remove()); }
 
   function pose(given) {
@@ -94,6 +96,18 @@ export function mascot(kind, { small = false } = {}) {
     lines.setAttribute("d", d);
     const [w, smile, open] = p.mouth, mx = fx * 1.12 + p.gaze[0], my = fy + 8.5;
     mouth.setAttribute("d", p.wobble > .5 ? `M${f(mx - 9)} ${f(my + 3)}q3-5 6 0t6 0t6 0` : `M${f(mx - w)} ${f(my)}Q${f(mx)} ${f(my + smile)} ${f(mx + w)} ${f(my)}Q${f(mx)} ${f(my + smile + open * 2)} ${f(mx - w)} ${f(my)}Z`);
+
+    // Gözlük yüzle birlikte döner, kayınca (slip) gözler üstünden görünür. Işıltı (glint 0-1) camı bir kez tarar.
+    if (shades) {
+      const y = fy - 1 + p.slip * 11, edge = kind === "potto" ? 32 : 49, near = p.turn > .15 ? -1 : 1; let glass = "", rims = `M${f(X[0])} ${f(y - 5)}H${f(X[1])}`, light = "";
+      X.forEach((x, i) => {
+        const s = i ? 1 : -1, w = K.eye * .84 * (1 - max(0, p.turn * s) * .2); glass += `M${f(x - w)} ${f(y - 7.5)}H${f(x + w)}V${f(y - 1)}Q${f(x + w)} ${f(y + 8)} ${f(x)} ${f(y + 8)}Q${f(x - w)} ${f(y + 8)} ${f(x - w)} ${f(y - 1)}Z`;
+        rims += `M${f(x + s * w)} ${f(y - 5.5)}L${f(s * edge)} ${f(y - 8 - p.slip * 7)}`;
+        const g = x + mix(-w + 3.5, w - 5, p.glint > 0 && p.glint < 1 ? p.glint : 0); light += `M${f(g + 2)} ${f(y - 4)}L${f(g - 1)} ${f(y + 2)}`;
+      });
+      lens.setAttribute("d", glass); frame.setAttribute("d", rims); shimmer.setAttribute("d", light);
+      const ex = near * edge, ey = fy - 6; cord.setAttribute("d", `M${f(ex)} ${f(ey)}q${near * 5} 4 0 7t0 7t0 7t${f(-near * 3)} 7`);
+    }
 
     // Bacaklar: yürürken ayaklar sırayla kalkar.
     let g = ""; const foot = p.turn < -.3 ? [-1, -1] : p.turn > .3 ? [1, 1] : [-1, 1];
