@@ -27,7 +27,7 @@ export const ANNOUNCEMENTS: readonly Announcement[] = [
     id: "yenilik-0-4-0",
     from: "2026-12-28",
     until: "2027-01-18",
-    text: { tr: "Yeni: notlarını Google Keep ve Bear'dan getirebilirsin.", en: "New: you can bring your notes from Google Keep and Bear." },
-    link: { tr: "https://mindfern.app/tr/rehber/#tasima", en: "https://mindfern.app/guide/#move" },
+    text: { tr: "Yeni: notlarını Google Keep ve Bear'dan getirebilirsin. Mindfern artık internetsiz de açılıyor.", en: "New: you can bring your notes from Google Keep and Bear. Mindfern now opens without internet too." },
+    link: { tr: "https://mindfern.app/tr/rehber/#telefon", en: "https://mindfern.app/guide/#phone" },
   },
 ];

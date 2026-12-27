@@ -6,7 +6,7 @@
 
 Mindfern, Mac ve Windows için ücretsiz ve açık kaynaklı bir not uygulaması: yaz, düzenle, çiz, sesini kaydet, istersen aynı bilgisayardaki yapay zekâ uygulamalarını bağla. Notların bilgisayarındaki bir klasörde durur. Hesap açman gerekmez, not yazmak için internet de gerekmez.
 
-Kurmadan da kullanabilirsin: [app.mindfern.app](https://app.mindfern.app) tarayıcıda, telefonda da açılır. Ücretsizdir, Google hesabıyla girilir; notların orada Mindfern'in sunucusunda durur. Hesap sayısı sınırlı, yer dolabilir.
+Kurmadan da kullanabilirsin: [app.mindfern.app](https://app.mindfern.app) tarayıcıda, telefonda da açılır. Ücretsizdir, Google hesabıyla girilir; notların orada Mindfern'in sunucusunda durur. Hesap sayısı sınırlı, yer dolabilir. Bir kez açtıktan sonra internetsiz de açılır; [telefonunun ana ekranına ekleyebilirsin](https://mindfern.app/tr/rehber/#telefon).
 
 <p align="center">
   <a href="https://github.com/recepaydogdu/mindfern/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/indir-tr-dark.webp"><img src="docs/gorseller/indir-tr-light.webp" alt="Mindfern’i indir" width="300"></picture></a>

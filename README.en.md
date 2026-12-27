@@ -6,7 +6,7 @@
 
 Mindfern is a free, open source note app for Mac and Windows: write, organize, draw, record your voice and, if you like, connect the AI apps on the same computer. Your notes are in a folder on your computer. You don't need an account, and you don't need the internet to take notes.
 
-You can also use it without installing: [app.mindfern.app](https://app.mindfern.app) opens in the browser, on phones too. It is free and you sign in with Google; notes you write there are kept on Mindfern's server. The number of accounts is limited, so it may fill up.
+You can also use it without installing: [app.mindfern.app](https://app.mindfern.app) opens in the browser, on phones too. It is free and you sign in with Google; notes you write there are kept on Mindfern's server. The number of accounts is limited, so it may fill up. After you have opened it once, it opens without internet too; you can [add it to your phone's home screen](https://mindfern.app/guide/#phone).
 
 <p align="center">
   <a href="https://github.com/recepaydogdu/mindfern/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/indir-en-dark.webp"><img src="docs/gorseller/indir-en-light.webp" alt="Download Mindfern" width="300"></picture></a>
