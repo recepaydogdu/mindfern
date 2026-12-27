@@ -1,0 +1,64 @@
+/* Potto ile Ferni; ikisi de `site/public/maskot.js` içindeki küçük çizimlerdir. */
+.mascot {
+  flex: none;
+  width: 78px;
+  height: 79px;
+  overflow: visible;
+}
+
+.mascot .m-limb {
+  fill: none;
+  stroke: var(--ferni-limb);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mascot .m-leaf {
+  fill: var(--ferni-leaf);
+}
+
+.mascot .m-leaf-2 {
+  fill: var(--ferni-leaf-2);
+}
+
+.mascot .m-jade {
+  fill: var(--ferni-jade);
+}
+
+.mascot .m-stem {
+  fill: var(--potto-stem);
+}
+
+.mascot .m-clay {
+  fill: var(--potto-clay);
+}
+
+.mascot .m-rim {
+  fill: var(--potto-rim);
+}
+
+.mascot :is(.m-ink, .m-mouth) {
+  fill: var(--ferni-ink);
+}
+
+.mascot :is(.m-line, .m-mouth) {
+  stroke: var(--ferni-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mascot .m-line {
+  fill: none;
+}
+
+.mascot[data-happy] {
+  animation: mascot-hop 0.5s var(--ease-out) 2;
+}
+
+@keyframes mascot-hop {
+  40% {
+    transform: translateY(-9px) scaleY(1.04);
+  }
+}
