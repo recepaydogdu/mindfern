@@ -5,7 +5,7 @@ import { errorKind, type Json } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { DAILY_PARENT } from "../home/capture";
 import { bringProgress } from "../study/cards";
-import type { Haul, Skipped } from "./haul";
+import type { Haul, Skipped, Trait } from "./haul";
 import type { Source } from "./zip";
 
 export interface Brought {
@@ -16,6 +16,16 @@ export interface Brought {
   /** Kenar notları. */
   notes: number;
   skipped: Skipped[];
+  /** Gelen notlar; yalnız onları toplamak için açılan sayfalar sayılmaz. */
+  written: number;
+  /** Taşınamayan özellikler ve notların adları. */
+  traits: ReadonlyMap<Trait, string[]>;
+  /** Gelen kutular ana sayfadaki işlere sayılmaz. */
+  uncounted: boolean;
+  /** Kaynağın dosyasında hatırlatma hiç bulunmaz. */
+  noReminders: boolean;
+  /** `false`: sayfalar açıldı ama daha saklanamadı. */
+  saved: boolean;
   undo: () => void;
 }
 
@@ -31,7 +41,7 @@ export async function saveHaul(haul: Haul, space: Workspace, commands: Commands,
     try {
       const bytes = await read();
       if (bytes.length > MAX_FILE_SIZE) {
-        haul.skip(path, "tooBig");
+        haul.skip(path, "tooBig", "file");
         failed.add(id);
       } else if (full && bytes.length >= full.size) {
         haul.skip(path, full.reason);
@@ -47,7 +57,7 @@ export async function saveHaul(haul: Haul, space: Workspace, commands: Commands,
         haul.skip(path, kind);
       } else {
         console.error("Ek alınamadı", error);
-        haul.skip(path, "broken");
+        haul.skip(path, "broken", "file");
       }
       failed.add(id);
     }
@@ -80,7 +90,10 @@ export async function saveHaul(haul: Haul, space: Workspace, commands: Commands,
   }
   bringProgress(space, Object.fromEntries(Object.entries(haul.study).map(([page, progress]) => [made.get(page)!, progress])));
   if (haul.daily && space.setting(DAILY_PARENT) === undefined) space.putSetting(DAILY_PARENT, made.get(haul.daily)!);
-  return { roots, undo, pages: haul.pages.length, files: ids.size, notes: haul.notes.length, skipped: haul.skipped };
+  // Uygulama hemen kapatılırsa yarısı kalmasın: "geldi" demeden önce yazılır.
+  const saved = await space.saver.flush();
+  const written = haul.pages.filter(({ id }) => !haul.frames.has(id)).length;
+  return { roots, undo, written, saved, traits: haul.traits, noReminders: haul.noReminders, uncounted: haul.uncounted, pages: haul.pages.length, files: ids.size, notes: haul.notes.length, skipped: haul.skipped };
 }
 
 const dayOf = (props: Json): Json | undefined => (typeof props === "object" && props !== null && !Array.isArray(props) ? props.day : undefined);

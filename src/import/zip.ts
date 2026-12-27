@@ -41,11 +41,33 @@ export class Budget {
 const LARGEST = 256 * 1024 * 1024;
 const MOST_ENTRIES = 50_000;
 const END = 0x06054b50;
+const WIDE_PLACE = 0x07064b50;
+const WIDE_END = 0x06064b50;
+const FULL16 = 0xffff;
+const FULL32 = 0xffffffff;
 const ENTRY = 0x02014b50;
 const UTF8 = 1 << 11;
 const LOCKED = 1;
 
 const view = async (file: Blob, from: number, to: number) => new DataView(await file.slice(Math.max(0, from), to).arrayBuffer());
+
+const big = (from: DataView, at: number) => Number(from.getBigUint64(at, true));
+/** Bear, küçük dosyada bile boyları asıl yerine değil, girdinin ek bölümüne 64 bit yazar. Yalnız asıl yeri dolu işaretli olanlar, sırayla oradadır. */
+function wideSizes(list: DataView, from: number, to: number, sizes: [open: number, packed: number, local: number]): [open: number, packed: number, local: number] {
+  if (!sizes.includes(FULL32)) return sizes;
+  for (let at = from; at + 4 <= to; at += 4 + list.getUint16(at + 2, true)) {
+    if (list.getUint16(at, true) !== 1) continue;
+    const end = Math.min(to, at + 4 + list.getUint16(at + 2, true));
+    let next = at + 4;
+    return sizes.map((size) => {
+      if (size !== FULL32) return size;
+      if (next + 8 > end) throw new BadZip();
+      next += 8;
+      return big(list, next - 8);
+    }) as [number, number, number];
+  }
+  return sizes;
+}
 
 /** Zip'in içindekileri listeler. Parçalar ancak istenince açılır; büyük dosya belleğe bütünüyle alınmaz. */
 export async function readZip(file: Blob, budget = new Budget()): Promise<Source[]> {
@@ -54,23 +76,30 @@ export async function readZip(file: Blob, budget = new Budget()): Promise<Source
   let end = tail.byteLength - 22;
   while (end >= 0 && tail.getUint32(end, true) !== END) end--;
   if (end < 0) throw new BadZip();
-  const count = tail.getUint16(end + 10, true);
-  const size = tail.getUint32(end + 12, true);
-  const start = tail.getUint32(end + 16, true);
-  // 4 GB'tan büyük zip'lerin ayrı bir düzeni var; okunmaz.
-  if (start === 0xffffffff || count === 0xffff || count > MOST_ENTRIES || start + size > file.size) throw new BadZip();
+  let count = tail.getUint16(end + 10, true);
+  let size = tail.getUint32(end + 12, true);
+  let start = tail.getUint32(end + 16, true);
+  // Bu sayılara sığmayan zip'in gerçek sayıları, yerini önündeki işaretin gösterdiği ayrı bir kayıttadır.
+  if ((count === FULL16 || size === FULL32 || start === FULL32) && end >= 20 && tail.getUint32(end - 20, true) === WIDE_PLACE) {
+    const at = big(tail, end - 12);
+    const wide = await view(file, at, at + 56);
+    if (wide.byteLength < 56 || wide.getUint32(0, true) !== WIDE_END) throw new BadZip();
+    [count, size, start] = [big(wide, 32), big(wide, 40), big(wide, 48)];
+  }
+  if (count > MOST_ENTRIES || start + size > file.size) throw new BadZip();
   const list = await view(file, start, start + size);
   const found: Source[] = [];
   for (let at = 0, i = 0; i < count; i++) {
     if (at + 46 > list.byteLength || list.getUint32(at, true) !== ENTRY) throw new BadZip();
     const flags = list.getUint16(at + 8, true);
     const method = list.getUint16(at + 10, true);
-    const packed = list.getUint32(at + 20, true);
-    const open = list.getUint32(at + 24, true);
     const nameSize = list.getUint16(at + 28, true);
-    const local = list.getUint32(at + 42, true);
+    const extra = at + 46 + nameSize;
+    const next = extra + list.getUint16(at + 30, true) + list.getUint16(at + 32, true);
+    if (next > list.byteLength) throw new BadZip();
+    const [open, packed, local] = wideSizes(list, extra, extra + list.getUint16(at + 30, true), [list.getUint32(at + 24, true), list.getUint32(at + 20, true), list.getUint32(at + 42, true)]);
     const name = new Uint8Array(list.buffer, at + 46, nameSize);
-    at += 46 + nameSize + list.getUint16(at + 30, true) + list.getUint16(at + 32, true);
+    at = next;
     const path = readName(name, !!(flags & UTF8));
     if (path.endsWith("/")) continue;
     found.push({ path, size: open, budget, read: () => unpack(file, { local, packed, open, method, locked: !!(flags & LOCKED) }) });
