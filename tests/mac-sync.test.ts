@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { isDeepStrictEqual } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { erase, put, type Setup, setup, type State, write } from "./mac-sync";
 
 /* `npm run test:sync` ile çalışır: Rust örneğinin derlenmiş olması gerekir. */
@@ -8,6 +8,7 @@ const ready = process.env.MINDFERN_SYNC !== undefined;
 
 let all: Setup | undefined;
 afterEach(async () => {
+  vi.useRealTimers();
   await all?.close();
   all = undefined;
 });
@@ -548,13 +549,14 @@ describe.skipIf(!ready)("Mac ve web", () => {
     expect((await web.history("a")).flatMap(({ words }) => words)).toContain("asıl");
   });
 
-  it("büyük defter parçalara bölünür, yarıda ölse de kaldığı yerden sürer", { timeout: 120_000 }, async () => {
+  // Ayrı çalışan sunucunun saati ileri alınamaz.
+  it.skipIf(process.env.MINDFERN_SERVER)("büyük defter parçalara bölünür, yarıda ölse de kaldığı yerden sürer", { timeout: 120_000 }, async () => {
     all = await setup("bir", "iki");
     const [one, two] = [all.macs[0]!, all.macs[1]!];
     const { web, road, program } = all;
     const space = newSpace();
     const small = Array.from({ length: 2400 }, (_, i) => [put(`k${i}`, { title: `K${i}`, ...(i && { parent: `k${Math.floor((i - 1) / 8)}` }) }), write(`k${i}`, [`yazı ${i}`], i ? [`k${i - 1}`] : [])]).flat();
-    const big = Array.from({ length: 9 }, (_, i) => [put(`b${i}`, { title: `B${i}` }), write(`b${i}`, ["ş".repeat(600_000 * (1 + (i % 3)))])]).flat();
+    const big = Array.from({ length: 9 }, (_, i) => [put(`b${i}`, { title: `B${i}` }), write(`b${i}`, ["ş".repeat(350_000 * (1 + (i % 3)))])]).flat();
     await one.apply(...small, ...big);
     await one.bind(space);
     let sent = 0;
@@ -564,6 +566,9 @@ describe.skipIf(!ready)("Mac ve web", () => {
     await one.open();
     await two.open();
     expect((await one.pass()).end).toBe("failed:offline");
+    // Bu kadar sayfa bir günlük yazma hakkına sığmaz: sunucu bekletir, ertesi gün kaldığı yerden biter.
+    expect((await one.sync()).end).toBe("failed:busy");
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 24 * 60 * 60 * 1000 });
     expect((await one.sync()).end).toBe("done");
     const parcels = road.bodies.filter(({ work }) => work === "apply");
     expect(parcels.length).toBeGreaterThan(6);

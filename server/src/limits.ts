@@ -86,7 +86,7 @@ const none = (): Counts => ({ rows: 0, reads: 0, asks: 0 });
 export class Meter {
   constructor(
     private readonly sql: Sql,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = () => Date.now(),
   ) {}
 
   private read(): Used {

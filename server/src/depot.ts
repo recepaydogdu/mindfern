@@ -17,7 +17,7 @@ export const TOTAL_LIMIT = 8 * 1024 * MB;
 export class Ledger {
   constructor(
     private readonly sql: Sql,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = () => Date.now(),
   ) {
     sql.run(
       `CREATE TABLE IF NOT EXISTS files (owner TEXT NOT NULL, space TEXT NOT NULL, id TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (owner, space, id)) WITHOUT ROWID;
