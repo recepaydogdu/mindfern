@@ -29,3 +29,11 @@ LangString webview2InstallSuccess ${LANG_TURKISH} "WebView2 başarıyla yüklend
 LangString deleteAppData ${LANG_TURKISH} "Notlarımı ve ayarlarımı da kalıcı olarak sil (geri alınamaz)"
 ; Şablonda yok; kurulum.nsh kullanır.
 LangString notSaved ${LANG_TURKISH} "Mindfern son yazdıklarını henüz kaydedemedi, bu yüzden kapatılmadı. Mindfern penceresine bak, sonra yeniden dene."
+; NSIS'in kendi Türkçesindeki yazım yanlışları; sonradan gelen söz öncekinin yerine geçer.
+LangString MUI_TEXT_WELCOME_INFO_TEXT ${LANG_TURKISH} "Bu sihirbaz size $(^NameDA) kurulumu boyunca rehberlik edecektir.$\r$\n$\r$\nKurulumu başlatmadan önce çalışan diğer programları kapatmanızı öneririz. Böylece bilgisayarınızı yeniden başlatmadan bazı sistem dosyaları sorunsuz kurulabilir.$\r$\n$\r$\n$_CLICK"
+LangString MUI_TEXT_DIRECTORY_SUBTITLE ${LANG_TURKISH} "$(^NameDA) programını kurmak istediğiniz dizini seçiniz."
+LangString MUI_TEXT_FINISH_INFO_TITLE ${LANG_TURKISH} "$(^NameDA) kurulum sihirbazı tamamlanıyor"
+LangString MUI_TEXT_FINISH_INFO_TEXT ${LANG_TURKISH} "$(^NameDA) bilgisayarınıza yüklendi.$\r$\n$\r$\nLütfen 'Bitir'e basarak kurulumu sonlandırın."
+LangString MUI_TEXT_FINISH_INFO_REBOOT ${LANG_TURKISH} "$(^NameDA) kurulumunun tamamlanması için bilgisayarınızı yeniden başlatmanız gerekiyor. Bilgisayarınızı yeniden başlatmak istiyor musunuz?"
+LangString MUI_UNTEXT_UNINSTALLING_SUBTITLE ${LANG_TURKISH} "Lütfen $(^NameDA) programı sisteminizden kaldırılırken bekleyiniz."
+LangString MUI_UNTEXT_FINISH_TITLE ${LANG_TURKISH} "Kaldırma İşlemi Tamamlandı"

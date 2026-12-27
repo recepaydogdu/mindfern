@@ -28,12 +28,62 @@
   ${Loop}
 !macroend
 
+; Programın dosyasını kullanan var mı? $0 = 0: yok, 234: var. Oturum açık kalır ($4), işi biten kapatır.
+!macro MindfernUsers
+  StrCpy $0 0
+  !insertmacro RestartManager_StartSession $4
+  ${If} $4 != ""
+    !insertmacro RestartManager_RegisterFile $4 "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${If} $0 = 0
+      System::Call 'RSTRTMGR::RmGetList(p r4, *i .r1, *i 0 .r2, p 0, *i .r3) i .r0'
+    ${Else}
+      StrCpy $0 0
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Mindfern kaydettirilir, kapatılır ve dosyasının boşa çıkması beklenir. Tauri'nin kendi adımı dosyayı kullanan
+; herkesi kapatmaya çalışır, biri kapanmazsa kurulumu bırakır. ARM işlemcili Windows'ta programı çeviren sistem
+; hizmeti (XtaCache) de dosyayı tutar ve o adım hep hata verir (351); oysa Mindfern kapanınca hizmet dosyayı
+; kendiliğinden bırakır. Buradan sonra o adım kimseyi bulmaz; bulursa eskisi gibi kendisi sorar.
+!macro MindfernClosed
+  !insertmacro MindfernUsers
+  ${If} $0 = 234
+    ${IfNot} ${Silent}
+    ${AndIf} $PassiveMode <> 1
+      nsis_tauri_utils::StrReplace "$(appRunningOkKill)" "{{product_name}}" "${PRODUCTNAME}"
+      Pop $5
+      ${If} ${Cmd} `MessageBox MB_OKCANCEL "$5" IDCANCEL`
+        !insertmacro RestartManager_EndSession $4
+        nsis_tauri_utils::StrReplace "$(appRunning)" "{{product_name}}" "${PRODUCTNAME}"
+        Pop $5
+        Abort "$5"
+      ${EndIf}
+    ${EndIf}
+    ; Pencere sorusu beklerken de yazılabilir; o yüzden kayıt Tamam'dan sonra sorulur.
+    !insertmacro MindfernSaved
+    ; Sonuca bakılmaz: önemli olan dosyanın boşa çıkmasıdır.
+    System::Call 'RSTRTMGR::RmShutdown(p r4, i ${RmForceShutdown}, p 0) i .r0'
+    !insertmacro RestartManager_EndSession $4
+    ${For} $6 1 20
+      !insertmacro MindfernUsers
+      !insertmacro RestartManager_EndSession $4
+      ${If} $0 <> 234
+        ${ExitFor}
+      ${EndIf}
+      Sleep 500
+    ${Next}
+  ${Else}
+    !insertmacro RestartManager_EndSession $4
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
-  !insertmacro MindfernSaved
+  !insertmacro MindfernClosed
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
-  !insertmacro MindfernSaved
+  !insertmacro MindfernClosed
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
