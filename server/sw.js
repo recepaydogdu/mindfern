@@ -6,6 +6,8 @@
  * - `/assets/*`: adında özeti vardır, içeriği değişmez; önce saklanan.
  * - `/api/*` ve `/auth/*`: hiç dokunulmaz. Notlar burada saklanmaz (`src/store/copy.ts`).
  *
+ * Vakti gelen hatırlatmayı da bu gösterir (`server/src/push.ts` gönderir); basınca ilgili sayfa açılır.
+ *
  * Kapatmak için: `MINDFERN_SW=off npm run web:build` ile derlenip yüklenir; `sw-off.js` her cihazda kendini kaldırır.
  */
 const FILES = [/* dosyalar */];
@@ -94,4 +96,35 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || origin !== self.location.origin || /^\/(api|auth)\//.test(pathname)) return;
   if (request.mode === "navigate") event.respondWith(openPage(event));
   else if (pathname.startsWith("/assets/")) event.respondWith(openFile(event));
+});
+
+// ——— Bildirimler ———
+
+self.addEventListener("push", (event) => {
+  let said = {};
+  try {
+    said = event.data.json();
+  } catch {
+    // Okunamayan ileti de gösterilir: tarayıcı, gelen her ileti için bir bildirim bekler.
+  }
+  const { title = "Mindfern", body = "", tag, space, page } = said;
+  // Aynı etiketli bildirim öncekinin yerine geçer; aynı hatırlatma iki kez görünmez.
+  event.waitUntil(self.registration.showNotification(title, { body, tag, icon: "/simge-192.png", badge: "/simge-192.png", data: { space, page } }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const { space, page } = event.notification.data ?? {};
+  const known = /^[a-z0-9-]{1,40}$/.test(space ?? "");
+  const place = known ? `/a/${space}${/^[\w-]{1,200}$/.test(page ?? "") ? `/s/${page}` : ""}` : "/";
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const best = open.find(({ focused }) => focused) ?? open.find(({ visibilityState }) => visibilityState === "visible") ?? open[0];
+      if (!best) return self.clients.openWindow(place);
+      // Açık sekme yeniden yüklenmez: yazılmakta olan bir şey olabilir.
+      if (known) best.postMessage({ open: { space, page: page ?? "" } });
+      await best.focus().catch(() => {});
+    })(),
+  );
 });

@@ -5,9 +5,13 @@ import { answerOf, sqlOf } from "./durable";
 import { keyOf } from "./files";
 import type { Env } from "./index";
 import { chance, type Counts, LIMITS, Meter, MOST_SPACES, nextDay, type Room, type Stop } from "./limits";
+import { deviceOf, encode64, keysOf, send, topicOf } from "./push";
+import { Pushes } from "./pushes";
+import { type Due, isZone } from "./remind";
 import { ClosedSessions, type Session, Sessions } from "./sessions";
 import { Spaces } from "./spaces";
-import { type Sql, StoreError } from "./sql";
+import { invalid, type Sql, StoreError } from "./sql";
+import { wordsIn } from "./words";
 
 /** Silme yarıda kaldıysa bu kadar sonra yeniden denenir. */
 const AGAIN = 10 * 60 * 1000;
@@ -37,6 +41,7 @@ export class Account {
   private readonly apps: Apps;
   private readonly closed: ClosedSessions;
   private readonly meter: Meter;
+  private readonly pushes: Pushes;
   private readonly sql: Sql;
   private readonly count = { read: 0, written: 0 };
   private told = { read: 0, written: 0 };
@@ -55,6 +60,7 @@ export class Account {
     this.closed = new ClosedSessions(sqlOf(state, this.count));
     this.sql = sqlOf(state, this.count);
     this.meter = new Meter(this.sql);
+    this.pushes = new Pushes(this.sql);
   }
 
   fetch(request: Request): Promise<Response> {
@@ -67,7 +73,7 @@ export class Account {
         // Silinirken yolda olan istek yeni bir şey kurmasın.
         if (this.leaving()) throw new StoreError("missing", "hesap silindi");
         this.spaces ??= new Spaces(sqlOf(this.state, this.count));
-        return await this.answer(work ?? side!, body, owner);
+        return await this.answer(work ?? side!, body, owner, request.headers.get("x-session") ?? "");
       } finally {
         await this.spendOwn(owner);
       }
@@ -157,7 +163,7 @@ export class Account {
       await this.state.storage.setAlarm(Date.now() + AGAIN);
       this.sql.whole(() => {
         this.keepLeaving({ owner, all, left: all, swept: false });
-        for (const table of ["sessions", "apps", "grants", "closed", "names", "kept", "used"]) this.sql.run(`DROP TABLE IF EXISTS ${table}`);
+        for (const table of ["sessions", "apps", "grants", "closed", "names", "kept", "used", "push"]) this.sql.run(`DROP TABLE IF EXISTS ${table}`);
       });
       this.spaces = undefined;
       // Açık sekmeler hesabın silindiğini duyar ve gönderemediklerini bırakır.
@@ -221,6 +227,7 @@ export class Account {
     // Depo bunu, süren silmenin ona sorduğu bir işin içinden de çağırabilir; o silmeyi beklese ikisi de hiç bitmezdi.
     if (work === "resume") return this.finishing ? undefined : this.finish();
     if (work === "deleteAccount") return this.remove(owner);
+    if (work === "pushSend") return this.leaving() || !this.sessions.ready ? { again: [] } : this.pushSend(owner, space!, body.notices as Due[], body.only as string[] | undefined);
     // Kapı, eski hesabı olan kişiyi bununla tanır; silinmekte olan artık onun değildir.
     if (work === "lives") return !this.leaving() && this.sessions.ready;
     if (this.leaving()) return null;
@@ -280,6 +287,7 @@ export class Account {
     if (!this.sessions.ready) return null;
     const which = body.hash as string | null;
     this.sessions.leave(which);
+    await this.pushOff(owner, which);
     // "Bütün cihazlar" bağlı uygulamaları ve bekleyen kodları da kapsar.
     if (which === null) this.apps.leave(null);
     await this.hangUp(owner, which);
@@ -301,7 +309,86 @@ export class Account {
     await Promise.allSettled([...list, ...deleted].map(({ id }) => this.tell(owner, id, "signOut", { session: hash })));
   }
 
-  private async answer(work: string, body: Record<string, unknown>, owner: string): Promise<unknown> {
+  // ——— Bildirimler ———
+
+  /** Alanın defterine bildirimlerin açık olup olmadığını, dili ve saat dilimini söyler. Defter aynısını zaten biliyorsa bir şey yazmaz. */
+  private async tellPlace(owner: string, ...spaces: string[]) {
+    const place = this.pushes.place();
+    const clock = this.spaces!.shared()?.clock ?? null;
+    await Promise.allSettled(spaces.map((id) => this.tell(owner, id, "push", { place: place ? { ...place, clock } : null })));
+  }
+  private allSpaces = () => this.spaces!.list().list.map(({ id }) => id);
+  private async pushOff(owner: string, session: string | null) {
+    if (!this.pushes.off(session)) return;
+    this.spaces ??= new Spaces(sqlOf(this.state, this.count));
+    // Kalan cihaz varsa hatırlatmalar sürer.
+    if (!this.pushes.place()) await this.tellPlace(owner, ...this.allSpaces());
+  }
+  private pushState(session: string) {
+    const keys = keysOf(this.env.PUSH_PRIVATE_KEY);
+    const mine = keys && this.pushes.list().find((each) => each.session === session);
+    return { key: keys ? encode64(keys.open) : null, on: !!mine, names: mine?.names ?? true };
+  }
+  /**
+   * Defterin vakti gelmiş saydığı hatırlatmaları cihazlara gönderir. Hizmeti o an alamayan cihazları döner; defter yalnız
+   * onları yeniden dener. İşin adını kapatan cihaza ad hiç gönderilmez.
+   */
+  private async pushSend(owner: string, space: string, notices: Due[], only?: string[]): Promise<{ again: string[] }> {
+    const keys = keysOf(this.env.PUSH_PRIVATE_KEY);
+    this.spaces ??= new Spaces(sqlOf(this.state, this.count));
+    const { list } = this.spaces.list();
+    const here = list.find(({ id }) => id === space);
+    const place = this.pushes.place();
+    if (!keys || !here || !place || this.isBlocked() || (this.spaces.shared()?.notices as { off?: unknown } | null | undefined)?.off === true) return { again: [] };
+    const devices = this.pushes.list().filter(({ session }) => !only || only.includes(session));
+    if (!devices.length || !this.pushes.count(devices.length * notices.length)) return { again: [] };
+    const t = wordsIn(place.lang);
+    const name = list.length > 1 ? here.name : "";
+    const again = new Set<string>();
+    await Promise.all(
+      devices.map(async (device) => {
+        for (const { id, page, title, body } of notices) {
+          const tag = `${space}/${id}`;
+          const said = device.names ? { title: title.slice(0, 200), body: [name, body].filter(Boolean).join(" · ").slice(0, 300) } : { title: t("push.hidden"), body: t("push.hiddenBody") };
+          const sent = await send(device, JSON.stringify({ tag, space, page, ...said }), await topicOf(tag), keys);
+          if (sent === "later") again.add(device.session);
+          if (sent !== "gone") continue;
+          // Bu sırada yeniden kaydolduysa yenisi kalır.
+          if (this.pushes.list().some(({ session, endpoint }) => session === device.session && endpoint === device.endpoint)) this.pushes.off(device.session);
+          return;
+        }
+      }),
+    );
+    if (!this.pushes.place()) await this.tellPlace(owner, ...this.allSpaces());
+    return { again: [...again] };
+  }
+  private async pushWork(work: string, body: Record<string, unknown>, owner: string, session: string): Promise<unknown> {
+    if (work === "pushState") return this.pushState(session);
+    if (work === "pushOff") {
+      await this.pushOff(owner, session);
+      return this.pushState(session);
+    }
+    const keys = keysOf(this.env.PUSH_PRIVATE_KEY);
+    if (!keys) throw new StoreError("missing", "bildirimler bu sunucuda kapalı");
+    if (work === "pushOn") {
+      const { names, lang, zone } = body;
+      const device = await deviceOf(body);
+      if (!device || typeof names !== "boolean" || (lang !== "tr" && lang !== "en") || !isZone(zone)) throw invalid("abonelik okunamadı");
+      // Beklerken oturum kapanmış ya da hesap silinmiş olabilir.
+      if (this.leaving() || !this.sessions.check(session)) throw new StoreError("missing", "oturum kapandı");
+      this.pushes.on(session, device, names, lang, zone);
+      await this.tellPlace(owner, ...this.allSpaces());
+      return this.pushState(session);
+    }
+    const device = this.pushes.list().find((each) => each.session === session);
+    if (!device || !this.pushes.count(1)) return { sent: false };
+    const t = wordsIn(this.pushes.place()!.lang);
+    const sent = await send(device, JSON.stringify({ tag: "deneme", title: t("notice.test"), body: t("notice.testBody") }), await topicOf("deneme"), keys);
+    if (sent === "gone") await this.pushOff(owner, session);
+    return { sent: sent === "sent" };
+  }
+
+  private async answer(work: string, body: Record<string, unknown>, owner: string, session: string): Promise<unknown> {
     const spaces = this.spaces!;
     const { id } = body;
     if (work === "list") return spaces.list();
@@ -315,6 +402,7 @@ export class Account {
       if (now.list.length + now.deleted.length >= MOST_SPACES) throw new StoreError("full", "en çok 20 alan olabilir");
       const list = spaces.add(id, body.name, body.icon);
       await this.tell(owner, id as string, "create");
+      if (this.pushes.place()) await this.tellPlace(owner, id as string);
       return list;
     }
     if (work === "change") return spaces.change(id, body);
@@ -326,7 +414,12 @@ export class Account {
       await this.tell(owner, id as string, "leave");
       return list;
     }
-    if (work === "restoreSpace") return spaces.restore(id);
+    if (work === "restoreSpace") {
+      const list = spaces.restore(id);
+      if (this.pushes.place()) await this.tellPlace(owner, id as string);
+      return list;
+    }
+    if (work.startsWith("push")) return this.pushWork(work, body, owner, session);
     if (work === "erase") {
       for (const each of id == null ? spaces.expired() : [id as string]) {
         // Önce listeye bakılır: yalnız silinmişlerin arasındaki alanın notları silinir.

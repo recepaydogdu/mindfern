@@ -1,4 +1,4 @@
-import { fold } from "./Menu";
+import { fold } from "./fold";
 
 export type Match = { from: number; to: number };
 

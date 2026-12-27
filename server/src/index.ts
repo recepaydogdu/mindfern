@@ -32,6 +32,11 @@ export interface Env {
    * Kişisel olduğundan `wrangler secret put` ile girilir.
    */
   BLOCKED_EMAILS?: string;
+  /**
+   * Bildirimlerin imza anahtarı (`scripts/push-key.mjs` üretir, `wrangler secret put` ile girilir). Yoksa bildirim
+   * özelliği hiç görünmez. Değişirse her cihaz uygulamayı bir sonraki açışında kendiliğinden yeniden kaydolur.
+   */
+  PUSH_PRIVATE_KEY?: string;
   /** Herkese açma anahtarı: `acik`, `mevcut` ya da `kapali` (`door.ts`, `wrangler.jsonc`). */
   OPEN_TO_ALL?: string;
 }
@@ -41,7 +46,7 @@ const MAX_BODY = 16_000_000;
 /** Açık sekmenin haber bağlantısı bundan uzun sürmez; yeniden bağlanırken oturuma yine bakılır. */
 const LONGEST_LIVE = 24 * 60 * 60 * 1000;
 /** Yazma hakkı bitince duran işler. Okumak, silmek ve alan değiştirmek sürer. */
-const STOPPABLE = new Set<string>(["apply", "restore", "add", "change", "addFile"] satisfies Work[]);
+const STOPPABLE = new Set<string>(["apply", "restore", "add", "change", "addFile", "pushOn", "pushTest"] satisfies Work[]);
 /** Hakkı biten de çıkabilir ve hesabını silebilir. */
 const ALWAYS = new Set<string>(["signOut", "deleteAccount"] satisfies Work[]);
 const isStopped = ({ what }: Stop, work: string) => !ALWAYS.has(work) && (what === "write" ? STOPPABLE.has(work) || work === "clean" : what === "all" || work === "outside");

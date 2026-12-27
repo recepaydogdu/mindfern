@@ -4,6 +4,7 @@ import { printInFrame } from "./paper";
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type CloudNews, CloudSync, type Fresh, type Links, type LinkStatus } from "./cloud";
+import type { Push } from "../reminders/push";
 import type { Sync } from "./sync";
 import type { ChatRecord, FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, Space, SpaceList, Version } from "./types";
 
@@ -130,6 +131,9 @@ export const cloud: Cloud | undefined = {
   leave: () => invoke("cloud_leave"),
   check: () => invoke("cloud_check"),
 } as Cloud | undefined;
+
+/** Uygulama kapalıyken gelen hatırlatmalar; Mac ve Windows uygulamasında bunları sistem kurar. */
+export const push: Push | undefined = undefined as Push | undefined;
 
 /** Çalışma alanlarını web'e bağlama. Web sürümünde yoktur. */
 export const links: Links | undefined = {

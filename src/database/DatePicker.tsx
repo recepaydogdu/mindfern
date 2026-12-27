@@ -2,6 +2,7 @@ import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 import { addDays, dayDate, dayId, dayLabel } from "../editor/dates";
 import { type Translate, useTranslate } from "../i18n";
+import { PushOffer } from "../reminders/PushOffer";
 import { Switch } from "../ui/Controls";
 import { type DateValue, REMINDERS, type Repeat, REPEAT_UNITS } from "./model";
 import { monthName, moveMonth } from "./month";
@@ -201,6 +202,7 @@ export function DatePicker({ value, language, onChange: save, repeats }: Props) 
               </select>
             </li>
           )}
+          {repeats && remind !== undefined && <PushOffer />}
           {repeats && (
             <li>
               <span id={`${ids}-repeat`}>{t("date.repeat")}</span>

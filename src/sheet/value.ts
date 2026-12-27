@@ -1,6 +1,6 @@
 import { parseNumber } from "../database/values";
 import { dayLabelShort } from "./dateText";
-import { fold } from "../ui/Menu";
+import { fold } from "../ui/fold";
 
 export const ERRORS = ["#ERROR!", "#CIRC!", "#N/A", "#NAME?", "#VALUE!", "#DIV/0!", "#REF!", "#NUM!"] as const;
 export type ErrorCode = (typeof ERRORS)[number];

@@ -127,3 +127,38 @@ describe("uygulamanın internetsiz açılması", () => {
     expect(browser.stored.size).toBe(0);
   });
 });
+
+describe("bildirimler", () => {
+  const start = () => {
+    const worker = browser.worker(sourceOf([], "1"));
+    const showNotification = vi.fn(async (_title: string, _options: { data: object; tag?: string }) => {});
+    Object.assign(worker.self.registration, { showNotification });
+    const windows: { focused: boolean; visibilityState: string; focus: () => Promise<void>; postMessage: (said: object) => void }[] = [];
+    const openWindow = vi.fn(async () => {});
+    Object.assign(worker.self.clients, { matchAll: async () => windows, openWindow });
+    const click = (data: object) => worker.run("notificationclick", { notification: { close: vi.fn(), data } });
+    return { ...worker, showNotification, openWindow, windows, click };
+  };
+  it("geleni gösterir; okunamayan ileti de sessizce geçilmez", async () => {
+    const { run, showNotification } = start();
+    await run("push", { data: { json: () => ({ title: "Berber", body: "Bugün 14:00", tag: "ilk/x", space: "ilk", page: "x" }) } });
+    expect(showNotification).toHaveBeenLastCalledWith("Berber", expect.objectContaining({ body: "Bugün 14:00", tag: "ilk/x", data: { space: "ilk", page: "x" } }));
+    await run("push", { data: null });
+    expect(showNotification).toHaveBeenLastCalledWith("Mindfern", expect.anything());
+  });
+  it("basınca açık sekmeye söyler, yoksa sayfanın adresini açar", async () => {
+    const { click, windows, openWindow } = start();
+    await click({ space: "ilk", page: "sayfa-1" });
+    await click({ space: "is", page: "" });
+    await click({ space: "//ornek.test", page: "x" });
+    await click({ space: "ilk", page: "../../auth/google" });
+    expect(openWindow.mock.calls.flat()).toEqual(["/a/ilk/s/sayfa-1", "/a/is", "/", "/a/ilk"]);
+    const far = { focused: false, visibilityState: "hidden", focus: vi.fn(async () => {}), postMessage: vi.fn() };
+    const near = { ...far, visibilityState: "visible", focus: vi.fn(async () => {}), postMessage: vi.fn() };
+    windows.push(far, near);
+    openWindow.mockClear();
+    await click({ space: "ilk", page: "sayfa-1" });
+    expect(near.postMessage).toHaveBeenCalledWith({ open: { space: "ilk", page: "sayfa-1" } });
+    expect([near.focus.mock.calls.length, far.focus.mock.calls.length, openWindow.mock.calls.length]).toEqual([1, 0, 0]);
+  });
+});

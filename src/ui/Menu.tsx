@@ -5,6 +5,9 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useLayoutEffect, us
 import { useTranslate } from "../i18n";
 import { Layer } from "./Layer";
 import { commandKey } from "../actions/modifier";
+import { fold } from "./fold";
+
+export { fold };
 
 export type MenuItem =
   | {
@@ -67,10 +70,6 @@ export function usePlace(box: RefObject<HTMLElement | null>, { x, y }: Anchor): 
   }, [box, x, y]);
   return place;
 }
-
-/** Aramada İ, I, ı ve i ile ş ve s gibi harfler aynı sayılır; çekirdekteki kuralla birdir. */
-export const fold = (text: string) =>
-  text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ı/g, "i").replace(/\p{M}/gu, "");
 
 export function Menu({ label, items, anchor, footer, searchable = false, wide = false, onClose }: Props) {
   const t = useTranslate();

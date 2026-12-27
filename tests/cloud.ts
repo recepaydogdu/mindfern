@@ -117,6 +117,7 @@ export function cloud() {
               found!.alarm = undefined;
             },
             setAlarm: async (time: number) => void (found!.alarm = time),
+            getAlarm: async () => found!.alarm ?? null,
             deleteAlarm: async () => void (found!.alarm = undefined),
           },
           setWebSocketAutoResponse() {},
@@ -124,7 +125,11 @@ export function cloud() {
           getWebSockets: () => sockets.flatMap(([socket]) => (socket.closed ? [] : [socket])),
           getTags: (socket: FakeSocket) => sockets.find(([each]) => each === socket)![1],
         } as unknown as DurableObjectState;
-        objects.set(key, (found = { db, fetch: (request) => made.fetch(request), ring: async () => void (await (made as Account).alarm()) }));
+        objects.set(key, (found = { db, fetch: (request) => made.fetch(request), ring: async () => {
+          // Çalarken saat artık kurulu değildir.
+          found!.alarm = undefined;
+          await (made as Account | Notebook).alarm();
+        } }));
         const made = kind === "Notebook" ? new Notebook(state, env) : kind === "Depot" ? new Depot(state, env) : new Account(state, env);
       }
       return found;

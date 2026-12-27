@@ -11,6 +11,8 @@ interface DurableObjectState {
     deleteAll(): Promise<void>;
     /** Nesneyi o anda `alarm()` ile uyandırır; yenisi eskisinin yerine geçer. */
     setAlarm(time: number): Promise<void>;
+    /** Kurulu saat; `alarm()` çalışırken boştur. */
+    getAlarm(): Promise<number | null>;
     deleteAlarm(): Promise<void>;
   };
   /** Uyuyabilen bağlantı: haber beklerken nesne bellekte durmaz. */

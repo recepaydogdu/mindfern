@@ -1,6 +1,6 @@
 import { type DateValue, DATABASE, type Field, isDone, readFields, type Value, valueOf } from "../database/model";
 import { nextDate } from "../database/repeat";
-import { addDays, dayDate, dayId } from "../editor/dates";
+import { addDays, dayDate, dayId, minuteId } from "../editor/dates";
 import { isSample } from "../samples/mark";
 import type { OpenTask, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
@@ -16,9 +16,7 @@ export interface Item {
   done?: boolean;
 }
 
-/** `2026-12-25T14:20`; tarih değerleriyle doğrudan karşılaştırılır. */
-export const minuteId = (now: Date) =>
-  `${dayId(now)}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+export { minuteId };
 
 const hasTime = (value: DateValue) => value.start.length > 10;
 

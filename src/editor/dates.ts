@@ -6,6 +6,10 @@ export function dayId(date: Date): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
+/** `2026-12-25T14:20`; tarih değerleriyle doğrudan karşılaştırılır. */
+export const minuteId = (now: Date) =>
+  `${dayId(now)}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
 /** Yaz saati geçişinde de aynı günde kalması için öğle vakti alınır. */
 export const dayDate = (id: string) => new Date(`${id}T12:00:00`);
 

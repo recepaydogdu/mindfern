@@ -189,7 +189,7 @@ describe("ana ekrana ekleme", () => {
     expect(readFileSync("index.html", "utf8")).not.toMatch(/manifest|viewport-fit/);
     const { globSync } = await import("node:fs");
     // Çalışan, eski sürümü ve notları önbellekte tutabilir; neye dokunduğu `service-worker.test.ts`te sınanır.
-    const using = globSync("src/**/*.{ts,tsx}").filter((file) => /serviceWorker/.test(readFileSync(file, "utf8")));
+    const using = globSync("src/**/*.{ts,tsx}").filter((file) => /serviceWorker\s*\.register\(/.test(readFileSync(file, "utf8")));
     expect(using).toEqual(["src/store/backend.web.ts"]);
   });
 });

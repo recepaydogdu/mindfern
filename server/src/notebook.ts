@@ -1,16 +1,21 @@
 import type { ErrorKind, Json } from "../../src/store/types";
+import { same } from "../../src/store/merge";
 import { type Changes, type Received, type Sent, stepsOf } from "../../src/store/sync";
+import { SNOOZED } from "../../src/reminders/turns";
+import type { Translate } from "../../src/i18n";
 import { accountOf } from "./account";
 import { collectPart, collectWhole, recordsOf, restore, ROWS_PER_RECORD } from "./backup";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
 import { Files } from "./files";
 import { BURST, chance, type Counts, GROWTH, LEASE, LIMITS, ROWS_PER_STEP, SLACK } from "./limits";
+import { type Due, dueNow, indexReminders, type Place } from "./remind";
 import * as find from "./search";
 import { FIRST, gone, sharedOf, withShared } from "./spaces";
 import { type Sql, StoreError } from "./sql";
 import { forApp, named, Store } from "./store";
 import type { NotebookWork } from "./works";
+import { wordsIn } from "./words";
 
 /** Bundan büyük haber gönderilmez; sekme değişiklikleri kendisi ister. */
 const LONGEST_NEWS = 500_000;
@@ -23,6 +28,42 @@ interface Seen {
   app?: boolean;
 }
 const seenBy = (socket: WebSocket) => socket.deserializeAttachment() as Seen;
+
+/** Bildirim hizmeti alamadıysa yeniden denenene kadar geçen süreler. */
+const AGAIN = [1, 5, 15].map((minutes) => minutes * 60_000);
+/** Aynı anda vakti gelen işlerin en çok bu kadarı ayrı ayrı söylenir; kalanı tek bildirimde sayılır. */
+const MOST_AT_ONCE = 4;
+
+/** Bildirimleri açık alanın hatırlatma planı; `meta`da durur. */
+interface Reminding extends Place {
+  /** Bu ana kadarkiler gönderildi. */
+  from: number;
+  /** Sıradaki hatırlatma. */
+  next?: number;
+  /** Gönderilmeyi bekleyenler. Önce buraya yazılır, gidince silinir: yarıda kesilen gönderim unutulmaz. */
+  left: { id: string; at: number; tries: number; notices: Due[]; only?: string[] }[];
+}
+/** Kişi bir sabah için otuz iş kurmuş olabilir; telefon otuz kez çalmasın. */
+function pressed(due: Due[], t: Translate): Due[] {
+  if (due.length <= MOST_AT_ONCE + 1) return due;
+  const rest = due.slice(MOST_AT_ONCE);
+  const names = rest.slice(0, 3).map(({ title }) => title).join(", ");
+  return [...due.slice(0, MOST_AT_ONCE), { ...rest[0]!, page: "", id: `cok|${rest[0]!.at}`, title: t("push.more", { count: String(rest.length) }), body: names }];
+}
+/** Hatırlatmayı değiştirebilecek işler. `rows`: yalnız bu satırlar değişti; `all`: bütün plan yeniden yapılır. */
+function touches({ batches }: Sent): { rows: string[]; all: boolean } {
+  const found = { rows: [] as string[], all: false };
+  for (const { ops } of batches)
+    for (const op of Array.isArray(ops) ? ops : []) {
+      if (op?.op !== "put") continue;
+      const set = op.set as Record<string, unknown>;
+      if (op.table === "settings") found.all ||= op.id === SNOOZED;
+      if (op.table !== "pages") continue;
+      if (["fields", "trashed_at", "template", "kind"].some((name) => name in set)) found.all = true;
+      else if (["props", "parent", "style"].some((name) => name in set)) found.rows.push(op.id);
+    }
+  return found;
+}
 
 /** Bir çalışma alanının defteri: kendi SQLite veritabanı olan Durable Object. */
 export class Notebook {
@@ -61,7 +102,10 @@ export class Notebook {
       const [, side, work] = pathname.split("/");
       const [owner, space] = [request.headers.get("x-owner")!, request.headers.get("x-space")!];
       this.files ??= new Files(this.env, owner, space, () => this.store);
-      if (side === "inside") return this.inside(work!, (await request.json()) as { session?: string | null });
+      if (side === "inside") {
+        const body = (await request.json()) as { session?: string | null; place?: Place | null };
+        return work === "push" ? this.remindIn(owner, space, body.place ?? null) : this.inside(work!, body);
+      }
       if (this.closing) throw gone();
       if (!this.store) {
         const sql = this.sql();
@@ -184,12 +228,118 @@ export class Notebook {
       this.closing = true;
       try {
         await this.files!.wipe();
+        await this.state.storage.deleteAlarm();
         await this.state.storage.deleteAll();
       } finally {
         this.closing = false;
       }
     }
+    if (work === "leave") await this.remindIn("", "", null);
     if (work !== "create") this.tell({ gone: true });
+  }
+
+  // ——— Çalar saat ———
+
+  private kept<T>(key: string): T | undefined {
+    const [row] = this.store!.sql.run("SELECT value FROM meta WHERE key = ?", key);
+    return row && (JSON.parse(row.value as string) as T);
+  }
+  private keep(key: string, value: unknown) {
+    if (value === undefined) this.store!.sql.run("DELETE FROM meta WHERE key = ?", key);
+    else this.store!.sql.run("INSERT OR REPLACE INTO meta VALUES (?, ?)", key, JSON.stringify(value));
+  }
+  /** Defter kurulmuşsa açar. */
+  private ready(): Store | undefined {
+    if (this.store) return this.store;
+    const sql = this.sql();
+    if (this.closing || !Store.exists(sql)) return undefined;
+    this.unbound(() => (this.store = new Store(sql)));
+    return this.store;
+  }
+  /** Çalar saati bekleyenlerin en yakınına kurar. Saat zaten doğruysa bir şey yazılmaz. */
+  private async arm() {
+    if (!this.store) return;
+    const { next, left } = this.kept<Reminding>("push") ?? { left: [] };
+    const times = [next, ...left.map(({ at }) => at)].filter((time) => time !== undefined);
+    const { storage } = this.state;
+    const now = await storage.getAlarm();
+    if (!times.length) {
+      if (now !== null) await storage.deleteAlarm();
+      return;
+    }
+    const time = Math.min(...times);
+    if (now !== time) await storage.setAlarm(time);
+  }
+  async alarm() {
+    const store = this.ready();
+    const home = store && this.kept<{ owner: string; space: string }>("home");
+    if (!home) return;
+    this.files ??= new Files(this.env, home.owner, home.space, () => this.store);
+    // Cloudflare hata veren saati yalnız birkaç kez yeniden çalar; onun yerine burada yakalanıp yeniden kurulur.
+    await this.remindNow(store, home.owner, home.space).catch((error) => console.error("hatırlatma gönderilemedi", (error as Error).name));
+    await this.arm();
+    const { read, written } = this.count;
+    const counts = { rows: chance(written - this.told.written, LIMITS.rows.step), reads: chance(read - this.told.read, LIMITS.reads.step), asks: chance(0.5, LIMITS.asks.step) };
+    this.told = { read, written };
+    await this.ask(home.owner, "spent", { counts }).catch((error) => console.error("kullanım bildirilemedi", (error as Error).name));
+  }
+
+  // ——— Hatırlatmalar ———
+
+  /** Hesap, bildirim alan cihaz olduğunu ve kişinin saatini söyler. `null`: artık alan yok. */
+  private async remindIn(owner: string, space: string, place: Place | null) {
+    const store = this.ready();
+    if (!store) return;
+    const old = this.kept<Reminding>("push");
+    if (!place) {
+      if (!old) return;
+      this.unbound(() => store.sql.whole(() => (this.keep("push", undefined), indexReminders(store.sql, false))));
+      return this.arm();
+    }
+    if (old && old.zone === place.zone && old.lang === place.lang && same(old.clock, place.clock)) return this.arm();
+    this.unbound(() =>
+      store.sql.whole(() => {
+        indexReminders(store.sql, true);
+        if (!old) this.keep("home", { owner, space });
+        const now = Date.now();
+        const from = old?.from ?? now;
+        this.keep("push", { ...place, from, left: old?.left ?? [], next: dueNow(store, place, from, from).next } satisfies Reminding);
+      }),
+    );
+    await this.arm();
+  }
+  /** Kayıttan sonra: sıradaki hatırlatma öne geldiyse saat de öne alınır. Geriye gidenler için saat boşuna çalar, bir şey göndermez. */
+  private async remindLater(store: Store, sent: Pick<Sent, "batches"> | undefined) {
+    const { rows, all } = sent ? touches(sent as Sent) : { rows: [], all: true };
+    if (!all && !rows.length) return;
+    const push = this.kept<Reminding>("push");
+    if (!push) return;
+    const now = Date.now();
+    const { next } = dueNow(store, push, now, now, all ? undefined : rows);
+    if (next === undefined || (push.next !== undefined && push.next <= next)) return;
+    this.unbound(() => this.keep("push", { ...push, next }));
+    await this.arm();
+  }
+  private async remindNow(store: Store, owner: string, space: string) {
+    const push = this.kept<Reminding>("push");
+    if (!push) return;
+    const now = Date.now();
+    if (push.next !== undefined && push.next <= now) {
+      const { due, next } = dueNow(store, push, push.from, now);
+      if (due.length) push.left.push({ id: crypto.randomUUID(), at: now, tries: 0, notices: pressed(due, wordsIn(push.lang)) });
+      this.unbound(() => this.keep("push", { ...push, from: now, next }));
+    }
+    for (const { id, at, tries, notices, only } of push.left) {
+      if (at > now) continue;
+      const answer = await this.ask(owner, "pushSend", { space, notices, only }).catch(() => undefined);
+      const again = answer?.ok ? ((await answer.json()) as { again: string[] }).again : only;
+      const wait = !answer?.ok || again!.length ? AGAIN[tries] : undefined;
+      // Beklerken plan değişmiş ya da bildirimler kapanmış olabilir.
+      const latest = this.store && this.kept<Reminding>("push");
+      if (!latest) return;
+      const left = latest.left.flatMap((each) => (each.id !== id ? [each] : wait === undefined ? [] : [{ ...each, at: now + wait, tries: tries + 1, ...(again && { only: again }) }]));
+      this.unbound(() => this.keep("push", { ...latest, left }));
+    }
   }
 
   private async answer(work: NotebookWork, body: Record<string, unknown>, owner: string, space: string, headers: Headers): Promise<unknown> {
@@ -220,6 +370,7 @@ export class Notebook {
         if (app && answer.news) answer.news = forApp(answer.news);
         if (others) this.tell(others, sockets);
         await this.dropFiles(store);
+        await this.remindLater(store, body as unknown as Sent).catch((error) => console.error("hatırlatma planlanamadı", (error as Error).name));
         // Uygulamanın yazabildiği ayarların hiçbiri alanlar arasında ortak değildir.
         const shared = app ? {} : this.sharedIn(body as unknown as Sent, answer.results);
         if (Object.keys(shared).length) await this.share(owner, shared);
@@ -274,6 +425,7 @@ export class Notebook {
         );
         if (done instanceof StoreError) throw done;
         this.tell({ rev: store.rev() });
+        await this.remindLater(store, undefined).catch((error) => console.error("hatırlatma planlanamadı", (error as Error).name));
         return done;
       }
     }

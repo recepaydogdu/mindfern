@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OLD_UNTIL } from "../server/src/door";
@@ -84,6 +84,11 @@ const TRIES: Record<Exclude<Work, "live" | "file" | "addFile">, object[]> = {
   delete: [{ id: "b-alan", from: "ilk" }],
   restoreSpace: [{ id: "b-silinen" }],
   erase: [{ id: "b-silinen" }, { id: null }],
+  // Aboneliği kurmak ve göndermek `push.test.ts`te denenir; burada bildirim kapalıdır.
+  pushState: [{}],
+  pushOn: [{ endpoint: "https://fcm.googleapis.com/fcm/send/x", p256dh: "x", auth: "x", names: true, lang: "tr", zone: "Europe/Istanbul" }],
+  pushOff: [{}],
+  pushTest: [{}],
   open: [{}],
   look: [{}],
   apply: [batch([page("b-sayfa", "ele geçti")]), batch([written("b-sayfa", "ele geçti")]), batch([{ op: "keep", id: "b-sayfa" }]), batch([{ op: "erase", table: "pages", ids: ["b-sayfa"] }])],
@@ -468,11 +473,12 @@ describe("oturum", () => {
 });
 
 describe("canlıya çıkan sunucu", () => {
+  const find = (path: string) => (/\.\w+$/.test(path) ? path : ([`${path}.ts`, `${path}.tsx`, `${path}/index.ts`].find((each) => existsSync(each)) ?? `${path}.ts`));
   /** Bir dosyanın içe aldığı bütün dosyalar. */
   const reach = (file: string, found = new Set<string>()): Set<string> => {
     if (found.has(file)) return found;
     found.add(file);
-    for (const [, name] of readFileSync(file, "utf8").matchAll(/(?:from|import)\s*\(?"(\.[^"]+)"/g)) reach(resolve(file, "..", /\.\w+$/.test(name!) ? name! : `${name}.ts`), found);
+    for (const [, name] of readFileSync(file, "utf8").matchAll(/(?:from|import)\s*\(?"(\.[^"]+)"/g)) reach(find(resolve(file, "..", name!)), found);
     return found;
   };
   const settings = (file: string) => JSON.parse(readFileSync(file, "utf8").replace(/^\s*\/\/.*$/gm, "")) as Record<string, unknown>;

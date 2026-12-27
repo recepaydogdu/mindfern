@@ -11,6 +11,7 @@ import { linesFrom } from "./lines";
 import { listen } from "./live";
 import { Outbox, partsOf } from "./outbox";
 import type { Links } from "./cloud";
+import { Push } from "../reminders/push";
 import { fileShelf, forget, tabShelf } from "./shelf";
 import { type Contents, limitOf, type Received, type Sync } from "./sync";
 import { errorKind, type FileInfo, type Hit, type Json, type Mention, type Note, type Op, type OpenTask, type RecentNote, type Snapshot, type SpaceList, type Task, type Version } from "./types";
@@ -119,6 +120,7 @@ outbox.attach(uploads);
 /** Hesap silindi; burada ya da başka bir cihazda. Bu tarayıcıda bekleyenleri de silip giriş ekranına döner. */
 async function goodbye() {
   outbox.abandon();
+  await push.forget();
   uploads.abandon();
   await copy.erase();
   await forget(person!.who).catch((error) => console.error("Tarayıcıdaki kopya silinemedi", (error as Error).name));
@@ -127,7 +129,10 @@ async function goodbye() {
 }
 outbox.onErased = () => void goodbye();
 // Oturumu kapanan hesabın notları bu cihazda okunur kalmasın: başka yerden "her yerden çık" denmiş olabilir.
-outbox.onSignOut = () => void copy.erase(person?.who);
+outbox.onSignOut = () => {
+  void copy.erase(person?.who);
+  void push.forget();
+};
 
 // ——— İnternetsiz okuma ———
 
@@ -220,6 +225,7 @@ addEventListener("offline", () => shown && outbox.leaveLine(Date.now()));
 addEventListener("visibilitychange", () => document.visibilityState === "hidden" && copying && copyNow());
 export const sync: Sync = outbox;
 export const links: Links | undefined = undefined;
+export const push = new Push(<T>(work: string, body?: object) => post<T>(work, body, { space: "" }), () => person?.who);
 export const FILES_CAME = "mindfern-files";
 /** Sayfa kapanıyor ya da arkaya geçiyor. */
 export const leave = () => outbox.leave();
@@ -248,6 +254,7 @@ async function openHere(): Promise<Snapshot> {
   await uploads.enter(person.who).catch((error) => console.error("Bekleyen dosyalar okunamadı", (error as Error).name));
   if (person.closed) {
     await copy.erase();
+    await push.forget();
     throw { kind: "accountClosed", message: "hesap kapatılmış" };
   }
   await copy.enter({ who: person.who, email: person.email, seen: Date.now() });
@@ -279,6 +286,8 @@ async function show(found: Snapshot & { rev: number }): Promise<Snapshot> {
   if (!listening) {
     listening = true;
     installShell();
+    // Açılışı bekletmesin; internetsiz açıldıysa sonraki açılışta bakılır.
+    if (!outbox.away) setTimeout(() => void push.refresh().catch((error) => console.error("Bildirim aboneliği yenilenemedi", errorKind(error))), 3000);
     listen(`${location.origin.replace("http", "ws")}/api/live?space=${shown}&tab=${tab}&who=${person!.who}`, outbox, () => post("me"));
     // Yenilenen ya da çöken sekme kilidini geç bırakmış olabilir.
     for (const wait of [5000, 60_000]) setTimeout(() => void outbox.sweepLate().catch(() => {}), wait);
@@ -296,6 +305,7 @@ export const account: Account = {
     await post("signOut", { everywhere });
     await uploads.leave();
     await copy.erase();
+    await push.forget();
     outbox.signOut();
     // Açık sayfaların listesi sonraki hesaba kalmasın.
     sessionStorage.clear();

@@ -3,6 +3,7 @@ import type { StoredBlock, StoredContent } from "../editor/format";
 import { isSheets } from "../sheet/model";
 import { readStyle, type SampleParts } from "../store/look";
 import type { Json, Page } from "../store/types";
+import { isSample } from "./sample";
 
 /*
  * "+" ile gelen örnekler. Sayfada iki işaret durur:
@@ -11,7 +12,7 @@ import type { Json, Page } from "../store/types";
  * Hesap tablosunda hücreler yer değiştirebildiği için işaret hücrenin kendisindedir (`e`).
  */
 
-export const isSample = (page: Page | undefined): boolean => (page?.style as { sample?: unknown } | null | undefined)?.sample === true;
+export { isSample };
 export const samplesOf = (page: Page | undefined): SampleParts | undefined => (page?.style ? readStyle(page.style).samples : undefined);
 
 /** Alanların sırası önemli değil; veritabanı onları harf sırasıyla verir. */

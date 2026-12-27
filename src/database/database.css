@@ -1097,6 +1097,34 @@
   font: inherit;
 }
 
+.date-options .push-offer {
+  display: block;
+  padding: 4px 0 8px;
+}
+
+.push-offer > .button {
+  width: 100%;
+}
+
+.push-steps {
+  font-size: var(--ui-size-small);
+}
+
+.push-steps p {
+  margin: 0;
+}
+
+.push-steps ol {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+
+.date-options .push-offer .push-steps ol li {
+  display: list-item;
+  min-height: 0;
+  padding: 2px 0;
+}
+
 .date-options .menu-row {
   margin-inline: -10px;
   width: calc(100% + 20px);

@@ -1,4 +1,4 @@
-import { fold } from "../ui/Menu";
+import { fold } from "../ui/fold";
 import type { Node } from "./parse";
 import { boolText, fromSerial, isSerial, Problem, problem, readTyped, serial, serialNow, show, tidy, type Value } from "./value";
 

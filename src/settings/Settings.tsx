@@ -12,6 +12,7 @@ import { Appearance, APPEARANCE_KEYS, type AppearanceProps } from "./Appearance"
 import { Backup, BACKUP_KEYS, type BackupProps } from "./Backup";
 import { CALENDAR_KEYS, CalendarList } from "./CalendarList";
 import { NOTICE_KEYS, type NoticeProps, Notices } from "./Notices";
+import { PUSH_KEYS, PushSettings } from "./PushSettings";
 import { Pages, PAGES_KEYS, type PagesProps } from "./Pages";
 import { MAIL_KEYS, MailSettings, PROFILE_KEYS, ProfileSettings } from "./ProfileAndMail";
 import { ShortcutList } from "./ShortcutList";
@@ -34,7 +35,7 @@ const ALL_TABS: { id: Tab; group: (typeof GROUPS)[number]; icon: typeof Palette;
   { id: "appearance", group: "app", icon: Palette, label: "settings.appearance", contents: APPEARANCE_KEYS },
   { id: "pages", group: "app", icon: Files, label: "settings.pages", contents: PAGES_KEYS },
   { id: "shortcuts", group: "app", icon: Keyboard, label: "settings.shortcuts", contents: ACTION_IDS.map((id) => ACTIONS[id].label) },
-  { id: "notices", group: "app", icon: Bell, label: "notices.title", contents: NOTICE_KEYS },
+  { id: "notices", group: "app", icon: Bell, label: "notices.title", contents: abilities.notices ? NOTICE_KEYS : PUSH_KEYS },
   { id: "updates", group: "app", icon: ArrowsClockwise, label: "updates.title", contents: UPDATE_KEYS },
   { id: "spaces", group: "notes", icon: CirclesThree, label: "spaces.title", contents: SPACE_KEYS },
   { id: "storage", group: "notes", icon: HardDrives, label: "storage.title", contents: STORAGE_KEYS },
@@ -47,7 +48,7 @@ const ALL_TABS: { id: Tab; group: (typeof GROUPS)[number]; icon: typeof Palette;
 ];
 const TABS = ALL_TABS.filter(({ id }) => {
   const needs = { notices: "notices", updates: "updates", storage: "place", voice: "voice", assistant: "assistant", mcp: "apps", calendars: "calendars" } as const;
-  return !(id in needs) || abilities[needs[id as keyof typeof needs]];
+  return !(id in needs) || abilities[needs[id as keyof typeof needs]] || (id === "notices" && abilities.push);
 });
 const MOST_FOUND = 8;
 
@@ -175,7 +176,7 @@ export function Settings({ first = "appearance", spaces, appearance, pages, back
           {shown === "spaces" && spaces && <SpaceSettings {...spaces} onAccount={() => setTab("profile")} />}
           {shown === "appearance" && <Appearance {...appearance} />}
           {shown === "pages" && <Pages {...pages} />}
-          {shown === "notices" && <Notices {...notices} />}
+          {shown === "notices" && (abilities.notices ? <Notices {...notices} /> : <PushSettings {...notices} />)}
           {shown === "calendars" && <CalendarList {...calendars} />}
           {shown === "mail" && <MailSettings {...mail} />}
           {shown === "storage" && <Storage {...storage} />}

@@ -2,7 +2,7 @@ import { dayDate, dayId, dayLabel } from "../editor/dates";
 import { clockTag } from "../i18n/region";
 import { type DateValue, type Field, type FileValue, newOption, optionOf, type Option, type Value, valueOf } from "./model";
 import type { Page } from "../store/types";
-import { fold } from "../ui/Menu";
+import { fold } from "../ui/fold";
 
 const CURRENCIES: Record<string, string> = { try: "TRY", usd: "USD", eur: "EUR", gbp: "GBP" };
 const formats = new Map<string, Intl.NumberFormat>();
