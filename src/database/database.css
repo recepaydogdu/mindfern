@@ -1101,7 +1101,8 @@
 }
 
 .date-options input[type="time"] {
-  width: 74px;
+  /* Windows'un saat simgesi de sığar. */
+  width: 90px;
   height: 27px;
   padding: 0 5px;
   border: 0;

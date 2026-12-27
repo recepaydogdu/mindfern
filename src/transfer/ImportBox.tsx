@@ -7,6 +7,7 @@ import { LEFT, TRAITS } from "../import/haul";
 import { type Brought, droppedSources, sourceOf } from "../import/save";
 import type { Source } from "../import/zip";
 import { sync } from "../store/backend";
+import { WINDOWS } from "../shell/abilities";
 import { useUnsent } from "../shell/SaveNotice";
 import { chooseFiles } from "../ui/files";
 import { Layer } from "../ui/Layer";
@@ -106,6 +107,7 @@ export function ImportBox({ language, onBring, onAddress, onOpen, onClose }: Pro
                   </button>
                 </div>
                 <p className="hint">{t("import.drop")}</p>
+                {WINDOWS && <p className="hint">{t("import.folderAsk")}</p>}
               </>
             )}
           </div>

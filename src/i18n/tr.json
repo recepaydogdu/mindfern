@@ -603,6 +603,7 @@
   "import.choose": "Not getir",
   "import.files": "Dosya seç",
   "import.folder": "Klasör seç",
+  "import.folderAsk": "Klasör seçince Windows “karşıya yüklensin mi?” diye sorabilir. Dosyalar yalnız Mindfern’e verilir.",
   "import.drop": "Dosyaları ya da klasörü buraya da bırakabilirsin.",
   "import.busy": "Okunuyor…",
   "import.progress": "{done} / {all}",

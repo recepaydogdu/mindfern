@@ -603,6 +603,7 @@
   "import.choose": "Import notes",
   "import.files": "Choose files",
   "import.folder": "Choose folder",
+  "import.folderAsk": "When you choose a folder, Windows may ask whether to upload the files. They only go to Mindfern.",
   "import.drop": "You can also drop files or a folder here.",
   "import.busy": "Reading…",
   "import.progress": "{done} of {all}",
