@@ -1,0 +1,159 @@
+// @vitest-environment node
+import { DatabaseSync } from "node:sqlite";
+import { beforeEach, describe, expect, it } from "vitest";
+import { forApp, Store } from "../server/src/store";
+import { merge } from "../src/store/merge";
+import type { Sent, SentOp } from "../src/store/sync";
+import type { Json } from "../src/store/types";
+import { Browser, cloud } from "./cloud";
+import merges from "./fixtures/shared/merge.json";
+import { sqlOf } from "./sqlite";
+
+/* Sunucunun Mac eşitlemesi için söyledikleri. Uçtan uca denemeler `mac-sync.test.ts` içindedir. */
+
+const written = (text: string): Json => ({ v: 1, blocks: [{ id: "b1", type: "text", content: [{ text }] }] });
+const page = (id: string, set: object) => ({ op: "put", table: "pages", id, set }) as unknown as SentOp;
+const write = (id: string, text: string, base = 0) => ({ op: "content", id, content: written(text), text, links: [], tasks: [], base }) as unknown as SentOp;
+
+let store: Store;
+let sql: ReturnType<typeof sqlOf>;
+let now: number;
+let count: number;
+beforeEach(() => {
+  now = 1_000_000_000_000;
+  count = 0;
+  sql = sqlOf(new DatabaseSync(":memory:"));
+  store = new Store(sql, () => now);
+});
+const send = (tab: string, since: number, ops: SentOp[], more: Partial<Sent> = {}, id = `k${++count}`) => store.receive({ since, batches: [{ id, tab, ops }], keep: true, ...more }, false, true).answer;
+
+describe("ortak birleştirme örnekleri", () => {
+  for (const { name, was, now, mine, merged, lost } of merges as { name: string; was: unknown; now: unknown; mine: unknown; merged: unknown; lost: unknown[] }[])
+    it(name, () => {
+      const found: unknown[] = [];
+      expect(merge(was, now, mine, (path, old) => found.push([path, old]))).toEqual(merged);
+      expect(found).toEqual(lost);
+    });
+});
+
+describe("Mac'in gönderdiği kayıt", () => {
+  it("tanınan alan değilse ya da sunucu geride kalmışsa hiçbir şey yazılmaz", () => {
+    const { born, rev } = store.changes(0);
+    expect(() => send("mac", 0, [page("a", { title: "A" })], { born: "baska" })).toThrow("tanınan alan değil");
+    expect(() => send("mac", rev + 1, [page("a", { title: "A" })], { born: born! })).toThrow("tanınan alan değil");
+    expect(store.changes(0).pages).toEqual([]);
+    expect(send("mac", rev, [page("a", { title: "A" })], { born: born! })).toMatchObject({ born, results: [{ id: "k3" }], kept: [] });
+  });
+
+  it("uygulamadan yalnız sayfa, yazı, kenar notu ve izinli ayar yazılır", () => {
+    const refused: unknown[] = [
+      { op: "put", table: "settings", id: "plugs", set: { value: {} } },
+      { op: "put", table: "settings", id: "access", set: { value: {} } },
+      { op: "put", table: "settings", id: "__proto__", set: { value: {} } },
+      { op: "erase", table: "settings", ids: ["trashDays", "plugs"] },
+      { op: "put", table: "versions", id: "v", set: { page: "a", content: null } },
+      { op: "put", table: "chats", id: "c", set: {} },
+      { op: "erase", table: "versions", ids: ["v"] },
+      { op: "keep", id: "a" },
+      { op: "başka" },
+      null,
+    ];
+    for (const op of refused) {
+      // Yanındaki sağlam işlem de yazılmaz: kayıt bölünmez.
+      expect(send("mac", 0, [page("a", { title: "A" }), op as SentOp]).results[0]!.problem?.kind, JSON.stringify(op)).toBe("invalid");
+      expect(store.changes(0).pages).toEqual([]);
+    }
+    const all = send("mac", 0, [page("a", { title: "A" }), write("a", "yazı"), { op: "put", table: "comments", id: "n", set: { page: "a", text: "not" } } as never, { op: "put", table: "settings", id: "trashDays", set: { value: 30 } } as never]);
+    expect(all.results[0]!.problem).toBeUndefined();
+    // Tarayıcının kaydı bu süzgeçten geçmez.
+    expect(store.receive({ since: null, batches: [{ id: "web", tab: "web", ops: [{ op: "put", table: "settings", id: "plugs", set: { value: 1 } }] }] } as never, false).answer.results[0]!.problem).toBeUndefined();
+    expect(Object.keys(store.changes(0).settings).toSorted()).toEqual(["plugs", "trashDays"]);
+    expect(Object.keys(forApp(store.changes(0)).settings)).toEqual(["trashDays"]);
+  });
+
+  it("yeni sandığı kayıt burada varsa ezilmez, birleşir", () => {
+    send("web", 0, [page("a", { title: "Web", props: { x: "1" } })]);
+    const { news, kept } = send("mac", 0, [{ ...page("a", { title: "Mac", props: { y: "2" }, icon: null }), fresh: true } as SentOp]);
+    expect(news!.pages[0]).toMatchObject({ title: "Mac", props: { x: "1", y: "2" } });
+    expect(kept!.map(({ page, title }) => [page, title])).toEqual([["a", "Web"]]);
+  });
+
+  it("görmediği bir şey olan sayfayı silemez; sayfa yazısı ve notlarıyla geri gider", () => {
+    const seen = send("mac", 0, [page("a", { title: "A" }), write("a", "yazı")]).rev;
+    store.apply([{ op: "put", table: "comments", id: "n", set: { page: "a", text: "görülmeyen not" } }]);
+    const gone = { op: "erase", table: "pages", ids: ["a"], seen } as SentOp;
+    const { news } = send("mac", seen, [gone], {}, "sil");
+    expect([news!.pages.map(({ id }) => id), news!.comments.map(({ id }) => id), news!.erased]).toEqual([["a"], ["n"], []]);
+    // Yanıt kaybolup aynı kayıt yeniden gelince de aynısı söylenir.
+    expect(send("mac", seen, [gone], {}, "sil").news!.pages.map(({ id }) => id)).toEqual(["a"]);
+    const { rev } = store.changes(0);
+    expect(send("mac", rev, [{ ...gone, seen: rev } as SentOp]).results[0]!.problem).toBeUndefined();
+    expect(store.changes(0).pages).toEqual([]);
+  });
+
+  it("silinen sayfanın notları ve yazısı da silinmiş sayılır; yeniden yazılınca sayılmaz", () => {
+    send("mac", 0, [page("a", { title: "A" }), write("a", "yazı"), { op: "put", table: "comments", id: "n", set: { page: "a", text: "not" } } as never]);
+    const { rev } = store.changes(0);
+    store.apply([{ op: "erase", table: "pages", ids: ["a"] }]);
+    expect(store.changes(rev).erased.toSorted()).toEqual([["comments", "n"], ["contents", "a"], ["pages", "a"]]);
+    send("web", rev, [page("a", { title: "A" }), write("a", "yeni")]);
+    expect(store.changes(rev).erased).toEqual([["comments", "n"]]);
+  });
+
+  it("ezilen yazı yanıtta döner; yanıtı kaybolan kayıtta yeniden söylenir", () => {
+    const first = send("web", 0, [page("a", { title: "A" }), write("a", "web")]).rev;
+    const { rev } = store.changes(0);
+    const { kept, conflicts } = send("mac", rev, [write("a", "mac", first - 1)], {}, "aynı");
+    expect([kept!.map(({ content }) => JSON.parse(content)), conflicts]).toEqual([[written("web")], ["a"]]);
+    const again = send("mac", rev, [write("a", "mac", first - 1)], {}, "aynı");
+    expect(again.kept!.map(({ content }) => JSON.parse(content))).toEqual([written("web")]);
+    expect(sql.run("SELECT page FROM versions")).toEqual([{ page: "a" }]);
+  });
+
+  it("aynı kenar notu iki yerde değişince ezilen, sayfanın geçmişine girer", () => {
+    const note = (set: object, was?: object) => ({ op: "put", table: "comments", id: "n", set, ...(was && { was }) }) as unknown as SentOp;
+    send("mac", 0, [page("a", { title: "A" }), note({ page: "a", text: "ilk" })]);
+    send("web", 0, [note({ text: "web'in notu" })]);
+    const { kept } = send("mac", 0, [note({ page: "a", text: "mac'in notu" }, { page: "a", text: "ilk" })]);
+    expect(kept![0]!.content).toContain("web'in notu");
+    expect(store.changes(0).comments[0]!.text).toBe("mac'in notu");
+  });
+});
+
+describe("içerikleri toplu alma", () => {
+  it("yazısı olmayanı söyler, büyük olanları sonraya bırakır, ilkini her durumda verir", () => {
+    const big = "x".repeat(3_000_000);
+    store.apply([page("a", { title: "A" }), page("b", { title: "B" }), page("c", { title: "C" }), page("d", { title: "D" }), write("a", big), write("b", big), write("c", "az")]);
+    const first = store.contents(["a", "b", "c", "d", "yok"]);
+    expect([first.pages.map(({ page }) => page), first.left, first.none]).toEqual([["a"], ["b", "c"].filter((id) => first.left.includes(id)), ["d", "yok"]]);
+    expect(first.left).toContain("b");
+    expect(store.contents(["b"]).pages[0]!.text).toBe(big);
+    expect(() => store.contents(Array.from({ length: 51 }, (_, i) => `p${i}`))).toThrow();
+    expect(() => store.contents("a")).toThrow();
+  });
+
+  it("alan yüklenirken temizlik yapılmaz; yarım kalan yükleme temizliği 30 günden çok durdurmaz", () => {
+    store.fill(true);
+    expect(store.clean()).toBe(false);
+    now += 31 * 24 * 60 * 60 * 1000;
+    expect(store.clean()).toBe(true);
+    now += 2 * 24 * 60 * 60 * 1000;
+    store.fill(true);
+    expect(store.clean()).toBe(false);
+    store.fill(false);
+    expect(store.clean()).toBe(true);
+  });
+});
+
+describe("birkaç kayıt bir arada", () => {
+  it("ortadaki yazılamayınca istek çökmez; öncekinin yazıldığı söylenir", async () => {
+    const world = cloud();
+    const browser = new Browser(world);
+    await browser.enter("a");
+    await browser.post("open");
+    const ops = (id: string, set: object) => ({ id, tab: "t", ops: [page(id, set)] });
+    const answer = await browser.post("apply", { since: null, via: "t", batches: [ops("bir", { title: "Bir" }), ops("iki", { title: 5 }), ops("uc", { title: "Üç" })] }, { space: "ilk" });
+    expect(answer.status).toBe(200);
+    expect(((await answer.json()) as { results: { id: string; problem?: { kind: string } }[] }).results.map(({ id, problem }) => [id, problem?.kind])).toEqual([["bir", undefined], ["iki", "invalid"]]);
+  });
+});

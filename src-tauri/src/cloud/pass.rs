@@ -140,7 +140,11 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
                 return Ok(End::Unlinked);
             };
             if link.state == "off" || link.state == "paused" {
-                let why = if link.state == "off" { "off" } else { &link.why };
+                let why = if link.state == "off" {
+                    "off"
+                } else {
+                    &link.why
+                };
                 return Ok(End::Stopped(why.into()));
             }
             // Başka hesapla girildiyse bu alandan hiçbir şey çıkmaz.
@@ -160,7 +164,7 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
                 if link.state == "filling" && link.day == now() / DAY && link.rows >= ROWS_A_DAY {
                     return Ok(End::Tomorrow);
                 }
-                match self.parcel(&link, &mut memory)? {
+                match self.parcel(&link, &mut memory, news)? {
                     Prepared::Brake(count) => return self.pause_for(count, false),
                     Prepared::Parcel(parcel) => {
                         match self.send(&link, parcel, &mut memory, &mut misses, news)? {
@@ -247,10 +251,11 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
             return Ok(Step::End(End::Failed(fault)));
         }
         // Alan silinmiş mi, yerine başkası mı var, yoksa sunucu eski bir hâline mi dönmüş?
-        let why = match self
-            .wire
-            .ask("changes", Some(&link.space), &json!({ "since": link.since }))
-        {
+        let why = match self.wire.ask(
+            "changes",
+            Some(&link.space),
+            &json!({ "since": link.since }),
+        ) {
             Err(Fault::Missing) => "gone",
             Err(fault) => return Ok(Step::End(End::Failed(fault))),
             Ok(said) if said["born"] != json!(link.born) => "other",
@@ -323,7 +328,7 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
     }
 
     /// Yanıtı gelmemiş kayıt varsa odur; yoksa değişenlerden yenisi hazırlanır ve göndermeden önce yazılır.
-    fn parcel(&self, link: &Link, memory: &mut Memory) -> Result<Prepared> {
+    fn parcel(&self, link: &Link, memory: &mut Memory, news: &mut News) -> Result<Prepared> {
         self.place.with(|store| {
             let old: Option<(String, i64, String)> = store
                 .connection()
@@ -340,6 +345,14 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
                     tab: body["tab"].as_str().unwrap_or_default().into(),
                     ops: ops.unwrap_or_default(),
                 }));
+            }
+            let unseen: bool = store.connection().query_row(
+                "SELECT EXISTS (SELECT 1 FROM cloud_unseen)",
+                [],
+                |r| r.get(0),
+            )?;
+            if unseen {
+                store.transact(|write| Take { write, news }.review())?;
             }
             let id = random(store)?;
             let db = store.connection();
@@ -387,7 +400,9 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
         let said = match self.wire.ask("apply", Some(&link.space), &body) {
             Ok(said) => said,
             Err(Fault::Invalid(why)) => {
-                self.after(link, |store| self.refuse(store, &parcel, &why, memory, news))?;
+                self.after(link, |store| {
+                    self.refuse(store, &parcel, &why, memory, news)
+                })?;
                 return Ok(Step::Go);
             }
             Err(fault) => return self.failed(link, fault),
@@ -522,10 +537,11 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
 
     /// Web'de ne değişti?
     fn hear(&self, link: &Link, news: &mut News) -> Result<Step> {
-        let said = match self
-            .wire
-            .ask("changes", Some(&link.space), &json!({ "since": link.since }))
-        {
+        let said = match self.wire.ask(
+            "changes",
+            Some(&link.space),
+            &json!({ "since": link.since }),
+        ) {
             Ok(said) => said,
             Err(Fault::Missing) => return self.pause("gone").map(Step::End),
             Err(fault) => return Ok(Step::End(End::Failed(fault))),

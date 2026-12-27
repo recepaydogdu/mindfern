@@ -5,7 +5,7 @@
 use super::diff::{count_live, is_live, is_many};
 use super::merge::same;
 use super::tables::{self, changed, is_synced, Known, Link, Written};
-use crate::store::{Result, Table, Task, Writer};
+use crate::store::{ErrorKind, Result, Table, Task, Writer};
 use rusqlite::params;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -94,6 +94,7 @@ impl Take<'_> {
                         base.insert(name.clone(), value.clone());
                     }
                     tables::set_base(db, table, id, &base)?;
+                    tables::set_unseen(db, table.name(), id, None)?;
                     let freed = db.execute(
                         "DELETE FROM cloud_stuck WHERE kind = ?1 AND id = ?2",
                         [table.name(), id],
@@ -113,6 +114,7 @@ impl Take<'_> {
                         known.rev = *rev;
                     }
                     tables::set_known(db, id, &known)?;
+                    tables::set_unseen(db, "contents", id, None)?;
                     db.execute(
                         "DELETE FROM cloud_stuck WHERE kind = 'contents' AND id = ?1",
                         [id],
@@ -179,7 +181,9 @@ impl Take<'_> {
             .filter(|op| {
                 op["table"] == json!("pages")
                     && op["set"].get("trashed_at") == Some(&Value::Null)
-                    && op["was"].get("trashed_at").is_some_and(|was| !was.is_null())
+                    && op["was"]
+                        .get("trashed_at")
+                        .is_some_and(|was| !was.is_null())
             })
             .map(|op| text(op, "id"))
             .collect();
@@ -188,13 +192,15 @@ impl Take<'_> {
             if let Some(page) = tables::local(db, Table::Pages, id)? {
                 let kept = wished.contains(id) || self.is_needed(id, &page)?;
                 going.push((id, kept, is_live(&page)));
-            }
-            else {
+            } else {
                 tables::drop_base(db, Table::Pages, id)?;
             }
         }
         if brake == Brake::Ask {
-            let lost = going.iter().filter(|(_, kept, live)| !kept && *live).count();
+            let lost = going
+                .iter()
+                .filter(|(_, kept, live)| !kept && *live)
+                .count();
             if is_many(lost, count_live(db)?) {
                 return Ok(Some(lost));
             }
@@ -212,12 +218,15 @@ impl Take<'_> {
         let refused = ids_of(ops, "pages");
         for page in pages {
             let id = text(page, "id");
-            self.page(page, foreign.contains(id) || refused.contains(id))?;
+            let foreign = foreign.contains(id) || refused.contains(id);
+            self.tried(Table::Pages, id, page, |take| take.page(page, foreign))?;
         }
         self.untangle(pages)?;
         self.contents_named(list(news, "contents"), ops, tab)?;
         for note in list(news, "comments") {
-            self.note(note)?;
+            self.tried(Table::Comments, text(note, "id"), note, |take| {
+                take.note(note)
+            })?;
         }
         for (id, value) in news["settings"].as_object().into_iter().flatten() {
             // Sunucu göndermese de burada yeniden bakılır: komut ya da izin taşıyan ayar hiç yazılmaz.
@@ -246,6 +255,14 @@ impl Take<'_> {
                 continue;
             }
             self.small_gone(table, id, news)?;
+        }
+        for each in list(news, "erased") {
+            // Sayfa silinip başka yerden yazısız geri gelmiş; yazısı burada duruyorsa yeniden gönderilir.
+            let (kind, page) = (&each[0], each[1].as_str().unwrap_or_default());
+            if *kind == json!("contents") && tables::local(db, Table::Pages, page)?.is_some() {
+                tables::set_known(db, page, &Known::default())?;
+                tables::look_again(db, Table::Pages, page)?;
+            }
         }
         db.execute(
             "UPDATE cloud SET since = ?1",
@@ -304,6 +321,7 @@ impl Take<'_> {
     /// Burada silinmiş ama web'de değişmiş sayfa, bilinen notlarıyla geri gelir. Yazısı yeniden istenir.
     fn revive(&mut self, id: &str, page: &Map<String, Value>) -> Result<()> {
         let db = self.write.tx;
+        tables::set_unseen(db, "pages", id, None)?;
         self.open(id, page)?;
         for note in tables::notes_known(db, id)? {
             // Not ayrıca silindiyse o silme gönderilecektir.
@@ -321,14 +339,44 @@ impl Take<'_> {
         known.wanted = known.rev.max(1);
         known.digest.clear();
         tables::set_known(db, id, &known)?;
+        tables::set_unseen(db, "contents", id, None)?;
         self.news.pages.insert(id.into());
         self.news.revived.insert(id.into());
         Ok(())
     }
 
+    /// Tek kaydı yazar. Bu sürümün yazamadığı bir kayıt (yeni bir sayfa türü gibi) kenara konur, öbürlerini durdurmaz.
+    fn tried(
+        &mut self,
+        table: Table,
+        id: &str,
+        given: &Value,
+        work: impl FnOnce(&mut Self) -> Result<()>,
+    ) -> Result<()> {
+        let db = self.write.tx;
+        db.execute_batch("SAVEPOINT tried")?;
+        let done = work(self);
+        match done {
+            Err(error) if matches!(error.kind, ErrorKind::Invalid | ErrorKind::Other) => {
+                db.execute_batch("ROLLBACK TO tried; RELEASE tried")?;
+                super::diff::stick(db, table.name(), id, 0, "bu sürüm okuyamadı")?;
+                tables::set_unseen(db, table.name(), id, Some(given))
+            }
+            done => {
+                db.execute_batch("RELEASE tried")?;
+                db.execute(
+                    "DELETE FROM cloud_stuck WHERE kind = ?1 AND id = ?2 AND rev = 0",
+                    [table.name(), id],
+                )?;
+                done
+            }
+        }
+    }
+
     fn page(&mut self, given: &Value, foreign: bool) -> Result<()> {
         let db = self.write.tx;
-        let (id, Some(given)) = (text(given, "id"), given.as_object()) else {
+        let id = text(given, "id");
+        let Some(given) = &fields_of(Table::Pages, given) else {
             return Ok(());
         };
         let base = tables::base(db, Table::Pages, id)?;
@@ -356,6 +404,7 @@ impl Take<'_> {
             given.get("edited_at").cloned().unwrap_or_default(),
         );
         tables::set_base(db, Table::Pages, id, &base)?;
+        self.mark(Table::Pages, id, &base, given)?;
         if let Some(parent) = set.remove("parent") {
             self.set_parent(id, &parent)?;
             self.news.pages.insert(id.into());
@@ -363,6 +412,65 @@ impl Take<'_> {
         if !set.is_empty() {
             self.write.put(Table::Pages, id, &set)?;
             self.news.pages.insert(id.into());
+        }
+        Ok(())
+    }
+
+    /// Burada değiştiği için alınmayan bir alan kaldıysa web'deki hâl bir kenara yazılır.
+    fn mark(
+        &self,
+        table: Table,
+        id: &str,
+        base: &Map<String, Value>,
+        given: &Map<String, Value>,
+    ) -> Result<()> {
+        let left = changed(given, base).then(|| json!(given));
+        tables::set_unseen(self.write.tx, table.name(), id, left.as_ref())
+    }
+    /// Alınmamış hâllere yeniden bakar: buradaki değişiklikten vazgeçildiyse web'deki alınır.
+    /// Yoksa iki yan ayrı kalırdı; web o hâli bir daha göndermez.
+    pub fn review(&mut self) -> Result<()> {
+        let db = self.write.tx;
+        let rows: Vec<(String, String, String)> = db
+            .prepare("SELECT kind, id, value FROM cloud_unseen")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (kind, id, value) in rows {
+            let value = crate::store::parse(value)?;
+            let page = if kind == "contents" { "pages" } else { &kind };
+            let Some(table) = table_of(page) else {
+                continue;
+            };
+            let Some(here) = tables::local(db, table, &id)? else {
+                continue;
+            };
+            if kind == "contents" {
+                let mut known = tables::known(db, &id)?;
+                if tables::digest_of(db, &id)? == known.digest {
+                    known.wanted = value.as_i64().unwrap_or(1).max(1);
+                    tables::set_known(db, &id, &known)?;
+                    tables::set_unseen(db, "contents", &id, None)?;
+                }
+            } else if let Some(given) = value.as_object() {
+                let base = tables::base(db, table, &id)?;
+                if settle(&here, base.as_ref(), given).0.is_empty() {
+                    continue;
+                }
+                match table {
+                    Table::Pages => {
+                        self.tried(table, &id, &value, |take| take.page(&value, false))?;
+                        self.straighten(vec![id], &HashMap::new())?;
+                    }
+                    Table::Comments => {
+                        self.tried(table, &id, &value, |take| take.note(&value))?;
+                    }
+                    _ => {
+                        if self.small(table, &id, given)? {
+                            self.news.settings.insert(id);
+                        }
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -454,6 +562,7 @@ impl Take<'_> {
             } else if tables::digest_of(db, page)? == known.digest {
                 known.wanted = rev;
             } else {
+                tables::set_unseen(db, "contents", page, Some(&json!(rev)))?;
                 continue;
             }
             tables::set_known(db, page, &known)?;
@@ -483,6 +592,7 @@ impl Take<'_> {
             if tables::digest_of(db, page)? != known.digest {
                 // İnerken burada yazıldı; sonraki gönderimde çakışma olarak çözülür.
                 tables::set_known(db, page, &known)?;
+                tables::set_unseen(db, "contents", page, Some(&each["rev"]))?;
                 continue;
             }
             let Some(content) = super::wire::read(text(each, "content").as_bytes()) else {
@@ -522,7 +632,7 @@ impl Take<'_> {
     fn note(&mut self, given: &Value) -> Result<()> {
         let db = self.write.tx;
         let (id, page) = (text(given, "id"), text(given, "page"));
-        let Some(record) = given.as_object() else {
+        let Some(record) = &fields_of(Table::Comments, given) else {
             return Ok(());
         };
         if tables::local(db, Table::Pages, page)?.is_none() {
@@ -563,6 +673,7 @@ impl Take<'_> {
         if !set.is_empty() {
             self.write.put(table, id, &set)?;
         }
+        self.mark(table, id, &base, given)?;
         Ok(!set.is_empty())
     }
 
@@ -571,7 +682,9 @@ impl Take<'_> {
         let db = self.write.tx;
         let again = match table {
             Table::Settings => news["settings"].get(id).is_some(),
-            _ => list(news, "comments").iter().any(|note| text(note, "id") == id),
+            _ => list(news, "comments")
+                .iter()
+                .any(|note| text(note, "id") == id),
         };
         if again {
             return Ok(());
@@ -604,6 +717,10 @@ impl Take<'_> {
                 continue;
             };
             if tables::local(db, Table::Pages, page)?.is_none() {
+                // Yanıt gelmeden burada silinmiş. Ezilen yazı görülmediği için silme sunucuda geri çevrilsin.
+                if let Some(base) = tables::base(db, Table::Pages, page)? {
+                    tables::set_unseen(db, "pages", page, Some(&json!(base)))?;
+                }
                 continue;
             }
             let title = text(each, "title");
@@ -623,6 +740,14 @@ impl Take<'_> {
         }
         Ok(())
     }
+}
+
+/// Bu sürümün bildiği alanlar; sunucu yarın yeni bir alan eklerse eski uygulama durmaz.
+fn fields_of(table: Table, given: &Value) -> Option<Map<String, Value>> {
+    let mut fields = given.as_object().cloned()?;
+    fields.get("id")?.as_str()?;
+    fields.retain(|name, _| name == "id" || table.knows(name));
+    Some(fields)
 }
 
 /// Gelen hâlden yazılacak alanlar ve yeni bilinen hâl. Burada değişmiş alana dokunulmaz.

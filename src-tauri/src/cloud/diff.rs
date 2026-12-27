@@ -137,7 +137,12 @@ pub fn next(db: &Connection, link: &Link, memory: &mut Memory) -> Result<Next> {
     }
     // Bakılmayanların en eskisinden öncesine kadar bakılmış sayılır.
     let mut upto = left.map_or(rev, |at| {
-        queue[at..all].iter().map(|each| each.rev).min().unwrap_or(rev) - 1
+        queue[at..all]
+            .iter()
+            .map(|each| each.rev)
+            .min()
+            .unwrap_or(rev)
+            - 1
     });
     if build.ops.is_empty() {
         return Ok(match left {
@@ -249,16 +254,15 @@ impl Builder<'_> {
         }
         let before = self.ops.len();
         if each.what == What::Erased {
-            let mut op = json!({ "op": "erase", "table": each.table.name(), "ids": [each.id] });
-            // Web'de bundan sonra değişmişse silinmez, buraya geri gelir. Daha inmemiş yazı da görülmemiştir.
-            let known = tables::known(self.db, &each.id)?;
-            let unseen = each.table == Table::Pages && known.wanted > 0;
-            op["seen"] = json!(if unseen {
-                known.rev.min(self.since)
-            } else {
-                self.since
-            });
-            self.push(op, 2);
+            // Web'de bundan sonra değişmişse silinmez, buraya geri gelir.
+            let seen = match tables::is_unseen(self.db, each.table, &each.id)? {
+                true => 0,
+                false => self.since,
+            };
+            self.push(
+                json!({ "op": "erase", "table": each.table.name(), "ids": [each.id], "seen": seen }),
+                2,
+            );
             return Ok(true);
         }
         match each.table {
@@ -354,7 +358,8 @@ impl Builder<'_> {
             return Ok(true);
         };
         let known = tables::known(self.db, id)?;
-        if known.digest == written.digest() || self.stuck_at("contents", id)? == Some(self.rev_of(id)?)
+        if known.digest == written.digest()
+            || self.stuck_at("contents", id)? == Some(self.rev_of(id)?)
         {
             self.contents.insert(id.into());
             return Ok(true);
@@ -376,7 +381,9 @@ impl Builder<'_> {
             for target in &written.links {
                 let synced: bool = self
                     .db
-                    .prepare_cached("SELECT EXISTS (SELECT 1 FROM pages WHERE id = ?1 AND kind = 'synced')")?
+                    .prepare_cached(
+                        "SELECT EXISTS (SELECT 1 FROM pages WHERE id = ?1 AND kind = 'synced')",
+                    )?
                     .query_row([target], |r| r.get(0))?;
                 if synced {
                     self.page(target)?;

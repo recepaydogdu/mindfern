@@ -51,7 +51,8 @@ function runNotes(steps: Step[]) {
       comments: rows("SELECT id, page, parent, text FROM comments ORDER BY id"),
       versions: rows("SELECT page, title, count(*) FROM versions GROUP BY page, title ORDER BY page, title"),
       chats: store.records("chats"),
-      erased: rows("SELECT kind, id FROM erased ORDER BY kind, id"),
+      // Öbür bilinen fark: sunucu, silinen sayfanın yazısı ve notları için de iz bırakır; Mac eksik geri gelen sayfayı bununla tanır.
+      erased: rows("SELECT kind, id FROM erased WHERE kind <> 'contents' AND NOT (kind = 'comments' AND rev IN (SELECT rev FROM erased WHERE kind = 'contents')) ORDER BY kind, id"),
       rev,
     };
   };
@@ -76,7 +77,7 @@ function runNotes(steps: Step[]) {
   });
 }
 
-/** Bilinen tek fark: Mac hiç olmamış kaydın silinmesine de iz yazar. Sunucu yazmaz; orada her satır günlük haktan gider. */
+/** Bilinen iki farktan biri: Mac hiç olmamış kaydın silinmesine de iz yazar. Sunucu yazmaz; orada her satır günlük haktan gider. */
 const NEVER = "yok";
 const withoutNever = (answer: unknown): unknown => {
   const { erased } = (answer ?? {}) as { erased?: string[][] };

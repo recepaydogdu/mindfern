@@ -102,7 +102,7 @@ const isForApp = (op: unknown): boolean => {
 export const forApp = (changes: Changes): Changes => ({
   ...changes,
   settings: Object.fromEntries(Object.entries(changes.settings).filter(([id]) => SYNCED_SETTINGS.has(id))),
-  erased: changes.erased.filter(([table, id]) => table === "pages" || table === "comments" || (table === "settings" && SYNCED_SETTINGS.has(id))),
+  erased: changes.erased.filter(([table, id]) => table === "pages" || table === "comments" || table === "contents" || (table === "settings" && SYNCED_SETTINGS.has(id))),
 });
 
 /** Bir kayıtta dokunulan her şey. */
@@ -557,6 +557,7 @@ export class Writer {
       "INSERT INTO contents (page, content, text, rev, tab) VALUES (?, ?, ?, ?, ?) ON CONFLICT (page) DO UPDATE SET content = excluded.content, text = excluded.text, rev = excluded.rev, tab = excluded.tab",
       id, next, text, this.rev, this.tab,
     );
+    this.sql.run("DELETE FROM erased WHERE kind = 'contents' AND id = ?", id);
     this.touched.contents.add(id);
     this.mention(next);
     // Rust hepsini silip yeniden yazar. Burada yalnız değişen yazılır: günlük satır sınırı en dar yerdir.
@@ -642,10 +643,17 @@ export class Writer {
       this.sql.run("DELETE FROM search WHERE rowid = (SELECT n FROM pages WHERE id = ?)", id);
       this.touched.pages.delete(id);
       this.touched.contents.delete(id);
+      // Sayfayla birlikte gidenlerin de izi kalır: sayfa sonra başka yerden geri gelirse öbürleri neyin gelmediğini bilsin.
+      const [notes, content] = [this.sql.run("SELECT id FROM comments WHERE page = ?", id), this.sql.run("SELECT 1 FROM contents WHERE page = ?", id)];
+      for (const { id: note } of notes) this.erase("comments", note as string);
+      if (content.length) this.bury("contents", id);
     }
     if (table === "comments" || table === "settings") this.touched[table].delete(id);
     this.sql.run(`DELETE FROM ${table} WHERE id = ?`, id);
-    this.sql.run("INSERT OR REPLACE INTO erased VALUES (?, ?, ?, ?, ?)", table, id, this.rev, this.time, this.device);
-    this.touched.erased.push([table, id]);
+    this.bury(table, id);
+  }
+  private bury(kind: Table | "contents", id: string) {
+    this.sql.run("INSERT OR REPLACE INTO erased VALUES (?, ?, ?, ?, ?)", kind, id, this.rev, this.time, this.device);
+    this.touched.erased.push([kind, id]);
   }
 }

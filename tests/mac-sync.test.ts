@@ -1,6 +1,7 @@
 // @vitest-environment node
+import { isDeepStrictEqual } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
-import { erase, put, type Setup, setup, write } from "./mac-sync";
+import { erase, put, type Setup, setup, type State, write } from "./mac-sync";
 
 /* `npm run test:sync` ile çalışır: Rust örneğinin derlenmiş olması gerekir. */
 const ready = process.env.MINDFERN_SYNC !== undefined;
@@ -25,6 +26,12 @@ async function linked(...ops: object[]) {
   return { ...all, mac: mac!, space };
 }
 const even = async ({ mac, web }: { mac: { state(): Promise<unknown> }; web: { state(): Promise<unknown> } }) => expect(await mac.state()).toEqual(await web.state());
+
+/** Büyük hâllerde yalnız ayrı olan kayıtların adı yazılır. */
+const same = (here: State, there: State) => {
+  const ids = (key: "pages" | "contents") => [...new Set([...Object.keys(here[key]), ...Object.keys(there[key])])].filter((id) => !isDeepStrictEqual(here[key][id as never], there[key][id as never]));
+  expect({ pages: ids("pages"), contents: ids("contents") }).toEqual({ pages: [], contents: [] });
+};
 
 describe.skipIf(!ready)("Mac ve web", () => {
   it("bağlı olmayan alandan tek istek çıkmaz, veritabanına tek satır eklenmez", async () => {
@@ -85,6 +92,43 @@ describe.skipIf(!ready)("Mac ve web", () => {
       expect(history.flatMap(({ words }) => words)).toContain("web'in yazısı");
       expect(history.map(({ title }) => title)).toContain("Web adı");
     }
+  });
+
+  it("yazılandan vazgeçilince web'deki hâl alınır; iki yan ayrı kalmaz", async () => {
+    const all = await linked(put("s", { title: "Satır", props: { x: "1" } }));
+    const { mac, web, road } = all;
+    await web.write("a", ["web"]);
+    web.notes.putPages([{ id: "a", set: { title: "Web adı" } }, { id: "s", set: { props: { x: "web" } } }]);
+    await web.sync();
+    await mac.apply(write("a", ["mac"]), put("a", { title: "Mac adı" }), put("s", { props: { x: "mac" } }));
+    // Web'dekiler öğrenilir ama kayıt daha gitmemiştir: ilk istekte kayıt boştur, o sırada burada yazılır.
+    await mac.run("UPDATE cloud SET seen = (SELECT value FROM meta WHERE key = 'rev')");
+    road.trouble = (work) => (work === "apply" ? "request" : undefined);
+    await mac.pass();
+    road.trouble = () => undefined;
+    expect(await mac.sql("SELECT kind, id FROM cloud_unseen ORDER BY kind, id")).toEqual([["contents", "a"], ["pages", "a"], ["pages", "s"]]);
+    await mac.apply(write("a", ["ilk"]), put("a", { title: "Sayfa" }), put("s", { props: { x: "1" } }));
+    expect((await mac.sync()).end).toBe("done");
+    await even(all);
+    expect([await mac.words("a"), (await mac.page("a"))![0]]).toEqual([["web"], "Web adı"]);
+  });
+
+  it("web'de görülmemiş bir şey varken silinen sayfa ve not kaybolmaz", async () => {
+    const all = await linked(put("n", { page: "a", text: "ilk not" }, "comments"));
+    const { mac, web } = all;
+    await web.write("a", ["ilk", "görülmedi"]);
+    web.outbox.add([put("n", { text: "web'in notu" }, "comments") as never]);
+    await web.sync();
+    await mac.apply(write("a", ["mac"]), put("n", { text: "mac'in notu" }, "comments"));
+    await mac.run("UPDATE cloud SET seen = (SELECT value FROM meta WHERE key = 'rev')");
+    await mac.pass();
+    await mac.apply(erase(["n"], "comments"));
+    await mac.sync();
+    expect(await mac.sql("SELECT text FROM comments")).toEqual([["web'in notu"]]);
+    await mac.apply(erase(["a"]));
+    await mac.sync();
+    await even(all);
+    expect(await web.words_("a")).toEqual(["ilk", "görülmedi"]);
   });
 
   it("aynı satırın ayrı alanları birleşir", async () => {
@@ -305,6 +349,9 @@ describe.skipIf(!ready)("Mac ve web", () => {
     const all = await linked();
     const { mac, web } = all;
     const [, base] = await mac.seen("a");
+    // Web'in geçmişine az önce bir sürüm girmiştir: olağan yazma bir süre yenisini eklemez, yalnız çakışma ekler.
+    await web.write("a", ["ilk", "ara"]);
+    await web.sync();
     await web.write("a", ["ilk", "web'den inen"]);
     web.notes.putPages([{ id: "a", set: { title: "Web adı" } }]);
     await web.sync();
@@ -461,5 +508,102 @@ describe.skipIf(!ready)("Mac ve web", () => {
     await mac.sync();
     expect(await mac.state()).toEqual(await copy.state());
     expect((await web.history("a")).flatMap(({ words }) => words)).toContain("asıl");
+  });
+
+  it("büyük defter parçalara bölünür, yarıda ölse de kaldığı yerden sürer", { timeout: 120_000 }, async () => {
+    all = await setup("bir", "iki");
+    const [one, two] = [all.macs[0]!, all.macs[1]!];
+    const { web, road, program } = all;
+    const space = newSpace();
+    const small = Array.from({ length: 2400 }, (_, i) => [put(`k${i}`, { title: `K${i}`, ...(i && { parent: `k${Math.floor((i - 1) / 8)}` }) }), write(`k${i}`, [`yazı ${i}`], i ? [`k${i - 1}`] : [])]).flat();
+    const big = Array.from({ length: 9 }, (_, i) => [put(`b${i}`, { title: `B${i}` }), write(`b${i}`, ["ş".repeat(600_000 * (1 + (i % 3)))])]).flat();
+    await one.apply(...small, ...big);
+    await one.bind(space);
+    let sent = 0;
+    road.trouble = (work) => (work === "apply" && ++sent === 3 ? () => program.kill() : work === "apply" && sent === 5 ? "answer" : undefined);
+    await expect(one.pass()).rejects.toThrow("program kapandı");
+    program.start();
+    await one.open();
+    await two.open();
+    expect((await one.pass()).end).toBe("failed:offline");
+    expect((await one.sync()).end).toBe("done");
+    const parcels = road.bodies.filter(({ work }) => work === "apply");
+    expect(parcels.length).toBeGreaterThan(6);
+    for (const { body } of parcels) {
+      expect(JSON.stringify(body).length).toBeLessThan(9_000_000);
+      expect((body.batches as { ops: unknown[] }[])[0]!.ops.length).toBeLessThanOrEqual(1000);
+    }
+    await web.enter();
+    web.space = space;
+    const state = await web.state();
+    expect(state.pages).toHaveLength(2409);
+    same(await one.state(), state);
+    expect(await one.sql("SELECT state FROM cloud")).toEqual([["on"]]);
+    await two.bind(space, true);
+    expect((await two.sync()).end).toBe("done");
+    same(await two.state(), state);
+    // Hiçbir şeyin geçmişine kopya girmemiştir.
+    expect(await web.history("k5")).toEqual([]);
+  });
+
+  it("ilk yüklemenin ve ilk indirmenin her isteği iki türlü de kesilir: 500 sayfa eksiksiz varır", { timeout: 60_000 }, async () => {
+    all = await setup("bir", "iki");
+    const [one, two] = [all.macs[0]!, all.macs[1]!];
+    const { web, road } = all;
+    const space = newSpace();
+    await one.apply(...Array.from({ length: 500 }, (_, i) => [put(`p${i}`, { title: `P${i}` }), write(`p${i}`, [`yazı ${i}`]), ...(i % 10 ? [] : [put(`n${i}`, { page: `p${i}`, text: `not ${i}` }, "comments")])]).flat());
+    const cut = new Map<string, number>();
+    road.trouble = (work, body) => {
+      const key = `${work} ${JSON.stringify(body.batches ?? body)}`;
+      const times = (cut.get(key) ?? 0) + 1;
+      cut.set(key, times);
+      return times === 1 ? "request" : times === 2 ? "answer" : undefined;
+    };
+    for (const [mac, down] of [[one, false], [two, true]] as const) {
+      await mac.bind(space, down);
+      let end = "";
+      for (let tries = 0; end !== "done"; tries++) {
+        expect(tries).toBeLessThan(80);
+        end = (await mac.sync()).end;
+      }
+    }
+    web.space = space;
+    const state = await web.state();
+    expect([state.pages.length, Object.keys(state.contents).length, state.comments.length]).toEqual([500, 500, 50]);
+    same(await one.state(), state);
+    expect(await two.state()).toEqual(await one.state());
+    for (const mac of [one, two]) expect(await mac.sql("SELECT count(*) FROM versions")).toEqual([[0]]);
+  });
+
+  it("web'in temizliği, burada hâlâ gösterilen eşzamanlı içeriği sildiremez", async () => {
+    const all = await linked(put("y", { title: "", kind: "synced" }), write("y", ["ortak yazı"]), write("a", ["ilk"], ["y"]));
+    const { mac, web } = all;
+    web.outbox.add([erase(["y"]) as never]);
+    await web.sync();
+    expect((await mac.sync()).news.revived).toEqual(["y"]);
+    await even(all);
+    expect(await web.words_("y")).toEqual(["ortak yazı"]);
+  });
+
+  it("ilk yükleme günlük payı bitince ertesi güne kalır; bağlı alanın olağan yazısı kalmaz", async () => {
+    all = await setup("bir");
+    const mac = all.macs[0]!;
+    const space = newSpace();
+    await mac.apply(put("a", { title: "A" }), write("a", ["ilk"]));
+    await mac.bind(space);
+    await mac.run("UPDATE cloud SET rows = 30000, day = unixepoch() / 86400");
+    expect((await mac.sync()).end).toBe("tomorrow");
+    expect(all.road.bodies.filter(({ work }) => work === "apply")).toEqual([]);
+    await mac.run("UPDATE cloud SET day = day - 1");
+    expect((await mac.sync()).end).toBe("done");
+    const [[rows]] = (await mac.sql<number[][]>("SELECT rows FROM cloud")) as [[number]];
+    // Yazılan satırı yalnız gerçek sunucu sayar.
+    if (process.env.MINDFERN_SERVER) expect(rows).toBeGreaterThan(3);
+    expect(rows).toBeLessThan(60);
+    await mac.run("UPDATE cloud SET rows = 90000");
+    await mac.apply(write("a", ["ikinci"]));
+    expect((await mac.sync()).end).toBe("done");
+    all.web.space = space;
+    expect(await all.web.words_("a")).toEqual(["ikinci"]);
   });
 });

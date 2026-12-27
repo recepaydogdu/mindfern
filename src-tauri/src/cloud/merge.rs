@@ -88,10 +88,7 @@ fn merge_fields(
     for (key, here) in now {
         if let Some(there) = mine.get(key) {
             path.push(key.clone());
-            out.insert(
-                key.clone(),
-                merge_at(was.get(key), here, there, lost, path),
-            );
+            out.insert(key.clone(), merge_at(was.get(key), here, there, lost, path));
             path.pop();
         } else if !untouched(key, here) {
             out.insert(key.clone(), here.clone());
@@ -103,4 +100,25 @@ fn merge_fields(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn both_sides_merge_the_same_way() {
+        let cases: Value =
+            serde_json::from_str(include_str!("../../../tests/fixtures/shared/merge.json"))
+                .unwrap();
+        let cases = cases.as_array().unwrap();
+        assert!(cases.len() > 20);
+        for case in cases {
+            let mut lost = Vec::new();
+            let merged = merge(Some(&case["was"]), &case["now"], &case["mine"], &mut lost);
+            assert!(same(&merged, &case["merged"]), "{}: {merged}", case["name"]);
+            assert_eq!(json!(lost), case["lost"], "{}", case["name"]);
+        }
+    }
 }

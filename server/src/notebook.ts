@@ -155,7 +155,8 @@ export class Notebook {
   private sharedIn({ batches }: Sent, results: { problem?: unknown }[]): Record<string, Json> {
     const written: Record<string, Json> = {};
     batches.forEach(({ ops }, i) => {
-      if (results[i]!.problem) return;
+      // Yazılamayan kayıtta durulur; arkasındakilerin sonucu yoktur.
+      if (!results[i] || results[i].problem) return;
       for (const op of ops) if (op.op === "put" && op.table === "settings" && "value" in op.set) written[op.id] = op.set.value as Json;
     });
     return sharedOf(written);

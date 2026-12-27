@@ -10,3 +10,8 @@ sonucunu `answers.json` ile karşılaştırır; biri değişip öbürü değişm
 
 Zamanı kendisi veren örnekte küçük sayılar kullanılır; işlem sırasında yazılan zaman `"şimdi"`,
 kendiliğinden verilen kimlik `"yeni"` olarak karşılaştırılır.
+
+`merge.json` aynı kaydın iki yerde değişince nasıl birleştiğinin örnekleridir; elle yazılır ve
+`src-tauri/src/cloud/merge.rs` ile `tests/server-sync.test.ts` içinde çalışır.
+
+Mac ile web'in uçtan uca eşitlenmesi ayrıca denenir: `npm run test:sync`.

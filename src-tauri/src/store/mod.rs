@@ -70,6 +70,9 @@ impl Table {
         }
     }
 
+    pub(crate) fn knows(self, column: &str) -> bool {
+        self.columns().iter().any(|known| known.0 == column)
+    }
     /// Dışarıdan değiştirilebilen sütunlar. Listede olmayan ad reddedilir.
     fn columns(self) -> &'static [(&'static str, Column)] {
         use Column::*;

@@ -82,10 +82,7 @@ fn answer(macs: &mut HashMap<String, Mac>, root: &str, ask: &Value) -> Result<Va
         "apply" => {
             let ops: Vec<SeenOp> =
                 serde_json::from_value(ask["ops"].clone()).map_err(|e| e.to_string())?;
-            store()
-                .apply_seen(&ops)
-                .map(|()| Value::Null)
-                .map_err(said)
+            store().apply_seen(&ops).map(|()| Value::Null).map_err(said)
         }
         "plain" => {
             let ops: Vec<Op> =

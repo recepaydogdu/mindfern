@@ -39,6 +39,12 @@ CREATE TABLE cloud_contents (
   taken INTEGER NOT NULL DEFAULT 0, -- web'den en son alınan içeriğin numarası
   wanted INTEGER NOT NULL DEFAULT 0 -- sunucuda var, daha inmedi
 ) WITHOUT ROWID;
+-- Web'de yenilenmiş ama burada değişmiş olduğu için alınmamış kayıtlar ve web'deki hâlleri (yazıda numarası).
+-- Buradaki değişiklik gönderilince düşer; vazgeçilirse web'deki alınır; bunlar görülmeden silinemez.
+CREATE TABLE cloud_unseen (
+  kind TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL,
+  PRIMARY KEY (kind, id)
+) WITHOUT ROWID;
 -- Yanıtı gelmemiş kayıt; aynı kimlikle yeniden gider.
 CREATE TABLE cloud_sending (
   id TEXT PRIMARY KEY, at INTEGER NOT NULL, upto INTEGER NOT NULL, body TEXT NOT NULL
@@ -54,8 +60,9 @@ CREATE TABLE cloud_stuck (
   PRIMARY KEY (kind, id)
 ) WITHOUT ROWID;
 ";
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 7] = [
     "cloud",
+    "cloud_unseen",
     "cloud_base",
     "cloud_contents",
     "cloud_sending",
@@ -207,16 +214,56 @@ pub fn drop_base(db: &Connection, table: Table, id: &str) -> Result<()> {
         "DELETE FROM cloud_base WHERE kind = ?1 AND id = ?2",
         [table.name(), id],
     )?;
+    set_unseen(db, table.name(), id, None)?;
     if table == Table::Pages {
+        set_unseen(db, "contents", id, None)?;
         db.execute("DELETE FROM cloud_contents WHERE page = ?1", [id])?;
         for note in notes_known(db, id)? {
             db.execute(
                 "DELETE FROM cloud_base WHERE kind = 'comments' AND id = ?1",
-                [note],
+                [&note],
             )?;
+            set_unseen(db, "comments", &note, None)?;
         }
     }
     Ok(())
+}
+/// Web'deki alınmamış hâli yazar ya da (`None`) siler.
+pub fn set_unseen(db: &Connection, kind: &str, id: &str, value: Option<&Value>) -> Result<()> {
+    match value {
+        Some(value) => db
+            .prepare_cached("INSERT OR REPLACE INTO cloud_unseen VALUES (?1, ?2, ?3)")?
+            .execute(params![kind, id, value.to_string()])?,
+        None => db
+            .prepare_cached("DELETE FROM cloud_unseen WHERE kind = ?1 AND id = ?2")?
+            .execute([kind, id])?,
+    };
+    Ok(())
+}
+/// Silinecek kaydın ya da sayfanın yazısının, notlarının web'de görülmemiş bir hâli var mı?
+pub fn is_unseen(db: &Connection, table: Table, id: &str) -> Result<bool> {
+    let has = |kind: &str, id: &str| -> Result<bool> {
+        Ok(db
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM cloud_unseen WHERE kind = ?1 AND id = ?2)",
+            )?
+            .query_row([kind, id], |r| r.get(0))?)
+    };
+    if has(table.name(), id)? {
+        return Ok(true);
+    }
+    if table != Table::Pages {
+        return Ok(false);
+    }
+    if has("contents", id)? || known(db, id)?.wanted > 0 {
+        return Ok(true);
+    }
+    for note in notes_known(db, id)? {
+        if has("comments", &note)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 /// Sayfanın sunucuda olduğu bilinen kenar notları.
 pub fn notes_known(db: &Connection, page: &str) -> Result<Vec<String>> {
@@ -392,6 +439,7 @@ pub fn before_content(
     }
     if here.is_some_and(|here| !same(&here.content, content)) {
         write.keep(page, None)?;
+        set_unseen(db, "contents", page, Some(&json!(known.rev)))?;
         known.rev = known.rev.min(base.unwrap_or(known.taken - 1));
     }
     // Görülmeyen yazı artık geçmiştedir; sonraki kayıtlar kişinin kendi yazısının üstünedir.
@@ -416,6 +464,7 @@ pub fn before_put(
         return Ok(set);
     };
     let mut base = base(write.tx, table, id)?;
+    let theirs = json!(base);
     let mut moved = false;
     for (name, mine) in &mut set {
         let (Some(was), Some(here)) = (was.get(name), here.get(name)) else {
@@ -435,6 +484,7 @@ pub fn before_put(
     }
     if let Some(base) = base.filter(|_| moved) {
         set_base(write.tx, table, id, &base)?;
+        set_unseen(write.tx, table.name(), id, Some(&theirs))?;
     }
     Ok(set)
 }

@@ -387,6 +387,17 @@ impl Cloud {
         self.changed()
     }
 
+    /// Eşitlemenin sunucuyla konuşacağı yol ve girilmiş hesap; bağlı değilse `None`. Anahtar Zinciri
+    /// okunduğu için yalnız eşitlenen bir alan varken ve oturum değişince çağrılır.
+    pub fn wire(&self) -> Option<(String, super::wire::Http)> {
+        let person = self.hold().person.clone().filter(|person| !person.out)?;
+        let token = self.safe.read(PLACE).ok().flatten()?;
+        is_token(&token, &person.owner).then(|| {
+            let http = super::wire::Http::new(&self.root, &person.owner, &token);
+            (person.owner, http)
+        })
+    }
+
     fn post(&self, path: &str, as_: Option<(&str, &str)>, body: &Value) -> Result<(u16, Value)> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(15)))

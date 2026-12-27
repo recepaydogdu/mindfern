@@ -105,9 +105,7 @@ fn judge(status: u16, wait: Option<Duration>, said: &[u8]) -> Result<Value, Faul
         404 if is("other") => Fault::OldApp,
         413 => Fault::Invalid("çok büyük".into()),
         422 if is("missing") => Fault::Missing,
-        422 if is("invalid") => {
-            Fault::Invalid(said["message"].as_str().unwrap_or_default().into())
-        }
+        422 if is("invalid") => Fault::Invalid(said["message"].as_str().unwrap_or_default().into()),
         422 => Fault::Busy(wait),
         _ => Fault::Offline,
     })
@@ -174,7 +172,8 @@ mod tests {
 
     #[test]
     fn half_letters_do_not_stop_the_rest() {
-        let text = r#"{"a":"x\ud83dy","b":"\ud83d\ude00","c":"\\ud83d","d":"\udc00\ud83d\ude00\ud83d"}"#;
+        let text =
+            r#"{"a":"x\ud83dy","b":"\ud83d\ude00","c":"\\ud83d","d":"\udc00\ud83d\ude00\ud83d"}"#;
         assert_eq!(
             read(text.as_bytes()).unwrap(),
             json!({ "a": "x\u{fffd}y", "b": "😀", "c": "\\ud83d", "d": "\u{fffd}😀\u{fffd}" })
