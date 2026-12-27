@@ -382,7 +382,7 @@ describe.skipIf(!ready)("Mac ve web", () => {
   it("açık editör, az önce inen yazının üstüne eskisini yazarsa inen yazı iki geçmişe girer", async () => {
     const all = await linked();
     const { mac, web } = all;
-    const [, base] = await mac.seen("a");
+    const base = await mac.base("a");
     // Web'in geçmişine az önce bir sürüm girmiştir: olağan yazma bir süre yenisini eklemez, yalnız çakışma ekler.
     await web.write("a", ["ilk", "ara"]);
     await web.sync();
@@ -391,7 +391,7 @@ describe.skipIf(!ready)("Mac ve web", () => {
     await web.sync();
     await mac.sync();
     // Editör eski hâli görüyordu.
-    await mac.apply({ ...write("a", ["ilk", "editörde yazılan"]), base }, { ...put("a", { title: "Editör adı" }), was: { title: "Sayfa" } });
+    await mac.apply({ ...write("a", ["ilk", "editörde yazılan"]), ...base }, { ...put("a", { title: "Editör adı" }), was: { title: "Sayfa" } });
     expect((await mac.history("a")).flatMap(({ words }) => words)).toContain("web'den inen");
     expect((await mac.sync()).news.conflicts).toEqual(["a"]);
     await web.sync();
@@ -402,25 +402,43 @@ describe.skipIf(!ready)("Mac ve web", () => {
       expect(history.map(({ title }) => title)).toContain("Web adı");
     }
     // Yeni hâli görerek yazan çakışma değildir.
-    const [, next] = await mac.seen("a");
+    const next = await mac.base("a");
     await web.write("a", ["ilk", "editörde yazılan", "web"]);
     await web.sync();
     await mac.sync();
-    const [, seen] = await mac.seen("a");
-    expect(seen).toBeGreaterThan(next);
-    await mac.apply({ ...write("a", ["ilk", "editörde yazılan", "web", "mac"]), base: seen });
+    const seen = await mac.base("a");
+    expect(seen.base).toBeGreaterThan(next.base);
+    await mac.apply({ ...write("a", ["ilk", "editörde yazılan", "web", "mac"]), ...seen });
     expect((await mac.sync()).news.conflicts).toEqual([]);
+  });
+
+  it("kenar notunu eski hâlinden kapatmak web'de düzeltilen metni geri almaz", async () => {
+    const all = await linked();
+    const { mac, web } = all;
+    const note = { page: "a", parent: null, anchor: null, text: "ilk", created_at: 1, resolved_at: null };
+    await mac.apply(put("n", note, "comments"));
+    await mac.sync();
+    await web.sync();
+    web.outbox.add([put("n", { ...note, text: "web'de düzeltildi" }, "comments") as never]);
+    await web.sync();
+    await mac.sync();
+    // Ekran web'in düzelttiğini daha görmemişti; arayüz notu bütünüyle yazar.
+    await mac.apply({ ...put("n", { ...note, resolved_at: 7 }, "comments"), was: note });
+    expect(await mac.sql("SELECT text, resolved_at FROM comments")).toEqual([["web'de düzeltildi", 7]]);
+    await mac.sync();
+    await web.sync();
+    await even(all);
   });
 
   it("yalnız yazı ezildiğinde de sunucu çakışmayı görür", async () => {
     const { mac, web } = await linked();
-    const [, base] = await mac.seen("a");
+    const base = await mac.base("a");
     await web.write("a", ["ilk", "ara"]);
     await web.sync();
     await web.write("a", ["ilk", "web'den inen"]);
     await web.sync();
     await mac.sync();
-    await mac.apply({ ...write("a", ["ilk", "editörde yazılan"]), base });
+    await mac.apply({ ...write("a", ["ilk", "editörde yazılan"]), ...base });
     expect((await mac.sync()).news.conflicts).toEqual(["a"]);
     for (const history of [await mac.history("a"), await web.history("a")]) expect(history.flatMap(({ words }) => words)).toContain("web'den inen");
   });

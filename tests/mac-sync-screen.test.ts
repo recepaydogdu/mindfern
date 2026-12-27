@@ -18,6 +18,7 @@ import { type Mac, put, type Setup, setup, write, written } from "./mac-sync";
 const ready = process.env.MINDFERN_SYNC !== undefined;
 vi.stubGlobal("ClipboardEvent", class extends Event {});
 
+const EMPTY = { pages: [], contents: [], comments: [], settings: [], erased: [], conflicts: [], revived: [], moved: [] };
 let all: Setup | undefined;
 afterEach(async () => {
   await all?.close();
@@ -81,6 +82,85 @@ async function start() {
 }
 
 describe.skipIf(!ready)("Mac'in ekranı", () => {
+  for (const erase of [true, false])
+    it(`uygulama açıkken ayrılıp yeniden bağlanınca web'de yazılan kaybolmaz (${erase ? "yeni kopya" : "eski kopya"})`, async () => {
+      const { mac, web } = await start();
+      await mac.sign();
+      const { documents, space, sync } = await look(mac);
+      const heard = async () => {
+        await mac.retry();
+        for (const news of (await mac.rounds()).news) sync.hear("yerel", { ...EMPTY, ...news });
+        await vi.waitFor(() => expect((sync as unknown as { pumping: boolean }).pumping).toBe(false), 8000);
+        await new Promise((go) => setTimeout(go, 100));
+      };
+      // İlk kopyada numaralar büyür.
+      const editor = await open(documents, "a");
+      for (let i = 0; i < 6; i++) {
+        await web.write("a", ["bir", `web ${i}`]);
+        await web.sync();
+      }
+      await heard();
+      expect(lines(editor)).toEqual(["bir", "web 5"]);
+      await mac.cut(erase);
+      await mac.link();
+      await heard();
+      const [[now]] = (await mac.sql("SELECT space FROM cloud")) as [[string]];
+      expect(now === web.space).toBe(!erase);
+      await web.open(now);
+      await web.write("a", ["yalnız web'de yazılan"]);
+      await web.sync();
+      await heard();
+      expect(lines(editor)).toEqual(["yalnız web'de yazılan"]);
+      type(editor, "mac'te eklenen");
+      await space.saver.flush();
+      await heard();
+      await web.sync();
+      expect([await web.words_("a"), await mac.words("a")]).toEqual([["yalnız web'de yazılan", "mac'te eklenen"], ["yalnız web'de yazılan", "mac'te eklenen"]]);
+    });
+
+  it("editör yeni defterin hâlini görmeden yazarsa web'dekinin yazısı geçmişe girer", async () => {
+    const { mac, web } = await start();
+    await mac.sign();
+    const { space, sync } = await look(mac);
+    await sync.content("a");
+    for (let i = 0; i < 6; i++) await web.write("a", [`web ${i}`]), await web.sync();
+    await mac.retry();
+    await mac.rounds();
+    expect(await sync.fresh("a")).toBeDefined();
+    await mac.cut(true);
+    await mac.link();
+    await mac.rounds();
+    const [[now]] = (await mac.sql("SELECT space FROM cloud")) as [[string]];
+    await web.open(now);
+    await web.write("a", ["yalnız web'de yazılan"]);
+    await web.sync();
+    await mac.retry();
+    await mac.rounds();
+    space.putContent("a", written("eski hâlin üstüne"));
+    await space.saver.flush();
+    await mac.retry();
+    await mac.rounds();
+    for (const history of [await mac.history("a"), await web.history("a")]) expect(history.flatMap(({ words }) => words)).toContain("yalnız web'de yazılan");
+  });
+
+  it("bu oturumda açılıp sabitlenen sayfa silinince geri gelmez", async () => {
+    const { mac, web } = await start();
+    const { space, pass, told } = await look(mac);
+    space.putPages([{ id: "y", set: { title: "yeni", position: "a5" } }]);
+    await space.saver.flush();
+    await pass();
+    space.putPages([{ id: "y", set: { pinned: true } }]);
+    await space.saver.flush();
+    expect(await mac.sql("SELECT kind, id FROM cloud_unseen")).toEqual([]);
+    space.putPages([{ id: "y", set: { trashed_at: 5 } }]);
+    space.erasePages(["y"]);
+    await space.saver.flush();
+    await pass();
+    await pass();
+    await web.sync();
+    expect([web.notes.page("y"), space.page("y"), told]).toEqual([undefined, undefined, []]);
+  });
+
   it("web'de yazılan açık editörde görünür, sonra yazılan onun üstünedir", async () => {
     const { mac, web } = await start();
     const { documents, space, pass, told } = await look(mac);

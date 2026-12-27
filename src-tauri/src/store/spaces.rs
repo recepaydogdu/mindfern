@@ -5,6 +5,7 @@
 //! `silinen-alanlar/` altında bekler.
 
 use super::{now, write_whole, ErrorKind, Op, Result, Store, StoreError, Table, DB_NAME};
+use crate::cloud::tables;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -401,8 +402,10 @@ impl Spaces {
 
     pub fn restore(&mut self, root: &Path, id: &str) -> Result<()> {
         let at = self.deleted_at(id)?;
+        let dir = root.join(DELETED).join(id);
+        hold(&dir)?;
         fs::create_dir_all(root.join(FOLDER))?;
-        fs::rename(root.join(DELETED).join(id), root.join(FOLDER).join(id))?;
+        fs::rename(dir, root.join(FOLDER).join(id))?;
         let mut space = self.deleted.remove(at);
         space.deleted_at = None;
         self.list.push(space);
@@ -438,6 +441,16 @@ impl Spaces {
 }
 
 /// İlk alanı kendi klasörüne taşır. Yarıda kesilirse yeniden çağrılınca kaldığı yerden sürer.
+/// Geri getirilen alanın eşitlemesini durdurur; durdurulamıyorsa alan geri getirilmez.
+fn hold(dir: &Path) -> Result<()> {
+    // Açılamayan alan eşitlenemez de; notların geri gelmesini durdurmaz.
+    match Store::reader(dir).and_then(|store| tables::link(&store)) {
+        Ok(Some(_)) => {}
+        _ => return Ok(()),
+    }
+    tables::hold_restored(&Store::open(dir)?)
+}
+
 fn move_first(root: &Path, id: &str) -> Result<()> {
     let to = root.join(FOLDER).join(id);
     if root.join(DB_NAME).exists() {

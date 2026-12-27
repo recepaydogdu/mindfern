@@ -46,6 +46,8 @@ struct Said {
     reads: u32,
     news: Vec<News>,
     arrived: Vec<String>,
+    /// Anahtar Zinciri okunamıyor.
+    locked: bool,
     /// Kapalı alan gibi davransın.
     shut: bool,
 }
@@ -76,10 +78,13 @@ impl Home for Desk {
         let said = self.said.lock().unwrap();
         (said.turn, !said.token.is_empty())
     }
-    fn wire(&self) -> Option<(String, Http)> {
+    fn wire(&self) -> Result<(String, Http), &'static str> {
         let mut said = self.said.lock().unwrap();
         said.reads += 1;
-        Some((
+        if said.locked {
+            return Err("locked");
+        }
+        Ok((
             said.owner.clone(),
             Http::new(&self.root, &said.owner, &said.token),
         ))
@@ -196,6 +201,15 @@ fn answer(macs: &mut HashMap<String, Mac>, root: &str, ask: &Value) -> Result<Va
                     .map_err(str::to_owned)
             }
             "answer" => return done(engine.answer("ilk", erase)),
+            // Anahtar Zinciri okunamıyor.
+            "lock" => {
+                engine.home.said.lock().unwrap().locked = ask["on"] == json!(true);
+                return Ok(Value::Null);
+            }
+            "account" => {
+                engine.account();
+                return Ok(Value::Null);
+            }
             "retry" => {
                 engine.retry("ilk");
                 return Ok(Value::Null);
@@ -225,6 +239,9 @@ fn answer(macs: &mut HashMap<String, Mac>, root: &str, ask: &Value) -> Result<Va
             Ok(Value::Null)
         }
         "resume" => cloud::resume(&store()).map(|()| Value::Null).map_err(said),
+        "hold" => cloud::hold_restored(&store())
+            .map(|()| Value::Null)
+            .map_err(said),
         "unlink" => cloud::unlink(&store()).map(|()| Value::Null).map_err(said),
         "apply" => {
             let ops: Vec<SeenOp> =

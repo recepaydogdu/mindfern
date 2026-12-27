@@ -13,7 +13,7 @@ import { spaceName } from "./spaces";
 const NAMED = 3;
 /** Söylenen sınır (`files.limit`) yuvarlaktır; kalan yer ondan çok görünmesin. */
 const ROOM = 40_000_000;
-const PROBLEMS: readonly LinkProblem[] = ["offline", "busy", "signedOut", "oldApp", "full", "backup", "owner", "last"];
+const PROBLEMS: readonly LinkProblem[] = ["offline", "busy", "signedOut", "locked", "oldApp", "full", "backup", "owner", "last"];
 const problemOf = (error: unknown): LinkProblem => PROBLEMS.find((each) => each === error) ?? "other";
 
 /** Bağlı alanların durumu; bağlama yoksa boştur. */
@@ -24,7 +24,7 @@ export function useLinks(links: Links | undefined): LinkStatus[] {
 }
 
 /** Kişi bir şey yapmadan sürmeyecek durumlar; ayarlar kapalıyken de söylenir. */
-export const needsYou = ({ state, fault, why }: LinkStatus) => state === "paused" && why !== "owner" ? why : fault === "signedOut" || fault === "oldApp" ? fault : undefined;
+export const needsYou = ({ state, fault, why }: LinkStatus) => state === "paused" && why !== "owner" ? why : fault === "signedOut" || fault === "locked" || fault === "oldApp" ? fault : undefined;
 
 /** Durum satırı. Adı ve sayısı olan tek cümledir. */
 export function lineOf(status: LinkStatus, t: Translate, language: Language): string {
@@ -33,7 +33,7 @@ export function lineOf(status: LinkStatus, t: Translate, language: Language): st
   const pages = { done: number(done), all: number(all) };
   if (state === "paused") {
     if (why === "brake-in" || why === "brake-out") return count ? t(`link.${why}`, { count: number(count) }) : t(`link.${why}.many`);
-    return t(why === "gone" ? "link.gone" : why === "owner" ? "link.owner" : "link.other");
+    return t(why === "gone" ? "link.gone" : why === "owner" ? "link.owner" : why === "restored" ? "link.restored" : "link.other");
   }
   if (fault === "tomorrow") return t("link.tomorrow", pages);
   if (fault) return t(`link.fault.${fault}`);
@@ -109,9 +109,9 @@ export function SpaceCloud({ space, links, status, language, onAccount }: Props)
     });
   const answer = (erase: boolean) => work("working", () => links.answer(space.id, erase));
 
-  const lost = status?.state === "paused" && ["gone", "other", "behind"].includes(status.why);
+  const lost = status?.state === "paused" && ["gone", "other", "behind", "restored"].includes(status.why);
   const braked = status?.state === "paused" && status.why.startsWith("brake");
-  const loud = !!status && (status.state === "paused" || status.fault === "signedOut" || status.fault === "oldApp");
+  const loud = !!status && (status.state === "paused" || status.fault === "signedOut" || status.fault === "locked" || status.fault === "oldApp");
   const full = status?.files.full ?? [];
   const stuck = status?.stuck ?? [];
   return (
@@ -156,7 +156,7 @@ export function SpaceCloud({ space, links, status, language, onAccount }: Props)
           )}
           {lost && (
             <button type="button" className="button" onClick={() => void look()}>
-              {t("link.again")}
+              {t(status.why === "restored" ? "link.resume" : "link.again")}
             </button>
           )}
           {(status.fault === "signedOut" || status.why === "owner") && (
@@ -164,7 +164,7 @@ export function SpaceCloud({ space, links, status, language, onAccount }: Props)
               {t("link.account")}
             </button>
           )}
-          {(status.fault === "offline" || status.fault === "busy" || status.fault === "other") && (
+          {(status.fault === "locked" || status.fault === "offline" || status.fault === "busy" || status.fault === "other") && (
             <button type="button" className="button" onClick={() => void links.retry(space.id)}>
               {t("save.retry")}
             </button>
@@ -199,13 +199,13 @@ export function SpaceCloud({ space, links, status, language, onAccount }: Props)
         <Layer label={t("link.ask", { name })} role="alertdialog" className="box confirm web-ask" onClose={() => setAsking(undefined)}>
           <h2>{t("link.ask", { name })}</h2>
           <p>
-            {t(asking.files ? "link.ask.files" : "link.ask.pages", { pages: asking.pages.toLocaleString(language), files: asking.files.toLocaleString(language), size: formatSize(asking.bytes, language) })}
+            {t(asking.again ? "link.ask.again" : asking.files ? "link.ask.files" : "link.ask.pages", { pages: asking.pages.toLocaleString(language), files: asking.files.toLocaleString(language), size: formatSize(asking.bytes, language) })}
           </p>
           <ul>
             <li>{t("link.ask.backup")}</li>
             <li>{t("link.about.privacy")}</li>
             <li>{t("link.ask.versions")}</li>
-            {asking.bytes > asking.left && (
+            {!asking.again && asking.bytes > asking.left && (
               <li>
                 {t("link.ask.room", { size: formatSize(Math.min(asking.left, ROOM), language) })} {roomNote(t)}
               </li>
@@ -223,7 +223,7 @@ export function SpaceCloud({ space, links, status, language, onAccount }: Props)
                 void bind();
               }}
             >
-              {t("link.start")}
+              {t(asking.again ? "link.resume" : "link.start")}
             </button>
           </div>
         </Layer>

@@ -1,5 +1,6 @@
 //! Çalışma alanları: eski notlardan geçiş, ayrılık, silme ve yarıda kesilme.
 
+use mindfern_lib::cloud;
 use mindfern_lib::store::{
     place,
     spaces::{self, Spaces, BEFORE, DELETED, FOLDER, LIST, SHARED},
@@ -215,6 +216,41 @@ fn a_deleted_space_waits_and_comes_back() {
     assert_eq!(spaces.deleted.len(), 1);
     spaces.erase(root, &first, &trash).unwrap();
     assert!(spaces.deleted.is_empty() && !root.join(DELETED).join(&first).exists());
+}
+
+#[test]
+fn a_restored_space_waits_before_syncing_again() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    old_notes(root);
+    let mut spaces = Spaces::load(root).unwrap();
+    let first = spaces.open.clone();
+    spaces.add(root, "is", "İş", Value::Null).unwrap();
+    spaces.open(root, "is").unwrap();
+    let dir = |spaces: &Spaces| spaces.dir(root, &first).unwrap();
+    let why = |spaces: &Spaces| {
+        let link = cloud::link(&Store::open(&dir(spaces)).unwrap()).unwrap();
+        link.map(|link| (link.state, link.why))
+    };
+    let turn = |spaces: &mut Spaces| {
+        spaces.delete(root, &first).unwrap();
+        spaces.restore(root, &first).unwrap();
+    };
+    // Bağlı olmayan alanda eşitleme tablosu bile açılmaz.
+    turn(&mut spaces);
+    assert_eq!(why(&spaces), None);
+
+    cloud::bind(&mut Store::open(&dir(&spaces)).unwrap(), "o", "s", false).unwrap();
+    turn(&mut spaces);
+    let paused = |why: &str| Some(("paused".to_owned(), why.to_owned()));
+    assert_eq!(why(&spaces), paused("restored"));
+
+    // Başka bir nedenle zaten durmuşsa o neden kalır.
+    let store = Store::open(&dir(&spaces)).unwrap();
+    cloud::stop(store.connection(), "paused", "gone").unwrap();
+    drop(store);
+    turn(&mut spaces);
+    assert_eq!(why(&spaces), paused("gone"));
 }
 
 #[test]

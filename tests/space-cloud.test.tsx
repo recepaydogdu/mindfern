@@ -26,7 +26,7 @@ const dialog = () => document.querySelector("dialog");
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
-  links = { watch: vi.fn(), preview: vi.fn(async () => ({ pages: 128, files: 3, bytes: 5e6, left: 40e6 })), bind: vi.fn(async () => {}), unbind: vi.fn(async () => null), answer: vi.fn(async () => {}), retry: vi.fn(async () => {}) };
+  links = { watch: vi.fn(), preview: vi.fn(async () => ({ pages: 128, files: 3, bytes: 5e6, left: 40e6, again: false })), bind: vi.fn(async () => {}), unbind: vi.fn(async () => null), answer: vi.fn(async () => {}), retry: vi.fn(async () => {}) };
   onAccount = vi.fn<() => void>();
   root = createRoot(document.body.appendChild((box = document.createElement("div"))));
 });
@@ -65,7 +65,7 @@ describe("bağlama", () => {
   });
 
   it("sığmayacak dosyalar baştan söylenir, kalan yer sınırdan çok görünmez", async () => {
-    links.preview.mockResolvedValue({ pages: 1, files: 9, bytes: 9e7, left: 40 * 1024 * 1024 });
+    links.preview.mockResolvedValue({ pages: 1, files: 9, bytes: 9e7, left: 40 * 1024 * 1024, again: false });
     await show();
     await toggle();
     expect(dialog()!.textContent).toContain("40 MB yer var");
@@ -112,6 +112,22 @@ describe("bağlıyken", () => {
     expect(box.textContent).not.toMatch(/\b0 sayfa/);
   });
 
+  it("Anahtar Zinciri açılamayınca ve alan geri getirilince yapılacak iş görünür", async () => {
+    await show({ ...ON, fault: "locked" });
+    expect(box.textContent).toContain("Anahtar Zinciri'ne ulaşılamadığı için");
+    await press("Yeniden dene");
+    expect(links.retry).toHaveBeenLastCalledWith("s");
+    links.preview.mockResolvedValue({ pages: 128, files: 3, bytes: 5e7, left: 40e6, again: true });
+    await show({ ...ON, state: "paused", why: "restored" });
+    expect(box.textContent).toContain("silinip geri getirildiği için");
+    await press("Sürdür");
+    // Eski kopya duruyorsa yeni alandan söz edilmez.
+    expect(dialog()!.textContent).toContain("eşitleme onunla sürer");
+    expect(dialog()!.textContent).not.toMatch(/kopyalanır|sığmaz/);
+    await act(async () => [...dialog()!.querySelectorAll("button")].find(({ textContent }) => textContent === "Sürdür")!.click());
+    expect(links.bind).toHaveBeenCalledExactlyOnceWith("s", "Ev");
+  });
+
   it("ilerleme, sığmayan dosyalar ve gönderilemeyenler görünür", async () => {
     await show({ ...ON, state: "filling", done: 3, all: 12 });
     expect(box.querySelector("progress")).toMatchObject({ value: 3, max: 12 });
@@ -121,11 +137,11 @@ describe("bağlıyken", () => {
   });
 
   it("her durumun iki dilde de yazısı vardır", () => {
-    const faults = ["offline", "busy", "signedOut", "oldApp", "tomorrow", "other"] as const;
-    const whys = ["gone", "other", "behind", "brake-in", "brake-out", "owner"] as const;
+    const faults = ["offline", "busy", "signedOut", "locked", "oldApp", "tomorrow", "other"] as const;
+    const whys = ["gone", "other", "behind", "brake-in", "brake-out", "restored", "owner"] as const;
     const all: LinkStatus[] = [ON, { ...ON, last: 1 }, { ...ON, waiting: true }, { ...ON, state: "taking" }, { ...ON, files: { waiting: 2, full: [] } }, ...faults.map((fault) => ({ ...ON, fault })), ...whys.flatMap((why) => [0, 5].map((count) => ({ ...ON, state: "paused" as const, why, count })))];
     for (const language of ["tr", "en"] as const) for (const status of all) expect(lineOf(status, (key, values) => translate(language, key, values), language)).not.toMatch(/link\.|\{|undefined/);
-    for (const problem of ["offline", "busy", "signedOut", "oldApp", "full", "backup", "owner", "last", "other"]) for (const words of [tr, en]) expect(words).toHaveProperty([`link.problem.${problem}`]);
+    for (const problem of ["offline", "busy", "signedOut", "locked", "oldApp", "full", "backup", "owner", "last", "other"]) for (const words of [tr, en]) expect(words).toHaveProperty([`link.problem.${problem}`]);
   });
 
   it("yalnız kişinin bir şey yapması gereken durum bildirilir", () => {

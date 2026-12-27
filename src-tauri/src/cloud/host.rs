@@ -81,7 +81,7 @@ impl Home for Host {
     fn session(&self) -> (u64, bool) {
         self.0.state::<Cloud>().session()
     }
-    fn wire(&self) -> Option<(String, Http)> {
+    fn wire(&self) -> Said<(String, Http)> {
         self.0.state::<Cloud>().wire()
     }
     fn signed_out(&self) {

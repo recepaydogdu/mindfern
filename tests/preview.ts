@@ -159,14 +159,14 @@ mockIPC(
     // Web'e bağlama: `web` alanların durumu, `account` hesabın durumu, `fail` işlerin vereceği hata.
     if (command === "cloud_state") return { state: query.get("account") ?? "on", email: "ayse@ornek.test", code: null, problem: null };
     if (command === "cloud_spaces") return JSON.parse(query.get("web") ?? "[]");
-    if (command === "cloud_preview") return later(300).then(() => (query.has("fail") ? Promise.reject(query.get("fail")) : { pages: 128, files: 14, bytes: 61_000_000, left: 40 * 1024 * 1024 }));
+    if (command === "cloud_preview") return later(300).then(() => (query.has("fail") ? Promise.reject(query.get("fail")) : { pages: 128, files: 14, bytes: 61_000_000, left: 40 * 1024 * 1024, again: query.has("again") }));
     if (command.startsWith("cloud_") && command !== "cloud_fresh") return null;
     if (command === "space_look") return { pages: [], tasks: [], settings: id === "okul" ? { access: { on: true } } : {} };
     if (command.startsWith("assistant_")) return assistant(command, (args ?? {}) as never);
     if (command === "update_check") return later(500).then(() => (query.has("update") ? { version: "9.9.0", changes: { tr: ["Takvimde hafta görünümü.", "Hesap tablosu daha hızlı açılıyor."], en: ["Week view in the calendar.", "Spreadsheets open faster."] } } : null));
     if (command === "update_load") return (async () => { for (let i = 0; i <= 100; i += 10) { (args as { progress: { onmessage: (n: number) => void } }).progress.onmessage(i); await later(150); } })();
     if (command === "keymap") return US_KEYMAP;
-    if (command === "page_seen") return web.contents[id!] ?? [id === "walk" ? WALK : null, 0];
+    if (command === "page_seen") return web.contents[id!] ?? [id === "walk" ? WALK : null, 0, ""];
     // Web'den gelmiş gibi: önce `window.web` doldurulur, sonra `cloud-news` olayı gönderilir.
     if (command === "cloud_fresh") return { pages: web.pages, settings: web.settings, comments: [] };
     if (command === "store_apply") web.applied.push(...(args as { ops: object[] }).ops);

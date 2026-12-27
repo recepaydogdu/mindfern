@@ -16,4 +16,4 @@ pub(crate) mod tables;
 mod take;
 pub mod wire;
 
-pub use tables::{bind, link, resume, unlink, Link};
+pub use tables::{bind, hold_restored, link, resume, stop, unlink, Link};

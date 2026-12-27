@@ -92,7 +92,7 @@ pub struct Link {
     pub born: String,
     /// `filling`: ilk yükleme, `taking`: ilk indirme, `on`, `paused`, `off`.
     pub state: String,
-    /// Durduysa neden: `gone`, `other`, `behind`, `brake-in`, `brake-out`.
+    /// Durduysa neden: `gone`, `other`, `behind`, `brake-in`, `brake-out`, `restored`.
     pub why: String,
     pub since: i64,
     pub seen: i64,
@@ -181,6 +181,15 @@ pub fn resume(store: &Store) -> Result<()> {
         )?;
     }
     Ok(())
+}
+/// Silinip geri getirilen alan kendiliğinden eşitlenmez; kişi sürdürür. Zaten durmuşsa nedeni değişmez.
+pub fn hold_restored(store: &Store) -> Result<()> {
+    match link(store)? {
+        Some(link) if link.state != "paused" && link.state != "off" => {
+            stop(store.connection(), "paused", "restored")
+        }
+        _ => Ok(()),
+    }
 }
 pub fn stop(db: &Connection, state: &str, why: &str) -> Result<()> {
     if is_linked(db)? {
@@ -426,7 +435,7 @@ pub fn before_content(
     write: &Writer,
     page: &str,
     content: &Value,
-    base: Option<i64>,
+    base: Option<(i64, &str)>,
 ) -> Result<()> {
     let db = write.tx;
     let mut known = known(db, page)?;
@@ -434,7 +443,13 @@ pub fn before_content(
     if known.wanted > 0 && here.is_none() {
         return Err(awaited());
     }
-    if known.taken == 0 || base.unwrap_or(0) >= known.taken {
+    if known.taken == 0 {
+        return Ok(());
+    }
+    // Numara başka bir deftere aitse yazan bu defterden hiçbir şey görmemiştir.
+    let born = read(db)?.map_or(String::new(), |link| link.born);
+    let base = base.filter(|(_, of)| *of == born).map(|(base, _)| base);
+    if base.unwrap_or(0) >= known.taken {
         return Ok(());
     }
     if here.is_some_and(|here| !same(&here.content, content)) {
@@ -457,7 +472,9 @@ pub fn before_put(
     was: Option<&Map<String, Value>>,
 ) -> Result<Map<String, Value>> {
     let mut set = set.clone();
-    let Some(was) = was.filter(|_| matches!(table, Table::Pages | Table::Settings)) else {
+    let Some(was) =
+        was.filter(|_| matches!(table, Table::Pages | Table::Settings | Table::Comments))
+    else {
         return Ok(set);
     };
     let Some(here) = local(write.tx, table, id)? else {

@@ -28,8 +28,8 @@ export interface Fresh {
 export interface CloudIo {
   /** Diskteki son hâller. İstenip de dönmeyen silinmiştir. */
   fresh(space: string, ask: { pages: string[]; settings: string[]; comments: string[] }): Promise<Fresh>;
-  /** İçerik ve web'den en son alınan hâlinin numarası. */
-  seen(id: string): Promise<[Json, number]>;
+  /** İçerik, web'den en son alınan hâlinin numarası ve o numarayı veren web defterinin kimliği. */
+  seen(id: string): Promise<[Json, number, string]>;
 }
 
 const RETRY = 2000;
@@ -46,8 +46,11 @@ export class CloudSync implements Sync {
   private links: readonly string[] | undefined;
   /** Ekranın bildiği son kayıtlar; üstüne yazılırken `was` buradan gelir. */
   private readonly known = new Map<string, Fields>();
-  /** Okunan yazıların numaraları; üstüne yazılırken `base` buradan gelir. */
-  private readonly bases = new Map<string, number>();
+  /**
+   * Okunan yazıların numaraları; üstüne yazılırken `base` buradan gelir. Numara yalnız onu veren defterde geçerlidir:
+   * alan ayrılıp yeniden bağlanınca numaralar baştan başlar, eskisi yeni defterde "gördüm" demek olurdu.
+   */
+  private readonly bases = new Map<string, { base: number; born: string }>();
   /** Kayda en son hangi sırada yazıldı? Okuma sürerken yazılan ekranda kalsın diye. */
   private readonly writes = new Map<string, number>();
   private turn = 0;
@@ -90,8 +93,8 @@ export class CloudSync implements Sync {
       if (op.op === "content") {
         this.writes.set(keyOf("contents", op.id), this.turn);
         this.writes.set(keyOf("pages", op.id), this.turn);
-        const base = this.bases.get(op.id) ?? 0;
-        return this.linked || base ? { ...op, base } : op;
+        const seen = this.bases.get(op.id);
+        return this.linked || seen?.base ? { ...op, ...(seen ?? { base: 0, born: "" }) } : op;
       }
       if (op.op !== "put") {
         if (op.op === "erase") for (const id of op.ids) this.writes.set(op.table === "comments" ? "comments" : keyOf(op.table, id), this.turn);
@@ -99,11 +102,13 @@ export class CloudSync implements Sync {
       }
       const key = keyOf(op.table, op.id);
       this.writes.set(op.table === "comments" ? "comments" : key, this.turn);
-      if (op.table !== "pages" && op.table !== "settings") return op;
+      if (op.table !== "pages" && op.table !== "settings" && op.table !== "comments") return op;
       const before = now.get(key) ?? this.known.get(key);
       now.set(key, { ...before, ...op.set });
-      if (!this.linked || (!before && op.table === "pages")) return op;
-      return { ...op, was: Object.fromEntries(Object.keys(op.set).map((name) => [name, (before?.[name] ?? null) as Json])) };
+      if (!this.linked || (!before && op.table !== "settings")) return op;
+      // Bu oturumda açılan sayfanın yalnız yazılmış alanları bilinir; bilinmeyene "boştu" denmez.
+      const names = Object.keys(op.set).filter((name) => op.table === "settings" || name in before!);
+      return names.length ? { ...op, was: Object.fromEntries(names.map((name) => [name, (before?.[name] ?? null) as Json])) } : op;
     });
     return {
       ops: sent,
@@ -118,14 +123,18 @@ export class CloudSync implements Sync {
     const now = this.reading.get(id);
     if (now) return now;
     const { reading } = this;
-    const read: Promise<Json> = this.io.seen(id).then(([content, taken]) => {
-      if (reading.get(id) === read) this.bases.set(id, taken);
+    const read: Promise<Json> = this.io.seen(id).then(([content, base, born]) => {
+      if (reading.get(id) === read) this.bases.set(id, { base, born });
       return content;
     });
     reading.set(id, read);
     const end = () => void (reading.get(id) === read && reading.delete(id));
     read.then(end, end);
     return read;
+  }
+  /** Okunan kenar notları; üstüne yazılırken `was` buradan gelir. */
+  readNotes(notes: Note[]) {
+    for (const note of notes) this.known.set(keyOf("comments", note.id), note as unknown as Fields);
   }
   forget(id: string) {
     this.bases.delete(id);
@@ -228,6 +237,8 @@ export class CloudSync implements Sync {
     for (const id of comments) if (!late("comments", id)) news.threads!.push(id);
     const whole = new Set(news.threads);
     news.comments = found.comments.filter(({ page }) => whole.has(page));
+    if (whole.size) for (const [key, note] of this.known) if (key.startsWith("comments ") && whole.has(note.page as string)) this.known.delete(key);
+    this.readNotes(news.comments);
     // Okunmamış sayfanın yazısı açılınca zaten diskten gelir.
     news.contents = [...contents].filter((id) => this.bases.has(id) && here.has(id));
     notes.take(news);
@@ -240,12 +251,14 @@ export class CloudSync implements Sync {
     for (let tries = 0; tries < 3; tries++) {
       if ((await this.notes?.drain()) === false) return undefined;
       const since = this.turn;
-      const [content, taken] = await this.io.seen(id);
+      const [content, taken, born] = await this.io.seen(id);
       await this.notes?.drain();
       // Bu arada burada yazıldı: yeniden bakılır. Yazılan, görülmeyen hâlin üstüneyse o hâl geçmişe girmiştir.
       if (this.isWritten(keyOf("contents", id), since)) continue;
-      if (!((this.bases.get(id) ?? Number.POSITIVE_INFINITY) < taken)) return undefined;
-      this.bases.set(id, taken);
+      const seen = this.bases.get(id);
+      // Numaralar başka defterdense karşılaştırılamaz; diskteki alınır.
+      if (!seen || (seen.born === born && taken <= seen.base)) return undefined;
+      this.bases.set(id, { base: taken, born });
       return { content };
     }
     return undefined;
@@ -258,9 +271,9 @@ export class CloudSync implements Sync {
 export interface LinkStatus {
   id: string;
   state: "filling" | "taking" | "on" | "paused";
-  why: "" | "gone" | "other" | "behind" | "brake-in" | "brake-out" | "owner";
+  why: "" | "gone" | "other" | "behind" | "brake-in" | "brake-out" | "restored" | "owner";
   working: boolean;
-  fault: "offline" | "busy" | "signedOut" | "oldApp" | "tomorrow" | "other" | null;
+  fault: "offline" | "busy" | "signedOut" | "locked" | "oldApp" | "tomorrow" | "other" | null;
   /** Silinip silinmeyeceği sorulan sayfa sayısı; bilinmiyorsa 0. */
   count: number;
   done: number;
@@ -277,9 +290,11 @@ export interface Preview {
   files: number;
   bytes: number;
   left: number;
+  /** Web'deki eski kopya duruyor; yeni alan açılmaz, ondan sürer. */
+  again: boolean;
 }
 /** Rust'un söylediği nedenler. */
-export type LinkProblem = "offline" | "busy" | "signedOut" | "oldApp" | "full" | "backup" | "owner" | "last" | "other";
+export type LinkProblem = "offline" | "busy" | "signedOut" | "locked" | "oldApp" | "full" | "backup" | "owner" | "last" | "other";
 
 /** Alanları web'e bağlama; yalnız Mac uygulamasında vardır. */
 export interface Links {

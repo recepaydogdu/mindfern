@@ -57,8 +57,8 @@ pub trait Home: Send + Sync {
     fn reader(&self, space: &str) -> Result<Store>;
     /// Hesap her değiştiğinde artan sayı ve oturumun açık olup olmadığı. Anahtar Zinciri'ni okumaz.
     fn session(&self) -> (u64, bool);
-    /// Girilmiş hesap ve sunucunun yolu. Anahtar Zinciri'ni okur.
-    fn wire(&self) -> Option<(String, Self::Wire)>;
+    /// Girilmiş hesap ve sunucunun yolu. Anahtar Zinciri'ni okur; okunamazsa `locked`, anahtar yoksa `signedOut`.
+    fn wire(&self) -> Said<(String, Self::Wire)>;
     /// Sunucu "oturum kapandı" dedi; kesinse hesap kapalı sayılır.
     fn signed_out(&self);
     fn tell(&self, all: &[Status]);
@@ -82,11 +82,11 @@ pub struct Status {
     pub id: String,
     /// `filling`, `taking`, `on` ya da `paused`.
     pub state: String,
-    /// Durduysa neden: `gone`, `other`, `behind`, `brake-in`, `brake-out`, `owner`.
+    /// Durduysa neden: `gone`, `other`, `behind`, `brake-in`, `brake-out`, `restored`, `owner`.
     pub why: String,
     /// Şu an sunucuyla konuşuyor.
     pub working: bool,
-    /// Son tur neden olmadı: `offline`, `busy`, `signedOut`, `oldApp`, `tomorrow`, `other`.
+    /// Son tur neden olmadı: `offline`, `busy`, `signedOut`, `locked`, `oldApp`, `tomorrow`, `other`.
     pub fault: Option<&'static str>,
     /// Freni tutan silmenin sayısı.
     pub count: usize,
@@ -124,12 +124,22 @@ struct Line {
 /// Girilmiş hesap ve sunucunun yolu.
 type Road<W> = (String, Arc<W>);
 
+/// Anahtar Zinciri okunamadı. macOS parola sormuş olabilir: yeniden okumak yeni bir pencere açar.
+#[derive(Default)]
+struct Miss {
+    times: u32,
+    at: Option<Instant>,
+    /// Kişi o zamandan beri Mindfern'den ayrıldı mı? Parola penceresinin kendisi ayrılmak sayılmaz.
+    away: bool,
+}
+
 struct Now<W> {
     lines: BTreeMap<String, Line>,
     /// Alanlar yeniden sayılsın.
     look: bool,
     front: bool,
-    wire: Option<(u64, Option<Road<W>>)>,
+    wire: Option<(u64, Said<Road<W>>)>,
+    miss: Miss,
     /// Ekrana en son söylenen; notlar daha açılmadıysa boştur.
     said: Option<Vec<Status>>,
     counted: bool,
@@ -158,6 +168,8 @@ pub struct Preview {
     pub bytes: i64,
     /// Hesapta kalan dosya yeri.
     pub left: i64,
+    /// Web'deki eski kopya duruyor; yeni alan açılmaz, ondan sürer.
+    pub again: bool,
 }
 
 /// Arayüzün bildiği adlar.
@@ -255,6 +267,13 @@ fn read_status(store: &Store, id: &str, link: &Link) -> Result<Status> {
     })
 }
 
+impl<W> Now<W> {
+    /// Okunamamış anahtar bir daha okunsun; okunmuşa dokunulmaz.
+    fn retry_wire(&mut self) {
+        self.wire.take_if(|(_, found)| found.is_err());
+    }
+}
+
 impl<H: Home> Engine<H> {
     pub fn new(home: H, tab: String) -> Self {
         Self {
@@ -265,6 +284,7 @@ impl<H: Home> Engine<H> {
                 look: true,
                 front: true,
                 wire: None,
+                miss: Miss::default(),
                 said: None,
                 counted: false,
                 running: None,
@@ -308,7 +328,13 @@ impl<H: Home> Engine<H> {
     /// Mindfern öne geldi ya da arkaya geçti.
     pub fn front(&self, on: bool) {
         self.ring(|now| {
+            now.miss.away |= !on;
             if on && !now.front {
+                // Dönünce bir kez kendiliğinden denenir; sürüyorsa pencere yağmasın diye seyrekleşir.
+                let miss = &now.miss;
+                if miss.away && (miss.times < 2 || miss.at.is_none_or(|at| at.elapsed() > SHUT)) {
+                    now.retry_wire();
+                }
                 for line in now.lines.values_mut() {
                     (line.hold, line.due) = (None, Instant::now());
                 }
@@ -510,7 +536,7 @@ impl<H: Home> Engine<H> {
     }
 
     /// Hesabın yolu; oturum değişene kadar Anahtar Zinciri bir kez okunur.
-    fn wire(&self, turn: u64) -> Option<Road<H::Wire>> {
+    fn wire(&self, turn: u64) -> Said<Road<H::Wire>> {
         if let Some((_, found)) = self.hold().wire.as_ref().filter(|(at, _)| *at == turn) {
             return found.clone();
         }
@@ -518,20 +544,40 @@ impl<H: Home> Engine<H> {
             .home
             .wire()
             .map(|(owner, wire)| (owner, Arc::new(wire)));
-        self.hold().wire = Some((turn, found.clone()));
+        self.ring(|now| {
+            if found.is_ok() && now.miss.times > 0 {
+                // Aynı anahtarı bekleyen öbür alanlar da sürer.
+                for line in now.lines.values_mut() {
+                    (line.hold, line.due) = (None, Instant::now());
+                }
+            }
+            now.miss = match &found {
+                Ok(_) => Miss::default(),
+                Err(_) => Miss {
+                    times: now.miss.times + 1,
+                    at: Some(Instant::now()),
+                    away: false,
+                },
+            };
+            now.wire = Some((turn, found.clone()));
+        });
         found
     }
 
     fn run(&self, id: &str, turn: u64) {
         let _alone = self.alone.lock().unwrap_or_else(PoisonError::into_inner);
         let stop = Arc::new(AtomicBool::new(self.stop.load(SeqCst)));
-        let Some((owner, wire)) = self.wire(turn) else {
-            // Zincir okunamadı; kişi yeniden bağlanana ya da deneyene kadar beklenir.
-            self.after(id, |line| {
-                line.status.fault = Some("signedOut");
-                line.hold = Some(Instant::now() + HOUR);
-            });
-            return;
+        let (owner, wire) = match self.wire(turn) {
+            Ok(road) => road,
+            // Kişi Mindfern'e dönene, yeniden bağlanana ya da deneyene kadar beklenir.
+            Err(why) => {
+                self.after(id, |line| {
+                    line.status.fault = Some(why);
+                    line.eager = false;
+                    line.hold = Some(Instant::now() + HOUR);
+                });
+                return;
+            }
         };
         let (brake, eager, filed, listed) = {
             let mut now = self.hold();
@@ -747,7 +793,9 @@ impl<H: Home> Engine<H> {
         if !on {
             return Err("signedOut");
         }
-        self.wire(turn).ok_or("signedOut")
+        // Kişi istedi: okunamamışsa bir kez daha denenir.
+        self.hold().retry_wire();
+        self.wire(turn)
     }
     fn failed(&self, fault: Fault) -> &'static str {
         if fault == Fault::SignedOut {
@@ -758,11 +806,21 @@ impl<H: Home> Engine<H> {
 
     /// Bağlanmadan önce ne gideceğini söyler. Hiçbir not gönderilmez.
     pub fn preview(&self, id: &str) -> Said<Preview> {
-        let (_, wire) = self.signed()?;
+        let (owner, wire) = self.signed()?;
         let room = wire
             .ask("room", None, &json!({}))
             .map_err(|fault| self.failed(fault))?;
         let store = self.home.reader(id).map_err(problem)?;
+        let old = tables::link(&store).map_err(problem)?;
+        let again = match &old {
+            Some(link) if is_left(link) => {
+                let list = wire
+                    .ask("list", None, &json!({}))
+                    .map_err(|fault| self.failed(fault))?;
+                stands(link, &owner, &list)
+            }
+            _ => false,
+        };
         let (files, bytes) = files::weigh(&store).map_err(problem)?;
         let pages = store
             .connection()
@@ -773,6 +831,7 @@ impl<H: Home> Engine<H> {
             files,
             bytes,
             left: room["left"].as_i64().unwrap_or(0),
+            again,
         })
     }
 
@@ -788,9 +847,9 @@ impl<H: Home> Engine<H> {
         let old = tables::link(&reader).map_err(problem)?;
         if old.as_ref().is_some_and(|link| link.state != "off") {
             // Web'deki alan silinmiş ya da değişmişse eski bağ bırakılıp yenisi kurulur.
-            let lost = old
-                .as_ref()
-                .is_some_and(|link| ["gone", "other", "behind"].contains(&link.why.as_str()));
+            let lost = old.as_ref().is_some_and(|link| {
+                ["gone", "other", "behind", "restored"].contains(&link.why.as_str())
+            });
             if !lost {
                 return Ok(());
             }
@@ -804,13 +863,7 @@ impl<H: Home> Engine<H> {
         })?;
         let fresh = new_id(&reader).map_err(problem)?;
         drop(reader);
-        let stands = old.is_some_and(|link| {
-            (link.state == "off" || link.why == "gone")
-                && link.owner == owner
-                && list["list"]
-                    .as_array()
-                    .is_some_and(|all| all.iter().any(|one| one["id"] == json!(link.space)))
-        });
+        let stands = old.is_some_and(|link| stands(&link, &owner, &list));
         self.home
             .with(id, &mut None, &mut |store| {
                 if stands {
@@ -914,6 +967,19 @@ impl<H: Home> Engine<H> {
         });
         Ok(())
     }
+}
+
+/// Bırakılmış ama web'deki kopyasından sürebilecek bağ mı?
+fn is_left(link: &Link) -> bool {
+    link.state == "off" || link.why == "gone" || link.why == "restored"
+}
+/// O kopya hesapta duruyor mu?
+fn stands(link: &Link, owner: &str, list: &Value) -> bool {
+    is_left(link)
+        && link.owner == owner
+        && list["list"]
+            .as_array()
+            .is_some_and(|all| all.iter().any(|one| one["id"] == json!(link.space)))
 }
 
 fn is_due(line: &Line, at: Instant) -> bool {

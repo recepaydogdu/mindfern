@@ -71,6 +71,70 @@ describe.skipIf(!ready)("Mac'teki motor", () => {
     expect(await mac.sql("SELECT name FROM sqlite_schema ORDER BY name")).toEqual(before);
   }, 15_000);
 
+  it("Anahtar Zinciri okunamazsa eşitleme takılı kalmaz; pencere her turda çıkmaz", async () => {
+    const { mac } = await bound();
+    await mac.sign();
+    await mac.lock(true);
+    await mac.apply(write("a", ["bekleyen"]));
+    const { reads: from } = await mac.rounds();
+    const look = async () => {
+      const { status, reads } = await mac.rounds();
+      return [status!.fault, reads - from];
+    };
+    const back = async (times: number) => {
+      for (let i = 0; i < times; i++) await mac.front(false), await mac.front(true);
+      return look();
+    };
+    expect(await look()).toEqual(["locked", 0]);
+    // Hesap denetimi ve odağın gelmesi (parola penceresi kapanınca) yeniden sormaz.
+    await mac.account();
+    await mac.front(true);
+    expect(await look()).toEqual(["locked", 0]);
+    // Kişi dönünce bir kez sorulur, sürüyorsa her dönüşte sorulmaz.
+    expect(await back(1)).toEqual(["locked", 1]);
+    expect(await back(5)).toEqual(["locked", 1]);
+    await mac.retry();
+    expect(await look()).toEqual(["locked", 2]);
+    await expect(mac.preview()).rejects.toThrow("locked");
+    await mac.lock(false);
+    await mac.retry();
+    expect(await look()).toEqual([null, 4]);
+    // Açıldıktan sonra tek okuma yeter.
+    expect(await back(3)).toEqual([null, 4]);
+  });
+
+  it("bir kez okunamayan zincir, kişi dönünce kendiliğinden düzelir", async () => {
+    const { mac, web } = await bound();
+    await mac.sign();
+    await mac.lock(true);
+    await mac.apply(write("a", ["bekleyen"]));
+    expect((await mac.rounds()).status!.fault).toBe("locked");
+    await mac.lock(false);
+    await mac.front(false);
+    await mac.front(true);
+    expect((await mac.rounds()).status!.fault).toBeNull();
+    expect(await web.words_("a")).toEqual(["bekleyen"]);
+  });
+
+  it("silinip geri getirilen alan kendiliğinden eşitlenmez; kişi sürdürünce eski kopyadan sürer", async () => {
+    const { mac, web, road, space } = await bound();
+    expect(await mac.preview()).toMatchObject({ again: false });
+    await mac.hold();
+    await mac.apply(write("a", ["ilk", "sonra"]));
+    road.asked = [];
+    await mac.front(false);
+    await mac.front(true);
+    expect((await mac.rounds()).status).toMatchObject({ state: "paused", why: "restored" });
+    expect(road.asked).toEqual([]);
+    expect(await mac.preview()).toMatchObject({ again: true });
+    await mac.link();
+    expect((await mac.rounds()).status).toMatchObject({ state: "on", why: "" });
+    expect([await spaceOf(mac), await web.words_("a")]).toEqual([space, ["ilk", "sonra"]]);
+    // Web'deki kopya silinmişse yenisi açılır; önce öyle söylenir.
+    await mac.cut(true);
+    expect(await mac.preview()).toMatchObject({ again: false });
+  });
+
   it("bağlamadan önce yedek alınır, web'de yeni bir alan açılır; öbür alanlar değişmez", async () => {
     const { mac, web, road } = await start(put("n", { page: "a", text: "not" }, "comments"));
     const before = await listOf(web);

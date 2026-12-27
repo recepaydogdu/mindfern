@@ -401,15 +401,15 @@ impl Cloud {
         )
     }
 
-    /// Eşitlemenin sunucuyla konuşacağı yol ve girilmiş hesap; bağlı değilse `None`. Anahtar Zinciri
+    /// Eşitlemenin sunucuyla konuşacağı yol ve girilmiş hesap; bağlı değilse `signedOut`, zincir okunamazsa `locked`. Zincir
     /// okunduğu için yalnız eşitlenen bir alan varken ve oturum değişince çağrılır.
-    pub fn wire(&self) -> Option<(String, super::wire::Http)> {
-        let person = self.hold().person.clone().filter(|person| !person.out)?;
-        let token = self.safe.read(PLACE).ok().flatten()?;
-        is_token(&token, &person.owner).then(|| {
-            let http = super::wire::Http::new(&self.root, &person.owner, &token);
-            (person.owner, http)
-        })
+    pub fn wire(&self) -> std::result::Result<(String, super::wire::Http), &'static str> {
+        let person = self.hold().person.clone().filter(|person| !person.out);
+        let person = person.ok_or("signedOut")?;
+        let token = self.safe.read(PLACE).map_err(|_| "locked")?;
+        let token = token.filter(|token| is_token(token, &person.owner));
+        let http = super::wire::Http::new(&self.root, &person.owner, &token.ok_or("signedOut")?);
+        Ok((person.owner, http))
     }
 
     fn post(&self, path: &str, as_: Option<(&str, &str)>, body: &Value) -> Result<(u16, Value)> {

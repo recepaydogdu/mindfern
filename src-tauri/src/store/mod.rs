@@ -162,6 +162,9 @@ pub struct SeenOp {
     /// Yazanın okuduğu içeriğin numarası ([`Store::content_seen`]).
     #[serde(default)]
     pub base: Option<i64>,
+    /// O numarayı veren web defterinin kimliği; başka deftere bağlanınca eski numara sayılmaz.
+    #[serde(default)]
+    pub born: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -267,14 +270,13 @@ impl Store {
     }
 
     /// İçerik ve web'den en son alınan hâlinin numarası; yazarken `base` olarak geri verilir.
-    pub fn content_seen(&self, page: &str) -> Result<(Option<Value>, i64)> {
+    pub fn content_seen(&self, page: &str) -> Result<(Option<Value>, i64, String)> {
         let content = self.content(page)?;
-        let taken = if tables::is_linked(&self.db)? {
-            tables::taken(&self.db, page)?
-        } else {
-            0
+        let (taken, born) = match tables::read(&self.db)? {
+            Some(link) => (tables::taken(&self.db, page)?, link.born),
+            None => (0, String::new()),
         };
-        Ok((content, taken))
+        Ok((content, taken, born))
     }
 
     /// Bütün işlemleri tek seferde yazar. Biri bile olmazsa hiçbiri yazılmaz.
@@ -286,13 +288,19 @@ impl Store {
     pub fn apply_seen(&mut self, ops: &[SeenOp]) -> Result<()> {
         self.write_all(
             ops.iter()
-                .map(|SeenOp { op, was, base }| (op, was.as_ref(), *base)),
+                .map(|one| (&one.op, one.was.as_ref(), one.base.zip(one.born.as_deref()))),
         )
     }
 
     fn write_all<'a>(
         &mut self,
-        ops: impl Iterator<Item = (&'a Op, Option<&'a Map<String, Value>>, Option<i64>)> + Clone,
+        ops: impl Iterator<
+                Item = (
+                    &'a Op,
+                    Option<&'a Map<String, Value>>,
+                    Option<(i64, &'a str)>,
+                ),
+            > + Clone,
     ) -> Result<()> {
         let tx = self
             .db

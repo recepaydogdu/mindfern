@@ -26,7 +26,7 @@ const show = (snapshot: Snapshot) => {
 
 const mac = new CloudSync({
   fresh: (space, ask) => invoke<Fresh>("cloud_fresh", { space, ...ask }),
-  seen: async (id) => (await invoke<[Json, number] | null>("page_seen", { id })) ?? [null, 0],
+  seen: async (id) => (await invoke<[Json, number, string] | null>("page_seen", { id })) ?? [null, 0, ""],
 });
 /** Web'e bağlı alanda oradan gelenleri ekrana alır; bağlı alan yokken hiçbir şey yapmaz. */
 export const sync: Sync | undefined = mac as Sync | undefined;
@@ -174,7 +174,11 @@ export const backend = {
   graph: () => invoke<[string, string][]>("page_graph"),
   openTasks: () => invoke<OpenTask[]>("open_tasks"),
   recentNotes: () => invoke<RecentNote[]>("recent_notes"),
-  notes: (page: string) => invoke<Note[]>("page_records", { table: "comments", page }),
+  notes: async (page: string) => {
+    const notes = await invoke<Note[]>("page_records", { table: "comments", page });
+    mac.readNotes(notes);
+    return notes;
+  },
   versions: (page: string) => invoke<Version[]>("page_records", { table: "versions", page }),
   clean: () => invoke<void>("store_clean"),
   /** Bugünün yedeği yoksa alır. */

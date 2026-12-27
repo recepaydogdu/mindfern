@@ -62,7 +62,8 @@ afterEach(async () => {
 
 interface View {
   content: Json;
-  taken: number;
+  base: number;
+  born: string;
   title: string;
 }
 
@@ -73,7 +74,7 @@ async function play(seed: number) {
   helper = new Program(all.road);
   const { web, road, program } = all;
   const macs = all.macs as [Mac, Mac];
-  const space = `r-${crypto.randomUUID()}`.slice(0, 40);
+  let space = `r-${crypto.randomUUID()}`.slice(0, 40);
   const log: string[] = [];
   const note = (line: string) => void log.push(line);
   // `TRACE=deger32`: kaybolan sözcüğün her adımda nerede durduğunu kayda yazar.
@@ -113,6 +114,22 @@ async function play(seed: number) {
     for (const { id } of await web.post<{ id: string }[]>("open").then((open) => (open as unknown as { pages: { id: string }[] }).pages)) ledger.settleIn(JSON.stringify(await web.post("versions", { id })));
   };
 
+  /** Editör, gördüğü hâlin üstüne yazar. */
+  async function type(owner: Mac, through: Mac, id: string, view: View) {
+    // Sayfa silinip geri gelmişse yazısı inmeden üstüne yazılamaz; editör de yazdığını elinde tutar.
+    if (await through.seen(id).then(() => false, () => true)) return void views.get(owner)!.delete(id);
+    const old = wordsOf(view.content);
+    const words = old.filter(() => !chance(0.2));
+    ledger.settle(old.filter((word) => !words.includes(word)));
+    const word = ledger.make("yazi");
+    words.splice(below(words.length + 1), 0, word);
+    note(`${owner.name}: yazar ${id} ${word} (gördüğü ${view.base}: ${old})`);
+    const content = written(...words);
+    await through.apply({ op: "content", id, content, text: words.join("\n"), links: chance(0.3) ? ["p0"] : [], tasks: chance(0.3) ? [{ block: "b0", text: word, done: chance(0.5) }] : [], base: view.base, born: view.born });
+    const { base, born } = await through.base(id);
+    views.get(owner)!.set(id, { ...view, content, ...(base ? { base, born } : {}) });
+  }
+
   /** Mac'in arayüzünde ya da bir araçta bir iş. */
   async function act(owner: Mac, through: Mac = owner) {
     const held = views.get(owner)!;
@@ -128,7 +145,7 @@ async function play(seed: number) {
       return through.apply(put(id, { title, position: "a1", parent: chance(0.5) ? (page?.[0] ?? null) : null }), { op: "content", id, content: written(word), text: word, links: [], tasks: [] });
     }
     const [id, title, , trashed, props] = page;
-    const read = async (): Promise<View | undefined> => through.seen(id).then(([content, taken]) => ({ content, taken, title }), () => undefined);
+    const read = async (): Promise<View | undefined> => through.seen(id).then(([content, base, born]) => ({ content, base, born, title }), () => undefined);
     if (roll < 24) {
       // Editör sayfayı açar; yazması sonraya kalabilir.
       const view = await read();
@@ -138,18 +155,7 @@ async function play(seed: number) {
     if (roll < 50) {
       const view = (chance(0.6) && held.get(id)) || (await read());
       if (!view) return;
-      // Sayfa silinip geri gelmişse yazısı inmeden üstüne yazılamaz; editör de yazdığını elinde tutar.
-      if (await through.seen(id).then(() => false, () => true)) return void held.delete(id);
-      const old = wordsOf(view.content);
-      const words = old.filter(() => !chance(0.2));
-      ledger.settle(old.filter((word) => !words.includes(word)));
-      const word = ledger.make("yazi");
-      words.splice(below(words.length + 1), 0, word);
-      say(`yazar ${id} ${word} (gördüğü ${view.taken}: ${old})`);
-      const content = written(...words);
-      await through.apply({ op: "content", id, content, text: words.join("\n"), links: chance(0.3) ? ["p0"] : [], tasks: chance(0.3) ? [{ block: "b0", text: word, done: chance(0.5) }] : [], base: view.taken });
-      held.set(id, { ...view, content, taken: (await through.seen(id))[1] || view.taken });
-      return;
+      return type(owner, through, id, view);
     }
     if (roll < 58) {
       const back = chance(0.3) ? rewind.get(`${owner.name} ${id}`) : undefined;
@@ -323,20 +329,9 @@ async function play(seed: number) {
     return done!.end;
   }
 
-  try {
-    for (let step = 0; step < STEPS; step++) {
-      const roll = below(100);
-      if (roll < 40) await act(pick(macs)!);
-      else if (roll < 60) await browse();
-      else if (roll < 72) await web.sync();
-      else {
-        await pass(pick(macs)!);
-        await look();
-      }
-      await trace();
-    }
-    // Herkes susar; birkaç turda eşitlenmelidir.
-    for (let round = 0; round < 4; round++) {
+  /** Herkes susar; birkaç turda eşitlenmelidir. */
+  async function calm(rounds: number) {
+    for (let round = 0; round < rounds; round++) {
       await web.sync();
       for (const mac of macs) {
         let end: string | undefined;
@@ -348,6 +343,97 @@ async function play(seed: number) {
       await look();
     }
     await web.sync();
+  }
+  /** Uygulama açıkken bütün Mac'ler ayrılır ve yeni bir deftere bağlanır; numaralar baştan başlar. */
+  async function rebind() {
+    await calm(2);
+    // Web'de yazılmış bir sayfa iki Mac'te açıktır.
+    const open = pick(shown())!.id;
+    const add = async () => {
+      const words = [...(await web.words(open)), ledger.make("yazi")];
+      note(`web: yazar ${open} ${words}`);
+      await web.write(open, words);
+      await calm(1);
+    };
+    await add();
+    for (const mac of macs) {
+      const [content, base, born] = await mac.seen(open);
+      views.get(mac)!.set(open, { content, base, born, title: web.notes.page(open)!.title });
+    }
+    space = `r-${crypto.randomUUID()}`.slice(0, 40);
+    note(`yeni defter ${space}`);
+    for (const mac of macs) {
+      await mac.unlink();
+      // Açık editörler güncel yazıyı görür ama numaraları eski defterdendir.
+      for (const [id, view] of views.get(mac)!) {
+        const content = await mac.seen(id).then(([content]) => content, () => undefined);
+        if (content === undefined) views.get(mac)!.delete(id);
+        else view.content = content;
+      }
+    }
+    await macs[0].bind(space);
+    await pass(macs[0], true);
+    await web.open(space);
+    await macs[1].bind(space, true);
+    await pass(macs[1], true);
+    // Yeni defterde yazılan, daha yenilenmemiş editörün yazdığının altında kaybolmamalıdır.
+    // Tek yazmada önceki hâl geçmişe zaten girer; ikincisi yalnız çakışma korumasıyla girer.
+    await add();
+    await add();
+    const mac = pick(macs)!;
+    await type(mac, mac, open, views.get(mac)!.get(open)!);
+  }
+  /** Tarayıcı kendi yazdığını siler: yanıtı kaybolmuş ve o arada Mac başka bir yere yazmış olabilir. */
+  async function regret() {
+    await web.sync();
+    const [word, title, text] = [ledger.make("yazi"), ledger.make("baslik"), ledger.make("not")];
+    ledger.settle([word, title, text]);
+    const id = `k${word.slice(4)}`;
+    const old = pick(shown())?.id;
+    const own = chance(0.5) || !old;
+    note(`web: pişman ${id} ${own ? "sayfa" : `not ${old}`}`);
+    if (own) {
+      web.notes.putPages([{ id, set: { title } }]);
+      web.notes.putContent(id, written(word));
+    }
+    web.outbox.add([put(text, { page: own ? id : old, parent: null, anchor: null, text, created_at: 1, resolved_at: null }, "comments") as never]);
+    await web.notes.saver.flush();
+    web.deaf = chance(0.7);
+    await web.outbox.send();
+    web.deaf = false;
+    if (chance(0.5)) await pass(pick(macs)!, true);
+    if (own) {
+      web.notes.putPages([{ id, set: { trashed_at: 5 } }]);
+      web.notes.erasePages([id]);
+    } else web.outbox.add([erase([text], "comments") as never]);
+    await web.sync();
+    const state = await web.state();
+    expect([state.pages.some((page) => page.id === id), state.comments.some((note) => note.id === text)], `pişman ${id}`).toEqual([false, false]);
+  }
+
+  try {
+    const fresh = [Math.floor(STEPS * 0.3), Math.floor(STEPS * 0.7)];
+    for (let step = 0; step < STEPS; step++) {
+      if (fresh.includes(step)) await rebind();
+      const roll = below(108);
+      if (roll >= 104) await regret();
+      else if (roll >= 100) {
+        // Ayırıp aynı deftere dönmek; arada yazılan da gider.
+        const mac = pick(macs)!;
+        note(`${mac.name} ayrılır ve sürdürür`);
+        await mac.unlink();
+        await act(mac);
+        await mac.resume();
+      } else if (roll < 40) await act(pick(macs)!);
+      else if (roll < 60) await browse();
+      else if (roll < 72) await web.sync();
+      else {
+        await pass(pick(macs)!);
+        await look();
+      }
+      await trace();
+    }
+    await calm(4);
     const state = await web.state();
     for (const mac of macs) {
       expect(await mac.state(), mac.name).toEqual(state);
