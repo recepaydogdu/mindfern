@@ -129,12 +129,15 @@ async function assistant(command: string, { target, key, on }: { target?: { kind
   return null;
 }
 
+const web = { pages: [] as object[], settings: {}, contents: {} as Record<string, [unknown, number]>, applied: [] as object[] };
+Object.assign(window, { web });
 mockIPC(
   (command, args) => {
     const { id } = (args ?? {}) as { id?: string };
     if (command === "store_open")
       return {
         pages,
+        space: "ilk",
         settings: {
           ...(query.has("welcome") ? {} : { welcomed: true }),
           expanded: ["walk"],
@@ -157,13 +160,16 @@ mockIPC(
     if (command === "cloud_state") return { state: query.get("account") ?? "on", email: "ayse@ornek.test", code: null, problem: null };
     if (command === "cloud_spaces") return JSON.parse(query.get("web") ?? "[]");
     if (command === "cloud_preview") return later(300).then(() => (query.has("fail") ? Promise.reject(query.get("fail")) : { pages: 128, files: 14, bytes: 61_000_000, left: 40 * 1024 * 1024 }));
-    if (command.startsWith("cloud_")) return null;
+    if (command.startsWith("cloud_") && command !== "cloud_fresh") return null;
     if (command === "space_look") return { pages: [], tasks: [], settings: id === "okul" ? { access: { on: true } } : {} };
     if (command.startsWith("assistant_")) return assistant(command, (args ?? {}) as never);
     if (command === "update_check") return later(500).then(() => (query.has("update") ? { version: "9.9.0", changes: { tr: ["Takvimde hafta görünümü.", "Hesap tablosu daha hızlı açılıyor."], en: ["Week view in the calendar.", "Spreadsheets open faster."] } } : null));
     if (command === "update_load") return (async () => { for (let i = 0; i <= 100; i += 10) { (args as { progress: { onmessage: (n: number) => void } }).progress.onmessage(i); await later(150); } })();
     if (command === "keymap") return US_KEYMAP;
-    if (command === "page_seen") return [id === "walk" ? WALK : null, 0];
+    if (command === "page_seen") return web.contents[id!] ?? [id === "walk" ? WALK : null, 0];
+    // Web'den gelmiş gibi: önce `window.web` doldurulur, sonra `cloud-news` olayı gönderilir.
+    if (command === "cloud_fresh") return { pages: web.pages, settings: web.settings, comments: [] };
+    if (command === "store_apply") web.applied.push(...(args as { ops: object[] }).ops);
     if (command === "page_start") return STARTS[id!] ?? [];
     if (command === "open_tasks") return pages.length ? [task("walk", "b8", "Pansiyonu ara"), task("garden", "x", "Fesleğeni büyük saksıya al"), task("books", "y", "Kütüphane kitabını uzat")] : [];
     if (["page_search", "page_links", "page_mentions", "page_graph", "recent_notes", "page_records", "backup_days", "chat_list"].includes(command)) return [];
