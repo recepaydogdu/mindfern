@@ -449,6 +449,9 @@ it("dosya hesabını tutan nesnenin yazdıkları da toplama girer", async () => 
   const a = await enter("a");
   const rows = () => Number(db("Depot", "depo").prepare("SELECT rows FROM days").get()?.rows ?? 0);
   const before = rows();
+  // Olasılıkla yazılan sayım şansa kalmasın: tekrarlanan, düzgün dağılmış bir dizi.
+  let seed = 1;
+  vi.spyOn(Math, "random").mockImplementation(() => (seed = (seed * 48271) % 2147483647) / 2147483647);
   for (let i = 0; i < 200; i++) await a.upload(new TextEncoder().encode(`d${i}`));
   // Her yükleme orada dört, defterde bir satır yazar; sayım yüzer yüzer ve olasılıkla yazılır.
   expect(rows() - before).toBeGreaterThanOrEqual(500);
