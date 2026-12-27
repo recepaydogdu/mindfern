@@ -1,5 +1,5 @@
 import "./map.css";
-import { CornersOut, ImageSquare, Minus, Plus, Question } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CornersOut, ImageSquare, Minus, Plus, Question } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Commands } from "../commands";
 import { DATABASE } from "../database/model";
@@ -12,7 +12,7 @@ import type { Json } from "../store/types";
 import { SYNCED, type Workspace } from "../store/workspace";
 import { fold } from "../ui/Menu";
 import { type Acts, BranchView, type Handle, type Memory, newMemory } from "./BranchView";
-import { canCarry, carryTo, pageLinks, ROOT, spaceSource } from "./branches";
+import { canCarry, carryTo, pageLinks, type Place, readPlaces, ROOT, spaceSource } from "./branches";
 import { Lesson } from "./Lesson";
 import { MapFind } from "./MapFind";
 import { NetView, SETTING } from "./NetView";
@@ -34,6 +34,9 @@ interface Props {
 }
 
 const MOST_FOUND = 8;
+/** Dallar görünümünde elle oynatılmış maddeler, düzen düzen. */
+const PLACES = "mapPlaces";
+type Saved = Record<string, Record<string, Place>>;
 /** Bundan az ana dalı olan defterde yeni dal ekleten filiz de görünür. */
 const FEW_MAINS = 5;
 const WAYS = { ArrowUp: "up", ArrowDown: "down" } as const;
@@ -56,6 +59,7 @@ export function MapView({ space, commands, name, newLook, tools, chosen, notify,
   const net = saved.view === "net";
   const [lesson, setLesson] = useState(saved.taught !== true && !net);
   const [picture, setPicture] = useState<ReturnType<Handle["picture"]>>();
+  const [arranged, setArranged] = useState(false);
   const memory = memoryOf(space);
   const put = (change: object) => space.putSetting(SETTING, { ...saved, ...change } as NonNullable<Json>);
 
@@ -117,6 +121,22 @@ export function MapView({ space, commands, name, newLook, tools, chosen, notify,
     },
     preview: async (id) => lookInto(space, id),
   };
+  const arrangement = space.setting(PLACES) as unknown as Saved | undefined;
+  const places = useMemo(() => new Map(Object.entries(arrangement ?? {}).map(([layout, each]) => [layout, readPlaces(each)])), [arrangement]);
+  acts.place = (layout, changes, how) => {
+    const now = () => (space.setting(PLACES) ?? {}) as unknown as Saved;
+    const write = (next: ReadonlyMap<string, Place | undefined>) => {
+      // Kalıcı silinmiş sayfaların yeri de silinir.
+      const kept = Object.entries({ ...now()[layout], ...Object.fromEntries(next) }).filter(([id, place]) => place && space.page(id));
+      const { [layout]: _, ...rest } = now();
+      space.putSetting(PLACES, (kept.length ? { ...rest, [layout]: Object.fromEntries(kept) } : rest) as unknown as NonNullable<Json>);
+    };
+    const before = new Map([...changes.keys()].map((id) => [id, now()[layout]?.[id]]));
+    const revert = commands.aside({ undo: () => write(before), redo: () => write(changes) }, how === "keys" ? `place ${[...changes.keys()].join()}` : undefined);
+    // Telefonda geri alma tuşu yoktur; düğmesi haberle gelir.
+    if (how === "reset") notify(t("map.resetDone"), () => void revert());
+    else if (how === "touch") notify(t("map.placed", { title: space.page([...changes.keys()][0]!)?.title || t("page.untitled") }), () => void revert());
+  };
   const closeLesson = () => {
     setLesson(false);
     if (saved.taught !== true) put({ taught: true });
@@ -169,6 +189,8 @@ export function MapView({ space, commands, name, newLook, tools, chosen, notify,
         found={foundIds}
         memory={memory}
         acts={acts}
+        placesOf={(layout) => places.get(layout)}
+        onArranged={setArranged}
         label={t("map.title")}
         sprout={source.children(ROOT).length < FEW_MAINS}
       />
@@ -182,6 +204,7 @@ export function MapView({ space, commands, name, newLook, tools, chosen, notify,
         {button(t("map.zoomOut"), <Minus />, () => map.current?.zoom(0.8), "map-zoom")}
         {button(t("map.zoomIn"), <Plus />, () => map.current?.zoom(1.25), "map-zoom")}
         {button(t("map.fit"), <CornersOut />, () => map.current?.fit())}
+        {arranged && button(t("map.reset"), <ArrowCounterClockwise />, () => map.current?.reset())}
         {button(t("map.save"), <ImageSquare />, () => setPicture(map.current?.picture()))}
         {button(t("map.help"), <Question />, () => setLesson(true))}
       </div>

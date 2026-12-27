@@ -12,7 +12,7 @@ import { PAGE_ICONS, readIcon } from "../ui/icons";
 import { PageIcon } from "../ui/PageIcon";
 import { followPinch } from "../ui/pinch";
 import { PLAIN_TYPING } from "../ui/plain";
-import { arrowStep, boundsOf, type Branch, DRAFT, firstOf, firstOpen, growTree, pathTo, placeTree, ROOT, type Source } from "./branches";
+import { arrowStep, blockOf, boundsOf, type Branch, DRAFT, firstOf, firstOpen, growTree, nudge, pathTo, type Place, placeAt, placeFor, type Places, placeTree, ROOT, shifted, sideAt, type Source, type Spot } from "./branches";
 import { type Colors, DISC, type Drag, fiddleOf, fontSize, forgetWidths, forkOf, Labels, type Now, Painter, pickColors, readColors, type Scene, textInset } from "./paint";
 
 /** Haritadan ayrılıp dönünce her şey bırakıldığı gibi bulunur. */
@@ -34,6 +34,8 @@ export interface Handle {
   /** Sayfayı, üstündeki dalları açarak gösterir. */
   reveal: (id: string) => void;
   choose: (id: string) => void;
+  /** Görünen düzende oynatılmış ne varsa eski yerine döndürür. */
+  reset: () => void;
   /** Açık dalların tamamını ayrı bir yüzeye çizer. */
   picture: () => { canvas: HTMLCanvasElement; pages: number };
 }
@@ -51,6 +53,8 @@ export interface Acts {
   carry: (id: string, over: string) => void;
   /** ⌥ ve oklarla sıra değiştirme. */
   shift?: (id: string, key: string) => boolean;
+  /** Oynatılan maddelerin yerini saklar; `undefined` olan eski yerine döner. */
+  place?: (layout: string, places: ReadonlyMap<string, Place | undefined>, how: "drag" | "touch" | "keys" | "reset") => void;
   /** Dal açıldı ya da kapandı; anlatım bunu izler. */
   turned?: (id: string, open: boolean) => void;
   preview?: (id: string) => Promise<Omit<ComponentProps<typeof PreviewCard>, "box"> | undefined>;
@@ -67,6 +71,10 @@ interface Props {
   found?: ReadonlySet<string>;
   memory: Memory;
   acts: Acts;
+  /** Düzenin adına göre elle oynatılmış maddeler. */
+  placesOf?: (layout: string) => Places | undefined;
+  /** Görünen düzende oynatılmış madde var mı? */
+  onArranged?: (arranged: boolean) => void;
   label: string;
   /** Anlatımdaki küçük örnek: tekerlek ve düğmeler onda çalışmaz. */
   small?: boolean;
@@ -75,6 +83,8 @@ interface Props {
 }
 
 const PULL = 5;
+/** Klavyeyle bir basışta oynatılan. */
+const STEP = 20;
 const HOLD_MS = 340;
 const NARROW = 640;
 const EDGE = 44;
@@ -109,7 +119,7 @@ interface Glide {
 type Hit = { branch: Branch; knob: boolean };
 type Draft = { parent: string; index: number };
 
-export function BranchView({ ref, source, name, pageOf, parentOf, links, found, memory, acts, label, small = false, sprout = false, children }: Props) {
+export function BranchView({ ref, source, name, pageOf, parentOf, links, found, memory, acts, placesOf, onArranged, label, small = false, sprout = false, children }: Props) {
   const t = useTranslate();
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -127,13 +137,16 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
   const [cursor, setCursor] = useState<string>();
   const [draft, setDraft] = useState<Draft>();
   const [renaming, setRenaming] = useState<string>();
-  const [carried, setCarried] = useState<{ id: string; over?: string; allowed: boolean }>();
+  const [carried, setCarried] = useState<{ id: string; over?: string; allowed: boolean; refused?: boolean }>();
   const [preview, setPreview] = useState<ComponentProps<typeof PreviewCard>>();
   const editing = draft ? DRAFT : renaming;
 
   const narrow = !!screen && screen.w < (small ? 480 : NARROW);
   const width = narrow ? screen!.w : 0;
   const scope = memory.scope === ROOT || pageOf(memory.scope) ? memory.scope : ROOT;
+  /** Dar ekranın ve tek dalın düzeni ayrıdır; birinde oynatmak öbürünü bozmaz. */
+  const layout = narrow ? `narrow ${scope}` : scope;
+  const places = placesOf?.(layout);
   const redraw = () => setTurn((now) => now + 1);
 
   // Defterin ilk hâlinde ekrana sığan düzeyler açıktır.
@@ -161,7 +174,7 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
     const list = growTree(source, { root: scope, open: memory.open, shown: memory.shown, draft, sprout: sprout && scope === ROOT });
     let sides = memory.sides.get(scope);
     if (!sides) memory.sides.set(scope, (sides = new Map()));
-    placeTree(list, labels.size, { narrow, sides });
+    placeTree(list, labels.size, { narrow, sides, places, width });
     pickColors(
       list[0]!.kids.flatMap(({ id, kind }) => {
         const icon = kind === "page" ? readIcon(pageOf(id)?.icon ?? null) : undefined;
@@ -170,7 +183,10 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
       memory.colors,
     );
     return { list, byId: new Map(list.map((branch) => [branch.id, branch])) };
-  }, [labels, source, scope, draft, turn, sprout]);
+  }, [labels, source, scope, draft, turn, sprout, places]);
+
+  const arranged = useMemo(() => !!places?.size && !!built?.list.some((branch) => placeFor(places, branch)), [built, places]);
+  useEffect(() => onArranged?.(arranged), [arranged]);
 
   const shownLinks = useMemo(() => {
     if (!built) return [];
@@ -280,6 +296,8 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
   // Yeni yerleşim: her dal eski yerinden yenisine gider, yeni dallar kıvrılarak açılır.
   useLayoutEffect(() => {
     if (!built || !labels || !screen) return;
+    // Madde eldeyken harita yenilenirse elde tutulan eskimiştir.
+    if (work.drag) dropWork.current?.();
     const before = work.byId;
     const { list, byId } = built;
     work.bounds = boundsOf(list);
@@ -366,9 +384,9 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
   // Çizim: yalnız bir şey değişirken kare istenir.
   useEffect(() => {
     if (!labels || !built) return;
-    work.scene = { list: built.list, gone: [], labels, narrow, links: shownLinks, icons, pictures, moving: false, colorOf: colorOf(memory.colors) };
+    work.scene = { list: built.list, gone: [], labels, narrow, links: shownLinks, icons, pictures, moving: false, arranged, colorOf: colorOf(memory.colors) };
     wake.current();
-  }, [labels, built, shownLinks, icons, pictures]);
+  }, [labels, built, shownLinks, icons, pictures, arranged]);
   useEffect(() => wake.current(), [picked, cursor, lit, editing]);
 
   useEffect(() => {
@@ -736,7 +754,7 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
     const place = canvas.current!.getBoundingClientRect();
     return { x: event.clientX - place.left, y: event.clientY - place.top };
   };
-  const hit = (event: { clientX: number; clientY: number; pointerType?: string }, slack = event.pointerType === "touch" ? 8 : 2): Hit | undefined => {
+  const hit = (event: { clientX: number; clientY: number; pointerType?: string }, slack = event.pointerType === "touch" ? 8 : 2, held?: ReadonlySet<Branch>): Hit | undefined => {
     if (!work.camera) return undefined;
     const at = toWorld(work.camera, local(event));
     const more = slack / work.camera.z;
@@ -744,7 +762,7 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
     let nearest = Infinity;
     for (const branch of work.list) {
       const { cx, cy, w, h, kind, open, inside, depth } = branch;
-      if (Math.abs(at.y - cy) > h + 20) continue;
+      if (held?.has(branch) || Math.abs(at.y - cy) > h + 20) continue;
       if (kind === "page" && inside && !open) {
         const { x, y, r } = fiddleOf(branch);
         // Yanındaki sayı da açar.
@@ -756,6 +774,8 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
       }
       const [dx, dy] = [Math.max(0, cx - 6 - at.x, at.x - cx - w - 6), Math.max(0, Math.abs(at.y - cy) - h / 2)];
       const far = Math.hypot(dx, dy);
+      // Bitişik satırların arası boş yer sayılır; madde araya da bırakılabilir.
+      if (held && acts.place && (depth > 1 || narrow) && Math.abs(at.y - cy) > h * 0.3) continue;
       if (far <= more && far < nearest) [best, nearest] = [{ branch, knob: false }, far];
     }
     return best;
@@ -780,6 +800,15 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
       setPreview({ ...seen, box: { left: place.left + x + branch.cx * z, top: place.top + y + (branch.cy - branch.h / 2) * z, bottom: place.top + y + (branch.cy + branch.h / 2) * z } });
     }, WAIT_MS + 160);
   };
+  const settleGhost = (touch = byTouch.current) => {
+    byTouch.current = touch;
+    if (ghost.current) ghost.current.style.transform = `translate(${Math.max(8, Math.min(work.pointer.x + 14, screen!.w - ghost.current.offsetWidth - 8))}px, ${work.pointer.y + (touch ? -56 : 12)}px)`;
+  };
+  const byTouch = useRef(false);
+  // Haber, sürükleme sürerken çıkar; ilk karesinde de parmağın yanındadır.
+  useLayoutEffect(() => {
+    if (carried) settleGhost();
+  }, [carried]);
   const press = (start: ReactPointerEvent) => {
     work.keys = false;
     hide();
@@ -787,30 +816,48 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
     if (editing !== undefined) field.current?.blur();
     const touch = start.pointerType === "touch";
     const from = hit(start);
-    const node = from && !from.knob && from.branch.kind === "page" && acts.canCarry(from.branch.id) ? from.branch : undefined;
+    const node = from && !from.knob && from.branch.kind === "page" && (acts.place || acts.canCarry(from.branch.id)) ? from.branch : undefined;
     const begun = work.camera;
     work.glide = work.slide = undefined;
     moved.current = false;
     let last = { x: start.clientX, y: start.clientY, time: start.timeStamp };
     let speed = { x: 0, y: 0 };
+    let held: Spot[] = [];
+    let grip = { x: 0, y: 0 };
+    let far = 0;
     const lift = () => {
       if (!node) return;
       moved.current = true;
       setPicked(undefined);
-      work.drag = { branch: node, x: 0, y: 0, allowed: false };
+      // Süren hareket biter; dal parmağın altında kaymaz.
+      if (work.motion) for (const { branch, x, y, grown } of work.motion.moves) Object.assign(branch, { cx: x[1], cy: y[1], grown: grown[1] });
+      work.motion = undefined;
+      work.gone = [];
+      if (acts.place) work.follow = false;
+      held = blockOf(work.list, node).map((branch) => ({ branch, x: branch.cx, y: branch.cy, side: branch.side }));
+      grip = toWorld(work.camera!, local({ clientX: start.clientX, clientY: start.clientY }));
+      work.drag = { branch: node, block: new Set(held.map(({ branch }) => branch)), x: 0, y: 0, allowed: false };
+      canvas.current!.style.cursor = "grabbing";
       setCarried({ id: node.id, allowed: false });
       drag(last.x, last.y);
       if (touch) navigator.vibrate?.(12);
     };
+    /** Bırakılırsa ne olacağı: içine taşınır, taşınamaz ya da olduğu yerde kalır. */
+    const refused = ({ over, allowed }: Drag) => !!over && !allowed && over.id !== node!.parent?.id && (over.kind === "page" || over.kind === "root") && acts.canCarry(node!.id);
     const drag = (clientX: number, clientY: number) => {
       work.pointer = local({ clientX, clientY });
       const at = toWorld(work.camera!, work.pointer);
-      const over = hit({ clientX, clientY }, 12)?.branch;
-      const allowed = !!over && over.kind !== "more" && acts.canDrop(node!.id, over.id);
       const old = work.drag!;
-      if (old.over !== over || old.allowed !== allowed) setCarried({ id: node!.id, over: over?.kind === "page" || over?.kind === "root" ? over.id : undefined, allowed });
-      work.drag = { branch: node!, ...at, over, allowed };
-      if (ghost.current) ghost.current.style.transform = `translate(${Math.max(8, Math.min(work.pointer.x + 14, screen!.w - ghost.current.offsetWidth - 8))}px, ${work.pointer.y + (touch ? -56 : 12)}px)`;
+      const by = { x: at.x - grip.x, y: at.y - grip.y };
+      far = Math.max(far, Math.hypot(clientX - start.clientX, clientY - start.clientY));
+      const { x, y, side } = held[0]!;
+      const { cx, w } = node!.parent!;
+      for (const { branch, ...spot } of shifted(held, x + by.x, y + by.y, narrow ? side : sideAt(node!, x + by.x, { x: cx, w }, node!.side))) Object.assign(branch, { cx: spot.x, cy: spot.y, side: spot.side });
+      const over = hit({ clientX, clientY }, 12, old.block)?.branch;
+      const allowed = !!over && over.kind !== "more" && acts.canDrop(node!.id, over.id);
+      if (old.over !== over || old.allowed !== allowed) setCarried({ id: node!.id, over: over?.kind === "page" || over?.kind === "root" ? over.id : undefined, allowed, refused: refused({ ...old, over, allowed }) });
+      work.drag = { ...old, ...at, over, allowed };
+      settleGhost(touch);
       wake.current();
     };
     follow.current = () => work.drag && drag(last.x, last.y);
@@ -844,7 +891,14 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
       setCarried(undefined);
       wake.current();
       if (drag) {
+        canvas.current!.style.cursor = "";
+        const spots = held.map(({ branch }) => ({ branch, x: branch.cx, y: branch.cy, side: branch.side }));
+        for (const { branch, side } of held) branch.side = side;
         if (event && drag.over && drag.allowed) carry(drag.branch.id, drag.over.id);
+        else if (event && acts.place && far >= (touch ? 9 : PULL) && !refused(drag)) acts.place(layout, new Map([[drag.branch.id, placeAt(work.list, spots, narrow)]]), touch ? "touch" : "drag");
+        // Bırakılmayan dal eski yerine döner.
+        else work.motion = { start: performance.now(), long: TURN_MS, total: calm() ? 0 : TURN_MS, moves: spots.map(({ branch, x, y }) => ({ branch, x: [x, branch.x], y: [y, branch.y], grown: [1, 1], wait: 0 })) };
+        wake.current();
       } else if (event && touch && moved.current && !small && event.timeStamp - last.time < 60 && Math.hypot(speed.x, speed.y) > 0.25 && !calm()) {
         work.slide = { ...speed, at: performance.now() };
       }
@@ -890,6 +944,17 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
     const { key } = event;
     const { id } = branch;
     work.keys = true;
+    if (event.shiftKey && !event.altKey && !commandKey(event) && key.startsWith("Arrow") && acts.place) {
+      event.preventDefault();
+      if (branch.kind !== "page") return;
+      const way = key === "ArrowUp" || key === "ArrowLeft" ? -1 : 1;
+      const by = key === "ArrowLeft" || key === "ArrowRight" ? { x: way * STEP, y: 0 } : { x: 0, y: way * (narrow ? branch.h : STEP) };
+      hide();
+      work.follow = false;
+      work.show = { id };
+      acts.place(layout, new Map([[id, nudge(built.list, branch, by, narrow)]]), "keys");
+      return;
+    }
     if (event.altKey && key.startsWith("Arrow")) {
       event.preventDefault();
       work.show = { id };
@@ -947,6 +1012,9 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
     },
     reveal,
     choose,
+    reset: () => {
+      if (places?.size) acts.place?.(layout, new Map([...places.keys()].map((id) => [id, undefined])), "reset");
+    },
     picture: () => {
       for (const branch of work.list) Object.assign(branch, { cx: branch.x, cy: branch.y, grown: 1 });
       const list = work.list.filter(({ kind }) => kind === "page" || kind === "root" || kind === "more");
@@ -1099,7 +1167,7 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
           }}
         />
       )}
-      {carried && carriedPage && (
+      {carried && carriedPage && (!acts.place || carried.allowed || carried.refused) && (
         <div ref={ghost} className="map-ghost" data-allowed={carried.allowed ? "" : undefined} aria-hidden>
           <span className="icon-row">
             <PageIcon value={carriedPage.icon} />

@@ -12,7 +12,9 @@ import { fold } from "../ui/Menu";
 import { type Seed, type SeedPage, swapIds } from "../templates/seed";
 
 type Changes = Parameters<Workspace["putPages"]>[0];
-type Step = { undo: Changes; redo: Changes; key?: string; time: number };
+/** Sayfalarda değil, ayarlarda duran bir işin geri alınması. */
+type Aside = { undo: () => void; redo: () => void };
+type Step = { undo: Changes; redo: Changes; aside?: Aside; key?: string; time: number };
 
 /** Yalnız bu işi geri alır; sonradan yapılanlara dokunmaz. */
 export type Revert = () => boolean;
@@ -531,7 +533,7 @@ export class Commands {
           undo: step.undo.filter(({ id }) => !gone.has(id)),
           redo: step.redo.filter(({ id }) => !gone.has(id)),
         }))
-        .filter((step) => step.redo.length);
+        .filter((step) => step.redo.length || step.aside);
     this.done = clean(this.done);
     this.undone = clean(this.undone);
   }
@@ -563,20 +565,27 @@ export class Commands {
     }
   }
 
+  /** Sayfalara dokunmayan bir işi yapar ve sayfalarınkiyle aynı geçmişe koyar. Aynı `key` ile art arda gelenler tek adımdır. `group` içinde kullanılmaz. */
+  aside(work: Aside, key?: string): Revert {
+    work.redo();
+    return this.keep([], [], key, work);
+  }
+
   private run(redo: Changes, key?: string): Revert {
     return this.keep(this.space.putPages(redo), redo, key);
   }
 
-  private keep(undo: Changes, redo: Changes, key?: string): Revert {
+  private keep(undo: Changes, redo: Changes, key?: string, aside?: Aside): Revert {
     const time = Date.now();
     const last = this.done.at(-1);
     this.undone = [];
     if (key && last?.key === key && time - last.time < MERGE_WINDOW) {
       last.redo = redo;
+      if (last.aside && aside) last.aside = { undo: last.aside.undo, redo: aside.redo };
       last.time = time;
       return () => false;
     }
-    const step = { undo, redo, key, time };
+    const step: Step = { undo, redo, aside, key, time };
     this.done.push(step);
     // Gruptaki adımlar sonunda bir tanedir; sınır onlara uygulanmaz.
     if (!this.grouping && this.done.length > HISTORY_LIMIT) this.done.shift();
@@ -586,7 +595,8 @@ export class Commands {
       used = true;
       if (this.done.at(-1) === step) return this.undo();
       if (!this.done.includes(step) || !this.canApply(undo)) return false;
-      this.run(undo);
+      if (aside) this.aside({ undo: aside.redo, redo: aside.undo });
+      else this.run(undo);
       return true;
     };
   }
@@ -594,7 +604,8 @@ export class Commands {
   private replay(from: Step[], to: Step[], side: "undo" | "redo"): boolean {
     const step = from.pop();
     if (!step) return false;
-    this.space.putPages(step[side]);
+    if (step.aside) step.aside[side]();
+    else this.space.putPages(step[side]);
     to.push({ ...step, key: undefined });
     return true;
   }

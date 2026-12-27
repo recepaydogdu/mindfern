@@ -262,6 +262,8 @@ const shade = (branch: Branch) => Math.min(2, Math.max(0, branch.depth - 1)) as 
 
 export interface Drag {
   branch: Branch;
+  /** Birlikte giden dalların tamamı. */
+  block: ReadonlySet<Branch>;
   x: number;
   y: number;
   over?: Branch;
@@ -279,6 +281,8 @@ export interface Scene {
   pictures: ReadonlyMap<string, HTMLImageElement>;
   /** Yerler değişiyor mu? Durunca biçimler saklanır, kaydırma ucuzlar. */
   moving: boolean;
+  /** Oynatılmış madde varsa bir dal başka adın altından geçebilir; adların çevresi açılır. */
+  arranged: boolean;
 }
 export interface Now {
   camera: Camera;
@@ -321,7 +325,7 @@ export class Painter {
     pen.lineJoin = "round";
     pen.globalAlpha = 1;
 
-    const shapes = scene.moving ? this.shape(scene) : this.kept?.scene === scene ? this.kept : (this.kept = this.shape(scene));
+    const shapes = scene.moving || now.drag ? this.shape(scene, now.drag?.allowed ? now.drag.block : undefined) : this.kept?.scene === scene ? this.kept : (this.kept = this.shape(scene));
     const own = picked === undefined ? [] : scene.links.filter(([a, b]) => a.id === picked || b.id === picked);
     const hovered = own.length || !now.over || now.over.depth === 0 ? own : scene.links.filter(([a, b]) => a === now.over || b === now.over);
     pen.strokeStyle = colors.ink;
@@ -349,17 +353,21 @@ export class Painter {
     const [left, top] = [-camera.x / camera.z - 60, -camera.y / camera.z - 40];
     const [right, bottom] = [left + size.w / camera.z + 120, top + size.h / camera.z + 80];
     const linked = new Set(hovered.flat());
-    for (const group of [scene.gone, scene.list]) {
+    // Elde tutulan dal öbürlerinin üstünden geçer.
+    const held = now.drag?.block;
+    const groups = held ? [scene.gone, scene.list.filter((each) => !held.has(each)), scene.list.filter((each) => held.has(each))] : [scene.gone, scene.list];
+    for (const group of groups) {
       for (const branch of group) {
         const { cx, cy, w, h } = branch;
         if (cx > right || cx + w < left || cy - h > bottom || cy + h < top) continue;
-        this.label(pen, scene, now, branch, linked.has(branch) && !lit, idle || hovered.length > 0);
+        this.label(pen, scene, now, branch, linked.has(branch) && !lit, idle || hovered.length > 0 || scene.arranged || !!held);
       }
     }
     pen.globalAlpha = 1;
   }
 
-  private shape(scene: Scene) {
+  /** Başka dala bırakılmak üzere olanın eski bağı çizilmez. */
+  private shape(scene: Scene, apart?: ReadonlySet<Branch>) {
     const { list, gone, narrow, labels: { colors }, colorOf } = scene;
     const stems = new Map<string, Path2D>();
     const leaves = new Map<string, Path2D>();
@@ -369,7 +377,7 @@ export class Painter {
       return path;
     };
     // İnce dallar önce çizilir; kalın dal hepsinin üstünden geçer.
-    const order = [...gone, ...list].filter((branch) => branch.depth > 0 && branch.grown > 0.002 && branch.kind !== "sprout").sort((a, b) => b.depth - a.depth);
+    const order = [...gone, ...list].filter((branch) => !apart?.has(branch) && branch.depth > 0 && branch.grown > 0.002 && branch.kind !== "sprout").sort((a, b) => b.depth - a.depth);
     for (const branch of order) {
       const tone = colors.tones[colorOf(branch)];
       const path = pathOf(stems, tone.stems[shade(branch)]);
@@ -387,7 +395,8 @@ export class Painter {
     }
     if (narrow) {
       for (const branch of list) {
-        const last = branch.kids.findLast((kid) => kid.grown > 0.05 && kid.kind !== "sprout");
+        // Oynatılmış madde sırasından başka satırda durabilir; sap en alttakine kadar iner.
+        const last = branch.kids.filter((kid) => kid.grown > 0.05 && kid.kind !== "sprout").sort((a, b) => b.cy - a.cy)[0];
         if (!last) continue;
         const x = spineOf(branch);
         const top = branch.cy + lineOf(branch) + (branch.depth ? 0 : branch.h / 2 - 4);
@@ -488,7 +497,7 @@ export class Painter {
     const target = now.drag?.allowed && now.drag.over === branch;
     const seen = depth === 0 ? 1 : Math.min(1, Math.max(0, (grown - 0.62) / 0.3));
     if (!seen) return;
-    const faint = (now.lit && !now.lit.has(branch.id)) || now.drag?.branch === branch ? 0.26 : 1;
+    const faint = (now.lit && !now.lit.has(branch.id)) || (now.drag?.allowed && now.drag.block.has(branch)) ? 0.26 : 1;
     pen.globalAlpha = seen * faint;
     const tone = colors.tones[scene.colorOf(branch)];
 
