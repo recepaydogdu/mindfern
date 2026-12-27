@@ -7322,6 +7322,739 @@
      "ask": "all"
     }
    ]
+  },
+  {
+   "name": "zaman ve türle daraltılan arama",
+   "steps": [
+    {
+     "ask": "held"
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "günlük",
+       "set": {
+        "title": "Günlük",
+        "kind": "page",
+        "created_at": 100,
+        "edited_at": 500
+       }
+      },
+      {
+       "op": "content",
+       "id": "günlük",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "günlük-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "menekşe suladım"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "menekşe suladım",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "fiyat",
+       "set": {
+        "title": "Fiyatlar",
+        "kind": "page",
+        "created_at": 200,
+        "edited_at": 210
+       }
+      },
+      {
+       "op": "content",
+       "id": "fiyat",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "fiyat-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "menekşe fiyatları"
+           }
+          ]
+         },
+         {
+          "id": "t",
+          "type": "table",
+          "table": {
+           "columns": [
+            null
+           ],
+           "rows": [
+            [
+             {
+              "content": [
+               {
+                "text": "saksı"
+               }
+              ]
+             }
+            ]
+           ]
+          }
+         }
+        ]
+       },
+       "text": "menekşe fiyatları",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "işler",
+       "set": {
+        "title": "İşler",
+        "kind": "database",
+        "created_at": 300,
+        "edited_at": 300,
+        "views": [
+         {
+          "id": "v0",
+          "type": "table",
+          "name": ""
+         },
+         {
+          "id": "v1",
+          "type": "calendar",
+          "name": ""
+         }
+        ]
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "dikim",
+       "set": {
+        "title": "Menekşe dikimi",
+        "kind": "database",
+        "created_at": 150,
+        "edited_at": 450,
+        "views": [
+         {
+          "id": "v0",
+          "type": "table",
+          "name": ""
+         },
+         {
+          "id": "v1",
+          "type": "board",
+          "name": ""
+         }
+        ]
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tahta",
+       "set": {
+        "title": "Bahçe çizimi",
+        "kind": "board",
+        "created_at": 310,
+        "edited_at": 310
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "bütçe",
+       "set": {
+        "title": "Menekşe bütçesi",
+        "kind": "sheet",
+        "created_at": 320,
+        "edited_at": 320
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "yazı",
+       "set": {
+        "title": "El yazısı",
+        "kind": "ink",
+        "created_at": 330,
+        "edited_at": 330
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "ses",
+       "set": {
+        "title": "Toplantı kaydı",
+        "kind": "page",
+        "created_at": 250,
+        "edited_at": 250
+       }
+      },
+      {
+       "op": "content",
+       "id": "ses",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "ses-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "menekşe toplantısı"
+           }
+          ]
+         },
+         {
+          "id": "s",
+          "type": "audio",
+          "props": {
+           "name": "kayıt"
+          }
+         }
+        ]
+       },
+       "text": "menekşe toplantısı",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "çizim",
+       "set": {
+        "title": "Karalama",
+        "kind": "page",
+        "created_at": 600,
+        "edited_at": 600
+       }
+      },
+      {
+       "op": "content",
+       "id": "çizim",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "çizim-1",
+          "type": "text",
+          "content": [
+           {
+            "text": ""
+           }
+          ]
+         },
+         {
+          "id": "i",
+          "type": "ink"
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "ortak",
+       "set": {
+        "title": "",
+        "kind": "synced",
+        "created_at": 10,
+        "edited_at": 10
+       }
+      },
+      {
+       "op": "content",
+       "id": "ortak",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "ortak-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "ortak söz"
+           }
+          ]
+         },
+         {
+          "id": "o",
+          "type": "audio",
+          "props": {
+           "name": "ortak"
+          }
+         }
+        ]
+       },
+       "text": "ortak söz",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "gösteren",
+       "set": {
+        "title": "Ortak sesi gösteren",
+        "kind": "page",
+        "created_at": 400,
+        "edited_at": 400
+       }
+      },
+      {
+       "op": "content",
+       "id": "gösteren",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "gösteren-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "başka"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "başka",
+       "links": [
+        "ortak"
+       ],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "çöp",
+       "set": {
+        "title": "Menekşe çöpte",
+        "kind": "page",
+        "created_at": 260,
+        "edited_at": 260,
+        "trashed_at": 270
+       }
+      },
+      {
+       "op": "content",
+       "id": "çöp",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "çöp-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "menekşe"
+           }
+          ]
+         },
+         {
+          "id": "c",
+          "type": "audio"
+         }
+        ]
+       },
+       "text": "menekşe",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "şablon",
+       "set": {
+        "title": "Menekşe şablonu",
+        "kind": "page",
+        "created_at": 260,
+        "edited_at": 260,
+        "template": true
+       }
+      },
+      {
+       "op": "content",
+       "id": "şablon",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "şablon-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "menekşe"
+           }
+          ]
+         }
+        ]
+       },
+       "text": "menekşe",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "örnek",
+       "set": {
+        "title": "Menekşe örneği",
+        "kind": "page",
+        "created_at": 260,
+        "edited_at": 260,
+        "style": {
+         "sample": true
+        }
+       }
+      },
+      {
+       "op": "content",
+       "id": "örnek",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "örnek-1",
+          "type": "text",
+          "content": [
+           {
+            "text": ""
+           }
+          ]
+         }
+        ]
+       },
+       "text": "",
+       "links": [],
+       "tasks": []
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tuzak",
+       "set": {
+        "title": "Kod notu",
+        "kind": "page",
+        "created_at": 50,
+        "edited_at": 50
+       }
+      },
+      {
+       "op": "content",
+       "id": "tuzak",
+       "content": {
+        "v": 1,
+        "blocks": [
+         {
+          "id": "tuzak-1",
+          "type": "text",
+          "content": [
+           {
+            "text": "\"type\":\"audio\" ve \"type\":\"table\""
+           }
+          ]
+         }
+        ]
+       },
+       "text": "\"type\":\"audio\" ve \"type\":\"table\"",
+       "links": [],
+       "tasks": []
+      }
+     ]
+    },
+    {
+     "apply": [
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "günlük",
+       "set": {
+        "edited_at": 500
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "fiyat",
+       "set": {
+        "edited_at": 210
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "işler",
+       "set": {
+        "edited_at": 300
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "dikim",
+       "set": {
+        "edited_at": 450
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tahta",
+       "set": {
+        "edited_at": 310
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "bütçe",
+       "set": {
+        "edited_at": 320
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "yazı",
+       "set": {
+        "edited_at": 330
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "ses",
+       "set": {
+        "edited_at": 250
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "çizim",
+       "set": {
+        "edited_at": 600
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "ortak",
+       "set": {
+        "edited_at": 10
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "gösteren",
+       "set": {
+        "edited_at": 400
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "çöp",
+       "set": {
+        "edited_at": 260
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "şablon",
+       "set": {
+        "edited_at": 260
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "örnek",
+       "set": {
+        "edited_at": 260
+       }
+      },
+      {
+       "op": "put",
+       "table": "pages",
+       "id": "tuzak",
+       "set": {
+        "edited_at": 50
+       }
+      }
+     ]
+    },
+    {
+     "ask": "held"
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {}
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "what": "page"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "what": "table"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "what": "cards"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "what": "board"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "what": "sheet"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "what": "ink"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "what": "voice"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "since": 200,
+      "until": 300
+     }
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "since": 500
+     }
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "until": 200
+     }
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "since": 450,
+      "until": 600,
+      "what": "page"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "",
+     "narrow": {
+      "since": 9000
+     }
+    },
+    {
+     "ask": "search",
+     "with": "menekşe",
+     "narrow": {}
+    },
+    {
+     "ask": "search",
+     "with": "menekşe",
+     "narrow": {
+      "what": "table"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "menekşe",
+     "narrow": {
+      "since": 200,
+      "until": 300
+     }
+    },
+    {
+     "ask": "search",
+     "with": "menekşe toplantısı",
+     "narrow": {
+      "since": 200,
+      "until": 300,
+      "what": "voice"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "ortak söz",
+     "narrow": {
+      "what": "voice"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "me",
+     "narrow": {
+      "what": "sheet"
+     }
+    },
+    {
+     "ask": "search",
+     "with": "menekşe",
+     "narrow": {
+      "what": "board"
+     }
+    },
+    {
+     "ask": "search",
+     "with": ""
+    }
+   ]
   }
  ],
  "spaces": [

@@ -6,7 +6,7 @@ import { type Language, useTranslate } from "../i18n";
 import { readRecent } from "../shell/places";
 import { backend } from "../store/backend";
 import { isSample } from "../samples/mark";
-import type { Hit, Page } from "../store/types";
+import type { Hit, Narrow, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { Confirm } from "../ui/Confirm";
 import { Layer } from "../ui/Layer";
@@ -16,7 +16,9 @@ import { PLAIN_TYPING } from "../ui/plain";
 import { timeAgo } from "../ui/time";
 import { abilities } from "../shell/abilities";
 import { useDevice } from "../shell/device";
+import { type Answers, Guide, type Mascot, nextMascot } from "./Guide";
 import { type Meaning, NEAR_SHOWN, sharedMeaning, SHORTEST } from "./meaning";
+import { spanOf } from "./when";
 
 const RECENT_SHOWN = 12;
 /** Listedeki satırda eşleşmeden önce gösterilen en çok harf. */
@@ -63,14 +65,29 @@ interface Props {
   meaning?: Meaning;
 }
 
+/** Gelen son yanıt ve hangi soruya geldiği. */
+interface Answer {
+  key: string;
+  query: string;
+  hits: Hit[];
+  narrow?: Narrow;
+  /** Yazılan sözcük seçilenlerin hiçbirinde geçmiyor; ona bakılmadan arandı. */
+  loose?: boolean;
+  failed?: boolean;
+}
+const BLANK: Answer = { key: "", query: "", hits: [] };
+
 type Entry = { page: Page; hit?: Hit; near?: boolean } | "create" | "offer";
 
 /** Bütün sayfalarda arama. Boşken son sayfaları gösterir. */
 export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning = sharedMeaning() }: Props) {
-  const { narrow } = useDevice();
+  const { narrow: phone } = useDevice();
   const t = useTranslate();
   const [query, setQuery] = useState("");
-  const [answer, setAnswer] = useState<{ query: string; hits: Hit[]; failed?: boolean }>({ query: "", hits: [] });
+  const [answer, setAnswer] = useState(BLANK);
+  const [answers, setAnswers] = useState<Answers>({});
+  const [lost, setLost] = useState(false);
+  const mascot = useRef<Mascot>(undefined);
   const [starts, setStarts] = useState<Record<string, string[]>>({});
   const [at, setAt] = useState(0);
   const [close, setClose] = useState<{ query: string; hits: Hit[] }>({ query: "", hits: [] });
@@ -78,6 +95,12 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
   const list = useRef<HTMLUListElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const wanted = query.trim();
+  const { when, what } = answers;
+  const narrow = useMemo<Narrow | undefined>(
+    () => (when || what ? { ...(when && when !== "any" && spanOf(when, new Date(), language)), ...(what && what !== "any" && { what }) } : undefined),
+    [when, what, language],
+  );
+  const key = wanted || narrow ? JSON.stringify([wanted, narrow]) : "";
   useSyncExternalStore(meaning.subscribe, () => meaning.version, () => meaning.version);
   useEffect(() => void meaning.look().catch(() => {}), [meaning]);
 
@@ -90,40 +113,46 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
   }, [space]);
 
   useEffect(() => {
-    if (!wanted) return;
+    if (!wanted && !narrow) return;
     let current = true;
-    // Son yazılanlar henüz diske gitmemiş olabilir.
-    void space.saver
-      .flush()
-      .then(() => backend.search(wanted))
-      .then(
-        (hits) => {
-          if (!current) return;
-          setAnswer({ query: wanted, hits });
-          setAt(0);
-        },
-        () => current && setAnswer({ query: wanted, hits: [], failed: true }),
-      );
+    const look = async (): Promise<Answer> => {
+      // Son yazılanlar henüz diske gitmemiş olabilir.
+      await space.saver.flush();
+      if (!narrow) return { key, query: wanted, hits: await backend.search(wanted) };
+      const shown = (hits: Hit[]) => hits.filter(({ id }) => space.isLive(id) && !space.inTemplate(id));
+      const hits = wanted ? shown(await backend.search(wanted, narrow)) : [];
+      if (hits.length) return { key, query: wanted, hits, narrow };
+      return { key, query: wanted, hits: shown(await backend.search("", narrow)), narrow, loose: !!wanted };
+    };
+    void look().then(
+      (found) => {
+        if (!current) return;
+        setAnswer(found);
+        setAt(0);
+      },
+      () => current && setAnswer({ key, query: wanted, hits: [], failed: true }),
+    );
     return () => void (current = false);
-  }, [space, wanted]);
+  }, [space, wanted, narrow, key]);
 
   // Yeni yanıt gelene kadar önceki sonuçlar durur; liste her harfte yanıp sönmez.
-  const searching = !!wanted && !!answer.query;
-  const words = searching ? fold(answer.query).split(/\s+/) : [];
+  const searching = !!key && !!answer.key;
+  const words = searching && !answer.loose ? fold(answer.query).split(/\s+/).filter(Boolean) : [];
   const hits = searching ? answer.hits.filter(({ id }) => space.isLive(id) && !space.inTemplate(id)) : [];
   const found: { page: Page; hit?: Hit; near?: boolean }[] = searching
     ? hits.map((hit) => ({ page: space.page(hit.id)!, hit }))
-    : wanted
+    : key
       ? []
       : recent.map((page) => ({ page }));
-  const settled = answer.query === wanted;
+  const settled = !key || answer.key === key;
   const done = searching && settled && !answer.failed;
   const none = done && found.length === 0;
   // Aynı adda sayfa varsa ikincisini açmak önerilmez.
-  const canCreate = done && !found.some(({ page }) => fold(page.title.trim()) === fold(wanted));
+  const named = ({ title }: Page) => fold(title.trim()) === fold(wanted);
+  const canCreate = done && !!wanted && !found.some(({ page }) => named(page)) && !(narrow && space.livePages().some(named));
 
   // Önce sözcükleri geçen sayfalar gösterilir; yakın olanlar sonra altlarına eklenir.
-  const canNear = done && wanted.length >= SHORTEST;
+  const canNear = done && !narrow && wanted.length >= SHORTEST;
   const preparing = meaning.preparing !== undefined;
   useEffect(() => {
     if (!canNear || !meaning.ready) return;
@@ -148,6 +177,9 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
   const canOffer = abilities.meaning && canNear && meaning.ready === false && meaning.loading === undefined;
   const rows: Entry[] = [...found, ...(canCreate ? ["create" as const] : []), ...near, ...(canOffer ? ["offer" as const] : [])];
   const count = rows.length;
+  // Hiçbir şey bulunamadıysa maskot kendiliğinden gelir; bu açılışta hep aynısı kalır.
+  const guided = lost || !!narrow || (none && !near.length);
+  if (guided) mascot.current ??= nextMascot();
   const picked = rows[at];
   const chosen = typeof picked === "object" ? picked : undefined;
   const chosenId = chosen?.page.id;
@@ -175,7 +207,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
   };
   const pick = (index: number) => {
     // Yanıt gelmeden basılan Enter eski sonucu açmasın.
-    if (wanted && !settled) return;
+    if (key && !settled) return;
     const row = rows[index];
     if (!row) return;
     if (row === "offer") return setAsking("load");
@@ -209,22 +241,46 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            if (!event.target.value.trim()) setAnswer({ query: "", hits: [] });
+            if (!event.target.value.trim() && !narrow) setAnswer(BLANK);
             setAt(0);
           }}
           onKeyDown={onKeyDown}
         />
         {/* Bütün ekranı kapladığında dokunulacak bir dışarısı yoktur. */}
-        {narrow && (
+        {phone && (
           <button type="button" className="icon-button" aria-label={t("dialog.close")} onClick={onClose}>
             <X />
           </button>
         )}
       </label>
+      {guided && (
+        <Guide
+          space={space}
+          who={mascot.current!}
+          answers={answers}
+          found={settled && !answer.failed ? found.length : undefined}
+          onAnswer={(next) => {
+            setLost(true);
+            setAnswers(next);
+          }}
+          onDone={() => input.current?.focus()}
+          onClose={
+            lost
+              ? () => {
+                  setLost(false);
+                  setAnswers({});
+                  if (!wanted) setAnswer(BLANK);
+                  input.current?.focus();
+                }
+              : undefined
+          }
+        />
+      )}
       <div className="finder-body">
         <div className="finder-results">
-          {!wanted && count > 0 && <h2>{t("search.recent")}</h2>}
-          <ul ref={list} id="finder-list" role="listbox" aria-label={t(wanted ? "search.results" : "search.recent")}>
+          {!key && count > 0 && <h2>{t("search.recent")}</h2>}
+          {searching && answer.loose && found.length > 0 && <h2 aria-hidden>{t("guide.loose", { word: answer.query })}</h2>}
+          <ul ref={list} id="finder-list" role="listbox" aria-label={t(key ? "search.results" : "search.recent")}>
             {rows.map((row, i) => {
               const option = { id: `finder-${i}`, role: "option", "aria-selected": i === at, className: "finder-row", onPointerMove: () => i !== at && setAt(i), onClick: () => pick(i) };
               if (typeof row === "string")
@@ -255,13 +311,13 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
                       <small>{hit?.inside ? <Marked text={hit.lines[0] ?? ""} words={marked} lead={LEAD} /> : place(page)}</small>
                       {row.near && <span className="unseen">{t("meaning.near")}</span>}
                     </span>
-                    <time>{timeAgo(page.edited_at, language)}</time>
+                    <time>{searching && answer.narrow ? <Dated page={page} narrow={answer.narrow} language={language} /> : timeAgo(page.edited_at, language)}</time>
                   </li>
                 </Fragment>
               );
             })}
           </ul>
-          <p role="status" className={answer.failed ? "problem" : (none && !near.length) || (!wanted && !count) ? undefined : "unseen"}>
+          <p role="status" className={answer.failed ? "problem" : (none && !near.length) || (!key && !count) ? undefined : "unseen"}>
             {answer.failed
               ? t("search.failed")
               : done && near.length
@@ -269,8 +325,8 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
                 : none
                   ? t("search.none")
                   : searching && settled
-                    ? t("search.count", { count: String(found.length) })
-                    : !wanted && !count
+                    ? `${answer.loose ? `${t("guide.loose", { word: wanted })} ` : ""}${t("search.count", { count: String(found.length) })}`
+                    : !key && !count
                       ? t("sidebar.empty")
                       : ""}
           </p>
@@ -292,6 +348,11 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
           </div>
         )}
       </div>
+      {!guided && count > 0 && !answer.failed && (
+        <button type="button" className="finder-lost" onClick={() => setLost(true)}>
+          {t("guide.open")}
+        </button>
+      )}
       {asking && (
         <Confirm
           danger={asking === "remove"}
@@ -307,6 +368,16 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
       )}
     </Layer>
   );
+}
+
+/** Sayfanın seçilen zamana neden uyduğu: o arada oluştu ya da en son o arada değişti. */
+function Dated({ page: { created_at, edited_at }, narrow: { since, until }, language }: { page: Page; narrow: Narrow; language: Language }) {
+  const t = useTranslate();
+  if (since === undefined && until === undefined) return timeAgo(edited_at, language);
+  const made = created_at >= (since ?? 0) && created_at < (until ?? Number.POSITIVE_INFINITY);
+  const day = new Date(made ? created_at : edited_at);
+  const old = day.getFullYear() !== new Date().getFullYear();
+  return t(made ? "guide.made" : "guide.edited", { day: day.toLocaleDateString(language, { day: "numeric", month: "short", ...(old && { year: "numeric" }) }) });
 }
 
 /** Listenin altındaki durum satırı: iniyor, hazırlanıyor, açık ya da sorun var. */

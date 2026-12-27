@@ -1,11 +1,13 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Commands } from "../src/commands";
 import { LanguageContext } from "../src/i18n";
 import { matchesOf, SearchBox } from "../src/search/SearchBox";
-import type { Hit } from "../src/store/types";
+import { spanOf } from "../src/search/when";
+import { setRegion } from "../src/i18n/region";
+import type { Hit, Narrow, What } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 
 let root: Root;
@@ -39,12 +41,12 @@ async function type(text: string) {
 const press = (key: string) => act(() => void field().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
 const rows = () => [...document.body.querySelectorAll("[role=option]")].map((row) => row.querySelector("b")!.textContent);
 
-async function show(answer: (query: string) => Hit[] | Promise<Hit[]>) {
+async function show(answer: (query: string, narrow?: Narrow) => Hit[] | Promise<Hit[]>, held: What[] = []) {
   const space = new Workspace({ pages: [], settings: {} }, { apply: async () => {}, content: async () => null });
   const commands = new Commands(space);
   const ids = ["Işıklar", "Bahçe", ""].map((title) => commands.createPage({ title }));
   mockIPC((command, args) =>
-    command === "page_search" ? answer((args as { query: string }).query) : command === "page_start" ? ["ilk satır"] : undefined,
+    command === "page_held" ? held : command === "page_search" ? answer((args as { query: string }).query, (args as { narrow?: Narrow }).narrow) : command === "page_start" ? ["ilk satır"] : undefined,
   );
   const onOpen = vi.fn();
   const onCreate = vi.fn();
@@ -109,4 +111,102 @@ it("arama başarısızsa oluşturma önerilmez", async () => {
 it("üst üste binen eşleşmeler birleşir", () => {
   expect(matchesOf("Işıklar", ["isik", "klar"])).toEqual([{ from: 0, to: 7 }]);
   expect(matchesOf("a b", ["b", "a"])).toEqual([{ from: 0, to: 1 }, { from: 2, to: 3 }]);
+});
+
+describe("iki soruyla bulma", () => {
+  const guide = () => document.body.querySelector<HTMLElement>(".guide");
+  const choices = () => [...guide()!.querySelectorAll(".guide-choices button")].map((button) => button.textContent);
+  const choose = async (name: string) => {
+    const button = [...document.body.querySelectorAll<HTMLElement>("dialog button")].find((each) => each.textContent === name)!;
+    act(() => button.click());
+    await settle();
+  };
+  const who = () => (guide()!.querySelector(".potto") ? "potto" : "ferni");
+  const happy = () => guide()!.querySelector(".mascot")!.hasAttribute("data-happy");
+  const status = () => document.body.querySelector("[role=status]")!.textContent;
+
+  it("bulunamayınca maskot sorar; yanıt listeyi daraltır, sözcük geçmiyorsa söylenir", async () => {
+    const asked: [string, Narrow | undefined][] = [];
+    const { ids, onOpen, space } = await show((query, narrow) => (asked.push([query, narrow]), !query && narrow ? [hit(ids[1]!)] : []), ["voice"]);
+    expect(guide()).toBeNull();
+    await type("zeytin");
+    expect(guide()!.textContent).toContain("Ne zaman yazmıştın?");
+    expect(guide()!.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+    expect(happy()).toBe(false);
+    await choose("Bu ay");
+    const { since } = spanOf("month", new Date(), "tr");
+    // Önce sözcükle, sonra sözcüğe bakmadan aranır.
+    expect(asked.slice(-2)).toEqual([["zeytin", { since }], ["", { since }]]);
+    expect(rows()).toEqual(["Bahçe", "“zeytin” sayfasını oluştur"]);
+    expect(status()).toBe("“zeytin” geçen yok. Seçimine uyanlar: 1 sonuç");
+    expect(document.body.querySelector("[role=option] time")!.textContent).toMatch(/^Oluşturma: /);
+    expect(happy()).toBe(true);
+    // Yalnız bu defterde olan türler sorulur ve odak yeni sorudadır.
+    expect(choices()).toEqual(["Sayfa", "Sesli not", "Bilmiyorum"]);
+    expect(document.activeElement!.textContent).toBe("Sayfa");
+    await choose("Sesli not");
+    expect(asked.at(-1)).toEqual(["", { since, what: "voice" }]);
+    expect(document.activeElement).toBe(field());
+    press("Enter");
+    expect(onOpen).toHaveBeenCalledWith(ids[1]);
+    expect(space.livePages()).toHaveLength(3);
+  });
+
+  it("sonuç varken düğmeyle açılır, sözcük eşleşmesi önce gelir, kapatınca eski arama döner", async () => {
+    const { ids } = await show((_, narrow) => (narrow ? [hit(ids[0]!)] : [hit(ids[0]!), hit(ids[1]!)]));
+    await type("a");
+    expect(guide()).toBeNull();
+    await choose("Bulamadın mı?");
+    await choose("Bugün");
+    expect(rows()).toEqual(["Işıklar", "“a” sayfasını oluştur"]);
+    expect(status()).toBe("1 sonuç");
+    // Tek tür varsa ikinci soru sorulmaz.
+    expect(choices()).toEqual([]);
+    act(() => guide()!.querySelector<HTMLElement>("[aria-label='Soruları kapat']")!.click());
+    await settle();
+    expect(guide()).toBeNull();
+    expect(rows().slice(0, 2)).toEqual(["Işıklar", "Bahçe"]);
+  });
+
+  it("seçime uyan yoksa genişletme önerir; var olan ad yeniden oluşturulmaz", async () => {
+    const { ids } = await show((_, narrow) => (narrow && !narrow.until && !narrow.since ? [hit(ids[2]!)] : []), ["table"]);
+    await type("bahçe");
+    await choose("Daha eski");
+    expect(rows()).toEqual([]);
+    expect(guide()!.textContent).toContain("Biraz daha geniş bakalım mı?");
+    expect(choices()).toEqual(["Her zamana bak"]);
+    await choose("Her zamana bak");
+    expect(rows()).toEqual(["Adsız"]);
+    expect(choices()).toEqual(["Sayfa", "Tablo", "Bilmiyorum"]);
+  });
+
+  it("maskotlar sırayla gelir, arama kapanana kadar değişmez", async () => {
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      await show(() => []);
+      await type("yok");
+      const first = who();
+      await type("");
+      await type("yine yok");
+      expect(who()).toBe(first);
+      seen.push(first);
+      act(() => root.unmount());
+      root = createRoot(place);
+    }
+    expect(new Set(seen).size).toBe(2);
+    expect(seen[0]).toBe(seen[2]);
+  });
+
+  it("zaman aralıkları boşluk bırakmaz; hafta seçilen günde başlar", () => {
+    const at = (...date: [number, number, number]) => new Date(...date).getTime();
+    const now = new Date(2027, 0, 3, 15);
+    expect(spanOf("today", now, "tr")).toEqual({ since: at(2027, 0, 3) });
+    expect(spanOf("week", now, "tr")).toEqual({ since: at(2026, 11, 28) });
+    setRegion({ clock: "auto", week: "sunday" });
+    expect(spanOf("week", now, "tr")).toEqual({ since: at(2027, 0, 3) });
+    setRegion({ clock: "auto", week: "auto" });
+    expect(spanOf("month", now, "tr")).toEqual({ since: at(2027, 0, 1) });
+    expect(spanOf("last", now, "tr")).toEqual({ since: at(2026, 11, 1), until: at(2027, 0, 1) });
+    expect(spanOf("older", now, "tr")).toEqual({ until: at(2026, 11, 1) });
+  });
 });

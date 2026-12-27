@@ -98,6 +98,7 @@ pub fn run() {
             commands::page_records,
             commands::chat_list,
             commands::page_search,
+            commands::page_held,
             commands::page_start,
             commands::page_links,
             commands::page_mentions,

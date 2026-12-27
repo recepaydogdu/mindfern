@@ -1,5 +1,7 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { US_KEYMAP } from "../src/actions/keys";
+import type { Narrow } from "../src/store/types";
+import { fold } from "../src/ui/Menu";
 
 /*
  * Arayüzü örnek notlarla tarayıcıda gösterir. Adrese yazılabilenler:
@@ -90,6 +92,16 @@ const STARTS: Record<string, string[]> = {
   talk: ["Ocak planı ve açık kalan üç konu"],
   gear: ["Uyku tulumu, ocak, iki matara"],
 };
+/** Asıl arama Rust'ta ve sunucudadır; burada yalnız görünümü denemeye yetecek kadarı var. */
+const find = (words: string, narrow?: Narrow) => {
+  const within = (time: number) => time >= (narrow?.since ?? 0) && time < (narrow?.until ?? Number.POSITIVE_INFINITY);
+  const kinds: Partial<Record<string, string[]>> = { table: ["database"], cards: ["database"] };
+  return pages
+    .filter(({ id, title }) => fold(`${title} ${STARTS[id]?.join(" ") ?? ""}`).includes(fold(words)))
+    .filter(({ kind, created_at, edited_at }) => (within(created_at) || within(edited_at)) && (!narrow?.what || (kinds[narrow.what] ?? [narrow.what]).includes(kind)))
+    .filter(() => words || narrow)
+    .map(({ id }) => ({ id, lines: STARTS[id] ?? [], cut: false, inside: !!words && !!STARTS[id] }));
+};
 const task = (host: string, block: string, words: string) => ({ host, page: host, block, text: words });
 const activity = Object.fromEntries(Array.from({ length: 350 }, (_, i) => [dayOf(-i), { done: (i * 7) % 4, pages: { walk: (i * 13 + (i >> 3) * 5) % 23 } }]));
 
@@ -172,7 +184,9 @@ mockIPC(
     if (command === "store_apply") web.applied.push(...(args as { ops: object[] }).ops);
     if (command === "page_start") return STARTS[id!] ?? [];
     if (command === "open_tasks") return pages.length ? [task("walk", "b8", "Pansiyonu ara"), task("garden", "x", "Fesleğeni büyük saksıya al"), task("books", "y", "Kütüphane kitabını uzat")] : [];
-    if (["page_search", "page_links", "page_mentions", "page_graph", "recent_notes", "page_records", "backup_days", "chat_list"].includes(command)) return [];
+    if (command === "page_held") return ["table", "ink", "voice"];
+    if (command === "page_search") return find((args as { query: string }).query, (args as { narrow?: Narrow }).narrow);
+    if (["page_links", "page_mentions", "page_graph", "recent_notes", "page_records", "backup_days", "chat_list"].includes(command)) return [];
     return null;
   },
   { shouldMockEvents: true },

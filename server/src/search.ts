@@ -1,6 +1,6 @@
 import { linesFrom, linesOf, shorten } from "../../src/store/lines";
-import type { Hit, Mention, OpenTask, RecentNote } from "../../src/store/types";
-import { type Cell, fold, type Sql } from "./sql";
+import { type Hit, type Mention, type Narrow, type OpenTask, type RecentNote, type What, WHATS } from "../../src/store/types";
+import { type Cell, fold, isRecord, type Sql } from "./sql";
 
 /* Sayfalarda arama ve sayfalar arası bağlantılar. `src-tauri/src/store/search.rs` ile aynıdır. */
 
@@ -16,6 +16,25 @@ const NOT_SAMPLE = "coalesce(json_extract(host.style, '$.sample'), 0) = 0";
 /** Eşzamanlı içerik kendi başına açılmaz; onu gösteren sayfalar bulunur. */
 const HOST = `LEFT JOIN links h ON p.kind = 'synced' AND h.target = p.id
   JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN h.source ELSE p.id END`;
+
+/** İçerikte bu türden bir blok var mı? Yazının içindeki tırnaklar kaçışlı saklandığı için karışmaz. */
+const block = (type: string) => `instr(k.content, '"type":"${type}"') > 0`;
+/** Sayfanın kendisinde ya da gösterdiği eşzamanlı içerikte. */
+const holds = (type: string) => `host.kind = 'page' AND (
+  EXISTS (SELECT 1 FROM contents k WHERE k.page = host.id AND ${block(type)})
+  OR EXISTS (SELECT 1 FROM links m JOIN pages q ON q.id = m.target AND q.kind = 'synced'
+    JOIN contents k ON k.page = q.id WHERE m.source = host.id AND ${block(type)}))`;
+const KINDS: Record<What, string> = {
+  page: "host.kind = 'page'",
+  table: `(host.kind = 'database' OR ${holds("table")})`,
+  cards: `host.kind = 'database' AND instr(host.views, '"type":"board"') > 0`,
+  board: "host.kind = 'board'",
+  sheet: "host.kind = 'sheet'",
+  ink: `(host.kind = 'ink' OR ${holds("ink")})`,
+  voice: holds("audio"),
+};
+/** Yalnız içeriğe bakınca bilinen türler. */
+const HELD = { table: "table", ink: "ink", voice: "audio" } satisfies Partial<Record<What, string>>;
 
 const SPACE = /\p{White_Space}+/u;
 const trim = (text: string) => text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
@@ -106,12 +125,47 @@ export const graph = (sql: Sql): [string, string][] =>
     )
     .map(({ source, target }) => [source as string, target as string]);
 
-/** Bütün sözcükleri içeren sayfalar; önce başlığı eşleşenler, sonra yeni düzenlenenler. */
-export function search(sql: Sql, query: string): Hit[] {
+/** Dışarıdan gelen daraltma; tanınmayan değeri yok sayılır. */
+export function readNarrow(given: unknown): Narrow | undefined {
+  if (!isRecord(given)) return undefined;
+  const time = (value: unknown) => (Number.isSafeInteger(value) ? (value as number) : undefined);
+  return { since: time(given.since), until: time(given.until), what: WHATS.find((what) => what === given.what) };
+}
+
+/** Sayfaların içinde hangi türler var? */
+export const held = (sql: Sql): What[] =>
+  (Object.keys(HELD) as (keyof typeof HELD)[]).filter(
+    (what) => sql.run(`SELECT 1 FROM contents k JOIN pages p ON p.id = k.page WHERE p.kind IN ('page', 'synced') AND p.trashed_at IS NULL AND ${block(HELD[what])} LIMIT 1`).length,
+  );
+
+/**
+ * Bütün sözcükleri içeren sayfalar; önce başlığı eşleşenler, sonra yeni düzenlenenler. Daraltılmışsa sözcük olmadan
+ * da arar; seçilen zamanda oluşan sayfa oluştuğu günle, öbürleri değiştiği günle dizilir.
+ */
+export function search(sql: Sql, query: string, narrow?: Narrow): Hit[] {
   const words = fold(query).split(SPACE).filter(Boolean).slice(0, MOST_WORDS);
-  if (!words.length) return [];
+  if (!words.length && !narrow) return [];
   const values: Cell[] = [words.join(" ")];
-  const put = (value: string) => `?${values.push(value)}`;
+  const put = (value: Cell) => `?${values.push(value)}`;
+  const only: string[] = [];
+  let order = "host.edited_at";
+  if (narrow?.since !== undefined || narrow?.until !== undefined) {
+    const [since, until] = [put(narrow.since ?? 0), put(narrow.until ?? Number.MAX_SAFE_INTEGER)];
+    const within = (at: string) => `(${at} >= ${since} AND ${at} < ${until})`;
+    only.push(`(${within("host.created_at")} OR ${within("host.edited_at")})`);
+    order = `CASE WHEN ${within("host.created_at")} THEN host.created_at ELSE host.edited_at END`;
+  }
+  if (narrow?.what) only.push(`(${KINDS[narrow.what]})`);
+  if (!words.length) {
+    const found = sql.run(
+      `SELECT host.id AS host FROM pages host
+       WHERE ?1 = '' AND host.trashed_at IS NULL AND host.kind <> 'synced' AND host.template = 0
+         AND ${[NOT_SAMPLE, ...only].join(" AND ")}
+       ORDER BY ${order} DESC, host.id LIMIT ${MOST}`,
+      ...values,
+    );
+    return found.map(({ host }) => lookInside(sql, host as string, host as string, []));
+  }
   const inTitle = words.map((word) => `instr(s.title, ${put(word)}) > 0`);
   // Dizin en az üç harfli parçaları bilir; kısa sözcükler tek tek bakılarak bulunur.
   const long = words.filter((word) => letters(word).length >= 3);
@@ -133,8 +187,8 @@ export function search(sql: Sql, query: string): Hit[] {
        WHEN ${inBody} THEN 5
        ELSE 6 END) AS tier
      FROM search s JOIN pages p ON p.n = s.rowid ${HOST}
-     WHERE ${tests.join(" AND ")} AND host.trashed_at IS NULL AND host.kind <> 'synced' AND ${NOT_SAMPLE}
-     GROUP BY host.id ORDER BY tier, host.edited_at DESC, host.id LIMIT ${MOST}`,
+     WHERE ${tests.join(" AND ")} AND host.trashed_at IS NULL AND host.kind <> 'synced' AND ${[NOT_SAMPLE, ...only].join(" AND ")}
+     GROUP BY host.id ORDER BY tier, ${order} DESC, host.id LIMIT ${MOST}`,
     ...values,
   );
   return found.map(({ host, source }) => lookInside(sql, host as string, source as string, words));

@@ -2,7 +2,7 @@
 
 use super::{fold, Result, Store};
 use rusqlite::OptionalExtension;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const MOST: usize = 40;
 const LINES: usize = 14;
@@ -23,6 +23,60 @@ pub struct Hit {
 /// "+" ile gelip dokunulmamış örnek sayfa ya da satır. Aramada ve haritada yoktur; kullanıcı
 /// değiştirince arayüz işareti kaldırır. Yazısının örnek kısmı dizine zaten girmez.
 const NOT_SAMPLE: &str = "coalesce(json_extract(host.style, '$.sample'), 0) = 0";
+
+/// Aramada seçilebilen türler.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum What {
+    Page,
+    Table,
+    Cards,
+    Board,
+    Sheet,
+    Ink,
+    Voice,
+}
+
+/// Aramayı zaman ve türle daraltır. Sayfa bu arada oluştuysa ya da en son bu arada değiştiyse uyar.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Narrow {
+    pub since: Option<i64>,
+    /// Bu an dışarıda kalır.
+    pub until: Option<i64>,
+    pub what: Option<What>,
+}
+
+/// İçerikte bu türden bir blok var mı? Yazının içindeki tırnaklar kaçışlı saklandığı için karışmaz.
+fn block(kind: &str) -> String {
+    format!("instr(k.content, '\"type\":\"{kind}\"') > 0")
+}
+
+/// Sayfanın kendisinde ya da gösterdiği eşzamanlı içerikte.
+fn holds(kind: &str) -> String {
+    let block = block(kind);
+    format!(
+        "host.kind = 'page' AND (
+           EXISTS (SELECT 1 FROM contents k WHERE k.page = host.id AND {block})
+           OR EXISTS (SELECT 1 FROM links m JOIN pages q ON q.id = m.target AND q.kind = 'synced'
+             JOIN contents k ON k.page = q.id WHERE m.source = host.id AND {block}))"
+    )
+}
+
+impl What {
+    fn test(self) -> String {
+        match self {
+            Self::Page => "host.kind = 'page'".into(),
+            Self::Table => format!("(host.kind = 'database' OR {})", holds("table")),
+            Self::Cards => {
+                "host.kind = 'database' AND instr(host.views, '\"type\":\"board\"') > 0".into()
+            }
+            Self::Board => "host.kind = 'board'".into(),
+            Self::Sheet => "host.kind = 'sheet'".into(),
+            Self::Ink => format!("(host.kind = 'ink' OR {})", holds("ink")),
+            Self::Voice => holds("audio"),
+        }
+    }
+}
 
 /// Başlığı geçen ama bağlanmamış sayfa.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -206,26 +260,87 @@ impl Store {
         Ok(found)
     }
 
+    /// Yalnız sayfaların içine bakınca bilinen türlerden bu defterde olanlar.
+    pub fn held(&self) -> Result<Vec<What>> {
+        let mut found = Vec::new();
+        for (what, kind) in [
+            (What::Table, "table"),
+            (What::Ink, "ink"),
+            (What::Voice, "audio"),
+        ] {
+            let sql = format!(
+                "SELECT 1 FROM contents k JOIN pages p ON p.id = k.page
+                 WHERE p.kind IN ('page', 'synced') AND p.trashed_at IS NULL AND {} LIMIT 1",
+                block(kind)
+            );
+            if self.db.prepare(&sql)?.exists([])? {
+                found.push(what);
+            }
+        }
+        Ok(found)
+    }
+
     /// Bütün sözcükleri içeren sayfalar; önce başlığı eşleşenler, sonra yeni düzenlenenler.
     pub fn search(&self, query: &str) -> Result<Vec<Hit>> {
+        self.search_in(query, None)
+    }
+
+    /// Daraltılmışsa sözcük olmadan da arar; seçilen zamanda oluşan sayfa oluştuğu günle, öbürleri
+    /// değiştiği günle dizilir.
+    pub fn search_in(&self, query: &str, narrow: Option<&Narrow>) -> Result<Vec<Hit>> {
         let plain = fold(query);
         let words: Vec<&str> = plain.split_whitespace().collect();
-        if words.is_empty() {
+        if words.is_empty() && narrow.is_none() {
             return Ok(vec![]);
         }
         let phrase = words.join(" ");
-        let mut values = vec![phrase];
+        let mut values: Vec<rusqlite::types::Value> = vec![phrase.into()];
+        let mut only = vec![NOT_SAMPLE.to_owned()];
+        let mut order = "host.edited_at".to_owned();
+        if let Some(narrow) = narrow {
+            if narrow.since.is_some() || narrow.until.is_some() {
+                values.push(narrow.since.unwrap_or(0).into());
+                values.push(narrow.until.unwrap_or(i64::MAX).into());
+                let made = "(host.created_at >= ?2 AND host.created_at < ?3)";
+                only.push(format!(
+                    "({made} OR (host.edited_at >= ?2 AND host.edited_at < ?3))"
+                ));
+                order =
+                    format!("CASE WHEN {made} THEN host.created_at ELSE host.edited_at END");
+            }
+            if let Some(what) = narrow.what {
+                only.push(format!("({})", what.test()));
+            }
+        }
+        let only = only.join(" AND ");
+        if words.is_empty() {
+            let sql = format!(
+                "SELECT host.id FROM pages host
+                 WHERE ?1 = '' AND host.trashed_at IS NULL AND host.kind <> 'synced'
+                   AND host.template = 0 AND {only}
+                 ORDER BY {order} DESC, host.id LIMIT {MOST}"
+            );
+            let found: Vec<String> = self
+                .db
+                .prepare(&sql)?
+                .query_map(rusqlite::params_from_iter(values), |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            return found
+                .into_iter()
+                .map(|id| self.look_inside(id.clone(), &id, &[]))
+                .collect();
+        }
         let mut tests = Vec::new();
         let mut in_title = Vec::new();
         // Dizin en az üç harfli parçaları bilir; kısa sözcükler tek tek bakılarak bulunur.
         let (long, short): (Vec<&str>, Vec<&str>) =
             words.iter().partition(|w| w.chars().count() >= 3);
         for word in &words {
-            values.push((*word).into());
+            values.push((*word).to_owned().into());
             in_title.push(format!("instr(s.title, ?{}) > 0", values.len()));
         }
         for word in &short {
-            values.push((*word).into());
+            values.push((*word).to_owned().into());
             let n = values.len();
             tests.push(format!(
                 "(instr(s.title, ?{n}) > 0 OR instr(s.body, ?{n}) > 0)"
@@ -236,7 +351,7 @@ impl Store {
                 .iter()
                 .map(|w| format!("\"{}\"", w.replace('"', "\"\"")))
                 .collect();
-            values.push(phrases.join(" AND "));
+            values.push(phrases.join(" AND ").into());
             tests.push(format!("search MATCH ?{}", values.len()));
         }
         // Tek sözcükte yazıya bakmak gerekmez: dizin eşleştiğini zaten söyledi.
@@ -260,9 +375,9 @@ impl Store {
              JOIN pages p ON p.n = s.rowid
              LEFT JOIN links l ON p.kind = 'synced' AND l.target = p.id
              JOIN pages host ON host.id = CASE WHEN p.kind = 'synced' THEN l.source ELSE p.id END
-             WHERE {tests} AND host.trashed_at IS NULL AND host.kind <> 'synced' AND {NOT_SAMPLE}
+             WHERE {tests} AND host.trashed_at IS NULL AND host.kind <> 'synced' AND {only}
              GROUP BY host.id
-             ORDER BY tier, host.edited_at DESC, host.id LIMIT {MOST}",
+             ORDER BY tier, {order} DESC, host.id LIMIT {MOST}",
             all_in_title = in_title.join(" AND "),
             tests = tests.join(" AND "),
         );
