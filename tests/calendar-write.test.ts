@@ -79,7 +79,7 @@ describe("takvim dosyası yazma", () => {
     expect(readFeed(tricky).entries).toHaveLength(1);
     expect(line(tricky, "SUMMARY")).toBe("SUMMARY:a\\nEND:VEVENT\\nb");
     // Kimlik yedekten ya da başka uygulamadan gelmiş olabilir.
-    expect(readFeed(writeCalendar({ uid: "a\r\nEND:VEVENT\r\nBEGIN:VEVENT", title: "b", value: { start: "2026-12-28" } }, NOW)).entries).toHaveLength(1);
+    expect(line(writeCalendar({ uid: "a\r\nEND:VEVENT", title: "b", value: { start: "2026-12-28" } }, NOW), "UID")).toBe("UID:a\\nEND:VEVENT");
   });
 
   it("aynı satır her seferinde aynı kimliği alır", () => {
