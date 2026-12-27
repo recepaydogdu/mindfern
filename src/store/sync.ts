@@ -1,10 +1,12 @@
-import type { ErrorKind, Json, Note, Op, Page } from "./types";
+import type { ErrorKind, Json, Note, Op, Page, Task } from "./types";
 
 /* Web sürümünde tarayıcı ile sunucunun arasında gidip gelenler. */
 
 /**
  * Bir sekmenin tek seferde yazılacak değişiklikleri. İşlemlerde, gönderenin üstüne yazdığı hâl de bulunur:
  * `was` alanların, `base` içeriğin, `live` silinen sayfaların gönderendeki hâlini söyler.
+ * Son ikisini yalnız Mac uygulaması gönderir: `fresh`, gönderenin sunucuda olduğunu bilmediği kayıttır;
+ * `seen`, silinenin gönderence bilinen son numarasıdır: sonrasında değişen silinmez.
  */
 export interface Batch {
   id: string;
@@ -19,12 +21,22 @@ export function stepsOf(ops: unknown): number {
   const size = (list: unknown) => (Array.isArray(list) ? list.length : 0);
   return ops.reduce<number>((sum, op) => sum + 1 + (op?.op === "erase" ? size(op.ids) : op?.op === "content" ? size(op.links) + size(op.tasks) : 0), 1);
 }
-export type SentOp = Op & { was?: Record<string, Json>; base?: number; live?: string[] };
+export type SentOp = Op & { was?: Record<string, Json>; base?: number; live?: string[]; fresh?: true; seen?: number };
 export interface Sent {
   /** Sekmenin gördüğü son değişikliğin numarası. `null` ise yeni değişiklikler istenmez. */
   since: number | null;
   batches: Batch[];
+  /** Üstüne yazılan hâller yanıtta da istenir; Mac kendi geçmişine de koyar. */
+  keep?: boolean;
+  /** Gönderenin tanıdığı defter. Verilmişse başka ya da geriye dönmüş bir deftere hiçbir şey yazılmaz. */
+  born?: string;
 }
+
+/**
+ * Mac ile web arasında gidip gelen ayarlar. Listede olmayan, yarın eklenen ayar da gitmez: komut, izin ve adres
+ * taşıyanlar (`plugs`, `access`, `assistant`, `routines`, `calendars`…) hiçbir yönde geçmez. `src-tauri/src/cloud/tables.rs` ile aynı liste.
+ */
+export const SYNCED_SETTINGS: ReadonlySet<string> = new Set(["homes", "dailyParent", "pageTemplate", "dailyTemplate", "study", "trashDays"]);
 
 /** Sekmenin görmediği değişiklikler. */
 export interface Changes {
@@ -39,6 +51,24 @@ export interface Changes {
   erased: [string, string][];
   /** Eski hâli geçmişe konan sayfalar. */
   conflicts: string[];
+  /** Defterin kendi kimliği: silinip aynı adla yeniden kurulan defter bununla ayırt edilir. */
+  born?: string;
+}
+/** Çakışmada geçmişe giren hâl; içerik yazı olarak gider. */
+export interface Kept {
+  page: string;
+  title: string;
+  content: string;
+  created_at: number;
+}
+/** Birkaç sayfanın içeriği ve ondan çıkarılmış olanlar. */
+export interface Contents {
+  /** İçerik yazı olarak gider: birinin okunamaması öbürlerini durdurmaz. */
+  pages: { page: string; content: string; text: string; links: string[]; tasks: Task[]; rev: number }[];
+  /** Bu yanıta sığmayanlar; yeniden istenir. */
+  left: string[];
+  /** İçeriği olmayanlar. */
+  none: string[];
 }
 export interface Received {
   rev: number;
@@ -50,6 +80,10 @@ export interface Received {
   news?: Changes;
   /** Yazılanlarda geçen ama sunucuda olmayan dosyalar; tarayıcıda kopyası varsa yeniden gönderilir. */
   lacking?: string[];
+  /** `keep` istenince: üstüne yazılan hâller, defterin kimliği ve yazılan satır sayısı. */
+  kept?: Kept[];
+  born?: string;
+  rows?: number;
 }
 
 /** Tarayıcıda bekleyen kayıt. */

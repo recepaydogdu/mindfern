@@ -9,6 +9,7 @@ pub mod place;
 mod search;
 pub mod spaces;
 
+use crate::cloud::tables;
 use rusqlite::{params, types::Value as Sql, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -38,7 +39,7 @@ pub struct Store {
     dir: PathBuf,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Table {
     Pages,
@@ -59,7 +60,7 @@ enum Column {
 }
 
 impl Table {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Table::Pages => "pages",
             Table::Comments => "comments",
@@ -147,6 +148,19 @@ pub enum Op {
     Erase { table: Table, ids: Vec<String> },
 }
 
+/// Arayüzden gelen işlem. Hesaba bağlı alanda, yazanın üstüne yazdığını sandığı hâli de söyler.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SeenOp {
+    #[serde(flatten)]
+    pub op: Op,
+    /// Değişen alanların yazandaki eski değerleri.
+    #[serde(default)]
+    pub was: Option<Map<String, Value>>,
+    /// Yazanın okuduğu içeriğin numarası ([`Store::content_seen`]).
+    #[serde(default)]
+    pub base: Option<i64>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Snapshot {
     pub pages: Vec<Map<String, Value>>,
@@ -230,48 +244,7 @@ impl Store {
     }
 
     fn records(&self, table: Table, page: Option<&str>) -> Result<Vec<Map<String, Value>>> {
-        let columns = table.columns();
-        let names: Vec<_> = columns.iter().map(|c| c.0).collect();
-        let filter = if page.is_some() {
-            "WHERE page = ?1"
-        } else {
-            ""
-        };
-        let order = if table == Table::Pages {
-            "position, id"
-        } else {
-            "created_at, id"
-        };
-        let sql = format!(
-            "SELECT id, {} FROM {} {filter} ORDER BY {order}",
-            names.join(", "),
-            table.name()
-        );
-        let mut query = self.db.prepare(&sql)?;
-        let mut rows = query.query(rusqlite::params_from_iter(page))?;
-        let mut out = Vec::new();
-        while let Some(row) = rows.next()? {
-            let mut record = Map::new();
-            record.insert("id".into(), Value::String(row.get(0)?));
-            for (i, (name, column)) in columns.iter().enumerate() {
-                let value = match (row.get::<_, Sql>(i + 1)?, column) {
-                    (Sql::Null, _) => Value::Null,
-                    (Sql::Text(text), Column::Json) => parse(text)?,
-                    (Sql::Text(text), _) => Value::String(text),
-                    (Sql::Integer(n), Column::Flag) => Value::Bool(n != 0),
-                    (Sql::Integer(n), _) => n.into(),
-                    _ => {
-                        return Err(StoreError {
-                            kind: ErrorKind::Corrupt,
-                            message: format!("{name} okunamadı"),
-                        })
-                    }
-                };
-                record.insert((*name).into(), value);
-            }
-            out.push(record);
-        }
-        Ok(out)
+        records(&self.db, table, page.map(|page| ("page", page)))
     }
 
     pub fn content(&self, page: &str) -> Result<Option<Value>> {
@@ -283,11 +256,41 @@ impl Store {
                 |r| r.get(0),
             )
             .optional()?;
+        // Web'de yazısı olan ama daha inmemiş sayfa boş gösterilmez: boş hâli kaydedilip asıl yazının üstüne giderdi.
+        if text.is_none() && tables::is_linked(&self.db)? && tables::is_awaited(&self.db, page)? {
+            return Err(tables::awaited());
+        }
         text.map(parse).transpose()
+    }
+
+    /// İçerik ve web'den en son alınan hâlinin numarası; yazarken `base` olarak geri verilir.
+    pub fn content_seen(&self, page: &str) -> Result<(Option<Value>, i64)> {
+        let content = self.content(page)?;
+        let taken = if tables::is_linked(&self.db)? {
+            tables::taken(&self.db, page)?
+        } else {
+            0
+        };
+        Ok((content, taken))
     }
 
     /// Bütün işlemleri tek seferde yazar. Biri bile olmazsa hiçbiri yazılmaz.
     pub fn apply(&mut self, ops: &[Op]) -> Result<()> {
+        self.write_all(ops.iter().map(|op| (op, None, None)))
+    }
+
+    /// `apply` gibi; hesaba bağlı alanda, yazanın görmediği bir hâlin üstüne yazılırsa o hâl saklanır.
+    pub fn apply_seen(&mut self, ops: &[SeenOp]) -> Result<()> {
+        self.write_all(
+            ops.iter()
+                .map(|SeenOp { op, was, base }| (op, was.as_ref(), *base)),
+        )
+    }
+
+    fn write_all<'a>(
+        &mut self,
+        ops: impl Iterator<Item = (&'a Op, Option<&'a Map<String, Value>>, Option<i64>)> + Clone,
+    ) -> Result<()> {
         let tx = self
             .db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -301,8 +304,8 @@ impl Store {
             |r| r.get(0),
         )?;
         let erased: Vec<&String> = ops
-            .iter()
-            .filter_map(|op| match op {
+            .clone()
+            .filter_map(|(op, ..)| match op {
                 Op::Erase {
                     table: Table::Pages,
                     ids,
@@ -315,15 +318,26 @@ impl Store {
         for page in erased {
             used_files(&tx, Some(page), &mut loose)?;
         }
-        for op in ops {
+        let linked = tables::is_linked(&tx)?;
+        for (op, was, base) in ops {
             rev += 1;
-            Writer {
+            let writer = Writer {
                 tx: &tx,
                 rev,
                 time: now(),
                 device: &device,
+            };
+            match (linked, op) {
+                (true, Op::Content { id, content, .. }) => {
+                    tables::before_content(&writer, id, content, base)?;
+                    writer.write(op)?;
+                }
+                (true, Op::Put { table, id, set }) => {
+                    let set = tables::before_put(&writer, *table, id, set, was)?;
+                    writer.put(*table, id, &set)?;
+                }
+                _ => writer.write(op)?,
             }
-            .write(op)?;
         }
         tx.execute(
             "UPDATE meta SET value = ?1 WHERE key = 'rev'",
@@ -343,6 +357,30 @@ impl Store {
             let _ = fs::remove_file(self.file_path(&id)?);
         }
         Ok(())
+    }
+
+    /// Eşitlemenin yazdıkları: hepsi tek numarayla, ya bütünüyle ya da hiç.
+    pub(crate) fn transact<T>(&mut self, work: impl FnOnce(&Writer) -> Result<T>) -> Result<T> {
+        let tx = self
+            .db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let (device, rev): (String, i64) = tx.query_row(
+            "SELECT d.value, CAST(r.value AS INTEGER) + 1 FROM meta d, meta r WHERE d.key = 'device' AND r.key = 'rev'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let done = work(&Writer {
+            tx: &tx,
+            rev,
+            time: now(),
+            device: &device,
+        })?;
+        tx.execute(
+            "UPDATE meta SET value = ?1 WHERE key = 'rev'",
+            [rev.to_string()],
+        )?;
+        tx.commit()?;
+        Ok(done)
     }
 
     /// Dosyayı içeriğinin özetiyle saklar; aynı dosya ikinci kez yer kaplamaz.
@@ -422,11 +460,57 @@ fn used_files(tx: &Transaction, page: Option<&str>, found: &mut BTreeSet<String>
     Ok(())
 }
 
-struct Writer<'a> {
-    tx: &'a Transaction<'a>,
-    rev: i64,
-    time: i64,
-    device: &'a str,
+/// Tablonun bütün kayıtları ya da verilen sütunu verilen değerde olanlar.
+pub(crate) fn records(
+    db: &Connection,
+    table: Table,
+    only: Option<(&'static str, &str)>,
+) -> Result<Vec<Map<String, Value>>> {
+    let columns = table.columns();
+    let names: Vec<_> = columns.iter().map(|c| c.0).collect();
+    let filter = only.map_or(String::new(), |(column, _)| format!("WHERE {column} = ?1"));
+    let order = match table {
+        Table::Pages => "position, id",
+        Table::Settings => "id",
+        _ => "created_at, id",
+    };
+    let sql = format!(
+        "SELECT id, {} FROM {} {filter} ORDER BY {order}",
+        names.join(", "),
+        table.name()
+    );
+    let mut query = db.prepare(&sql)?;
+    let mut rows = query.query(rusqlite::params_from_iter(only.map(|(_, value)| value)))?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+        let mut record = Map::new();
+        record.insert("id".into(), Value::String(row.get(0)?));
+        for (i, (name, column)) in columns.iter().enumerate() {
+            let value = match (row.get::<_, Sql>(i + 1)?, column) {
+                (Sql::Null, _) => Value::Null,
+                (Sql::Text(text), Column::Json) => parse(text)?,
+                (Sql::Text(text), _) => Value::String(text),
+                (Sql::Integer(n), Column::Flag) => Value::Bool(n != 0),
+                (Sql::Integer(n), _) => n.into(),
+                _ => {
+                    return Err(StoreError {
+                        kind: ErrorKind::Corrupt,
+                        message: format!("{name} okunamadı"),
+                    })
+                }
+            };
+            record.insert((*name).into(), value);
+        }
+        out.push(record);
+    }
+    Ok(out)
+}
+
+pub(crate) struct Writer<'a> {
+    pub tx: &'a Transaction<'a>,
+    pub rev: i64,
+    pub time: i64,
+    pub device: &'a str,
 }
 
 impl Writer<'_> {
@@ -445,7 +529,7 @@ impl Writer<'_> {
         }
     }
 
-    fn put(&self, table: Table, id: &str, set: &Map<String, Value>) -> Result<()> {
+    pub(crate) fn put(&self, table: Table, id: &str, set: &Map<String, Value>) -> Result<()> {
         if id.is_empty() {
             return Err(StoreError::invalid("kimlik boş olamaz"));
         }
@@ -510,7 +594,7 @@ impl Writer<'_> {
         Ok(())
     }
 
-    fn content(
+    pub(crate) fn content(
         &self,
         id: &str,
         content: &Value,
@@ -545,7 +629,7 @@ impl Writer<'_> {
     }
 
     /// Yerine `next` gelecek içeriği geçmişe ekler. `next` yoksa son sürümün zamanına bakılmaz.
-    fn keep(&self, id: &str, next: Option<&Value>) -> Result<()> {
+    pub(crate) fn keep(&self, id: &str, next: Option<&Value>) -> Result<()> {
         let old: Option<(String, String, i64, bool)> = self
             .tx
             .query_row(
@@ -591,7 +675,7 @@ impl Writer<'_> {
         self.add_version(&version, id, &title, &content, edited_at)
     }
 
-    fn add_version(
+    pub(crate) fn add_version(
         &self,
         id: &str,
         page: &str,
@@ -628,7 +712,7 @@ impl Writer<'_> {
         Ok(())
     }
 
-    fn erase(&self, table: Table, id: &str) -> Result<()> {
+    pub(crate) fn erase(&self, table: Table, id: &str) -> Result<()> {
         let name = table.name();
         if table == Table::Pages {
             self.tx.execute(
@@ -711,7 +795,7 @@ fn all_of(list: &Value, test: impl Fn(&Value) -> bool) -> bool {
     list.as_array().is_some_and(|list| list.iter().all(test))
 }
 
-fn parse(text: String) -> Result<Value> {
+pub(crate) fn parse(text: String) -> Result<Value> {
     serde_json::from_str(&text).map_err(|e| StoreError {
         kind: ErrorKind::Corrupt,
         message: e.to_string(),
@@ -769,7 +853,7 @@ fn migrate(db: &mut Connection, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     let sum = Sha256::digest(bytes);
     sum.iter().map(|b| format!("{b:02x}")).collect()
 }

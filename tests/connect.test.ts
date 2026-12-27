@@ -296,7 +296,7 @@ describe("bağlı uygulama", () => {
     const before = dump(b.who);
     expect(before).toContain("GIZLI");
     const forged = { "x-owner": b.who!, "x-space": "b-alan", "x-session": "yerel" };
-    const tries: [string, object][] = [["me", {}], ["list", {}], ["add", { id: "b-alan", name: "x", icon: null }], ["delete", { id: "b-alan", from: "ilk" }], ["apply", batch("b-sayfa", "ele geçti")], ["changes", { since: 0 }], ["signOut", {}]];
+    const tries: [string, object][] = [["me", {}], ["list", {}], ["add", { id: "b-alan", name: "x", icon: null }], ["delete", { id: "b-alan", from: "ilk" }], ["apply", batch("b-sayfa", "ele geçti")], ["changes", { since: 0 }], ["contents", { ids: ["b-sayfa"] }], ["fill", { on: true }], ["room", { owner: b.who }], ["signOut", {}]];
     // Uygulamanın POST ile gelen bütün işleri burada denenir.
     expect(tries.map(([work]) => work).sort()).toEqual(APP_WORKS.filter((work) => !["addFile", "file", "live"].includes(work)).sort());
     const secret = mac.token.split(".")[1]!;

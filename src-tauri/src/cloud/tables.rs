@@ -1,0 +1,440 @@
+//! Bağlı alanın eşitleme kayıtları. Notların kendi veritabanındadır: alınan yazı ile "sunucuda da
+//! böyle" kaydı aynı işlemde yazılır, eski bir kopya geri konursa ikisi birlikte geri gider.
+//! Tablolar yalnız alan bağlanırken kurulur; veri sürümü artmaz, eski Mindfern onları görmez.
+
+use super::merge::{merge, same};
+use crate::store::{digest, records, ErrorKind, Result, Store, StoreError, Table, Task, Writer};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde_json::{json, Map, Value};
+
+/// Bu tabloların sürümü. Büyüğü görülürse eşitleme çalışmaz, notlar açılır.
+const VERSION: i64 = 1;
+const TABLES: &str = "
+CREATE TABLE cloud (
+  one INTEGER PRIMARY KEY CHECK (one = 1),
+  v INTEGER NOT NULL,
+  owner TEXT NOT NULL,
+  space TEXT NOT NULL,             -- web'deki alan
+  born TEXT NOT NULL DEFAULT '',   -- web'deki defterin kendi kimliği; boşsa daha görülmedi
+  state TEXT NOT NULL CHECK (state IN ('filling', 'taking', 'on', 'paused', 'off')),
+  was TEXT NOT NULL DEFAULT 'on',  -- durmadan önceki hâl
+  why TEXT NOT NULL DEFAULT '',
+  since INTEGER NOT NULL DEFAULT 0, -- görülen son sunucu numarası
+  seen INTEGER NOT NULL DEFAULT 0,  -- incelenen son yerel numara
+  last INTEGER NOT NULL DEFAULT 0,  -- son başarılı eşitleme; yalnız gösterilir
+  day INTEGER NOT NULL DEFAULT 0,   -- toplu yüklemenin günlük payı
+  rows INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID;
+-- Kayıtların sunucudaki bilinen son hâli; `was` buradan gelir.
+CREATE TABLE cloud_base (
+  kind TEXT NOT NULL CHECK (kind IN ('pages', 'comments', 'settings')),
+  id TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (kind, id)
+) WITHOUT ROWID;
+CREATE TABLE cloud_contents (
+  page TEXT PRIMARY KEY,
+  rev INTEGER NOT NULL DEFAULT 0,   -- bir sonraki gönderimin `base`i
+  digest TEXT NOT NULL DEFAULT '',  -- o hâlin yereldeki özeti
+  taken INTEGER NOT NULL DEFAULT 0, -- web'den en son alınan içeriğin numarası
+  wanted INTEGER NOT NULL DEFAULT 0 -- sunucuda var, daha inmedi
+) WITHOUT ROWID;
+-- Yanıtı gelmemiş kayıt; aynı kimlikle yeniden gider.
+CREATE TABLE cloud_sending (
+  id TEXT PRIMARY KEY, at INTEGER NOT NULL, upto INTEGER NOT NULL, body TEXT NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE cloud_files (
+  id TEXT PRIMARY KEY,
+  state TEXT NOT NULL CHECK (state IN ('send', 'take', 'there', 'full', 'big', 'missing')),
+  tried INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID;
+-- Sunucunun almadığı tek kayıtlar; değişene dek yeniden denenmez, öbürlerini durdurmaz.
+CREATE TABLE cloud_stuck (
+  kind TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, why TEXT NOT NULL,
+  PRIMARY KEY (kind, id)
+) WITHOUT ROWID;
+";
+const NAMES: [&str; 6] = [
+    "cloud",
+    "cloud_base",
+    "cloud_contents",
+    "cloud_sending",
+    "cloud_files",
+    "cloud_stuck",
+];
+
+/// Eşitlenen ayarlar; iki yönde de yalnız bunlar geçer (`src/store/sync.ts`). Komut, izin ve adres
+/// taşıyan ayarlar burada yoktur; yarın eklenen bir ayar da kendiliğinden gitmez.
+const SETTINGS: [&str; 6] = [
+    "homes",
+    "dailyParent",
+    "pageTemplate",
+    "dailyTemplate",
+    "study",
+    "trashDays",
+];
+pub fn is_synced(setting: &str) -> bool {
+    SETTINGS.contains(&setting)
+}
+
+/// Alanın web'deki eşi ve eşitlemenin nerede kaldığı.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    pub owner: String,
+    pub space: String,
+    pub born: String,
+    /// `filling`: ilk yükleme, `taking`: ilk indirme, `on`, `paused`, `off`.
+    pub state: String,
+    /// Durduysa neden: `gone`, `other`, `behind`, `brake-in`, `brake-out`.
+    pub why: String,
+    pub since: i64,
+    pub seen: i64,
+    pub last: i64,
+    pub day: i64,
+    pub rows: i64,
+}
+
+pub fn is_linked(db: &Connection) -> Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'cloud')";
+    Ok(db.prepare_cached(sql)?.query_row([], |r| r.get(0))?)
+}
+
+/// Alan bağlı değilse `None`.
+pub fn link(store: &Store) -> Result<Option<Link>> {
+    read(store.connection())
+}
+pub fn read(db: &Connection) -> Result<Option<Link>> {
+    if !is_linked(db)? {
+        return Ok(None);
+    }
+    let found = db
+        .query_row(
+            "SELECT v, owner, space, born, state, why, since, seen, last, day, rows FROM cloud",
+            [],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    Link {
+                        owner: r.get(1)?,
+                        space: r.get(2)?,
+                        born: r.get(3)?,
+                        state: r.get(4)?,
+                        why: r.get(5)?,
+                        since: r.get(6)?,
+                        seen: r.get(7)?,
+                        last: r.get(8)?,
+                        day: r.get(9)?,
+                        rows: r.get(10)?,
+                    },
+                ))
+            },
+        )
+        .optional()?;
+    match found {
+        Some((v, _)) if v > VERSION => Err(StoreError {
+            kind: ErrorKind::TooNew,
+            message: "eşitleme kayıtları daha yeni bir sürümden".into(),
+        }),
+        found => Ok(found.map(|(_, link)| link)),
+    }
+}
+
+/// Alanı web'deki eşine bağlar; hiçbir şey göndermez. `down`: alan web'den indirilecek.
+/// `space` her zaman yeni üretilmiş ya da web'den seçilmiş kimliktir, yerel kimlikle ilgisi yoktur.
+pub fn bind(store: &mut Store, owner: &str, space: &str, down: bool) -> Result<()> {
+    if let Some(old) = link(store)? {
+        if old.state != "off" {
+            return Err(StoreError::invalid("alan zaten bağlı"));
+        }
+    }
+    let state = if down { "taking" } else { "filling" };
+    let tx = store.connection().unchecked_transaction()?;
+    for name in NAMES {
+        tx.execute_batch(&format!("DROP TABLE IF EXISTS {name}"))?;
+    }
+    tx.execute_batch(TABLES)?;
+    tx.execute(
+        "INSERT INTO cloud (one, v, owner, space, state, was) VALUES (1, ?1, ?2, ?3, ?4, ?4)",
+        params![VERSION, owner, space, state],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Eşitlemeyi durdurur. Yereldeki hiçbir not değişmez; `resume` kaldığı yerden sürdürür.
+pub fn unlink(store: &Store) -> Result<()> {
+    stop(store.connection(), "off", "")
+}
+/// Durmuş eşitlemeyi sürdürür. Fren durdurduysa yanıtı `pass`a ayrıca verilir.
+pub fn resume(store: &Store) -> Result<()> {
+    if is_linked(store.connection())? {
+        store.connection().execute(
+            "UPDATE cloud SET state = was, why = '' WHERE state IN ('paused', 'off')",
+            [],
+        )?;
+    }
+    Ok(())
+}
+pub fn stop(db: &Connection, state: &str, why: &str) -> Result<()> {
+    if is_linked(db)? {
+        db.execute(
+            "UPDATE cloud SET was = CASE WHEN state IN ('paused', 'off') THEN was ELSE state END, state = ?1, why = ?2",
+            [state, why],
+        )?;
+    }
+    Ok(())
+}
+
+// ---- Bilinen son hâller ----
+
+pub fn base(db: &Connection, table: Table, id: &str) -> Result<Option<Map<String, Value>>> {
+    let text: Option<String> = db
+        .prepare_cached("SELECT value FROM cloud_base WHERE kind = ?1 AND id = ?2")?
+        .query_row([table.name(), id], |r| r.get(0))
+        .optional()?;
+    Ok(match text {
+        Some(text) => crate::store::parse(text)?.as_object().cloned(),
+        None => None,
+    })
+}
+pub fn set_base(db: &Connection, table: Table, id: &str, value: &Map<String, Value>) -> Result<()> {
+    db.prepare_cached("INSERT OR REPLACE INTO cloud_base VALUES (?1, ?2, ?3)")?
+        .execute(params![table.name(), id, json!(value).to_string()])?;
+    Ok(())
+}
+pub fn drop_base(db: &Connection, table: Table, id: &str) -> Result<()> {
+    db.execute(
+        "DELETE FROM cloud_base WHERE kind = ?1 AND id = ?2",
+        [table.name(), id],
+    )?;
+    if table == Table::Pages {
+        db.execute("DELETE FROM cloud_contents WHERE page = ?1", [id])?;
+        for note in notes_known(db, id)? {
+            db.execute(
+                "DELETE FROM cloud_base WHERE kind = 'comments' AND id = ?1",
+                [note],
+            )?;
+        }
+    }
+    Ok(())
+}
+/// Sayfanın sunucuda olduğu bilinen kenar notları.
+pub fn notes_known(db: &Connection, page: &str) -> Result<Vec<String>> {
+    let mut query = db.prepare_cached(
+        "SELECT id FROM cloud_base WHERE kind = 'comments' AND json_extract(value, '$.page') = ?1",
+    )?;
+    let ids = query.query_map([page], |r| r.get(0))?;
+    Ok(ids.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Sunucuda yok sayılır: yereldeki hâli baştan gönderilir. Hiçbir şey silinmez.
+pub fn forget(db: &Connection, table: Table, id: &str) -> Result<()> {
+    drop_base(db, table, id)?;
+    db.execute(
+        "DELETE FROM cloud_stuck WHERE id = ?1 AND kind IN (?2, 'contents')",
+        [id, table.name()],
+    )?;
+    look_again(db, table, id)?;
+    if table == Table::Pages {
+        db.execute(
+            "UPDATE cloud SET seen = min(seen, coalesce((SELECT min(rev) - 1 FROM comments WHERE page = ?1), seen))",
+            [id],
+        )?;
+    }
+    Ok(())
+}
+/// Kayıt, daha önce incelenmiş olsa da yeniden incelensin.
+pub fn look_again(db: &Connection, table: Table, id: &str) -> Result<()> {
+    let name = table.name();
+    db.execute(
+        &format!(
+            "UPDATE cloud SET seen = min(seen,
+               coalesce((SELECT rev - 1 FROM {name} WHERE id = ?1), seen),
+               coalesce((SELECT rev - 1 FROM erased WHERE kind = '{name}' AND id = ?1), seen))"
+        ),
+        [id],
+    )?;
+    Ok(())
+}
+
+pub fn local(db: &Connection, table: Table, id: &str) -> Result<Option<Map<String, Value>>> {
+    Ok(records(db, table, Some(("id", id)))?.pop())
+}
+
+/// Yerelde değişen alanlar. `edited_at` tek başına değişiklik değildir: içerik yazılınca iki yan da kendi saatini koyar.
+pub fn changed(local: &Map<String, Value>, base: &Map<String, Value>) -> bool {
+    local.iter().any(|(name, value)| {
+        name != "edited_at" && !same(value, base.get(name).unwrap_or(&Value::Null))
+    })
+}
+
+// ---- İçerik ----
+
+#[derive(Debug, Clone, Default)]
+pub struct Known {
+    pub rev: i64,
+    pub digest: String,
+    pub taken: i64,
+    pub wanted: i64,
+}
+pub fn known(db: &Connection, page: &str) -> Result<Known> {
+    let found = db
+        .prepare_cached("SELECT rev, digest, taken, wanted FROM cloud_contents WHERE page = ?1")?
+        .query_row([page], |r| {
+            Ok(Known {
+                rev: r.get(0)?,
+                digest: r.get(1)?,
+                taken: r.get(2)?,
+                wanted: r.get(3)?,
+            })
+        })
+        .optional()?;
+    Ok(found.unwrap_or_default())
+}
+pub fn set_known(db: &Connection, page: &str, known: &Known) -> Result<()> {
+    db.prepare_cached("INSERT OR REPLACE INTO cloud_contents VALUES (?1, ?2, ?3, ?4, ?5)")?
+        .execute(params![
+            page,
+            known.rev,
+            known.digest,
+            known.taken,
+            known.wanted
+        ])?;
+    Ok(())
+}
+
+/// Sayfanın yazısı ve ondan çıkarılmış olanlar.
+pub struct Written {
+    pub content: Value,
+    pub text: String,
+    pub links: Vec<String>,
+    pub tasks: Vec<Task>,
+}
+impl Written {
+    pub fn digest(&self) -> String {
+        let (mut links, mut tasks) = (self.links.clone(), self.tasks.clone());
+        links.sort();
+        links.dedup();
+        tasks.sort_by(|a, b| a.block.cmp(&b.block));
+        digest(
+            json!([self.content, self.text, links, tasks])
+                .to_string()
+                .as_bytes(),
+        )
+    }
+    pub fn read(db: &Connection, page: &str) -> Result<Option<Self>> {
+        let found: Option<(String, String)> = db
+            .prepare_cached("SELECT content, text FROM contents WHERE page = ?1")?
+            .query_row([page], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        let Some((content, text)) = found else {
+            return Ok(None);
+        };
+        let links = db
+            .prepare_cached("SELECT target FROM links WHERE source = ?1 ORDER BY target")?
+            .query_map([page], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let tasks = db
+            .prepare_cached("SELECT block, text, done FROM tasks WHERE page = ?1 ORDER BY block")?
+            .query_map([page], |r| {
+                Ok(Task {
+                    block: r.get(0)?,
+                    text: r.get(1)?,
+                    done: r.get(2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Some(Self {
+            content: crate::store::parse(content)?,
+            text,
+            links,
+            tasks,
+        }))
+    }
+}
+/// Yereldeki yazının özeti; yazı yoksa boştur.
+pub fn digest_of(db: &Connection, page: &str) -> Result<String> {
+    Ok(Written::read(db, page)?.map_or(String::new(), |written| written.digest()))
+}
+
+// ---- Arayüzün yazdıkları ----
+
+/// Sayfanın yazısı web'de var ama daha inmedi mi?
+pub fn is_awaited(db: &Connection, page: &str) -> Result<bool> {
+    Ok(known(db, page)?.wanted > 0)
+}
+pub fn awaited() -> StoreError {
+    StoreError {
+        kind: ErrorKind::Other,
+        message: "sayfanın yazısı daha inmedi".into(),
+    }
+}
+pub fn taken(db: &Connection, page: &str) -> Result<i64> {
+    Ok(known(db, page)?.taken)
+}
+
+/// Yazan, web'den son gelen yazıyı görmeden mi yazıyor? Öyleyse diskteki hâl hemen geçmişe girer ve
+/// sonraki gönderimin `base`i geri çekilir: çakışmayı sunucu da görür, yazıyı kendi geçmişine de koyar.
+pub fn before_content(
+    write: &Writer,
+    page: &str,
+    content: &Value,
+    base: Option<i64>,
+) -> Result<()> {
+    let db = write.tx;
+    let mut known = known(db, page)?;
+    let here = Written::read(db, page)?;
+    if known.wanted > 0 && here.is_none() {
+        return Err(awaited());
+    }
+    if known.taken == 0 || base.unwrap_or(0) >= known.taken {
+        return Ok(());
+    }
+    if here.is_some_and(|here| !same(&here.content, content)) {
+        write.keep(page, None)?;
+        known.rev = known.rev.min(base.unwrap_or(known.taken - 1));
+    }
+    // Görülmeyen yazı artık geçmiştedir; sonraki kayıtlar kişinin kendi yazısının üstünedir.
+    known.taken = 0;
+    set_known(db, page, &known)
+}
+
+/// Yazanın gördüğü hâl (`was`) diskteki değilse ikisi birleşir. Üstüne yazılan sunucudan geldiyse
+/// bilinen hâl geri çekilir: sunucu çakışmayı görür, ezileni saklar ve geri bildirir.
+pub fn before_put(
+    write: &Writer,
+    table: Table,
+    id: &str,
+    set: &Map<String, Value>,
+    was: Option<&Map<String, Value>>,
+) -> Result<Map<String, Value>> {
+    let mut set = set.clone();
+    let Some(was) = was.filter(|_| matches!(table, Table::Pages | Table::Settings)) else {
+        return Ok(set);
+    };
+    let Some(here) = local(write.tx, table, id)? else {
+        return Ok(set);
+    };
+    let mut base = base(write.tx, table, id)?;
+    let mut moved = false;
+    for (name, mine) in &mut set {
+        let (Some(was), Some(here)) = (was.get(name), here.get(name)) else {
+            continue;
+        };
+        if same(was, here) {
+            continue;
+        }
+        let next = merge(Some(was), here, mine, &mut Vec::new());
+        if let Some(base) = base.as_mut().and_then(|base| base.get_mut(name)) {
+            if same(base, here) && !same(&next, here) {
+                *base = was.clone();
+                moved = true;
+            }
+        }
+        *mine = next;
+    }
+    if let Some(base) = base.filter(|_| moved) {
+        set_base(write.tx, table, id, &base)?;
+    }
+    Ok(set)
+}

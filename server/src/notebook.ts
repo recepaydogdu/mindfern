@@ -8,7 +8,7 @@ import { Files } from "./files";
 import * as find from "./search";
 import { FIRST, gone, sharedOf, withShared } from "./spaces";
 import { StoreError } from "./sql";
-import { named, Store } from "./store";
+import { forApp, named, Store } from "./store";
 import type { NotebookWork } from "./works";
 
 /** Bundan büyük haber gönderilmez; sekme değişiklikleri kendisi ister. */
@@ -27,6 +27,8 @@ export class Notebook {
   private files: Files | undefined;
   /** Alan kalıcı silinirken yeni istek alınmaz. */
   private closing = false;
+  /** Yazılan satırlar; toplu yükleme günlük hakka göre yavaşlar. */
+  private readonly count = { read: 0, written: 0 };
 
   constructor(
     private readonly state: DurableObjectState,
@@ -45,7 +47,7 @@ export class Notebook {
       if (side === "inside") return this.inside(work!, (await request.json()) as { session?: string | null });
       if (this.closing) throw gone();
       if (!this.store) {
-        const sql = sqlOf(this.state);
+        const sql = sqlOf(this.state, this.count);
         // Yalnız ilk alan kendiliğinden kurulur; öbürlerini hesap kurar. Silinen alanın yerine boşu açılmaz.
         if (!(space === FIRST && work === "open") && !Store.exists(sql)) throw gone();
         this.store = new Store(sql);
@@ -53,14 +55,14 @@ export class Notebook {
       if (work === "live") return this.listen(searchParams.get("tab"), request.headers.get("x-session")!, Number(request.headers.get("x-until")));
       if (work === "addFile") return this.files.add(request);
       const body = ((await request.json()) ?? {}) as Record<string, unknown>;
-      return this.answer(work as NotebookWork, body, owner, space);
+      return this.answer(work as NotebookWork, body, owner, space, request.headers.has("x-app"));
     });
   }
 
   /** Hesabın istediği işler; dışarıdan çağrılamaz. */
   private async inside(work: string, { session }: { session?: string | null }) {
     if (work === "signOut") return this.tell({ signedOut: true }, this.state.getWebSockets().filter((socket) => session === null || seenBy(socket).session === session));
-    if (work === "create") this.store = new Store(sqlOf(this.state));
+    if (work === "create") this.store = new Store(sqlOf(this.state, this.count));
     else if (work === "wipe") {
       this.store = undefined;
       // Önce dosyalar: yarıda kalırsa alan listede durur, yeniden denenir.
@@ -75,7 +77,7 @@ export class Notebook {
     if (work !== "create") this.tell({ gone: true });
   }
 
-  private async answer(work: NotebookWork, body: Record<string, unknown>, owner: string, space: string): Promise<unknown> {
+  private async answer(work: NotebookWork, body: Record<string, unknown>, owner: string, space: string, app: boolean): Promise<unknown> {
     const store = this.store!;
     const { sql } = store;
     const { id } = body;
@@ -91,7 +93,10 @@ export class Notebook {
       case "apply": {
         const via = body.via as string;
         const sockets = this.state.getWebSockets().filter((socket) => !this.state.getTags(socket).includes(via));
-        const { answer, others } = store.receive(body as unknown as Sent, sockets.length > 0);
+        const before = this.count.written;
+        const { answer, others } = store.receive(body as unknown as Sent, sockets.length > 0, app);
+        if (body.keep) answer.rows = this.count.written - before;
+        if (app && answer.news) answer.news = forApp(answer.news);
         if (others) this.tell(others, sockets);
         await this.dropFiles(store);
         const shared = this.sharedIn(body as unknown as Sent, answer.results);
@@ -99,7 +104,11 @@ export class Notebook {
         return answer;
       }
       case "changes":
-        return store.changes(body.since);
+        return app ? forApp(store.changes(body.since)) : store.changes(body.since);
+      case "contents":
+        return store.contents(body.ids);
+      case "fill":
+        return store.fill(body.on) ?? null;
       case "content":
         return store.contentAt(id);
       case "search":
