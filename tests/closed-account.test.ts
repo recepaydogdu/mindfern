@@ -153,8 +153,9 @@ describe("tam oturumla karışmaz", () => {
   it("dar oturum tam oturum çerezinde ve uygulama başlığında geçmez, kapatma kalkınca da yükselmez", async () => {
     const who = (await filled()).who!;
     world.env.BLOCKED_EMAILS = EMAIL;
-    const one = await narrow(who);
-    const token = one.cookies.get(NARROW)!;
+    // Yanlış yerde denenen belirteç bir daha sorulmaz; `one` bu yüzden ayrı bir oturumdur.
+    const [one, tried] = [await narrow(who), await narrow(who)];
+    const token = tried.cookies.get(NARROW)!;
     const tries = async () => {
       const full = new Browser(world);
       full.cookies.set(FULL, token);

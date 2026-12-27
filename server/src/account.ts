@@ -218,7 +218,8 @@ export class Account {
   /** Kapının sorduğu işler; dışarıdan çağrılamaz. */
   private async session(work: string, body: Record<string, unknown>, owner: string): Promise<unknown> {
     const { hash, email, challenge, id, name, space } = body as Record<string, string>;
-    if (work === "resume") return this.finish();
+    // Depo bunu, süren silmenin ona sorduğu bir işin içinden de çağırabilir; o silmeyi beklese ikisi de hiç bitmezdi.
+    if (work === "resume") return this.finishing ? undefined : this.finish();
     if (work === "deleteAccount") return this.remove(owner);
     // Kapı, eski hesabı olan kişiyi bununla tanır; silinmekte olan artık onun değildir.
     if (work === "lives") return !this.leaving() && this.sessions.ready;

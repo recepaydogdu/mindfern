@@ -150,6 +150,20 @@ describe("yarıda kesilirse", () => {
     expect(await pages(b)).toBe(1);
   });
 
+  it("günün ilk kaydı silmenin ortasında yazılırsa hesap ile depo birbirini beklemez", async () => {
+    const a = await filled("a");
+    vi.setSystemTime(nextDay(Date.now()));
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.9999);
+    const depot = world.objects.get("Depot depo")!;
+    const { fetch } = depot;
+    depot.fetch = (request) => {
+      if (request.url.endsWith("/leave")) random.mockReturnValue(0);
+      return fetch(request);
+    };
+    expect(await remove(a)).toEqual({ status: 200, done: true });
+    expect(files(a.who!)).toEqual([]);
+  });
+
   it("silinirken yolda olan yükleme sahipsiz dosya bırakmaz", async () => {
     const a = await filled("a");
     const old = a.who!;
