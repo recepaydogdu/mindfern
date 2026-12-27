@@ -39,6 +39,8 @@ export const abilities = {
   address: WEB,
   /** Google ile giriş ve çıkış. */
   account: WEB,
+  /** Dar ekranda çekmece, parmakla kullanımda büyük hedefler (`device.ts`, `phone.css`). */
+  phone: WEB,
 
   // Web'e sonra gelecekler; sunucudaki karşılığı yazılınca açılır:
   voice: desktop,

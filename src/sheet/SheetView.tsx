@@ -334,7 +334,7 @@ export function SheetView({ page, book, language, notify }: Props) {
   latest.current = track;
   const release = useRef<() => void>(undefined);
   /** Sürükleme sürerken kenara gelince tablo kayar. */
-  const startDrag = (next: Drag, event: ReactPointerEvent) => {
+  const startDrag = (next: Drag, event: { clientX: number; clientY: number }) => {
     release.current?.();
     drag.current = next;
     pointer.current = { x: event.clientX, y: event.clientY };
@@ -377,7 +377,14 @@ export function SheetView({ page, book, language, notify }: Props) {
   };
   useEffect(() => () => release.current?.(), []);
 
+  /** Son basış parmakla mıydı? Tablo kaydırılıyor olabilir; hücre ancak dokunuş bitince seçilir. */
+  const tapped = useRef(false);
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const { resize, fill } = (event.target as HTMLElement).dataset;
+    tapped.current = event.pointerType === "touch" && resize === undefined && fill === undefined;
+    if (!tapped.current) press(event, startDrag);
+  };
+  const press = (event: React.MouseEvent<HTMLDivElement>, startDrag: (next: Drag, event: { clientX: number; clientY: number }) => void) => {
     const target = event.target as HTMLElement;
     if (target === input.current && editing) return;
     const box = grid.current!.getBoundingClientRect();
@@ -745,6 +752,7 @@ export function SheetView({ page, book, language, notify }: Props) {
         onPointerDown={onPointerDown}
         // Tıklanan yer odağı yazı kutusundan almasın.
         onMouseDown={(event) => !(event.target === input.current && editing) && event.preventDefault()}
+        onClick={(event) => tapped.current && press(event, () => {})}
         onDoubleClick={onDoubleClick}
         onContextMenu={(event) => {
           if (event.target === input.current && editing) return;

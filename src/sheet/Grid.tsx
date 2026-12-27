@@ -1,10 +1,11 @@
+import { onTouch } from "../shell/device";
 import { memo, type ReactNode } from "react";
 import type { Calc } from "./calc";
 import { type Cell, cellAt, COL_WIDTH, type Sheet } from "./model";
 import { type Area, colName } from "./ref";
 import { Problem, show } from "./value";
 
-export const ROW = 30;
+export const ROW = onTouch() ? 44 : 30;
 export const SIDE = 46;
 const PAD = 8;
 

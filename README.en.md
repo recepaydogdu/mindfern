@@ -31,7 +31,7 @@ Start with a blank page. Add whatever you need, and nest new pages under it.
 </p>
 
 - Headings, to-dos, tables, columns, formulas, highlighted code, images, video, audio and files
-- Page links, backlinks and a page map
+- Page links, backlinks and a mind map
 - Margin notes, page history, tabs, two pages side by side
 - Search across every page
 

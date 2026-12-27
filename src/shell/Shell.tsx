@@ -131,6 +131,9 @@ import { NotesPanel } from "../notes/NotesPanel";
 import "../notes/notes.css";
 import { abilities } from "./abilities";
 import { tabsFromAddress, useAddress } from "./address";
+import { useBackCloses } from "./backLayer";
+import { useDevice } from "./device";
+import { Drawer } from "./Drawer";
 import { DAILY_TEMPLATE, ownTemplate, PAGE_TEMPLATE, readSeed, type Seed, seedOf, writeSeed } from "../templates/seed";
 import { TemplatesView } from "../templates/TemplatesView";
 import { MapView } from "../map/MapView";
@@ -353,7 +356,14 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const browse = useAddress(here, spaces?.many ?? false, tabs, setTabs);
   const back = step(history, -1, alive);
   const forward = step(history, 1, alive);
-  const sidebar = space.setting("sidebar") !== false;
+  const { narrow, touch } = useDevice();
+  /** Dar ekranda kenar çubuğu çekmecedir; açık olması saklanmaz, öbür cihazlardakini de değiştirmez. */
+  const [drawer, setDrawer] = useState(false);
+  const closeDrawer = () => setDrawer(false);
+  useEffect(() => {
+    if (!narrow) setDrawer(false);
+  }, [narrow]);
+  const sidebar = narrow ? drawer : space.setting("sidebar") !== false;
   const mode = readMode(space.setting("mode"));
   const [shownMode, setShownMode] = useState<Mode>("light");
   const savedLook = space.setting("look");
@@ -386,6 +396,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   /** Son tıklamanın nereden geldiği ve nereye açılacağı: ⌘ yeni sekme, ⌥ yanda, düz tıklama olduğu bölmede. */
   const intent = useIntent();
   const openInTab = (id: string | null) => {
+    closeDrawer();
     const next = openTab(tabs, id);
     if (!next) return setToast({ text: t("tabs.full", { count: String(MOST_TABS) }) });
     closePeek();
@@ -401,6 +412,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     setBeside((now) => (now ? visit(now, id) : { places: [id], at: 0 }));
   };
   const go = (id: string | null, { title = false } = {}) => {
+    closeDrawer();
     const { to, from } = intent.current;
     if (id !== null && !isScreen(id) && (to === "beside" || (to === "here" && from === "side"))) openBeside(id);
     else if (to === "tab") openInTab(id);
@@ -727,6 +739,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   };
   /** Panel hep asıl bölmedeki sayfanındır; yanda duran sayfa oraya geçer. */
   const showPanel = (id: string, name: "history" | "notes", note?: string) => {
+    closeDrawer();
     closePeek();
     setChatOpen(false);
     setFocused(false);
@@ -960,7 +973,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       const wanted = [first, second].find((each) => each && !isWhole(each.kind));
       if (wanted) setFind(({ count }) => ({ page: wanted.id, count: count + 1 }));
     },
-    toggleSidebar: () => space.putSetting("sidebar", !sidebar),
+    toggleSidebar: () => (narrow ? setDrawer(!drawer) : space.putSetting("sidebar", !sidebar)),
     toggleMode: () => setMode(shownMode === "dark" ? "light" : "dark"),
     back: () => {
       closePeek();
@@ -1453,7 +1466,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     ];
     return [
       ...(full && !locked ? (isWhole(kind) ? look.slice(0, 1) : look) : []),
-      ...(id === side?.id ? [] : [{ id: "beside", icon: <SquareSplitHorizontal />, label: t("page.openBeside"), keys: full ? keysOf("openBeside") : undefined, run: () => openBeside(id) }]),
+      ...(id === side?.id || narrow ? [] : [{ id: "beside", icon: <SquareSplitHorizontal />, label: t("page.openBeside"), keys: full ? keysOf("openBeside") : undefined, run: () => openBeside(id) }]),
       { id: "tab", icon: <Browsers />, label: t("page.openTab"), run: () => openInTab(id) },
       { id: "add", icon: <Plus />, label: t("page.addInside"), run: () => create(id) },
       ...(full || locked ? [] : names),
@@ -1479,7 +1492,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       ...(full && kind === "page"
         ? [
             "-" as const,
-            { id: "focus", icon: <ArrowsInSimple />, label: t("action.focusMode"), keys: keysOf("focusMode"), checked: focused, run: run.focusMode },
+            // Bu kipten yalnız Esc ile çıkılır; telefonda o tuş yoktur.
+            ...(touch ? [] : [{ id: "focus", icon: <ArrowsInSimple />, label: t("action.focusMode"), keys: keysOf("focusMode"), checked: focused, run: run.focusMode }]),
             { id: "show", icon: <PresentationChart />, label: t("page.show"), run: () => setOverlay({ name: "show", id, anchor }) },
             "-" as const,
           ]
@@ -1628,7 +1642,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   );
   const tools = (
     <>
-      {!sidebar && sidebarButton}
+      {(narrow || !sidebar) && sidebarButton}
       <button
         type="button"
         className="icon-button"
@@ -1641,7 +1655,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       </button>
       <button
         type="button"
-        className="icon-button"
+        className="icon-button topbar-forward"
         aria-label={t("action.forward")}
         title={hint("forward")}
         disabled={!forward}
@@ -1785,7 +1799,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     return [
       { id: "close", icon: <X />, label: t("action.closeTab"), run: () => shutTab(id) },
       { id: "others", icon: <Browsers />, label: t("tabs.closeOthers"), run: () => switchTab(closeOthers(tabs, id)) },
-      ...(shown !== null && !isScreen(shown) && space.isLive(shown)
+      ...(!narrow && shown !== null && !isScreen(shown) && space.isLive(shown)
         ? [{ id: "beside", icon: <SquareSplitHorizontal />, label: t("page.openBeside"), run: () => openBeside(shown) }]
         : []),
     ];
@@ -1796,17 +1810,36 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const shownPanel = !bare && !peek && page && panel?.page === page.id ? panel.name : undefined;
   const showAssistant = !bare && !showPeek && !shownPanel && chatOpen;
   const showSide = !bare && !showPeek && !shownPanel && !showAssistant && side;
+  // Dar ekranda sağdaki bölme bütün ekranı kaplar; geri tuşu sayfayı değil onu kapatır.
+  const covered = narrow && !!(showPeek || shownPanel || showAssistant || showSide);
+  useBackCloses(covered, () => {
+    closePeek();
+    setPanel(undefined);
+    setChatOpen(false);
+    setBeside(undefined);
+  });
+  const sidebarPlace = (children: ReactNode) =>
+    narrow ? (
+      <Drawer open={drawer} onOpen={() => setDrawer(true)} onClose={closeDrawer} blocked={covered} label={t("sidebar.label")}>
+        {children}
+      </Drawer>
+    ) : (
+      <aside className="sidebar" aria-label={t("sidebar.label")}>
+        {children}
+      </aside>
+    );
   const overlayPage = overlay && "id" in overlay && overlay.id && space.isLive(overlay.id) ? space.page(overlay.id) : undefined;
 
   return (
     <DatabaseContext value={databaseHost}>
     <VoiceContext value={voice}>
     <InkContext value={inkContext}>
-    <div className="shell" data-sidebar={sidebar && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showAssistant || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined} inert={leaving}>
+    <div className="shell" data-sidebar={sidebar && !narrow && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showAssistant || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined} inert={leaving}>
       <Water on={look.motion} />
-      {sidebar && !bare && (
+      {(sidebar || narrow) && !bare && (
         <IconContext value={look.style === "canopy" ? FILLED : LINED}>
-        <aside className="sidebar" aria-label={t("sidebar.label")}>
+        {sidebarPlace(
+          <>
           <div className="sidebar-top" data-tauri-drag-region>
             {sidebarButton}
           </div>
@@ -1821,7 +1854,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               onMove={move}
               onAdd={create}
               onMenu={(id, anchor) => setOverlay({ name: "menu", id, anchor })}
-              onSearch={run.search}
+              onSearch={() => (closeDrawer(), run.search())}
               searchKeys={shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined}
               onNew={() => create()}
               newHint={hint("newPage")}
@@ -1839,7 +1872,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               templatesOpen={place === TEMPLATES}
               onTrash={() => goTo(TRASH)}
               trashOpen={place === TRASH}
-              onSettings={run.settings}
+              onSettings={() => (closeDrawer(), run.settings())}
               update={updates.state.found && { version: updates.state.found.version, ready: updates.state.step === "ready", open: showUpdates }}
               profile={readProfile(space.setting(PROFILE))}
               hidden={readHidden(space.setting(SIDEBAR_HIDDEN))}
@@ -1847,13 +1880,15 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               language={language}
             />
           </Section>
-        </aside>
+          </>,
+        )}
         </IconContext>
       )}
       {showTabs && (
         <TabBar
           tabs={tabs.list.map(({ id, history }) => ({ id, ...tabLabel(current(history)) }))}
           active={tabs.active}
+          inert={narrow && drawer}
           onPick={(id) => id !== tabs.active && switchTab({ ...tabs, active: id })}
           onClose={shutTab}
           onMove={(id, to) => setTabs((now) => moveTab(now, id, to))}
@@ -1861,12 +1896,12 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           onMenu={(id, anchor) => setOverlay({ name: "tab", id, anchor })}
         />
       )}
-      <main ref={mainPane} className="paper" data-kind={page?.kind}>
+      <main ref={mainPane} className="paper" data-kind={page?.kind} inert={narrow && drawer}>
         <Section key={paneKey}>
           {page ? (
             pageView(page, { host, tools, trail: true, onReady: setEditor, editor, facts: mainFacts })
           ) : place === MAP ? (
-            <MapView space={space} tools={tools} chosen={mapped} onOpen={goTo} onBeside={openBeside} />
+            <MapView space={space} commands={commands} name={spaces ? spaceName(spaces.open, t) : t("spaces.first")} newLook={newPageLook} tools={tools} chosen={mapped} notify={rowActions.notify} onOpen={goTo} onBeside={openBeside} />
           ) : place === TEMPLATES ? (
             <Paper title={t("templates.title")} tools={tools}>
               <TemplatesView

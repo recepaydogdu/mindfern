@@ -26,6 +26,21 @@ const webFiles: Plugin = {
   },
 };
 
+/** Telefonda ana ekrana eklemek için gerekenler; yalnız web sürümünün sayfasında bulunur, dosyaları `server/public`'tedir. */
+const webHead: Plugin = {
+  name: "web-head",
+  transformIndexHtml: (html) => ({
+    html: html.replace("width=device-width, initial-scale=1", "width=device-width, initial-scale=1, viewport-fit=cover"),
+    tags: [
+      { tag: "meta", attrs: { name: "theme-color", content: "#f7f5ec" }, injectTo: "head" },
+      { tag: "meta", attrs: { name: "apple-mobile-web-app-title", content: "Mindfern" }, injectTo: "head" },
+      { tag: "link", attrs: { rel: "manifest", href: "/manifest.webmanifest" }, injectTo: "head" },
+      { tag: "link", attrs: { rel: "icon", type: "image/png", sizes: "192x192", href: "/simge-192.png" }, injectTo: "head" },
+      { tag: "link", attrs: { rel: "apple-touch-icon", href: "/apple-touch-icon.png" }, injectTo: "head" },
+    ],
+  }),
+};
+
 /** Sunucunun okuduğu tablo tanımı, sınamalarda da yazı olarak gelir. */
 const sqlText: Plugin = {
   name: "sql-text",
@@ -33,7 +48,7 @@ const sqlText: Plugin = {
 };
 
 export default defineConfig(({ mode }) => ({
-  plugins: [noGlsl, sqlText, ...(mode === "web" ? [webFiles] : []), react()],
+  plugins: [noGlsl, sqlText, ...(mode === "web" ? [webFiles, webHead] : []), react()],
   clearScreen: false,
   // Canlı adresin güvenlik başlıkları ve arama motorlarına kapalı olduğu burada yazar.
   publicDir: mode === "web" ? "server/public" : "public",

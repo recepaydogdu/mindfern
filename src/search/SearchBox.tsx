@@ -1,4 +1,4 @@
-import { MagnifyingGlass, Plus, Sparkle } from "@phosphor-icons/react";
+import { MagnifyingGlass, Plus, Sparkle, X } from "@phosphor-icons/react";
 import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { findInText } from "../editor/find";
 import { formatSize } from "../editor/media";
@@ -15,6 +15,7 @@ import { PageIcon } from "../ui/PageIcon";
 import { PLAIN_TYPING } from "../ui/plain";
 import { timeAgo } from "../ui/time";
 import { abilities } from "../shell/abilities";
+import { useDevice } from "../shell/device";
 import { type Meaning, NEAR_SHOWN, sharedMeaning, SHORTEST } from "./meaning";
 
 const RECENT_SHOWN = 12;
@@ -66,6 +67,7 @@ type Entry = { page: Page; hit?: Hit; near?: boolean } | "create" | "offer";
 
 /** Bütün sayfalarda arama. Boşken son sayfaları gösterir. */
 export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning = sharedMeaning() }: Props) {
+  const { narrow } = useDevice();
   const t = useTranslate();
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState<{ query: string; hits: Hit[]; failed?: boolean }>({ query: "", hits: [] });
@@ -212,6 +214,12 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
           }}
           onKeyDown={onKeyDown}
         />
+        {/* Bütün ekranı kapladığında dokunulacak bir dışarısı yoktur. */}
+        {narrow && (
+          <button type="button" className="icon-button" aria-label={t("dialog.close")} onClick={onClose}>
+            <X />
+          </button>
+        )}
       </label>
       <div className="finder-body">
         <div className="finder-results">

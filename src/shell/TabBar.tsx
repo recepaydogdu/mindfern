@@ -12,6 +12,8 @@ export interface TabLabel {
 interface Props {
   tabs: readonly TabLabel[];
   active: string;
+  /** Çekmece açıkken arkada kalır. */
+  inert?: boolean;
   onPick: (id: string) => void;
   onClose: (id: string) => void;
   onMove: (id: string, to: number) => void;
@@ -22,7 +24,7 @@ interface Props {
 const PULL = 5;
 
 /** Açık sekmeler. Tek sekmede hiç görünmez. */
-export function TabBar({ tabs, active, onPick, onClose, onMove, onNew, onMenu }: Props) {
+export function TabBar({ tabs, active, inert, onPick, onClose, onMove, onNew, onMenu }: Props) {
   const t = useTranslate();
   const list = useRef<HTMLDivElement>(null);
   const [dragged, setDragged] = useState<string>();
@@ -58,7 +60,7 @@ export function TabBar({ tabs, active, onPick, onClose, onMove, onNew, onMenu }:
   };
 
   return (
-    <div className="tabs" data-tauri-drag-region>
+    <div className="tabs" data-tauri-drag-region inert={inert}>
       <div ref={list} className="tabs-list" role="tablist" aria-label={t("tabs.label")}>
         {tabs.map(({ id, title, icon }, index) => (
           <div

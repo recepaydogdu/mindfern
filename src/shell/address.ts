@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { abilities } from "./abilities";
+import { isLayer } from "./backLayer";
 import { current, type History, isScreen, START, visit } from "./history";
 import { activeTab, mapTabs, MOST_TABS, readTabs, type Tab, type Tabs } from "./tabs";
 
@@ -71,7 +72,11 @@ export function useAddress(space: string, many: boolean, tabs: Tabs, setTabs: (t
     first.current = false;
     const mark: Mark = { tab: tabs.active, place, n: now?.n ?? 0 };
     if (starting || (now?.tab === mark.tab && now.place === place)) window.history.replaceState(mark, "", path);
-    else {
+    else if (isLayer(now)) {
+      // Çekmeceden seçilen sayfa, çekmecenin adımının yerine geçer.
+      window.history.replaceState(mark, "", path);
+      trail.current.length = Math.min(trail.current.length, mark.n);
+    } else {
       mark.n++;
       window.history.pushState(mark, "", path);
       trail.current.length = Math.min(trail.current.length, mark.n);

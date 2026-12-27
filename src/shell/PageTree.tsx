@@ -105,7 +105,8 @@ export function PageTree({ space, openId, onOpen, onMove, onAdd, onMenu, part, l
   };
 
   const onPointerDown = (event: PointerEvent, id: string) => {
-    if (event.button !== 0 || (event.target as Element).closest("button")) return;
+    // Parmakla kaydırırken sayfa yerinden oynamasın; telefonda menüdeki "Şuraya taşı" kullanılır.
+    if (event.button !== 0 || event.pointerType === "touch" || (event.target as Element).closest("button")) return;
     const start = { x: event.clientX, y: event.clientY };
     const scroller = list.current!.closest<HTMLElement>("[data-scroll]");
     let now: Drag | undefined;

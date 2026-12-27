@@ -31,7 +31,7 @@ Boş bir sayfayla başla. İçine ne gerekiyorsa ekle, altına yeni sayfalar aç
 </p>
 
 - Başlık, yapılacak, tablo, sütun, formül, renkli kod, resim, video, ses ve dosya
-- Sayfa bağlantıları, geri bağlantılar ve sayfa haritası
+- Sayfa bağlantıları, geri bağlantılar ve zihin haritası
 - Kenar notları, sayfa geçmişi, sekmeler, iki sayfayı yan yana açma
 - Bütün sayfalarda, Türkçe harfleri tanıyan arama
 
