@@ -233,6 +233,11 @@ export function TableView({ database, view, fields, shown, rows, editable, namin
   const onClick = (event: MouseEvent) => {
     const found = cellAt(event.target);
     if (!found || (event.target as Element).closest("button, input")) return;
+    // Parmakla dokunulan ad satırı açar; ad, açılan sayfanın başlığında düzenlenir.
+    if (onTouch() && found.col === TITLE) {
+      setCursor({ line: found.line, col: TITLE });
+      return peek(found.row);
+    }
     begin(found);
   };
   const onKeyDown = (event: KeyboardEvent) => {
