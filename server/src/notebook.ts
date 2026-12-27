@@ -1,5 +1,5 @@
 import type { ErrorKind, Json } from "../../src/store/types";
-import { type Changes, type Sent, stepsOf } from "../../src/store/sync";
+import { type Changes, type Received, type Sent, stepsOf } from "../../src/store/sync";
 import { accountOf } from "./account";
 import { collect, recordsOf, restore, ROWS_PER_RECORD } from "./backup";
 import { answerOf, sqlOf } from "./durable";
@@ -168,8 +168,12 @@ export class Notebook {
         const via = body.via as string;
         const sockets = this.state.getWebSockets().filter((socket) => !this.state.getTags(socket).includes(via));
         const before = this.count.written;
+        const again = this.stillFull(body as unknown as Sent, store);
+        if (again) return again;
         const { answer, others } = store.receive(body as unknown as Sent, sockets.length > 0, app);
         if (body.keep) answer.rows = this.count.written - before;
+        const full = answer.results.find(({ problem }) => problem?.kind === "notesFull");
+        if (full) sql.run("INSERT OR REPLACE INTO meta VALUES ('full', ?)", `${full.id} ${this.most - this.size()}`);
         if (app && answer.news) answer.news = forApp(answer.news);
         if (others) this.tell(others, sockets);
         await this.dropFiles(store);
@@ -218,6 +222,19 @@ export class Notebook {
       }
     }
     throw new StoreError("missing", "böyle bir iş yok");
+  }
+
+  /**
+   * Sığmayan kayıt yer açılmadan yeniden gelirse denenmez. Geri alınan yazma da günlük haktan yer: 0.2.x Mac uygulaması
+   * büyük bir kaydı gün boyu yineler, hesabın bütün hakkını bitirirdi.
+   */
+  private stillFull(sent: Sent, store: Store): Received | undefined {
+    const [batch, more] = Array.isArray(sent.batches) ? sent.batches : [];
+    if (!batch || more || !Number.isFinite(this.most)) return undefined;
+    const [id, room] = String(store.sql.run("SELECT value FROM meta WHERE key = 'full'")[0]?.value ?? "").split(" ");
+    if (id !== batch.id || this.most - this.size() > Number(room) + SLACK.grow) return undefined;
+    const { answer } = store.receive({ ...sent, batches: [] }, false);
+    return { ...answer, results: [{ id, problem: { kind: "notesFull", message: "hesabın not yeri doldu" } }] };
   }
 
   /** Defterden düşen dosyaları depodan da siler. Olmazsa yazılan kayıt geri alınmaz; kalanı günlük temizlik bulur. */
