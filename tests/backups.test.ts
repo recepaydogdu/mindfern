@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BACKUP_AGE, BACKUP_LIMIT, KEPT } from "../server/src/backups";
 import { ACCOUNT_LIMIT, HELD_LIMIT, Ledger } from "../server/src/depot";
+import { LIMITS, UPLOADS } from "../server/src/limits";
 import type { Op } from "../src/store/types";
 import { Browser, cloud, type Cloud } from "./cloud";
 import { sqlOf } from "./sqlite";
@@ -245,17 +246,94 @@ it("kopyası yarıda kalan dosya silinmeden önce yeniden kopyalanır", async ()
 it("yer sınırları: hesabın yedekleri ve bekletilenler sınırı aşmaz, kişinin 40 MB'ına dokunmaz", () => {
   const ledger = new Ledger(sqlOf(new (process.getBuiltinModule("node:sqlite").DatabaseSync)(":memory:")));
   const MB = 1024 * 1024;
-  expect(ledger.back("a", "ilk", "1", BACKUP_LIMIT.own, false)).toBe(true);
-  expect(ledger.back("a", "ilk", "2", MB, false)).toBe(false);
-  // Son kalan yedek, yenisi konana kadar durur.
-  expect(ledger.back("a", "ilk", "2", MB, true)).toBe(true);
-  expect(ledger.back("b", "ilk", "1", BACKUP_LIMIT.own + 1, true)).toBe(false);
-  for (let i = 0; i < 100; i++) ledger.back(`k${i}`, "ilk", "1", BACKUP_LIMIT.own, false);
-  const all = (depotRows: { size: number }[]) => depotRows.reduce((sum, { size }) => sum + size, 0);
-  expect(all(ledger["sql"].run("SELECT size FROM backed") as { size: number }[])).toBeLessThanOrEqual(BACKUP_LIMIT.all);
-  expect(ledger.hold("a", "ilk", "x", HELD_LIMIT.own)).toBe(true);
-  expect(ledger.hold("a", "ilk", "y", 1)).toBe(false);
+  const file = (owner: string, name: string, size: number) => ledger["sql"].run("INSERT INTO files VALUES (?, 'ilk', ?, ?)", owner, name, size);
+  const sizes = (table: string, owner?: string) => (ledger["sql"].run(`SELECT owner, size FROM ${table}`) as { owner: string; size: number }[]).filter((row) => !owner || row.owner === owner).reduce((sum, { size }) => sum + size, 0);
+  expect(ledger.back("a", "ilk", "1", BACKUP_LIMIT.own, 0)).toBe("ok");
+  // Eskileri silmek yetecekse önce onlar gider; en yeni yedek, yenisi konana kadar durur.
+  expect(ledger.back("a", "ilk", "2", MB, MB)).toBe("free");
+  expect(ledger.back("a", "ilk", "2", MB, 0)).toBe("ok");
+  expect(ledger.back("b", "ilk", "1", BACKUP_LIMIT.own + 1, 5 * MB)).toBe("no");
+  for (let i = 0; i < 100; i++) ledger.back(`k${i}`, "ilk", "1", BACKUP_LIMIT.own, 0);
+  expect(sizes("backed")).toBeLessThanOrEqual(BACKUP_LIMIT.all);
+  // Sunucu doluysa, kendi eskilerini silmesi yetmeyecek olanın yedeklerine dokunulmaz.
+  expect(ledger.back("yeni", "ilk", "2", BACKUP_LIMIT.own, 100)).toBe("no");
+  file("a", "x", HELD_LIMIT.own);
+  file("a", "y", 1);
+  expect(ledger.hold("a", "ilk", ["x", "y", "yok"])).toEqual(["x"]);
   expect(ledger.room("a")).toEqual({ used: 0, left: ACCOUNT_LIMIT });
+  // Toplam, satırların kendisiyle hep aynıdır.
+  for (const table of ["held", "backed"] as const) expect(ledger["sum"](table, "a")).toBe(sizes(table, "a"));
+  ledger.unhold("a", "ilk", ["x", "yok"]);
+  ledger.unback("a", "ilk", ["1"]);
+  for (const table of ["held", "backed"] as const) expect([ledger["sum"](table, "a"), ledger["sum"](table)]).toEqual([sizes(table, "a"), sizes(table)]);
   ledger.leave("a");
-  expect([ledger.hold("a", "ilk", "z", 0), ledger.back("a", "ilk", "9", 1, true)]).toEqual([false, false]);
+  expect([ledger.hold("a", "ilk", ["y"]), ledger.back("a", "ilk", "9", 1, 0)]).toEqual([[], "no"]);
+  ledger.gone("a");
+  expect([ledger["sum"]("held", "a"), ledger["sum"]("backed", "a")]).toEqual([0, 0]);
+});
+
+it("bütün hesapların bir günde aldığı yedek ve bekletilen dosya sınırlıdır: R2'de ücretli yazmaya geçilmez", () => {
+  let now = START;
+  const ledger = new Ledger(sqlOf(new (process.getBuiltinModule("node:sqlite").DatabaseSync)(":memory:")), () => now);
+  let taken = 0;
+  // Alanını silip yeniden açan hesap her seferinde yeni yedek alır.
+  for (let i = 0; i < BACKUP_LIMIT.aDay + 50; i++) {
+    taken += Number(ledger.back("a", "ilk", String(i), 1, 0) === "ok");
+    ledger.unback("a", "ilk", [String(i)]);
+  }
+  expect(taken).toBe(BACKUP_LIMIT.aDay);
+  for (let i = 0; i < HELD_LIMIT.aDay + 50; i++) ledger["sql"].run("INSERT INTO files VALUES ('a', 'ilk', ?, 1)", `d${i}`);
+  expect(ledger.hold("a", "ilk", Array.from({ length: HELD_LIMIT.aDay + 50 }, (_, i) => `d${i}`))).toHaveLength(HELD_LIMIT.aDay);
+  now += DAY;
+  expect(ledger.back("a", "ilk", "x", 1, 0)).toBe("ok");
+  expect(31 * (UPLOADS.all + BACKUP_LIMIT.aDay + HELD_LIMIT.aDay)).toBeLessThan(1_000_000);
+});
+
+it("sığmayacak yedek eldeki yedekleri silmez, günde bir denenir", async () => {
+  for (let i = 0; i < 3; i++) {
+    await write([page(`p${i}`)]);
+    await ring();
+  }
+  world.objects.get("Depot depo")!.db.prepare("INSERT INTO sums VALUES ('backed', 'baskasi', ?)").run(BACKUP_LIMIT.all);
+  await write([page("yeni")]);
+  await ring();
+  expect(await list()).toHaveLength(3);
+  expect(stored()).toHaveLength(3);
+  expect(book().alarm).toBe(Date.now() + DAY);
+});
+
+it("günlük hak azalınca yedek beklemeye alınır, not yazmak sürer", async () => {
+  await write([page("a")]);
+  world.objects.get("Depot depo")!.db.prepare("INSERT INTO days (day, reads) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET reads = ?2").run(Math.floor(START / DAY), LIMITS.reads.busy + 1);
+  await ring();
+  expect(await list()).toEqual([]);
+  const tomorrow = (Math.floor(START / DAY) + 1) * DAY;
+  expect(book().alarm).toBeGreaterThanOrEqual(tomorrow);
+  expect(book().alarm).toBeLessThan(tomorrow + 6 * HOUR);
+  await write([page("b")]);
+  await ring();
+  expect(await list()).toHaveLength(1);
+});
+
+it("çok dosya birden silinince iç çağrı sınırı aşılmaz; kalanı günlük temizlik sürdürür", async () => {
+  const count = 400;
+  const files = Array.from({ length: count }, (_, i) => new TextEncoder().encode(`resim ${i}`));
+  for (const each of files) expect((await a.upload(each, "a.txt")).status).toBe(200);
+  const blocks = files.map((_, i) => ({ id: `b${i}`, type: "image", props: { file: id(`resim ${i}`), name: "r.png" } }));
+  await write([page("a"), { op: "content", id: "a", content: { v: 1, blocks }, text: "", links: [], tasks: [] } as unknown as Op]);
+  await ring();
+  let calls = 0;
+  for (const name of ["get", "head", "put", "delete"] as const) {
+    const real = world.bucket[name].bind(world.bucket) as (...all: unknown[]) => Promise<unknown>;
+    Object.assign(world.bucket, { [name]: (...all: unknown[]) => (calls++, real(...all)) });
+  }
+  const depo = world.objects.get("Depot depo")!;
+  const ask = depo.fetch;
+  depo.fetch = (request) => (calls++, ask(request));
+  await erase("a");
+  expect(calls).toBeLessThan(900);
+  expect(depot("held")).toHaveLength(300);
+  await a.post("clean", {}, { space: "ilk" });
+  expect([depot("held").length, depot("files").length]).toEqual([count, 0]);
+  expect(stored().filter((key) => key.includes("yedek/dosya/"))).toHaveLength(count);
 });

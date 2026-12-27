@@ -1,5 +1,5 @@
 import type { ErrorKind } from "../../src/store/types";
-import { BACKUP_LIMIT, backupKey, heldKey } from "./backups";
+import { BACKUP_LIMIT, backupKey, type Fits, heldKey } from "./backups";
 import { isIn } from "./blocked";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
@@ -18,8 +18,8 @@ export const TOTAL_LIMIT = 8 * 1024 * MB;
 
 /** Yedekte geçtiği için bekletilen silinmiş dosyalar: hesap başına ve toplam yer, bir günde konan kopya. Sığmayan bekletilmez. */
 export const HELD_LIMIT = { own: 40 * MB, all: 256 * MB, aDay: 5000 };
-/** Bekletilenlerin günlük sayısı `uploads`ta bu adla durur; hesap adları onaltılıktır. */
-const HOLDS = "yedek";
+/** Bekletilenlerin ve yedeklerin günlük sayısı `uploads`ta bu adlarla durur; hesap adları onaltılıktır. */
+const DAILY = { held: "yedek", backed: "yedekler" };
 
 export class Ledger {
   constructor(
@@ -30,6 +30,7 @@ export class Ledger {
       `CREATE TABLE IF NOT EXISTS files (owner TEXT NOT NULL, space TEXT NOT NULL, id TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (owner, space, id)) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS held (owner TEXT NOT NULL, space TEXT NOT NULL, id TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (owner, space, id)) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS backed (owner TEXT NOT NULL, space TEXT NOT NULL, id TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (owner, space, id)) WITHOUT ROWID;
+       CREATE TABLE IF NOT EXISTS sums (kind TEXT NOT NULL, owner TEXT NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY (kind, owner)) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS totals (owner TEXT PRIMARY KEY, bytes INTEGER NOT NULL) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS accounts (person TEXT PRIMARY KEY, owner TEXT NOT NULL, bytes INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
        CREATE TABLE IF NOT EXISTS uploads (owner TEXT PRIMARY KEY, day INTEGER NOT NULL, count INTEGER NOT NULL) WITHOUT ROWID;
@@ -76,31 +77,52 @@ export class Ledger {
 
   // ——— Yedekler ———
 
-  private sum = (table: "held" | "backed", owner?: string) => Number(this.sql.run(`SELECT coalesce(sum(size), 0) AS bytes FROM ${table} WHERE ?1 IS NULL OR owner = ?1`, owner ?? null)[0]!.bytes);
-  private put(table: "held" | "backed", owner: string, space: string, id: string, size: number) {
-    this.sql.run(`INSERT OR REPLACE INTO ${table} VALUES (?, ?, ?, ?)`, owner, space, id, size);
-    return true;
-  }
+  /** Bir hesabın ya da bütün hesapların yeri. Satırlar her seferinde toplanmaz: binlerce dosya silinince günlük okuma hakkı biterdi. */
+  private sum = (table: "held" | "backed", owner?: string) =>
+    Number((owner === undefined ? this.sql.run("SELECT coalesce(sum(bytes), 0) AS bytes FROM sums WHERE kind = ?", table) : this.sql.run("SELECT bytes FROM sums WHERE kind = ? AND owner = ?", table, owner))[0]?.bytes ?? 0);
+  private add = (table: "held" | "backed", owner: string, bytes: number) =>
+    void (bytes && this.sql.run("INSERT INTO sums VALUES (?, ?, ?) ON CONFLICT (kind, owner) DO UPDATE SET bytes = bytes + excluded.bytes", table, owner, bytes));
   private take(table: "held" | "backed", owner: string, space: string, ids: string[]) {
     this.sql.whole(() => {
-      for (const id of ids) this.sql.run(`DELETE FROM ${table} WHERE owner = ? AND space = ? AND id = ?`, owner, space, id);
+      let sum = 0;
+      for (const id of ids) sum += Number(this.sql.run(`DELETE FROM ${table} WHERE owner = ? AND space = ? AND id = ? RETURNING size`, owner, space, id)[0]?.size ?? 0);
+      this.add(table, owner, -sum);
     });
   }
+  private doneToday = (table: "held" | "backed") => Number(this.sql.run("SELECT count FROM uploads WHERE owner = ? AND day = ?", DAILY[table], dayOf(this.now()))[0]?.count ?? 0);
   private isLeaving = (owner: string) => this.sql.run("SELECT 1 FROM leaving WHERE owner = ?", owner).length > 0;
-  /** Silinen dosyanın bekletilecek kopyasına yer ayırır. Hesabın kendi yerinden sayılmaz; yer yoksa `false`. */
-  hold(owner: string, space: string, id: string, size: number): boolean {
-    if (this.isLeaving(owner) || this.sum("held", owner) + size > HELD_LIMIT.own || this.sum("held") + size > HELD_LIMIT.all) return false;
-    const day = dayOf(this.now());
-    const today = Number(this.sql.run("SELECT count FROM uploads WHERE owner = ? AND day = ?", HOLDS, day)[0]?.count ?? 0);
-    if (today >= HELD_LIMIT.aDay) return false;
-    this.sql.run("INSERT OR REPLACE INTO uploads VALUES (?, ?, ?)", HOLDS, day, today + 1);
-    return this.put("held", owner, space, id, size);
+  /** Silinen dosyaların bekletilecek kopyalarına yer ayırır; sığanları verir. Hesabın kendi yerinden sayılmaz. */
+  hold(owner: string, space: string, ids: string[]): string[] {
+    return this.sql.whole(() => {
+      if (this.isLeaving(owner)) return [];
+      let [mine, all, today, sum] = [this.sum("held", owner), this.sum("held"), this.doneToday("held"), 0];
+      const taken = ids.filter((id) => {
+        const size = this.sql.run("SELECT size FROM files WHERE owner = ? AND space = ? AND id = ?", owner, space, id)[0]?.size;
+        if (typeof size !== "number" || today >= HELD_LIMIT.aDay || mine + size > HELD_LIMIT.own || all + size > HELD_LIMIT.all) return false;
+        if (!this.sql.run("INSERT OR IGNORE INTO held VALUES (?, ?, ?, ?) RETURNING id", owner, space, id, size).length) return true;
+        [mine, all, today, sum] = [mine + size, all + size, today + 1, sum + size];
+        return true;
+      });
+      this.add("held", owner, sum);
+      if (taken.length) this.sql.run("INSERT OR REPLACE INTO uploads VALUES (?, ?, ?)", DAILY.held, dayOf(this.now()), today);
+      return taken;
+    });
   }
   unhold = (owner: string, space: string, ids: string[]) => this.take("held", owner, space, ids);
-  /** Yedeğe yer ayırır; sığmıyorsa `false`. `last`: hesabın elinde silinecek eskisi kalmadı, yenisi onun yerine geçecek. */
-  back(owner: string, space: string, id: string, size: number, last: boolean): boolean {
-    if (this.isLeaving(owner) || size > BACKUP_LIMIT.own || this.sum("backed", owner) + size > BACKUP_LIMIT.own * (last ? 2 : 1) || this.sum("backed") + size > BACKUP_LIMIT.all) return false;
-    return this.put("backed", owner, space, id, size);
+  /**
+   * Yedeğe yer ayırır. `free`: alanın, en yenisi dışındaki yedekleri silinince açılacak yer. Yalnız bu yetecekse `free`
+   * döner; yetmeyecekse eldeki yedeklere boşuna dokunulmasın. En yenisi kalırken hesabın sınırı iki katına kadar aşılabilir.
+   */
+  back(owner: string, space: string, id: string, size: number, free: number): Fits {
+    return this.sql.whole(() => {
+      if (this.isLeaving(owner) || size > BACKUP_LIMIT.own || this.doneToday("backed") >= BACKUP_LIMIT.aDay) return "no";
+      const [mine, all] = [this.sum("backed", owner) + size, this.sum("backed") + size];
+      if (mine > BACKUP_LIMIT.own * (free ? 1 : 2) || all > BACKUP_LIMIT.all) return free && mine - free <= BACKUP_LIMIT.own * 2 && all - free <= BACKUP_LIMIT.all ? "free" : "no";
+      this.sql.run("INSERT INTO backed VALUES (?, ?, ?, ?)", owner, space, id, size);
+      this.add("backed", owner, size);
+      this.sql.run("INSERT OR REPLACE INTO uploads VALUES (?, ?, ?)", DAILY.backed, dayOf(this.now()), this.doneToday("backed") + 1);
+      return "ok";
+    });
   }
   unback = (owner: string, space: string, ids: string[]) => this.take("backed", owner, space, ids);
   /** Alanın dosya listesinde görünmeyen, R2'de duran öbür şeyleri. */
@@ -186,7 +208,7 @@ export class Ledger {
   /** Silme bitti; hesaptan burada hiçbir iz kalmaz. */
   gone(owner: string) {
     this.sql.whole(() => {
-      for (const table of ["files", "held", "backed", "totals", "uploads", "leaving"]) this.sql.run(`DELETE FROM ${table} WHERE owner = ?`, owner);
+      for (const table of ["files", "held", "backed", "sums", "totals", "uploads", "leaving"]) this.sql.run(`DELETE FROM ${table} WHERE owner = ?`, owner);
     });
   }
   leaving = () => this.sql.run("SELECT owner FROM leaving LIMIT 5").map(({ owner }) => owner as string);
@@ -230,13 +252,13 @@ export class Depot {
     return all;
   }
   private async answer(request: Request): Promise<unknown> {
-    const { owner, space, id, ids, size, last, person, free, counts, bytes, names, shut } = (await request.json()) as { owner: string; space: string; id: string; ids: string[]; size: number; last?: boolean; person: string; free: boolean; counts: Partial<Counts>; bytes?: number; names: string[]; shut?: boolean };
+    const { owner, space, id, ids, size, spare, person, free, counts, bytes, names, shut } = (await request.json()) as { owner: string; space: string; id: string; ids: string[]; size: number; spare: number; person: string; free: boolean; counts: Partial<Counts>; bytes?: number; names: string[]; shut?: boolean };
     const work = new URL(request.url).pathname;
     if (work === "/reserve") return this.ledger.reserve(owner, space, id, size);
     if (work === "/release") return this.ledger.release(owner, space, ids);
-    if (work === "/hold") return this.ledger.hold(owner, space, id, size);
+    if (work === "/hold") return this.ledger.hold(owner, space, ids);
     if (work === "/unhold") return this.ledger.unhold(owner, space, ids);
-    if (work === "/back") return this.ledger.back(owner, space, id, size, last === true);
+    if (work === "/back") return this.ledger.back(owner, space, id, size, spare);
     if (work === "/unback") return this.ledger.unback(owner, space, ids);
     if (work === "/extras") return this.ledger.extras(owner, space);
     if (work === "/room") return this.ledger.room(owner);

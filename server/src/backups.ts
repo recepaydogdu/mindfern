@@ -20,9 +20,12 @@ export const BACKUP_AGE = 30 * DAY;
 const DELAY = HOUR;
 /**
  * Bir hesabın yedekleri ve bütün hesaplarınki. R2'nin ücretsiz yeri 10 GB'tır: en çok 8 GB dosya, 1 GB yedek, 256 MB
- * bekletilen. Ayda 1 milyon ücretsiz yazmanın en çok 620.000'i dosya, 155.000'i bekletilen, 124.000'i yedektir (200 hesap, 20'şer alan).
+ * bekletilen. Ayda 1 milyon ücretsiz yazmanın en çok 620.000'i dosya, 155.000'i bekletilen, 155.000'i yedektir. `aDay`: bütün
+ * hesapların bir günde aldığı yedek; alan silip açan ya da saklanamayıp yinelenen yedekler de bu sayıyı aşamaz.
  */
-export const BACKUP_LIMIT = { own: 25 * 1024 * 1024, all: 1024 * 1024 * 1024 };
+export const BACKUP_LIMIT = { own: 25 * 1024 * 1024, all: 1024 * 1024 * 1024, aDay: 5000 };
+/** Yedeğe yer var mı; yoksa alanın eskileri silinince açılır mı? */
+export type Fits = "ok" | "free" | "no";
 /** Yedeğin okuyacağı satır, daha önce alınmış yedek yoksa böyle varsayılır. */
 const READS = 2000;
 const WANTED = ["pages", "contents", "comments", "chats"] as const;
@@ -95,9 +98,12 @@ export class Backups {
     const files = this.sql.run("SELECT id FROM files").map(({ id }) => id as string);
     const body = await packed(this.store, at);
     // Yer yoksa en eskiden başlanıp açılır; son kalan yedek, yenisi yerine konmadan silinmez.
-    for (let rows = this.rows(); !(await this.depot<boolean>("back", { id: String(at), size: body.length, last: rows.length < 2 })); rows = rows.slice(0, -1)) {
-      if (rows.length < 2) throw new StoreError("serverFull", "yedek için yer yok");
-      await this.forget(rows.slice(-1));
+    for (;;) {
+      const old = this.rows().slice(1);
+      const fits = await this.depot<Fits>("back", { id: String(at), size: body.length, spare: old.reduce((sum, { size }) => sum + size, 0) });
+      if (fits === "ok") break;
+      if (fits === "no") throw new StoreError("serverFull", "yedek için yer yok");
+      await this.forget(old.slice(-1));
     }
     const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", body))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
     await this.env.FILES.put(keyOf(this.owner, this.space, backupKey(at)), body, { sha256: digest, httpMetadata: { contentType: "application/gzip" } });

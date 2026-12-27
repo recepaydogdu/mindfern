@@ -68,6 +68,7 @@ function touches({ batches }: Sent): { rows: string[]; all: boolean } {
 
 /** Yedekleme bir nedenle olmadıysa bu kadar sonra yeniden denenir. */
 const BACKUP_AGAIN = 6 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
 /** Notlardan bir şey değişti mi; açık sekme ve kenar çubuğu genişliği gibi ayarlar yeni bir yedek gerektirmez. */
 const changesNotes = ({ batches }: Sent) => batches.some(({ ops }) => Array.isArray(ops) && ops.some((op) => op && !("table" in op && op.table === "settings")));
 
@@ -183,8 +184,8 @@ export class Notebook {
     const grow = size > this.lease! ? { space, want: size + LEASE.more } : undefined;
     if (need.rows || need.reads || grow) await this.reserve(owner, need, grow);
   }
-  private async reserve(owner: string, counts: Partial<Counts>, grow?: { space: string; want: number | null }) {
-    const answer = await this.ask(owner, "reserve", { counts, grow });
+  private async reserve(owner: string, counts: Partial<Counts>, grow?: { space: string; want: number | null }, work: "reserve" | "spare" = "reserve") {
+    const answer = await this.ask(owner, work, { counts, grow });
     if (!answer.ok) {
       const { kind, message, until } = (await answer.json()) as { kind: ErrorKind; message: string; until?: number };
       throw new StoreError(kind, message, undefined, until);
@@ -337,14 +338,16 @@ export class Notebook {
         plan();
         return void (await backups.sweep());
       }
-      await this.reserve(owner, { reads: backups.weight() });
+      await this.reserve(owner, { reads: backups.weight() }, undefined, "spare");
       const rev = store.rev();
       await backups.take(() => this.count.read);
       plan(store.rev() === rev ? undefined : backups.dueAt());
     } catch (error) {
       console.error("yedek alınamadı", (error as Error).name);
       this.notBefore = now + BACKUP_AGAIN;
-      plan(error instanceof StoreError && error.until ? error.until : now + BACKUP_AGAIN);
+      // Hak bütün hesaplarda aynı anda yenilenir; yedekler o ana yığılmasın. Yer yoksa her deneme bütün notları boşuna okur, günde bire iner.
+      const known = error instanceof StoreError ? error : undefined;
+      plan(known?.until ? known.until + Math.floor(Math.random() * BACKUP_AGAIN) : now + (known?.kind === "serverFull" ? DAY : BACKUP_AGAIN));
     }
   }
 
