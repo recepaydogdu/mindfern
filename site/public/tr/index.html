@@ -139,9 +139,22 @@
             <p>Kişi ve notlar uydurma, ekranlar gerçek.</p>
             <p class="voice"><b>Konuş.</b> Ses modelini bir kez indir; kaydın Mac’inde yazıya dönsün.</p>
           </div>
-          <div class="film">
-            <video class="light" controls muted playsinline preload="none" poster="/img/tanitim-tr-light.webp" width="1180" height="788" aria-label="Mindfern’in 15 saniyelik tanıtımı, sessiz"><source src="/img/tanitim-tr-light.mp4" type="video/mp4"></video>
-            <video class="dark" controls muted playsinline preload="none" poster="/img/tanitim-tr-dark.webp" width="1180" height="788" aria-label="Mindfern’in 15 saniyelik tanıtımı, sessiz"><source src="/img/tanitim-tr-dark.mp4" type="video/mp4"></video>
+          <div class="movie">
+            <a class="play" href="/video/film-tr-yatay.mp4" data-tall="/video/film-tr-dikey.mp4" data-name="Mindfern’in tanıtım filmi: Potto ile Ferni"><picture>
+              <source media="(max-width: 40em) and (orientation: portrait)" srcset="/video/film-dikey-810.webp">
+              <img src="/video/film-yatay-800.webp" srcset="/video/film-yatay-800.webp 800w, /video/film-yatay-1600.webp 1600w" sizes="(min-width: 60em) 56vw, calc(100vw - 48px)" width="1600" height="900" loading="lazy" alt="">
+            </picture><span class="go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.500V19.500L19.500 12Z"/></svg><span><b>Filmi izle</b> <small>Yarım dakika, sesli</small></span></span></a>
+            <details>
+              <summary>Filmde ne oluyor?</summary>
+              <p>Filmde konuşma yok; müzik, sesler ve kısa yazılar var. Potto’nun başına kâğıtlar yağar: “Nereye yazmıştım?” Kâğıtların altında kalır. Ferni gelir, yaprağıyla bir şaplak atıp onu kendine getirir. Sonra Mindfern’in ekranları görünür:</p>
+              <ul>
+                <li><b>Yaz, gerisini o anlasın.</b> “yarın 15.00 dişçi” yazılır, yarın saat 15.00’e eklenir.</li>
+                <li><b>Aklında tek sözcük kalsa yeter.</b> “çadır” aranır, Kamp listesi bulunur.</li>
+                <li><b>Çizerek düşün.</b> Tahtada “Çadır al” notundan “Kampa git” notuna ok çizilir.</li>
+                <li><b>Yapay zekâ notlarını sen izin verirsen görür.</b> Claude Code yeni bir sayfa için izin ister; onaylanınca sayfa eklenir.</li>
+              </ul>
+              <p>Potto ile Ferni beşlik çakar. Son yazı: “Yeter ki düşün. Yeri hazır.”</p>
+            </details>
           </div>
         </div>
         <div class="sheets" data-mid>

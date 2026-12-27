@@ -213,11 +213,23 @@ section { padding-block: clamp(60px, 7vw, 100px); }
 .film .dark { display: none; }
 :root[data-theme="dark"] .film .light { display: none; } :root[data-theme="dark"] .film .dark { display: block; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .film .light { display: none; } :root:not([data-theme="light"]) .film .dark { display: block; } }
+/* Tanıtım filmi: basılana kadar yalnız kapak iner. Kapak iki temada da aynı olduğu için düğmenin rengi de sabit. */
+.movie { min-width: 0; } .movie .play { position: relative; display: block; width: 100%; padding: 0; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; background: #f4f3e9; font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
+.movie .play img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.movie .go { position: absolute; left: 50%; bottom: 6%; translate: -50%; display: flex; align-items: center; gap: 12px; padding: 9px 24px 9px 16px; border-radius: 999px; background: #14683a; color: #ffffff; line-height: 1.25; white-space: nowrap; transition: background-color .15s; }
+.movie .play:hover .go { background: #0f5230; } .movie .play:active .go { translate: -50% 1px; }
+.movie .go svg { width: 30px; height: 30px; fill: currentColor; } .movie .go b { display: block; font-weight: 570; } .movie .go small { display: block; font-size: .84rem; }
+.movie video { width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 10px; background: #f4f3e9; }
+.movie details { margin-top: 8px; font-size: .94rem; } .movie summary { width: fit-content; padding-block: 9px; color: var(--ink); cursor: pointer; } .movie summary:hover { text-decoration: underline; }
+.movie details p { max-width: 40em; } .movie details ul { display: grid; gap: 6px; max-width: 40em; margin-block: 10px; padding-left: 1.2em; } .movie li::marker { color: var(--ink); }
+@media (max-width: 40em) and (orientation: portrait) { .movie .play img { aspect-ratio: 9 / 16; } .movie .go { bottom: 8%; } }
+/* Dikey film açıkken telefon yan çevrilirse ekrana sığsın. */
+@media (orientation: landscape) { .movie video.tall { max-height: 86svh; } }
 .sheets { display: grid; gap: 44px; margin-top: 52px; }
 .sheets figcaption { margin-bottom: 14px; }
 .sheets h3 { font-size: 1.6rem; font-weight: 400; }
 @media (min-width: 60em) {
-  .film-row { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 64px; align-items: center; }
+  .film-row { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 64px; align-items: start; }
   .sheets { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px 76px; margin-top: 104px; }
   .sheets figure:nth-child(even) { translate: 0 88px; } .sheets { padding-bottom: 88px; }
 }
