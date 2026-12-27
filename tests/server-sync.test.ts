@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it } from "vitest";
 import { forApp, Store } from "../server/src/store";
 import { merge } from "../src/store/merge";
-import type { Sent, SentOp } from "../src/store/sync";
+import type { Received, Sent, SentOp } from "../src/store/sync";
 import type { Json } from "../src/store/types";
 import { Browser, cloud } from "./cloud";
 import merges from "./fixtures/shared/merge.json";
@@ -38,6 +38,28 @@ describe("ortak birleştirme örnekleri", () => {
 });
 
 describe("Mac'in gönderdiği kayıt", () => {
+  it("ezilen yazıyı görmeyen oturumun kalıcı silmesi bir kez geri çevrilir; sekmenin adı değişse de yeniden sorulmaz", () => {
+    const by = (viewer: string, tab: string, since: number, op: SentOp) => store.receive({ since, batches: [{ id: `k${++count}`, tab, ops: [op] }], keep: true }, false, true, viewer).answer;
+    const erase = (viewer: string, tab: string) => by(viewer, tab, store.rev(), { op: "erase", table: "pages", ids: ["a"], seen: store.rev() } as never);
+    const words = ({ kept }: Received) => kept!.map(({ content }) => String(content).includes("ezilen"));
+    send("bir", 0, [page("a", { title: "A" }), write("a", "ilk")]);
+    send("iki", store.rev(), [write("a", "ezilen", store.rev())]);
+    expect(words(by("üç", "sekme", 0, write("a", "üstteki")))).toEqual([true]);
+    const refused = erase("bir", "mac-1");
+    expect(words(refused)).toEqual([true]);
+    expect(refused.news).toMatchObject({ pages: [{ id: "a" }], contents: [["a", expect.anything(), "sekme"]], erased: [] });
+    // Başka bir cihaz da görmeden silemez; gören, uygulaması yeniden açılınca da silebilir.
+    expect(words(erase("iki", "mac-2"))).toEqual([true]);
+    expect(erase("bir", "mac-9").kept).toEqual([]);
+    expect(store.changes(0).pages).toEqual([]);
+  });
+  it("ezen oturum kendi ezdiğini görmüş sayılır", () => {
+    send("bir", 0, [page("a", { title: "A" }), write("a", "ezilen")]);
+    store.receive({ since: 0, batches: [{ id: "x", tab: "sekme", ops: [write("a", "üstteki")] }], keep: true }, false, true, "üç");
+    store.receive({ since: null, batches: [{ id: "y", tab: "sonraki", ops: [{ op: "erase", table: "pages", ids: ["a"], seen: store.rev() } as never] }] }, false, true, "üç");
+    expect(store.changes(0).pages).toEqual([]);
+  });
+
   it("tanınan alan değilse ya da sunucu geride kalmışsa hiçbir şey yazılmaz", () => {
     const { born, rev } = store.changes(0);
     expect(() => send("mac", 0, [page("a", { title: "A" })], { born: "baska" })).toThrow("tanınan alan değil");

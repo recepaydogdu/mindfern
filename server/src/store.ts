@@ -225,11 +225,11 @@ export class Store {
   }
 
   /** İşi tek seferde yapar: ya bütünüyle yazılır ya da hiç. */
-  writing<T>(work: (writer: Writer) => T, batch?: Batch): T {
+  writing<T>(work: (writer: Writer) => T, batch?: Batch, viewer?: string): T {
     try {
       return this.sql.whole(() => {
         const { device, rev, batches } = this.meta();
-        const writer = new Writer(this.sql, device, rev, this.now, batch?.tab);
+        const writer = new Writer(this.sql, device, rev, this.now, batch?.tab, viewer);
         const done = work(writer);
         const kept = batch ? [batch.id, ...batches].slice(0, BATCHES_KEPT) : batches;
         this.sql.run("UPDATE meta SET value = ? WHERE key = 'rev'", [writer.rev, ...kept].join(" "));
@@ -253,7 +253,7 @@ export class Store {
    * sekme onu düzeltip yeniden gönderince yeni yazının üstüne eskisi yazılırdı.
    * `others`, öbür sekmelere haber verilecek değişikliktir; yalnız istenirse toplanır.
    */
-  receive({ since, batches, keep, born }: Sent, tell: boolean, app = false): { answer: Received; others?: Changes } {
+  receive({ since, batches, keep, born }: Sent, tell: boolean, app = false, viewer?: string): { answer: Received; others?: Changes } {
     const before = this.meta();
     if (since !== null && !Number.isSafeInteger(since)) throw invalid("sıra numarası uygun değil");
     if (!Array.isArray(batches)) throw invalid("kayıtlar okunamadı");
@@ -278,7 +278,7 @@ export class Store {
       try {
         if (!isText(batch.tab) || !batch.tab || batch.tab.length > 60 || id.includes(" ") || !Array.isArray(batch.ops)) throw invalid("kayıt okunamadı");
         if (app && !batch.ops.every(isForApp)) throw invalid("bu kayıt uygulamadan yazılamaz");
-        const writer = this.writing((writer) => (batch.ops.forEach((op) => writer.write(op)), writer), batch);
+        const writer = this.writing((writer) => (batch.ops.forEach((op) => writer.write(op)), writer), batch, viewer);
         for (const page of writer.conflicts) conflicts.add(page);
         if (writer.adjusted) settled = false;
         for (const name of ["pages", "settings", "comments", "contents"] as const) for (const each of writer.touched[name]) all[name].add(each);
@@ -306,7 +306,7 @@ export class Store {
 
   /** Tanınan kaydın yanıtı kaybolmuştu; o sırada geçmişe girenler yeniden söylenir. Gönderen elindekileri ayıklar. */
   private keptSince(since: number, ops: unknown): Kept[] {
-    const pages = new Set((Array.isArray(ops) ? ops : []).flatMap((op: { op?: unknown; table?: unknown; id?: unknown }) => (isText(op?.id) && (op.op === "content" || op.table === "pages") ? [op.id] : [])));
+    const pages = new Set((Array.isArray(ops) ? ops : []).flatMap((op: { op?: unknown; table?: unknown; id?: unknown; ids?: unknown }) => (op?.op === "erase" && op.table === "pages" && Array.isArray(op.ids) ? op.ids.filter(isText) : isText(op?.id) && (op.op === "content" || op.table === "pages") ? [op.id] : [])));
     return [...pages].flatMap((page) => this.sql.run("SELECT page, title, content, created_at FROM versions WHERE page = ? AND rev > ?", page, since) as unknown as Kept[]);
   }
 
@@ -397,6 +397,14 @@ export class Store {
   }
 }
 
+/**
+ * Çakışmada geçmişe giren hâlin `device` alanında onu gören oturumlar yazar (sekmenin adı her açılışta değişir); öbür satırlarda defterin kimliği durur
+ * ve hiçbir yerde okunmaz. Ezilen yazı yalnız ezene söylenir. Öbür cihazlar onu görmeden sayfayı kalıcı silerse
+ * yazı da giderdi; silmeleri bir kez geri çevrilir ve yazı onlara da verilir.
+ */
+const CLASH = "clash ";
+const clash = (viewers: string[]) => CLASH + JSON.stringify(viewers);
+
 /** Yazanı kaydeder; yazan değişiyorsa öncekinin numarası `other`a geçer. `rev`in eski hâli okunur. */
 const BY = "other = CASE WHEN tab = ? THEN other ELSE rev END, tab = ?";
 
@@ -421,6 +429,8 @@ export class Writer {
     private readonly now: () => number,
     /** Yazan sekme. Yoksa (geri yükleme gibi) çakışmaya bakılmaz. */
     private readonly tab = "",
+    /** Yazanın oturumu; ezilen yazıyı kimin gördüğü bununla bilinir. */
+    private readonly viewer = tab,
   ) {
     this.time = now();
   }
@@ -530,6 +540,7 @@ export class Writer {
     const kept = Array.isArray(blocks) ? { v: 1, ...content, blocks: [...lines, ...blocks] } : content;
     const version: Kept = { page: id, title: title ?? (page.title as string), content: JSON.stringify(kept), created_at: page.edited_at as number };
     this.addVersion(newId(), id, version.title, version.content, version.created_at);
+    this.markClash(id);
     this.kept.push(version);
     this.conflicts.add(id);
   }
@@ -559,6 +570,7 @@ export class Writer {
     if (elsewhere) {
       // Bu sekmenin görmediği bir hâlin üstüne yazılıyor: süresine bakılmadan geçmişe girer.
       if (this.keep(id)) {
+        this.markClash(id);
         this.conflicts.add(id);
         this.kept.push(this.sql.run("SELECT id AS page, title, content, edited_at AS created_at FROM pages JOIN contents ON page = id WHERE id = ?", id)[0] as unknown as Kept);
       }
@@ -606,6 +618,26 @@ export class Writer {
     return true;
   }
 
+  /** Sayfanın geçmişine en son giren, bu sekmenin ezdiği hâldir. */
+  private markClash(page: string) {
+    if (this.tab) this.sql.run("UPDATE versions SET device = ?2 WHERE id = (SELECT id FROM versions WHERE page = ?1 ORDER BY changed_at DESC, rev DESC LIMIT 1) AND substr(device, 1, 6) <> ?3", page, clash([this.viewer]), CLASH);
+  }
+  /** Bu oturumun görmediği ezilmiş hâller varsa onları söyler ve görülmüş sayar. Çok büyükse kalanı sonraki denemeye bırakır. */
+  private tellClashes(page: string): boolean {
+    let size = 0;
+    for (const { id, title, content, created_at, device } of this.sql.run("SELECT id, title, content, created_at, device FROM versions WHERE page = ? AND substr(device, 1, 6) = ? ORDER BY changed_at, rev", page, CLASH)) {
+      const viewers = JSON.parse((device as string).slice(CLASH.length)) as string[];
+      if (viewers.includes(this.viewer)) continue;
+      const more = bytes(content as string);
+      if (size && size + more > CONTENTS_AT_ONCE) break;
+      size += more;
+      // Numara da yenilenir: yanıt kaybolursa `keptSince` yeniden söyler.
+      this.sql.run("UPDATE versions SET device = ?, rev = ? WHERE id = ?", clash([...viewers, this.viewer]), this.rev, id!);
+      this.kept.push({ page, title, content, created_at } as unknown as Kept);
+    }
+    return size > 0;
+  }
+
   addVersion(id: string, page: string, title: string, content: string, time: number) {
     this.sql.run(
       "INSERT OR IGNORE INTO versions (id, page, title, content, created_at, rev, changed_at, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -623,7 +655,8 @@ export class Writer {
   erase(table: Table, id: string, live?: unknown[], seen?: number) {
     // Olmayanın izi de yazılmaz: uydurma kimlikler günlük satır hakkını yerdi.
     if (!this.sql.run(`SELECT 1 FROM ${table} WHERE id = ?`, id).length) return;
-    if (seen !== undefined && this.isUnseen(table, id, seen)) {
+    const untold = seen !== undefined && table === "pages" && this.tellClashes(id);
+    if (untold || (seen !== undefined && this.isUnseen(table, id, seen))) {
       // Yerinde kalır; silen, sayfayı içeriği ve notlarıyla geri alır.
       if (table !== "versions" && table !== "chats") this.touched[table].add(id);
       if (table === "pages") {

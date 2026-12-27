@@ -170,7 +170,7 @@ export class Notebook {
         const before = this.count.written;
         const again = this.stillFull(body as unknown as Sent, store);
         if (again) return again;
-        const { answer, others } = store.receive(body as unknown as Sent, sockets.length > 0, app);
+        const { answer, others } = store.receive(body as unknown as Sent, sockets.length > 0, app, headers.get("x-session") ?? undefined);
         if (body.keep) answer.rows = this.count.written - before;
         const full = answer.results.find(({ problem }) => problem?.kind === "notesFull");
         if (full) sql.run("INSERT OR REPLACE INTO meta VALUES ('full', ?)", `${full.id} ${this.most - this.size()}`);

@@ -249,6 +249,45 @@ describe.skipIf(!ready)("Mac ve web", () => {
     expect([await mac.words("a"), await web.words("a"), await mac.page("b")]).toEqual([["ilk", "mac'te yazıldı"], ["ilk", "mac'te yazıldı"], undefined]);
   });
 
+  for (const lost of [false, true])
+    it(`tarayıcının ezdiği yazıyı görmemiş Mac sayfayı kalıcı silemez; yazıyı alır, yeniden silerse silinir${lost ? " (yanıt kaybolsa da)" : ""}`, async () => {
+      all = await setup("bir", "iki");
+      const [one, two] = [all.macs[0]!, all.macs[1]!];
+      const { web, road } = all;
+      const space = newSpace();
+      await one.apply(put("p", { title: "P" }), write("p", ["ilk"]));
+      await one.bind(space);
+      await one.sync();
+      await web.open(space);
+      await two.bind(space, true);
+      await two.sync();
+      // Tarayıcı, öbür Mac'in az önce yazdığını görmeden yazar: o yazı yalnız sunucunun geçmişine girer.
+      await web.write("p", ["web"]);
+      await two.apply({ ...write("p", ["ezilen"]), ...(await two.base("p")) });
+      await two.sync();
+      await web.outbox.send();
+      await one.sync();
+      expect(await one.words("p")).toEqual(["web"]);
+      await one.apply(erase(["p"]));
+      if (lost) {
+        road.trouble = (work) => (work === "apply" ? "answer" : undefined);
+        expect((await one.pass()).end).toBe("failed:offline");
+        road.trouble = () => undefined;
+      }
+      const { news } = await one.sync();
+      expect([news.revived, news.conflicts]).toEqual([["p"], ["p"]]);
+      expect(await one.words("p")).toEqual(["web"]);
+      expect((await one.history("p")).flatMap(({ words }) => words)).toContain("ezilen");
+      await two.sync();
+      same(await one.state(), await web.state());
+      // Artık görmüştür.
+      await one.apply(erase(["p"]));
+      await one.sync();
+      await two.sync();
+      expect((await web.state()).pages).toEqual([]);
+      expect([await one.page("p"), await two.page("p")]).toEqual([undefined, undefined]);
+    });
+
   it("çöpten çıkarılan sayfa o sırada web'de kalıcı silinmişse kaybolmaz", async () => {
     const all = await linked(put("b", { title: "Çöpteki", trashed_at: 5 }), write("b", ["çöpteki yazı"]));
     const { mac, web } = all;
