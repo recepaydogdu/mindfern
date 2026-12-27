@@ -638,6 +638,8 @@
   "import.reason.missing": "Yazıda geçiyor ama dosyası bulunamadı",
   "import.reason.hidden": "Uygulamanın kendi ayarları",
   "import.reason.unused": "Hiçbir sayfada geçmiyor",
+  "import.uncounted": "Keep’ten gelen kutular ana sayfadaki bitmemiş işlere sayılmaz. Saymak istediğin sayfanın menüsünden “İşlerini say”ı aç.",
+  "import.reason.twin": "Notun asıl dosyası (.json) pakette yok",
   "import.reason.product": "Keep notu değil",
   "import.reason.backup": "Bu bir Mindfern yedeği. Ayarlar'daki Yedek bölümünden geri yükle.",
   "import.reason.trashed": "Kaynak uygulamada çöpteydi",

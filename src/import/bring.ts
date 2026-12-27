@@ -323,7 +323,7 @@ async function readBox({ name, sources }: Box, haul: Haul, { language, words }: 
       }
     }
   }
-  const targetOf = (source: Source | undefined): Target | undefined => {
+  const targetOf = (source: Source | undefined): Target | null | undefined => {
     if (!source) return undefined;
     const page = docs.get(source)?.page;
     if (page) return { page: page.id, title: page.title };

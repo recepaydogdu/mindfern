@@ -154,7 +154,8 @@ export async function readBundles(boxes: { name?: string; sources: Source[] }[],
         }
         fromBear ||= bear;
         if (yes(about.trashed)) haul.skip(shown, "trashed");
-        else if (yes(about.encrypted) || yes(about.locked)) haul.skip(shown, "encrypted", "note");
+        // Kilitli notun yazısı boş gelir, şifreli hâli `encryptedData` içindedir.
+        else if (yes(about.encrypted) || about.encryptedData) haul.skip(shown, "encrypted", "note");
         else if (!body) haul.skip(shown, "broken", "note");
         else if (body.size > LARGEST) haul.skip(shown, "tooBig", "note");
         else {
@@ -180,7 +181,12 @@ export async function readBundles(boxes: { name?: string; sources: Source[] }[],
     const { about } = note;
     const heading = /^\s*#[ \t]+(\S.*)/.exec(note.text)?.[1]?.replace(/\s+#+\s*$/, "");
     const first = heading ?? note.text.split("\n").find((line) => line.trim()) ?? "";
-    const bare = first.startsWith("![") ? "" : plain(readMarkdown(heading === undefined ? first : `# ${heading}`, { to: () => undefined, lost: () => {} }).blocks[0]?.content).trim();
+    let bare = "";
+    try {
+      if (!first.startsWith("![")) bare = plain(readMarkdown(heading === undefined ? first : `# ${heading}`, { to: () => undefined, lost: () => {} }).blocks[0]?.content).trim();
+    } catch {
+      // Okunamayan ilk satır öbür notları durdurmasın; not, dosyasının adını taşır.
+    }
     note.title = (heading === undefined ? firstLine(bare) : bare) || note.title;
     if (heading !== undefined) note.text = note.text.replace(/^\s*#[ \t]+\S.*\n?/, "");
     const archived = yes(about.archived);
@@ -203,7 +209,7 @@ export async function readBundles(boxes: { name?: string; sources: Source[] }[],
   for (const note of notes) {
     const page = note.page!;
     const used = new Set<Source>();
-    const take = (source: Source): Target | undefined => {
+    const take = (source: Source): Target | null => {
       used.add(source);
       return haul.file(source, `${note.label}/${note.folder ? source.path.slice(note.folder.length + 1) : source.path}`);
     };
@@ -222,7 +228,8 @@ export async function readBundles(boxes: { name?: string; sources: Source[] }[],
         const path = readable(href.split(/[?#]/)[0]!).replace(/^\.?\//, "").toLowerCase();
         const source = note.files.get(path) ?? note.files.get(readable(href).toLowerCase());
         if (source) return take(source);
-        if (/\.[^./]+$/.test(path)) links.lost(href);
+        // Ekler hep `assets` içindedir; başkası yarım yazılmış bir site adresidir.
+        if (/^assets\//.test(path)) links.lost(href);
         return undefined;
       },
       lost: (href) => haul.skip(`${note.title}: ${baseOf(readable(href)).slice(0, 200)}`, "missing"),

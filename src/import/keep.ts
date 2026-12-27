@@ -1,7 +1,7 @@
 import type { StoredBlock, StoredInline } from "../editor/format";
 import type { SeedPage } from "../templates/seed";
 import { block, fileOf, firstLine, type Haul, joinInline, linked, moment, plain, setBlocks, tagLine } from "./haul";
-import { type Links, outside, readHtml, type Target } from "./html";
+import { type Links, outside, readHtml } from "./html";
 import { readText } from "./markdown";
 import { decodeText, type Source, TooMuch } from "./zip";
 
@@ -113,7 +113,7 @@ export async function readKeep(boxes: KeepBox[], haul: Haul, { language, words }
       if (end !== "json") {
         // Notların HTML ikizi ve etiket listesi yeni bir şey taşımaz.
         if (end === "txt" || (end === "html" && pages.has(stemOf(source.path)))) tick();
-        else if (end === "html") haul.skip(shown.path, "unused");
+        else if (end === "html") haul.skip(shown.path, "twin", "note");
         else {
           media.push(shown);
           put(files, baseOf(source.path).toLowerCase(), shown);
@@ -177,7 +177,7 @@ export async function readKeep(boxes: KeepBox[], haul: Haul, { language, words }
           return [];
         }
         used.add(source);
-        const target: Target | undefined = haul.file(source);
+        const target = haul.file(source);
         return target && "file" in target ? [fileOf(target)] : [];
       });
       // Bağlantı kartının adresi yazıda da geçiyorsa yinelenmez.
@@ -187,7 +187,10 @@ export async function readKeep(boxes: KeepBox[], haul: Haul, { language, words }
         return url && !shown.includes(JSON.stringify(url).slice(1, -1).replace(/\/$/, "")) ? [block("bookmark", undefined, { url, title: text(each.title), description: text(each.description) })] : [];
       });
       const labels = bags(data.labels).flatMap((label) => text(label.name).trim() || []);
-      const page = haul.page({ title: name, parent: (archived ? archive?.id : undefined) ?? holder?.id, pinned: data.isPinned === true && !archived, ...(created && { created_at: created, edited_at: edited }) });
+      // Alışveriş listeleri ana sayfadaki işleri doldurmasın; kutular sayfada işaretlenir, sayılması sayfanın menüsünden açılır.
+      const lists = list.some(({ props }) => !props?.done);
+      if (lists) haul.uncounted = true;
+      const page = haul.page({ title: name, style: lists ? { uncounted: true } : null, parent: (archived ? archive?.id : undefined) ?? holder?.id, pinned: data.isPinned === true && !archived, ...(created && { created_at: created, edited_at: edited }) });
       made.push(page);
       setBlocks(page, [...tagLine(labels, words.tags), ...written, ...list, ...added, ...cards]);
       if (text(data.color) && data.color !== "DEFAULT") haul.lose("color", name);

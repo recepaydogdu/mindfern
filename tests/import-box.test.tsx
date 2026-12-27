@@ -65,7 +65,7 @@ it("özet: sayılar, adlar, nedenler; adres doğru yere gider; geri alınca hiç
   const brought = await start();
   expect(document.querySelector(".transfer-result")!.textContent).toBe("318 not ve 13 ek geldi. 1 not gelmedi. Çöpteki 1 not alınmadı.");
   expect(document.querySelector("details[open]")!.textContent).toBe("Gelmeyen notlar (1)t/Takeout/Keep/Bozuk.jsonDosya bozuk ya da okunamıyor");
-  for (const part of ["Eksik ek: yok.png", "Atılan", "Hatırlatması gelmeyen notlar (1)", "hatırlatmaların günü ve saati bulunmaz"]) expect(said()).toContain(part);
+  for (const part of ["Eksik ek: yok.png", "Atılan", "Hatırlatması gelmeyen notlar (1)", "hatırlatmaların günü ve saati bulunmaz", "bitmemiş işlere sayılmaz"]) expect(said()).toContain(part);
   expect(said()).not.toContain("daha saklanamadı");
   expect(space.livePages()).toHaveLength(320);
   act(() => brought.undo());

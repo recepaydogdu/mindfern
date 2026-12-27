@@ -127,6 +127,8 @@ export async function readEvernote(source: Source, haul: Haul, words: { tags: st
       return;
     }
     const files = new Map<string, Source>();
+    const broken: string[] = [];
+    let lost = 0;
     for (const resource of note.querySelectorAll("resource")) {
       const data = resource.querySelector("data")?.textContent?.replace(/\s+/g, "");
       if (!data) continue;
@@ -134,7 +136,7 @@ export async function readEvernote(source: Source, haul: Haul, words: { tags: st
       try {
         bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
       } catch {
-        haul.skip(place, "broken", "file");
+        broken.push(resource.querySelector("resource-attributes > file-name")?.textContent?.trim() || "?");
         continue;
       }
       const hash = md5(bytes);
@@ -152,7 +154,7 @@ export async function readEvernote(source: Source, haul: Haul, words: { tags: st
         used.add(file);
         return haul.file(file);
       },
-      lost: () => haul.skip(place, "missing"),
+      lost: () => void lost++,
     };
     const used = new Set<Source>();
     const content = (child("content")?.textContent ?? "").replace(/<!DOCTYPE[^>]*>/i, "").replace(/<\?xml[^>]*\?>/i, "");
@@ -166,6 +168,9 @@ export async function readEvernote(source: Source, haul: Haul, words: { tags: st
     }
     // Yazıda gösterilmeyen ekler de kaybolmaz.
     for (const [hash, file] of files) if (!used.has(file)) blocks.push(...readHtml(parser.parseFromString(`<en-media hash="${hash}"></en-media>`, "text/html").body, links));
+    // Yazının gösterip bulamadığı eklerin bir bölümü bozuk olanlardır; aynı ek iki kez sayılmaz.
+    for (const [i, each] of broken.entries()) haul.skip(`${place} · ${i + 1}: ${each}`, "broken", "file");
+    for (let i = broken.length; i < lost; i++) haul.skip(`${place} · ${i + 1}`, "missing");
     const tags = [...note.documentElement.children].filter(({ nodeName }) => nodeName === "tag").flatMap((tag) => tag.textContent?.trim() || []);
     const address = note.querySelector("note-attributes > source-url")?.textContent?.trim();
     const about = [

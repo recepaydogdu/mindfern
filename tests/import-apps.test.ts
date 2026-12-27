@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { StoredBlock } from "../src/editor/format";
 import { prepareBear } from "../src/import/bear";
 import { bring } from "../src/import/bring";
@@ -47,6 +47,16 @@ describe("Google Keep", () => {
     expect(page(haul, "Arşiv").parent).toBe(page(haul, "Google Keep").id);
     expect(page(haul, "Başlıksız not 2: çay demlendi mi?")).toBeDefined();
     expect(Object.fromEntries(haul.traits)).toEqual({ color: ["Toplantı"], shared: ["Toplantı"], reminders: ["Hatırlat"] });
+  });
+  it("bitmemiş kutusu olan notun işleri ana sayfada sayılmaz", async () => {
+    const haul = await read(source("t.zip", zip({
+      "Keep/a.json": keepNote({ title: "Liste", listContent: [{ text: "süt", isChecked: false }] }),
+      "Keep/b.json": keepNote({ title: "Bitmiş", listContent: [{ text: "süt", isChecked: true }] }),
+      "Keep/c.json": keepNote({ title: "Yazı", textContent: "x" }), "Keep/c.html": "<p>x</p>", "Keep/yetim.html": "<p>y</p>",
+    })));
+    expect(["Liste", "Bitmiş", "Yazı"].map((title) => page(haul, title).style)).toEqual([{ uncounted: true }, null, null]);
+    expect(haul.uncounted).toBe(true);
+    expect(left(haul, "note")).toEqual(["t/Keep/yetim.html: twin"]);
   });
   it("ekleri ayrı parçada gelen Takeout birlikte okunur; paketteki başka ürünler sayfa olmaz", async () => {
     const { notes, media } = takeout("Keep");
@@ -117,6 +127,32 @@ describe("Bear", () => {
     expect(short(blocks(pack, "Ad"))).toEqual([["text", "#kalsın"]]);
     expect(left(pack, "part")).toEqual(["not: info.json: broken"]);
   });
+  it("boyları 64 bit yazılmış yedek de açılır; yalan söyleyen boy sınıra takılır", async () => {
+    for (const wide of [true, "end"] as const) {
+      const haul = await read(source("b.bear2bk", zip(BEAR, 1 << 11, wide)));
+      expect([written(haul), left(haul, "source")]).toEqual([6, []]);
+    }
+    const packed = zip({ "A.textbundle/text.md": "# A" }, 1 << 11, true);
+    const at = Buffer.from(packed).lastIndexOf(Buffer.from([1, 0, 16, 0]));
+    packed.set([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x1f, 0], at + 4);
+    expect(left(await read(source("b.bear2bk", packed)), "source")).toEqual(["b.bear2bk: tooMuch"]);
+    const short = zip({ "A.textbundle/text.md": "# A" }, 1 << 11, true);
+    short.set([8, 0], Buffer.from(short).lastIndexOf(Buffer.from([1, 0, 16, 0])) + 2);
+    expect(left(await read(source("b.bear2bk", short)), "source")).toEqual(["b.bear2bk: broken"]);
+  });
+  it("okunamayan ilk satır öbür notları durdurmaz; şifreli yazı bozuk hâliyle gelmez", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const haul = await read(source("b.bear2bk", zip({
+      "Derin.textbundle/text.md": `${">".repeat(20_000)} x`, "Sağlam.textbundle/text.md": "# Sağlam",
+      "Gizli.textbundle/text.md": "", "Gizli.textbundle/info.json": '{"net.shinyfrog.bear":{"title":"Gizli","encryptedData":"AAEB"}}',
+    })));
+    expect(haul.pages.map(({ title }) => title).sort()).toEqual(["Bear", "Derin", "Sağlam"]);
+    expect(left(haul, "note")).toEqual(["Gizli: encrypted"]);
+  });
+  it("çok büyük ek bir kez söylenir; yarım yazılmış site adresi eksik ek sayılmaz", async () => {
+    const haul = await read(source("b.bear2bk", zip({ "A.textbundle/text.md": "# A\n![](assets/b.png)\n![](assets/yok.png)\n[site](bear.app)", "A.textbundle/assets/b.png": new Uint8Array(26 * 1024 * 1024) })));
+    expect(left(haul, "file")).toEqual(["b/A.textbundle/assets/b.png: tooBig", "A: yok.png: missing"]);
+  });
   it("etiketler: kod, renk, sayı ve sözcük içi kare etiket sayılmaz", () => {
     expect(prepareBear("C# #ff0033 #12 #iş/2024, a#b\n#x y# #z\nyarı 100%% ve x ^2\n$$\na ^2\n$$", true)).toEqual({ text: "C# #ff0033 #12 #iş/2024, a#b\nyarı 100\\%\\% ve x \\^2\n$$\na ^2\n$$", tags: ["iş/2024", "x y", "z"] });
   });
@@ -141,6 +177,11 @@ describe("Evernote bağlantıları", () => {
     expect(blocks(haul, "A")[0]!.table!.rows[0]![0]!.content).toEqual([{ page: page(haul, "Uzak not").id }]);
     expect(plain(blocks(haul, "A")[1]!.content)).toBe("A Uzak not");
     expect(haul.traits.get("noteLinks")).toHaveLength(2);
+  });
+  it("bozuk ve eksik ekler tek tek, birer kez sayılır", async () => {
+    const resource = '<resource><data encoding="base64">@@@</data><resource-attributes><file-name>bozuk.png</file-name></resource-attributes></resource>';
+    const haul = await read(source("d.enex", enex([["N", '<en-media type="image/png" hash="00"/><en-media type="image/png" hash="11"/>', resource]])));
+    expect(left(haul, "file")).toEqual(["d.enex: N · 1: bozuk.png: broken", "d.enex: N · 2: missing"]);
   });
   it("yarım inmiş dosyanın sağlam notları gelir, sonuncusu söylenir", async () => {
     const whole = enex([["Sağlam", "x"], ["Yarım", "y"]]);

@@ -9,7 +9,7 @@ import type { Target } from "./html";
 import type { Source } from "./zip";
 
 /** Dosyanın alınmama nedeni. */
-export type Reason = "type" | "empty" | "broken" | "tooBig" | "tooMuch" | "pdf" | "old" | "locked" | "missing" | "hidden" | "unused" | "backup" | "part" | "trashed" | "settings" | "routine" | "repeat" | "form" | "filter" | "version" | "accountFull" | "serverFull" | "product" | "encrypted";
+export type Reason = "type" | "empty" | "broken" | "tooBig" | "tooMuch" | "pdf" | "old" | "locked" | "missing" | "hidden" | "unused" | "backup" | "part" | "trashed" | "settings" | "routine" | "repeat" | "form" | "filter" | "version" | "accountFull" | "serverFull" | "product" | "encrypted" | "twin";
 /**
  * Özetteki öbek. `note`: gelmeyen not. `trash`: kaynakta çöpte olan not. `file`: gelmeyen ek. `source`: hiç okunamayan
  * zip ya da dışa aktarma dosyası. `part`: not geldi, bir bölümü gelmedi. `other`: not olmayan dosyalar ve ayarlar.
@@ -59,6 +59,8 @@ export class Haul {
   readonly frames = new Set<string>();
   /** Taşınamayan özellikler ve hangi notta oldukları. */
   readonly traits = new Map<Trait, string[]>();
+  /** Kutuları ana sayfadaki işlere sayılmayan notlar geldi. */
+  uncounted = false;
   /** Dosyasında hatırlatma hiç bulunmayan kaynaktan not geldi. */
   noReminders = false;
   /** Günlük sayfaların altında durduğu sayfa. */
@@ -100,10 +102,10 @@ export class Haul {
   }
 
   /** Notun eki: alınır ya da neden alınmadığı söylenir. */
-  file(source: Source, path = source.path, name = path.split("/").at(-1)!): Target | undefined {
+  file(source: Source, path = source.path, name = path.split("/").at(-1)!): Target | null {
     if (source.size > MAX_FILE_SIZE) {
       this.skip(path, "tooBig", "file");
-      return undefined;
+      return null;
     }
     return { file: this.attach({ ...source, path }, name), name, size: source.size };
   }

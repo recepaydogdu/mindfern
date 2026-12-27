@@ -638,6 +638,8 @@
   "import.reason.missing": "Mentioned in the text, but the file wasn't found",
   "import.reason.hidden": "The app's own settings",
   "import.reason.unused": "Not used on any page",
+  "import.uncounted": "Checkboxes from Keep don’t count as unfinished tasks on the home page. To count a page’s boxes, turn on “Count its tasks” in its menu.",
+  "import.reason.twin": "The note’s main file (.json) isn’t in the package",
   "import.reason.product": "Not a Keep note",
   "import.reason.backup": "This is a Mindfern backup. Restore it from Backup in Settings.",
   "import.reason.trashed": "Was in the trash in the original app",

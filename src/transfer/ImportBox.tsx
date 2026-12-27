@@ -141,11 +141,12 @@ export function ImportBox({ language, onBring, onAddress, onOpen, onClose }: Pro
             {brought.notes > 0 && ` ${t("import.notes", { count: number(brought.notes) })}`}
             {count("note") > 0 && ` ${t("import.left", { count: number(count("note")) })}`}
             {count("trash") > 0 && ` ${t("import.trashed", { count: number(count("trash")) })}`}
-            {!brought.skipped.length && !brought.traits.size && brought.written > 0 && ` ${t("import.allCame")}`}
+            {!brought.skipped.length && !brought.traits.size && !brought.noReminders && brought.written > 0 && ` ${t("import.allCame")}`}
           </p>
           {!brought.saved && <p role="alert" className="problem">{t("import.unsaved")}</p>}
           {brought.saved && unsent && <p role="status" className="transfer-unsent">{unsent.text}</p>}
           {brought.noReminders && <p className="hint">{t("import.noReminders")}</p>}
+          {brought.uncounted && <p className="hint">{t("import.uncounted")}</p>}
           {LEFT.map((what) => {
             const all = left(what);
             const label = t(`import.left.${what}`, { count: number(all.length) });

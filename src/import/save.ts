@@ -20,6 +20,8 @@ export interface Brought {
   written: number;
   /** Taşınamayan özellikler ve notların adları. */
   traits: ReadonlyMap<Trait, string[]>;
+  /** Gelen kutular ana sayfadaki işlere sayılmaz. */
+  uncounted: boolean;
   /** Kaynağın dosyasında hatırlatma hiç bulunmaz. */
   noReminders: boolean;
   /** `false`: sayfalar açıldı ama daha saklanamadı. */
@@ -91,7 +93,7 @@ export async function saveHaul(haul: Haul, space: Workspace, commands: Commands,
   // Uygulama hemen kapatılırsa yarısı kalmasın: "geldi" demeden önce yazılır.
   const saved = await space.saver.flush();
   const written = haul.pages.filter(({ id }) => !haul.frames.has(id)).length;
-  return { roots, undo, written, saved, traits: haul.traits, noReminders: haul.noReminders, pages: haul.pages.length, files: ids.size, notes: haul.notes.length, skipped: haul.skipped };
+  return { roots, undo, written, saved, traits: haul.traits, noReminders: haul.noReminders, uncounted: haul.uncounted, pages: haul.pages.length, files: ids.size, notes: haul.notes.length, skipped: haul.skipped };
 }
 
 const dayOf = (props: Json): Json | undefined => (typeof props === "object" && props !== null && !Array.isArray(props) ? props.day : undefined);
