@@ -20,9 +20,12 @@ export const BACKUP_AGE = 30 * DAY;
 const DELAY = HOUR;
 /**
  * Bir hesabın yedekleri ve bütün hesaplarınki. R2'nin ücretsiz yeri 10 GB'tır: en çok 8 GB dosya, 1 GB yedek, 256 MB
- * bekletilen. Ayda 1 milyon ücretsiz yazmanın en çok 620.000'i dosya, 155.000'i bekletilen, 124.000'i yedektir (200 hesap, 20'şer alan).
+ * bekletilen. Ayda 1 milyon ücretsiz yazmanın en çok 620.000'i dosya, 155.000'i bekletilen, 155.000'i yedektir. `aDay`: bütün
+ * hesapların bir günde aldığı yedek; alan silip açan ya da saklanamayıp yinelenen yedekler de bu sayıyı aşamaz.
  */
-export const BACKUP_LIMIT = { own: 25 * 1024 * 1024, all: 1024 * 1024 * 1024 };
+export const BACKUP_LIMIT = { own: 25 * 1024 * 1024, all: 1024 * 1024 * 1024, aDay: 5000 };
+/** Yedeğe yer var mı; yoksa alanın eskileri silinince açılır mı? */
+export type Fits = "ok" | "free" | "no";
 /** Yedeğin okuyacağı satır, daha önce alınmış yedek yoksa böyle varsayılır. */
 const READS = 2000;
 const WANTED = ["pages", "contents", "comments", "chats"] as const;
@@ -41,16 +44,36 @@ interface Row {
 /** Yedeğin parçaları satır satır yazılır ve sıkıştırılır; hepsi aynı anda belleğe açılmaz. */
 async function packed(store: Store, now: number): Promise<Uint8Array<ArrayBuffer>> {
   const zip = new CompressionStream("gzip");
-  const whole = new Response(zip.readable).arrayBuffer();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const gathered = (async () => {
+    for (const reader = zip.readable.getReader(); ; ) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      size += value.length;
+      // Zaten sığmayacak yedek belleğe bütünüyle alınmaz; nesnenin 128 MB'ı var.
+      if (size <= BACKUP_LIMIT.own) chunks.push(value);
+      else chunks.length = 0;
+    }
+  })();
   const writer = zip.writable.getWriter();
   const encode = new TextEncoder();
   for (let after: string | undefined, first = true; first || after; first = false) {
     const part = collectPart(store, after, now, WANTED);
     await writer.write(encode.encode(`${JSON.stringify(part)}\n`));
     after = part.next;
+    if (size > BACKUP_LIMIT.own) break;
   }
   await writer.close();
-  return new Uint8Array(await whole);
+  await gathered;
+  if (size > BACKUP_LIMIT.own) throw new StoreError("serverFull", "yedek çok büyük");
+  const whole = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks.splice(0)) {
+    whole.set(chunk, at);
+    at += chunk.length;
+  }
+  return whole;
 }
 
 export class Backups {
@@ -95,9 +118,12 @@ export class Backups {
     const files = this.sql.run("SELECT id FROM files").map(({ id }) => id as string);
     const body = await packed(this.store, at);
     // Yer yoksa en eskiden başlanıp açılır; son kalan yedek, yenisi yerine konmadan silinmez.
-    for (let rows = this.rows(); !(await this.depot<boolean>("back", { id: String(at), size: body.length, last: rows.length < 2 })); rows = rows.slice(0, -1)) {
-      if (rows.length < 2) throw new StoreError("serverFull", "yedek için yer yok");
-      await this.forget(rows.slice(-1));
+    for (;;) {
+      const old = this.rows().slice(1);
+      const fits = await this.depot<Fits>("back", { id: String(at), size: body.length, spare: old.reduce((sum, { size }) => sum + size, 0) });
+      if (fits === "ok") break;
+      if (fits === "no") throw new StoreError("serverFull", "yedek için yer yok");
+      await this.forget(old.slice(-1));
     }
     const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", body))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
     await this.env.FILES.put(keyOf(this.owner, this.space, backupKey(at)), body, { sha256: digest, httpMetadata: { contentType: "application/gzip" } });

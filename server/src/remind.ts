@@ -46,6 +46,8 @@ export function wallOf(time: number, zone: string): Date {
 /** Duvar saatinde `2026-12-25T14:30` yazacağı an. Saatin ileri alındığı gece hiç gelmeyen dakika, atlandığı kadar sonraya düşer. */
 export function momentOf(wall: string, zone: string): number {
   const wanted = Date.parse(`${wall}:00Z`);
+  // Okunamayan zaman; hiçbir andan sonra sayılmaz.
+  if (Number.isNaN(wanted)) return wanted;
   const shown = (time: number) => {
     const { year, month, day, hour, minute } = partsIn(time, zone);
     return Date.UTC(year, month - 1, day, hour, minute);
@@ -94,7 +96,7 @@ export function dueNow(store: Store, { zone, lang, clock }: Place, from: number,
     .map((notice) => ({ ...notice, page: notice.id.split("|")[0]!, moment: momentOf(notice.at!, zone) }))
     .filter(({ moment }) => moment > from);
   const snoozed = new Set(Object.values((space.setting(SNOOZED) ?? {}) as Record<string, unknown>));
-  const isFresh = ({ page, at, moment }: (typeof found)[number]) => now - moment < KEPT_FOR && (snoozed.has(at) || minuteId(wallOf(space.page(page)!.edited_at, zone)) <= at!);
+  const isFresh = ({ page, at, moment }: (typeof found)[number]) => now - moment < KEPT_FOR && (snoozed.has(at) || minuteId(wallOf(Math.min(Math.max(space.page(page)!.edited_at, 0), now), zone)) <= at!);
   const later = found.filter(({ moment }) => moment > now).map(({ moment }) => moment);
   return {
     due: found.filter((each) => each.moment <= now && isFresh(each)).sort((a, b) => a.moment - b.moment).map(({ moment: _, ...notice }) => notice),

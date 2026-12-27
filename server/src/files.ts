@@ -12,6 +12,10 @@ export const MAX_FILE = 25 * 1024 * 1024;
 /** R2 bir çağrıda en çok bu kadar siler. */
 const DELETED_AT_ONCE = 1000;
 
+/** Cloudflare bir istekte en çok 1000 iç çağrıya izin verir; bekletilen her dosya ikisini kullanır. Kalanı günlük temizlik sürdürür. */
+const COPIED_AT_ONCE = 300;
+const HELD_TOGETHER = 50;
+
 /** Dosyanın depodaki yeri. Hesap her zaman oturumdan gelir; istekte yazan hiçbir şey başka hesabın yerini gösteremez. */
 export const keyOf = (owner: string, space: string, id: string) => `${owner}/${space}/${id}`;
 
@@ -190,19 +194,28 @@ export class Files {
   private async letGo(ids: string[]) {
     if (!ids.length) return;
     const wanted = this.inBackups();
-    const some = ids.filter((id) => wanted.has(id));
-    const held = new Set(some.length ? (await this.extras()).held : []);
-    // Yeri ayrılmış ama kopyası yarıda kalmış olabilir.
-    for (const id of some) if (!held.has(id) || !(await this.env.FILES.head(this.held(id)))) await this.hold(id, held.has(id));
-    await this.discard(ids);
+    const some = ids.filter((id) => wanted.has(id)).slice(0, COPIED_AT_ONCE);
+    await this.discard(ids.filter((id) => !wanted.has(id)));
+    if (!some.length) return;
+    const held = new Set((await this.extras()).held);
+    for (let at = 0; at < some.length; at += HELD_TOGETHER) {
+      const now = some.slice(at, at + HELD_TOGETHER);
+      const fresh = now.filter((id) => !held.has(id));
+      const room = new Set(fresh.length ? await this.depot<string[]>("hold", { ids: fresh }) : []);
+      const none: string[] = [];
+      // Yeri ayrılmış ama kopyası yarıda kalmış olabilir.
+      for (const id of now) if (room.has(id) || (held.has(id) && !(await this.env.FILES.head(this.held(id))))) if (!(await this.copy(id))) none.push(id);
+      if (none.length) await this.depot("unhold", { ids: none });
+      await this.discard(now);
+    }
   }
   private extras = () => this.depot<{ held: string[]; backups: string[] }>("extras", {});
   private held = (id: string) => keyOf(this.owner, this.space, heldKey(id));
-  private async hold(id: string, reserved: boolean) {
+  private async copy(id: string): Promise<boolean> {
     const file = await this.env.FILES.get(keyOf(this.owner, this.space, id));
-    if (!file) return;
-    if (!reserved && !(await this.depot<boolean>("hold", { id, size: file.size }))) return void (await file.body.cancel());
+    if (!file) return false;
     await this.env.FILES.put(this.held(id), file.body, { sha256: id, httpMetadata: { contentType: file.httpMetadata?.contentType ?? PLAIN } });
+    return true;
   }
   /** Artık hiçbir yedekte geçmeyen kopyaları siler. */
   async letHeldGo() {

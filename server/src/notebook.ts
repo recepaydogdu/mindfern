@@ -32,6 +32,8 @@ const seenBy = (socket: WebSocket) => socket.deserializeAttachment() as Seen;
 
 /** Bildirim hizmeti alamadıysa yeniden denenene kadar geçen süreler. */
 const AGAIN = [1, 5, 15].map((minutes) => minutes * 60_000);
+/** Hatırlatmalara bakılamadıysa bu kadar sonra yeniden bakılır. Saat geçmişe kurulu kalsaydı durmadan çalar, herkesin günlük hakkını bitirirdi. */
+const REMIND_AGAIN = 15 * 60_000;
 /** Aynı anda vakti gelen işlerin en çok bu kadarı ayrı ayrı söylenir; kalanı tek bildirimde sayılır. */
 const MOST_AT_ONCE = 4;
 
@@ -68,6 +70,7 @@ function touches({ batches }: Sent): { rows: string[]; all: boolean } {
 
 /** Yedekleme bir nedenle olmadıysa bu kadar sonra yeniden denenir. */
 const BACKUP_AGAIN = 6 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
 /** Notlardan bir şey değişti mi; açık sekme ve kenar çubuğu genişliği gibi ayarlar yeni bir yedek gerektirmez. */
 const changesNotes = ({ batches }: Sent) => batches.some(({ ops }) => Array.isArray(ops) && ops.some((op) => op && !("table" in op && op.table === "settings")));
 
@@ -183,8 +186,8 @@ export class Notebook {
     const grow = size > this.lease! ? { space, want: size + LEASE.more } : undefined;
     if (need.rows || need.reads || grow) await this.reserve(owner, need, grow);
   }
-  private async reserve(owner: string, counts: Partial<Counts>, grow?: { space: string; want: number | null }) {
-    const answer = await this.ask(owner, "reserve", { counts, grow });
+  private async reserve(owner: string, counts: Partial<Counts>, grow?: { space: string; want: number | null }, work: "reserve" | "spare" = "reserve") {
+    const answer = await this.ask(owner, work, { counts, grow });
     if (!answer.ok) {
       const { kind, message, until } = (await answer.json()) as { kind: ErrorKind; message: string; until?: number };
       throw new StoreError(kind, message, undefined, until);
@@ -293,7 +296,12 @@ export class Notebook {
     if (!home) return;
     this.know(home.owner, home.space);
     // Cloudflare hata veren saati yalnız birkaç kez yeniden çalar; onun yerine burada yakalanıp yeniden kurulur.
-    await this.remindNow(store, home.owner, home.space).catch((error) => console.error("hatırlatma gönderilemedi", (error as Error).name));
+    await this.remindNow(store, home.owner, home.space).catch((error) => {
+      console.error("hatırlatma gönderilemedi", (error as Error).name);
+      const push = this.store && this.kept<Reminding>("push");
+      const at = Date.now() + REMIND_AGAIN;
+      if (push) this.unbound(() => this.keep("push", { ...push, ...(push.next !== undefined && { next: Math.max(push.next, at) }), left: push.left.map((each) => ({ ...each, at: Math.max(each.at, at) })) }));
+    });
     this.backing = this.backUp(store, home.owner, home.space).finally(() => (this.backing = undefined));
     await this.backing;
     await this.arm();
@@ -337,14 +345,16 @@ export class Notebook {
         plan();
         return void (await backups.sweep());
       }
-      await this.reserve(owner, { reads: backups.weight() });
+      await this.reserve(owner, { reads: backups.weight() }, undefined, "spare");
       const rev = store.rev();
       await backups.take(() => this.count.read);
       plan(store.rev() === rev ? undefined : backups.dueAt());
     } catch (error) {
       console.error("yedek alınamadı", (error as Error).name);
       this.notBefore = now + BACKUP_AGAIN;
-      plan(error instanceof StoreError && error.until ? error.until : now + BACKUP_AGAIN);
+      // Hak bütün hesaplarda aynı anda yenilenir; yedekler o ana yığılmasın. Yer yoksa her deneme bütün notları boşuna okur, günde bire iner.
+      const known = error instanceof StoreError ? error : undefined;
+      plan(known?.until ? known.until + Math.floor(Math.random() * BACKUP_AGAIN) : now + (known?.kind === "serverFull" ? DAY : BACKUP_AGAIN));
     }
   }
 
@@ -379,7 +389,8 @@ export class Notebook {
     const push = this.kept<Reminding>("push");
     if (!push) return;
     const now = Date.now();
-    const { next } = dueNow(store, push, now, now, all ? undefined : rows);
+    const from = Math.max(now, push.from);
+    const { next } = dueNow(store, push, from, from, all ? undefined : rows);
     if (next === undefined || (push.next !== undefined && push.next <= next)) return;
     this.unbound(() => this.keep("push", { ...push, next }));
     await this.arm();
@@ -396,13 +407,16 @@ export class Notebook {
     for (const { id, at, tries, notices, only } of push.left) {
       if (at > now) continue;
       const answer = await this.ask(owner, "pushSend", { space, notices, only }).catch(() => undefined);
-      const again = answer?.ok ? ((await answer.json()) as { again: string[] }).again : only;
+      const { again, rest } = answer?.ok ? ((await answer.json()) as { again: string[]; rest?: number }) : { again: only };
       const wait = !answer?.ok || again!.length ? AGAIN[tries] : undefined;
       // Beklerken plan değişmiş ya da bildirimler kapanmış olabilir.
       const latest = this.store && this.kept<Reminding>("push");
       if (!latest) return;
       const left = latest.left.flatMap((each) => (each.id !== id ? [each] : wait === undefined ? [] : [{ ...each, at: now + wait, tries: tries + 1, ...(again && { only: again }) }]));
-      this.unbound(() => this.keep("push", { ...latest, left }));
+      // Hak dolduysa arada kalanlar hiç söylenmez: gece yarısı topluca çalmasın.
+      const later = rest === undefined ? undefined : { from: rest, next: dueNow(store, latest, rest, rest).next, left: [] };
+      this.unbound(() => this.keep("push", { ...latest, left, ...later }));
+      if (later) return;
     }
   }
 

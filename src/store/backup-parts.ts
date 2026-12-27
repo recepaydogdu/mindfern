@@ -27,6 +27,8 @@ export async function wholeBackup(ask: (after?: string) => Promise<BackupPart | 
 
 /** Bir istekte geri yüklenen: günlük haktan bir kerede çok ayrılmaz, gövde sınırın çok altında kalır. */
 const MOST = { steps: 400, bytes: 5_000_000 };
+/** Bir istekte anılan dosya. Sunucu, silinmişlerin kopyasını tek tek geri koyar ve bir istekte yapabildiği iş sayılıdır. */
+const MOST_FILES = 200;
 const weigh = (value: unknown) => new Blob([JSON.stringify(value)]).size;
 const isItem = (value: unknown): value is Item => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -41,7 +43,9 @@ export function partsOfBackup(backup: Json): Item[] {
   if (!isItem(backup) || !Array.isArray(all.pages) || !Array.isArray(all.contents) || LISTS.some((name) => all[name] !== undefined && !(Array.isArray(all[name]) && all[name].every(isItem)))) return [backup as Item];
   const { pages, contents, comments = [], versions = [], chats = [], settings = {}, files = [], ...about } = all;
   const empty = (): BackupPart => ({ ...about, pages: [], contents: [], comments: [], versions: [], chats: [] }) as BackupPart;
-  const parts: BackupPart[] = [{ ...empty(), settings, files } as BackupPart];
+  const listed = Array.isArray(files) ? files : [];
+  const parts: BackupPart[] = [{ ...empty(), settings, files: Array.isArray(files) ? files.slice(0, MOST_FILES) : files } as BackupPart];
+  for (let at = MOST_FILES; at < listed.length; at += MOST_FILES) parts.push({ ...empty(), files: listed.slice(at, at + MOST_FILES) } as BackupPart);
   let [steps, bytes] = [stepsOf([]) + Object.keys(settings as object).length, weigh(settings)];
   const fits = (more: number, weight: number) => steps + more <= MOST.steps && bytes + weight <= MOST.bytes;
   const start = (part: BackupPart) => {
@@ -79,7 +83,7 @@ export function partsOfBackup(backup: Json): Item[] {
     if (!fits(1, weight) && steps) start(empty());
     put("chats", chat, 1, weight);
   }
-  return parts.filter((part, i) => !i || LISTS.some((name) => part[name].length));
+  return parts.filter((part, i) => !i || part.files || LISTS.some((name) => part[name].length));
 }
 /** Üst sayfalar altındakilerden önce. */
 function parentsFirst(pages: Item[]): Item[] {
@@ -112,7 +116,7 @@ export async function restoreParts(backup: Json, send: (backup: Item) => Promise
         await wait(3000);
         return send(part);
       });
-      done = done ? { ...done, pages: done.pages + one.pages, kept: done.kept + one.kept } : one;
+      done = done ? { ...one, ...done, pages: done.pages + one.pages, kept: done.kept + one.kept, missing_files: done.missing_files + one.missing_files } : one;
     } catch (error) {
       if (!done) throw error;
       const limit = limitOf(error);

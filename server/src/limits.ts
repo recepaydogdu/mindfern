@@ -33,6 +33,11 @@ export const LIMITS: Record<Counted, Limit> = {
   // Her istek iki nesneye uğrar (hesap ve defter): 45.000 istek, 90.000 nesne isteğidir. Nesnelerin kendi aralarındaki istekler yarım sayılır.
   asks: { own: 8000, busy: 30_000, few: 2000, all: 45_000, step: 50 },
 };
+/**
+ * Kimse beklemeden yapılan işler, not okuyup yazmaya kalan hakkı yemesin diye önce durur: yedek, toplam `busy`ye ya da
+ * hesap kendi hakkının yarısına gelince; bildirim, toplam `busy` ile `all`ın ortasına gelince.
+ */
+export type Spare = "backup" | "push";
 /** Bir hesabın günde okutabildiği dış site; yer imi iki istek yapabilir (sayfa ve resmi). */
 export const OUTSIDE_A_DAY = 200;
 /** R2'de ayda 1 milyon yazma ücretsizdir, sonrası ücretlidir: 31 günde en çok 620.000. */
@@ -120,6 +125,14 @@ export class Meter {
       if (kind) return { what: each === "rows" ? "write" : "all", kind, until };
     }
     return undefined;
+  }
+  /** Bugün bu iş için hak kaldı mı? */
+  canSpare(what: Spare): boolean {
+    const { mine, all } = this.read();
+    return COUNTED.every((each) => {
+      const { own, busy, all: most } = LIMITS[each];
+      return what === "backup" ? all[each] < busy && mine[each] < own / 2 : all[each] < (busy + most) / 2 && mine[each] < own;
+    });
   }
   /** Bu kadarı daha bugünkü hakka sığmıyorsa nedeni. */
   short(counts: Partial<Counts>): "dayLimit" | "dayFull" | undefined {

@@ -4,7 +4,7 @@ import { askDepot } from "./depot";
 import { answerOf, sqlOf } from "./durable";
 import { keyOf } from "./files";
 import type { Env } from "./index";
-import { chance, type Counts, LIMITS, Meter, MOST_SPACES, nextDay, type Room, type Stop } from "./limits";
+import { chance, type Counts, LIMITS, Meter, MOST_SPACES, nextDay, type Room, type Spare, type Stop } from "./limits";
 import { deviceOf, encode64, keysOf, send, topicOf } from "./push";
 import { Pushes } from "./pushes";
 import { type Due, isZone } from "./remind";
@@ -89,6 +89,13 @@ export class Account {
     const bytes = size && this.meter.sizeWith(size.space, size.bytes);
     const all = await askDepot<{ counts: Counts; size: number }>(this.env, "spend", { owner, counts, bytes }).catch((error) => void console.error("kullanım toplanamadı", (error as Error).name));
     if (this.sessions.ready && !this.leaving()) this.meter.add(counts, size, all ?? undefined);
+  }
+  /** Kendiliğinden yapılan işten önce toplamın son hâli sorulur: günlerdir açılmamış hesabın bildiği eskidir. */
+  private async canSpare(owner: string, what: Spare): Promise<boolean> {
+    const all = await askDepot<{ counts: Counts; size: number }>(this.env, "spend", { owner, counts: { asks: chance(1, LIMITS.asks.step) } });
+    if (this.leaving() || !this.sessions.ready) return false;
+    this.meter.learn(all.counts, all.size);
+    return this.meter.canSpare(what);
   }
   /** Büyük bir işin hakkını önceden ayırır; sığmıyorsa hiçbir şey ayrılmaz. */
   private async reserve(owner: string, counts: Partial<Counts>, grow?: { space: string; want: number | null }): Promise<number | undefined> {
@@ -264,7 +271,8 @@ export class Account {
     }
     if (work === "leaveClosed") return this.closed.leave(hash!);
     if (work === "spent") return this.spend(owner, { ...(body.counts as Partial<Counts>), asks: chance(0.5, LIMITS.asks.step) }, body.size as { space: string; bytes: number } | undefined);
-    if (work === "reserve") return this.reserve(owner, body.counts as Partial<Counts>, body.grow as { space: string; want: number | null } | undefined);
+    if (work === "spare" && !(await this.canSpare(owner, "backup"))) throw new StoreError("dayFull", "bugünkü hak yedeğe yetmiyor", undefined, nextDay(Date.now()));
+    if (work === "reserve" || work === "spare") return this.reserve(owner, body.counts as Partial<Counts>, body.grow as { space: string; want: number | null } | undefined);
     if (work === "enter") {
       const { person } = body as Record<string, string>;
       if (this.isBlocked(email!, person!)) return false;
@@ -331,17 +339,26 @@ export class Account {
   }
   /**
    * Defterin vakti gelmiş saydığı hatırlatmaları cihazlara gönderir. Hizmeti o an alamayan cihazları döner; defter yalnız
-   * onları yeniden dener. İşin adını kapatan cihaza ad hiç gönderilmez.
+   * onları yeniden dener. İşin adını kapatan cihaza ad hiç gönderilmez. `rest`: bugünkü hak doldu, defter o ana kadar
+   * hiç sormaz; yoksa her dakikaya hatırlatma kuran bir hesap, bir şey gönderilmese de herkesin hakkını bitirirdi.
    */
-  private async pushSend(owner: string, space: string, notices: Due[], only?: string[]): Promise<{ again: string[] }> {
+  private async pushSend(owner: string, space: string, notices: Due[], only?: string[]): Promise<{ again: string[]; rest?: number }> {
     const keys = keysOf(this.env.PUSH_PRIVATE_KEY);
     this.spaces ??= new Spaces(sqlOf(this.state, this.count));
     const { list } = this.spaces.list();
     const here = list.find(({ id }) => id === space);
     const place = this.pushes.place();
-    if (!keys || !here || !place || this.isBlocked() || (this.spaces.shared()?.notices as { off?: unknown } | null | undefined)?.off === true) return { again: [] };
+    if (!place) {
+      // Cihazların hepsinin oturumu bitmiş: adresleri silinir, defterler saat kurmayı bırakır.
+      this.pushes.off(null);
+      await this.tellPlace(owner, ...this.allSpaces());
+      return { again: [] };
+    }
+    const rest = { again: [], rest: nextDay(Date.now()) };
     const devices = this.pushes.list().filter(({ session }) => !only || only.includes(session));
-    if (!devices.length || !this.pushes.count(devices.length * notices.length)) return { again: [] };
+    // Gönderilmeyen de sayılır; onun için de saat çalmıştır.
+    if (!this.pushes.count(Math.max(1, devices.length * notices.length)) || !(await this.canSpare(owner, "push"))) return rest;
+    if (!devices.length || !keys || !here || this.isBlocked() || (this.spaces.shared()?.notices as { off?: unknown } | null | undefined)?.off === true) return { again: [] };
     const t = wordsIn(place.lang);
     const name = list.length > 1 ? here.name : "";
     const again = new Set<string>();
