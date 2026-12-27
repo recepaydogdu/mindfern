@@ -1,3 +1,4 @@
+import { Apps } from "./apps";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
 import { Sessions } from "./sessions";
@@ -8,12 +9,14 @@ import { StoreError } from "./sql";
 export class Account {
   private spaces: Spaces | undefined;
   private readonly sessions: Sessions;
+  private readonly apps: Apps;
 
   constructor(
     private readonly state: DurableObjectState,
     private readonly env: Env,
   ) {
     this.sessions = new Sessions(sqlOf(state));
+    this.apps = new Apps(sqlOf(state));
   }
 
   fetch(request: Request): Promise<Response> {
@@ -28,11 +31,33 @@ export class Account {
   }
 
   /** Kapının sorduğu işler; dışarıdan çağrılamaz. */
-  private async session(work: string, { hash, email }: Record<string, unknown>, owner: string): Promise<unknown> {
-    if (work === "check") return this.sessions.check(hash as string);
-    if (work === "enter") return this.sessions.enter(hash as string, email as string);
+  private async session(work: string, body: Record<string, unknown>, owner: string): Promise<unknown> {
+    const { hash, email, challenge, id, name } = body as Record<string, string>;
+    if (work === "check") return this.sessions.check(hash!);
+    if (work === "enter") return this.sessions.enter(hash!, email!);
+    if (work === "grant") return this.apps.grant(hash!, challenge!, email!);
+    if (work === "redeem") return this.apps.redeem(hash!, challenge!);
+    if (work === "enterApp") return this.apps.enter(hash!, id!, email!, name!);
+    if (work === "checkApp") return this.apps.check(hash!);
+    if (work === "devices") return this.apps.list();
+    if (work === "leaveApp") return this.leaveApp(hash!, owner);
+    if (work === "leaveDevice") {
+      const found = this.apps.hashOf(id);
+      if (found) await this.leaveApp(found, owner);
+      return this.apps.list();
+    }
     if (work !== "leave") throw new StoreError("missing", "böyle bir iş yok");
-    this.sessions.leave(hash as string | null);
+    const which = body.hash as string | null;
+    this.sessions.leave(which);
+    // "Bütün cihazlar" bağlı uygulamaları ve bekleyen kodları da kapsar.
+    if (which === null) this.apps.leave(null);
+    await this.hangUp(owner, which);
+  }
+  private async leaveApp(hash: string, owner: string) {
+    this.apps.leave(hash);
+    await this.hangUp(owner, hash);
+  }
+  private async hangUp(owner: string, hash: string | null) {
     // Çıkan sekmelerin açık haber bağlantıları da kapanır.
     this.spaces ??= new Spaces(sqlOf(this.state));
     const { list, deleted } = this.spaces.list();

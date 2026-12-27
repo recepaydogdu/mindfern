@@ -6,9 +6,10 @@ import { chooseFiles } from "../ui/files";
 import { type Mail, MAIL_APPS } from "./mail";
 import { type Profile, smallPhoto } from "./profile";
 import { abilities } from "../shell/abilities";
-import { account } from "../store/backend";
+import { account, cloud } from "../store/backend";
+import { AppAccount, Devices } from "./Connect";
 
-export const PROFILE_KEYS: MessageKey[] = ["profile.name", "profile.photo", ...(abilities.account ? (["account.signedIn", "account.everywhere"] as const) : [])];
+export const PROFILE_KEYS: MessageKey[] = ["profile.name", "profile.photo", ...(abilities.account ? (["account.signedIn", "account.everywhere"] as const) : []), ...(abilities.connect ? (["cloud.title"] as const) : [])];
 export const MAIL_KEYS: MessageKey[] = ["mail.app", "mail.signature"];
 
 interface ProfileProps {
@@ -40,6 +41,7 @@ function SignedIn({ onSave }: Pick<ProfileProps, "onSave">) {
             </button>
           )}
         </SettingRow>
+        <Devices account={account} />
         <SettingRow label={t("account.everywhere")} help={t("account.everywhere.help")}>
           {(id) => (
             <button type="button" className="button" aria-describedby={id} disabled={state === "busy"} onClick={() => void leave(true)}>
@@ -95,6 +97,7 @@ export function ProfileSettings({ profile, onProfile, onSave }: ProfileProps) {
         </p>
       )}
       <SignedIn onSave={onSave} />
+      {abilities.connect && cloud && <AppAccount cloud={cloud} />}
     </>
   );
 }

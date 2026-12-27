@@ -27,8 +27,8 @@ use tauri::{async_runtime::spawn_blocking, AppHandle, Manager, State};
 mod oauth;
 mod pipe;
 mod web;
+pub use crate::loopback::Words;
 use oauth::Grant;
-pub use oauth::Words;
 use pipe::Pipe;
 pub use pipe::{tend, TEND};
 use web::Web;
@@ -201,7 +201,8 @@ pub trait Safe: Send + Sync {
     fn remove(&self, name: &str) -> std::result::Result<(), String>;
 }
 
-struct Chain;
+/// Asıl Anahtar Zinciri.
+pub(crate) struct Chain;
 impl Safe for Chain {
     fn read(&self, name: &str) -> std::result::Result<Option<String>, String> {
         crate::keys::read(name).map_err(|error| error.message)

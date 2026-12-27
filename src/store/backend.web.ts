@@ -1,7 +1,7 @@
 import { readZip, type Source } from "../import/zip";
 import { readAddress } from "../shell/address";
 import { never, only } from "./absent";
-import type { Account, Attachment, backend as desktop, Restored } from "./backend";
+import type { Account, Attachment, backend as desktop, Cloud, Restored } from "./backend";
 import { digestOf, fileIdsIn, HEAD, imageMime, isFileId, PLAIN } from "./kinds";
 import { linesFrom } from "./lines";
 import { listen } from "./live";
@@ -123,7 +123,10 @@ export const account: Account = {
     const [texts, files] = [await outbox.discard(), await uploads.discard()];
     return texts && files;
   },
+  devices: () => post("devices"),
+  leaveDevice: (id) => post("leaveDevice", { id }),
 };
+export const cloud: Cloud | undefined = undefined;
 // Çıktıktan sonra "geri" tuşu eski ekranı bellekten getirmesin.
 addEventListener("pageshow", ({ persisted }) => persisted && location.reload());
 

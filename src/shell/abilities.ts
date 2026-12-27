@@ -29,6 +29,8 @@ export const abilities = {
   pdf: desktop,
   /** Kaydedilen dosyayı klasöründe gösterme. */
   reveal: desktop,
+  /** Web'deki hesaba Google ile bağlanma. */
+  connect: desktop,
   /** Ekli dosyayı kendi uygulamasında açma; tarayıcıda yalnız indirilir. */
   openFiles: desktop,
 

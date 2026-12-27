@@ -69,6 +69,9 @@ const dump = (who: string) =>
 const TRIES: Record<Exclude<Work, "live" | "file" | "addFile">, object[]> = {
   me: [{}],
   signOut: [{ everywhere: true }],
+  // B'nin bağlı bilgisayarı `connect.test.ts`te de denenir.
+  devices: [{}],
+  leaveDevice: [{ id: "b-cihaz" }],
   // Dışarıya gitmeden reddedilir; siteyi okuması `files.test.ts`te denenir.
   outside: [{ url: "http://127.0.0.1/", kind: "page" }],
   list: [{}],
@@ -104,7 +107,7 @@ describe("her adres", () => {
     expect([...WORKS, "live", "file", "addFile"].sort()).toEqual([...ACCOUNT_WORKS, ...NOTEBOOK_WORKS, ...FILE_WORKS, ...SESSION_WORKS].sort());
     const a = new Browser(world);
     await a.enter("a");
-    for (const work of ["inside", "wipe", "share", "where", "session", "check", "create", "constructor", "file", "depo", "reserve", "release", ""]) expect((await a.post(work)).status, work).toBe(404);
+    for (const work of ["inside", "wipe", "share", "where", "session", "check", "create", "grant", "redeem", "enterApp", "checkApp", "leaveApp", "hangUp", "constructor", "file", "depo", "reserve", "release", ""]) expect((await a.post(work)).status, work).toBe(404);
     for (const path of ["/api/session/check", "/api/inside/wipe", "/inside/wipe", "/session/check"]) expect((await a.fetch(path, { method: "POST", headers: { origin: SITE } })).status, path).toBe(404);
   });
 
