@@ -19,6 +19,12 @@ export class Ledger {
   used = (owner: string) => Number(this.sql.run("SELECT bytes FROM totals WHERE owner = ?", owner)[0]?.bytes ?? 0);
   total = () => Number(this.sql.run("SELECT coalesce(sum(bytes), 0) AS bytes FROM totals")[0]!.bytes);
 
+  /** Hesapta kullanılan ve daha eklenebilecek yer. Sunucunun kalan yeri azsa o sayılır. */
+  room(owner: string) {
+    const used = this.used(owner);
+    return { used, left: Math.max(0, Math.min(ACCOUNT_LIMIT - used, TOTAL_LIMIT - this.total())) };
+  }
+
   /** Dosya saklanmadan önce yerini ayırır. Dosyanın yeri zaten ayrılmışsa bir şey değişmez. */
   reserve(owner: string, space: string, id: string, size: number) {
     if (!Number.isSafeInteger(size) || size < 0) throw new StoreError("invalid", "dosyanın boyu uygun değil");
@@ -59,6 +65,7 @@ export class Depot {
       const work = new URL(request.url).pathname;
       if (work === "/reserve") return this.ledger.reserve(owner, space, id, size);
       if (work === "/release") return this.ledger.release(owner, space, ids);
+      if (work === "/room") return this.ledger.room(owner);
       if (work === "/list") return this.ledger.list(owner, space);
       throw new StoreError("missing", "böyle bir iş yok");
     });

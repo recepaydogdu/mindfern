@@ -86,6 +86,9 @@ const TRIES: Record<Exclude<Work, "live" | "file" | "addFile">, object[]> = {
   apply: [batch([page("b-sayfa", "ele geçti")]), batch([written("b-sayfa", "ele geçti")]), batch([{ op: "keep", id: "b-sayfa" }]), batch([{ op: "erase", table: "pages", ids: ["b-sayfa"] }])],
   changes: [{ since: 0 }],
   content: [{ id: "b-sayfa" }, { id: "b-ikinci" }],
+  contents: [{ ids: ["b-sayfa", "b-ikinci"] }],
+  fill: [{ on: true }],
+  room: [{}, { owner: "b" }],
   search: [{ query: SECRET }, { query: "yazı" }],
   pageStart: [{ id: "b-sayfa" }],
   linksTo: [{ id: "b-hedef" }],
@@ -418,6 +421,17 @@ describe("oturum", () => {
     expect((await a.post("me")).status).toBe(200);
     vi.setSystemTime(Date.now() + SESSION_AGE + 1);
     expect((await a.post("me")).status).toBe(401);
+  });
+
+  it("ortadaki kayıt reddedilince istek 500 vermez, sekme neyin yazıldığını öğrenir", async () => {
+    const a = new Browser(world);
+    await a.enter("a");
+    await a.post("open");
+    const [good, bad, after] = [batch([page("p1", "sağlam")]), batch([{ op: "put", table: "pages", id: "p2", set: { yok: 1 } }]), batch([page("p3", "arkadaki")])];
+    const answer = await a.post("apply", { ...good, batches: [good, bad, after].flatMap(({ batches }) => batches) }, { space: "ilk" });
+    expect(answer.status).toBe(200);
+    const { results } = (await answer.json()) as { results: { problem?: unknown }[] };
+    expect(results.map(({ problem }) => Boolean(problem))).toEqual([false, true]);
   });
 
   it("canlı bağlantı bir günden uzun haber almaz", async () => {

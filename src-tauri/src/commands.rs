@@ -4,7 +4,7 @@ use crate::store::backup::{self, Attachment, Day, Restored, TextFile};
 use crate::store::place;
 use crate::store::spaces::{self, Spaces};
 use crate::store::{
-    ErrorKind, FileInfo, Hit, Mention, Op, OpenTask, RecentNote, Result, Snapshot, Store,
+    ErrorKind, FileInfo, Hit, Mention, Op, OpenTask, RecentNote, Result, SeenOp, Snapshot, Store,
     StoreError, Table,
 };
 use crate::{files, images};
@@ -186,7 +186,7 @@ pub async fn store_start_fresh(app: AppHandle) -> Result<Snapshot> {
 }
 
 #[tauri::command]
-pub async fn store_apply(app: AppHandle, space: String, ops: Vec<Op>) -> Result<()> {
+pub async fn store_apply(app: AppHandle, space: String, ops: Vec<SeenOp>) -> Result<()> {
     let handle = app.clone();
     run(app, move |_, store| {
         let store = opened(store)?;
@@ -195,8 +195,8 @@ pub async fn store_apply(app: AppHandle, space: String, ops: Vec<Op>) -> Result<
             if spaces.open != space {
                 return Err(closed());
             }
-            store.apply(&ops)?;
-            spaces::keep_shared(root, &ops)
+            store.apply_seen(&ops)?;
+            spaces::keep_shared(root, ops.iter().map(|seen| &seen.op))
         })
     })
     .await

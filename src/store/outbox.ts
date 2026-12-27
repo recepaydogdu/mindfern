@@ -51,6 +51,19 @@ function pieces(op: SentOp): SentOp[] {
     return { ...op, ids, ...(live && { live: ids.filter((id) => live.has(id)) }) };
   });
 }
+/**
+ * Reddedilen kaydın denenecek en küçük parçaları. Taşıma, başka yerde de taşınmış sayfayı kendi içine sokuyorsa
+ * reddedilir; aynı işlemdeki ad ve değerler onunla birlikte kaybolmasın diye önce ve ayrı gider.
+ */
+function smallest(op: SentOp): SentOp[] {
+  if (op.op !== "put" || op.table !== "pages" || op.set.parent == null || Object.keys(op.set).length < 2) return pieces(op);
+  const { parent, ...set } = op.set;
+  const { parent: from, ...was } = op.was ?? {};
+  return [
+    { ...op, set, ...(op.was && { was }) },
+    { op: "put", table: "pages", id: op.id, set: { parent }, ...(from !== undefined && { was: { parent: from } }) },
+  ];
+}
 /** İşlemleri, sırası bozulmadan, birer isteğe sığacak parçalara ayırır. */
 export function partsOf(ops: readonly SentOp[]): SentOp[][] {
   const parts: SentOp[][] = [[]];
@@ -202,6 +215,8 @@ export class Outbox implements Sync {
       }
       this.overlay(key, op.set, was);
       if (op.table === "pages") this.remember(op.id);
+      // Sayfası başka yerde silinmişse not, sayfayı adıyla geri getirir.
+      else if (op.table === "comments" && typeof op.set.page === "string") this.remember(op.set.page);
       return !(op.table === "settings" && LAZY.has(op.id));
     }
     const { ops } = this.parcel();
@@ -404,7 +419,7 @@ export class Outbox implements Sync {
   /** Kurala uymayan tek işlem, yanındaki sağlam işlemleri durdurmasın. */
   private refuse(parcel: Parcel) {
     const at = this.frozen.indexOf(parcel);
-    const ops = parcel.ops.flatMap(pieces);
+    const ops = parcel.ops.flatMap(smallest);
     if (ops.length > 1) this.frozen.splice(at, 1, ...ops.map((op) => this.wrap([op], parcel.pages)));
     else {
       this.frozen.splice(at, 1);
@@ -551,7 +566,7 @@ export class Outbox implements Sync {
           const { id: _, ...set } = parcel.pages[page] ?? { id: page, title: "" };
           next = [{ ...parcel, id: newId(), ops: [{ op: "put", table: "pages", id: page, set: { ...set, trashed_at: null } }, ...ops] }];
         } else {
-          const single = ops.flatMap(pieces);
+          const single = ops.flatMap(smallest);
           if (single.length > 1) next = single.map((op) => ({ ...parcel, id: newId(), ops: [op] }));
           else this.rejected = true;
         }

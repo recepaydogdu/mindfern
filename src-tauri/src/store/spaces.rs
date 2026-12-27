@@ -540,7 +540,7 @@ fn write_shared(root: &Path, all: &Map<String, Value>) -> Result<()> {
 }
 
 /// Yazılan ortak ayarları öbür alanların da göreceği yere geçirir.
-pub fn keep_shared(root: &Path, ops: &[Op]) -> Result<()> {
+pub fn keep_shared<'a>(root: &Path, ops: impl IntoIterator<Item = &'a Op>) -> Result<()> {
     let mut all = shared(root);
     let old = all.clone();
     for op in ops {

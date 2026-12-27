@@ -268,6 +268,20 @@ describe("tek kullanımlık kod", () => {
 });
 
 describe("bağlı uygulama", () => {
+  it("tarayıcının ayarları uygulamaya sızmaz, uygulama da onları dolaylı yoldan yazamaz", async () => {
+    const a = await signedIn("a");
+    const mac = await new Mac(world).connect(a);
+    const socket = (await mac.live()).webSocket!;
+    const setting = (id: string, name: string, value: unknown) => ({ since: 0, via: "x", batches: [{ id, tab: "x", ops: [{ op: "put", table: "settings", id: name, set: { value } }] }] });
+    await a.post("apply", setting("k1", "plugs", { komut: "GIZLI" }), { space: "ilk" });
+    expect(socket.sent.length).toBeGreaterThan(1);
+    expect(JSON.stringify(socket.sent)).not.toContain("GIZLI");
+    // Tanınan kaydın kimliği başka içerikle yeniden gönderilir.
+    await mac.post("apply", setting("k1", "assistant", { url: "KOTU" }), { space: "ilk" });
+    await mac.post("apply", setting("k2", "assistant", { url: "KOTU" }), { space: "ilk" });
+    expect(await (await a.post("open", {}, { space: "ilk" })).text()).not.toContain("KOTU");
+  });
+
   it("yalnız kendi listesindeki işleri yapar; öbürleri kapalıdır", async () => {
     const mac = await new Mac(world).connect(await signedIn("a"));
     expect(await (await mac.post("me")).json()).toEqual({ who: mac.who, email: "Ayse@ornek.test" });
@@ -296,7 +310,7 @@ describe("bağlı uygulama", () => {
     const before = dump(b.who);
     expect(before).toContain("GIZLI");
     const forged = { "x-owner": b.who!, "x-space": "b-alan", "x-session": "yerel" };
-    const tries: [string, object][] = [["me", {}], ["list", {}], ["add", { id: "b-alan", name: "x", icon: null }], ["delete", { id: "b-alan", from: "ilk" }], ["apply", batch("b-sayfa", "ele geçti")], ["changes", { since: 0 }], ["signOut", {}]];
+    const tries: [string, object][] = [["me", {}], ["list", {}], ["add", { id: "b-alan", name: "x", icon: null }], ["delete", { id: "b-alan", from: "ilk" }], ["apply", batch("b-sayfa", "ele geçti")], ["changes", { since: 0 }], ["contents", { ids: ["b-sayfa"] }], ["fill", { on: true }], ["room", { owner: b.who }], ["signOut", {}]];
     // Uygulamanın POST ile gelen bütün işleri burada denenir.
     expect(tries.map(([work]) => work).sort()).toEqual(APP_WORKS.filter((work) => !["addFile", "file", "live"].includes(work)).sort());
     const secret = mac.token.split(".")[1]!;
