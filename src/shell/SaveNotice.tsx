@@ -11,7 +11,10 @@ const SAID: Partial<Record<Sync["state"], MessageKey>> = { waiting: "save.waitin
 
 /** Web'de yazılanlar daha sunucuya ulaşmadıysa söylenecek. */
 export function useUnsent(language: Language): { key: MessageKey; text: string } | undefined {
-  const state = useSyncExternalStore(sync?.subscribe ?? NOTHING, () => sync?.state, () => sync?.state);
+  // Önce yalnız dosyaların, sonra bütün hakkın dolması da ayrı bir haberdir; ikisinde de durum "limited"dır.
+  const now = () => [sync?.state, sync?.limit?.kind, sync?.limit?.files, sync?.limit?.until].join(" ");
+  useSyncExternalStore(sync?.subscribe ?? NOTHING, now, now);
+  const state = sync?.state;
   const limit = state === "limited" ? sync!.limit : undefined;
   const key = limit ? (limit.files ? "save.filesLimit" : `save.${limit.kind}` as const) : state && SAID[state];
   return key && { key, text: translate(language, key, limit ? { time: untilText(limit.until, language) } : key === "save.filesFull" ? { limit: roomNote((name, values) => translate(language, name, values)) } : undefined) };
