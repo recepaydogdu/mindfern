@@ -2473,7 +2473,7 @@
   "link.problem.other": "Olmadı. Notlarına dokunulmadı; yeniden dene.",
   "link.restored": "Bu alan silinip geri getirildiği için eşitleme durdu. Notların bu Mac'te duruyor.",
   "link.resume": "Sürdür",
-  "link.ask.again": "Web'deki kopyan duruyor; eşitleme onunla sürer. İki yandaki değişiklikler birleşir, yeni alan açılmaz.",
+  "link.ask.again": "Web'deki kopyan duruyor; eşitleme onunla sürer, yeni alan açılmaz. Bir sayfa iki yanda da değişmişse bu Mac'teki hâli kalır, öbürü sayfanın geçmişinde durur.",
   "link.fault.locked": "Mac'inin Anahtar Zinciri'ne ulaşılamadığı için eşitleme durdu. Yazdıkların bu Mac'te bekliyor.",
   "link.problem.locked": "Mac'inin Anahtar Zinciri'ne ulaşılamadı. Bir şey gönderilmedi; yeniden dene."
 }

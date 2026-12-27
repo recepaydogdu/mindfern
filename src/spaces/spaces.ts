@@ -64,6 +64,16 @@ export class Spaces {
     await this.readClosed();
   }
 
+  /** Başka cihazda açılan, adı değişen ya da silinen alanlar. Bu sekmede açık olan alan değişmez. */
+  async refresh() {
+    const before = JSON.stringify([this.state.list, this.state.deleted]);
+    const fresh = await this.io.list();
+    if (JSON.stringify([this.state.list, this.state.deleted]) !== before || !fresh.list.some(({ id }) => id === this.state.open)) return;
+    if (JSON.stringify([fresh.list, fresh.deleted]) === before) return;
+    this.state = { ...fresh, open: this.state.open };
+    this.changed();
+    await this.readClosed();
+  }
   async add(name: string, icon: Json, seen: boolean): Promise<string> {
     const id = crypto.randomUUID();
     await this.take(this.io.add(id, name, icon));

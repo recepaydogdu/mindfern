@@ -51,7 +51,8 @@
     "link.restored": "Bu alan silinip geri getirildiği için eşitleme durdu. Notların bu bilgisayarda duruyor.",
     "link.fault.locked": "Windows'un Kimlik Bilgileri Yöneticisi'ne ulaşılamadığı için eşitleme durdu. Yazdıkların bu bilgisayarda bekliyor.",
     "link.problem.locked": "Windows'un Kimlik Bilgileri Yöneticisi'ne ulaşılamadı. Bir şey gönderilmedi; yeniden dene.",
-    "link.problem.unseen": "Web'deki bazı yazılar daha bu bilgisayara inmedi. Kaybolmasınlar diye kopya silinmedi, eşitleme sürüyor. Biraz sonra yeniden dene ya da kopyayı web'de bırak."
+    "link.problem.unseen": "Web'deki bazı yazılar daha bu bilgisayara inmedi. Kaybolmasınlar diye kopya silinmedi, eşitleme sürüyor. Biraz sonra yeniden dene ya da kopyayı web'de bırak.",
+    "link.ask.again": "Web'deki kopyan duruyor; eşitleme onunla sürer, yeni alan açılmaz. Bir sayfa iki yanda da değişmişse bu bilgisayardaki hâli kalır, öbürü sayfanın geçmişinde durur."
   },
   "en": {
     "settings.shortcuts.modifier": "A shortcut needs Ctrl or the Windows key. Ctrl and Alt can't be used together because AltGr types that way.",
@@ -105,6 +106,7 @@
     "link.restored": "Syncing stopped because this workspace was deleted and restored. Your notes are still on this computer.",
     "link.fault.locked": "Syncing stopped because Windows Credential Manager couldn't be opened. What you write waits on this computer.",
     "link.problem.locked": "Windows Credential Manager couldn't be opened. Nothing was sent. Try again.",
-    "link.problem.unseen": "Some writing on the web hasn't reached this computer yet. The copy wasn't deleted so nothing is lost, and syncing continues. Try again in a bit, or keep the web copy."
+    "link.problem.unseen": "Some writing on the web hasn't reached this computer yet. The copy wasn't deleted so nothing is lost, and syncing continues. Try again in a bit, or keep the web copy.",
+    "link.ask.again": "Your web copy is still there, so syncing continues with it and no new workspace is made. If a page changed in both places, the version on this computer stays and the other is kept in the page's history."
   }
 }

@@ -2473,7 +2473,7 @@
   "link.problem.other": "That didn't work. Your notes weren't touched. Try again.",
   "link.restored": "Syncing stopped because this workspace was deleted and restored. Your notes are still on this Mac.",
   "link.resume": "Resume",
-  "link.ask.again": "Your copy on the web is still there, and syncing continues with it. Changes on both sides are combined; no new workspace is made.",
+  "link.ask.again": "Your web copy is still there, so syncing continues with it and no new workspace is made. If a page changed in both places, the version on this Mac stays and the other is kept in the page's history.",
   "link.fault.locked": "Syncing stopped because your Mac's keychain couldn't be opened. What you write waits on this Mac.",
   "link.problem.locked": "Your Mac's keychain couldn't be opened. Nothing was sent. Try again."
 }

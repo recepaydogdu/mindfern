@@ -90,6 +90,19 @@ describe("çalışma alanları", () => {
   }
   const button = (name: string) => [...document.body.querySelectorAll<HTMLElement>("button")].find((each) => (each.ariaLabel ?? each.getAttribute("aria-label") ?? each.textContent)?.startsWith(name))!;
 
+  it("başka cihazda açılan alan listeye gelir, bu sekmede açık olan alan değişmez", async () => {
+    const { spaces, io } = await open();
+    const now = spaces.open.id;
+    const fresh = { deleted: [], list: [...spaces.list, { id: "yeni", name: "Deneme", icon: null, first: false }] };
+    io.list.mockResolvedValueOnce({ ...fresh, open: "yeni" } as never);
+    await act(() => spaces.refresh());
+    expect([spaces.find("yeni")?.name, spaces.open.id]).toEqual(["Deneme", now]);
+    // Açık alan başka yerde silinmişse liste değişmez; bunu eşitleme söyler.
+    io.list.mockResolvedValueOnce({ ...fresh, open: "yeni", list: fresh.list.filter(({ id }) => id !== now) } as never);
+    await act(() => spaces.refresh());
+    expect(spaces.open.id).toBe(now);
+  });
+
   it("bütün alanların hatırlatmaları kurulur, adları yazar", async () => {
     const { notices, here, there } = await open();
     const plan = notices.plan.mock.lastCall![0];
