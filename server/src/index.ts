@@ -1,4 +1,5 @@
 import { Account, accountOf, notebookOf } from "./account";
+import { bodyOf, PATIENCE, Slow, within } from "./body";
 import { Depot } from "./depot";
 import { APP_VERSION, deleteAccount, devicesOf, type Door, FORGET, fromBrowser, googleDoor, leaveDevice, NotNow, Resting, signOut, signOutApp } from "./door";
 import { answerOf, tired } from "./durable";
@@ -24,14 +25,14 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   /** Girebilecek hesaplar, virgülle ayrılmış. */
   ALLOWED_EMAILS?: string;
+  /** Kapatılmış hesaplar, virgülle ayrılmış. Giremez, açık oturumu da geçmez; hiçbir şeyi silinmez. Adres kişisel olduğundan `wrangler secret put` ile girilir. */
+  BLOCKED_EMAILS?: string;
   /** Herkese açma anahtarı: yalnız `acik` yazınca izin listesinde olmayan da girebilir (`wrangler.jsonc`). */
   OPEN_TO_ALL?: string;
 }
 
 /** Satır sınırı 8 MB; bir istekte birkaç küçük değişiklik de gelebilir. */
 const MAX_BODY = 16_000_000;
-/** Yedek dosyası bellekte açılır; Durable Object'in 128 MB belleği var. */
-const MAX_RESTORE = 32_000_000;
 /** Açık sekmenin haber bağlantısı bundan uzun sürmez; yeniden bağlanırken oturuma yine bakılır. */
 const LONGEST_LIVE = 24 * 60 * 60 * 1000;
 /** Yazma hakkı bitince duran işler. Okumak, silmek ve alan değiştirmek sürer. */
@@ -43,10 +44,13 @@ const isStopped = ({ what }: Stop, work: string) => !ALWAYS.has(work) && (what =
 const shownInPage = (headers: Headers) => (headers.get("sec-fetch-site") ?? "same-origin") === "same-origin" && ["image", "video", "audio", "empty"].includes(headers.get("sec-fetch-dest") ?? "empty");
 const no = (status: number, message: string, kind = "other") => Response.json({ kind, message }, { status, headers: { "cache-control": "no-store" } });
 
+/** Okunmadan bırakılan gövde, tarayıcıda bağlantı kopmuş gibi görünür; neden durulduğu anlaşılmazdı. */
+async function drain(request: Request) {
+  if (request.body && !request.bodyUsed) await within(PATIENCE.first, request.body.pipeTo(new WritableStream())).catch(() => {});
+}
 /** Hak doldu. */
 async function refuse(request: Request, { kind, until }: Stop, work: string): Promise<Response> {
-  // Okunmadan bırakılan gövde, tarayıcıda bağlantı kopmuş gibi görünür; neden durulduğu anlaşılmazdı.
-  if (request.body && !request.bodyUsed) await request.body.pipeTo(new WritableStream()).catch(() => {});
+  await drain(request);
   // Temizlik kendiliğinden istenir, kişiye söylenecek bir şey yoktur.
   return work === "clean" ? Response.json(null) : tired(kind, until);
 }
@@ -87,13 +91,30 @@ export const serve = (door: Door) => ({
     // Sekme hangi hesapla açıldıysa onu söyler. O sırada bu tarayıcıda başka hesaba geçildiyse yazdığı oraya gitmez.
     const meant = !app && (live || file) ? searchParams.get("who") : request.headers.get("x-person");
     if (meant !== owner && !(work === "me" && meant === null && !app)) return no(401, "bu tarayıcıda başka hesap açık", "signedOut");
+    let body: ArrayBuffer | undefined;
     if (!live && !file) {
       const size = Number(request.headers.get("content-length") ?? Number.NaN);
-      if (!(size <= (work === "restore" ? MAX_RESTORE : adding ? MAX_FILE : MAX_BODY))) return no(413, "istek çok büyük", "invalid");
-    }
-
-    const stop = person.allowance?.stop;
-    if (stop && isStopped(stop, work)) return refuse(request, stop, work);
+      if (!(size <= (adding ? MAX_FILE : MAX_BODY))) return no(413, "istek çok büyük", "invalid");
+      const stop = person.allowance?.stop;
+      if (stop && isStopped(stop, work)) return refuse(request, stop, work);
+      try {
+        body = await bodyOf(request, owner, size);
+      } catch (error) {
+        if (error instanceof Slow) {
+          await drain(request);
+          return error.answer();
+        }
+        return no(422, "istek okunamadı", "invalid");
+      }
+    } else if (person.allowance?.stop && isStopped(person.allowance.stop, work)) return refuse(request, person.allowance.stop, work);
+    /** Gövdedeki JSON; okunamıyorsa boş. */
+    const said = () => {
+      try {
+        return (JSON.parse(new TextDecoder().decode(body)) ?? {}) as Record<string, unknown>;
+      } catch {
+        return {};
+      }
+    };
 
     const answered = (answer: Response, cookie = person.cookie) => {
       if (!cookie || answer.status === 101) return answer;
@@ -103,11 +124,11 @@ export const serve = (door: Door) => ({
     };
     if (work === "me") return answered(Response.json({ who: owner, email }, { headers: { "cache-control": "no-store" } }));
     if (work === "devices" || work === "leaveDevice") {
-      const { id } = ((await request.json().catch(() => null)) ?? {}) as { id?: unknown };
+      const { id } = said();
       return answered(Response.json(work === "devices" ? await devicesOf(env, owner) : await leaveDevice(env, owner, id), { headers: { "cache-control": "no-store" } }));
     }
     if (work === "signOut") {
-      const { everywhere } = ((await request.json().catch(() => null)) ?? {}) as { everywhere?: unknown };
+      const { everywhere } = said();
       if (app) {
         // Uygulama yalnız kendi oturumunu kapatabilir.
         if (everywhere) return no(403, "istek reddedildi");
@@ -119,7 +140,7 @@ export const serve = (door: Door) => ({
     }
 
     if (work === "deleteAccount") {
-      const { sure } = ((await request.json().catch(() => null)) ?? {}) as { sure?: unknown };
+      const { sure } = said();
       if (sure !== true) return no(400, "onay yok", "invalid");
       const answer = answered(Response.json({ done: await deleteAccount(env, owner) }, { headers: { "cache-control": "no-store" } }), FORGET);
       // Tarayıcının sakladığı resim ve dosya kopyaları da silinir.
@@ -130,7 +151,7 @@ export const serve = (door: Door) => ({
     if (work === "outside") {
       return answered(
         await answerOf(async () => {
-          const { url, kind } = ((await request.json()) ?? {}) as { url?: unknown; kind?: unknown };
+          const { url, kind } = said();
           return readOutside(url, kind, new URL(origin).hostname);
         }),
       );
@@ -140,12 +161,15 @@ export const serve = (door: Door) => ({
     const headers = new Headers({ "x-owner": owner, "x-session": session, "x-until": String(Math.min(until, Date.now() + LONGEST_LIVE)) });
     // Defter, uygulamadan gelen kaydı daha dar bir listeyle alır.
     if (app) headers.set("x-app", APP_VERSION);
-    if (person.allowance) headers.set("x-room", `${person.allowance.room.here},${person.allowance.room.most}`);
-    for (const name of ["content-type", "content-length"]) if (request.headers.has(name)) headers.set(name, request.headers.get(name)!);
+    if (person.allowance) headers.set("x-room", String(person.allowance.room.here));
+    if (request.headers.has("content-type")) headers.set("content-type", request.headers.get("content-type")!);
+    if (body) headers.set("content-length", String(body.byteLength));
+    /** İstek, gövdesi çoktan okunmuş olarak. */
+    const passed = (to: string) => new Request(to, { method: request.method, headers, ...(body && { body }) });
     if (adding) for (const name of ["x-digest", "x-name"]) headers.set(name, request.headers.get(name) ?? "");
     if (live) for (const [name, value] of request.headers) if (name === "upgrade" || name === "connection" || name.startsWith("sec-websocket-")) headers.set(name, value);
     const account = accountOf(env, owner);
-    if (isAccountWork(work)) return answered(await account.fetch(new Request(request, { headers })));
+    if (isAccountWork(work)) return answered(await account.fetch(passed(request.url)));
 
     let space = searchParams.get("space");
     if (space !== null && !isSpaceId(space)) return no(404, "böyle bir alan yok");
@@ -162,7 +186,7 @@ export const serve = (door: Door) => ({
     if (space === null) return no(404, "alan belirtilmedi");
     if (file) return answered(await serveFile(request, env, owner, space, more!));
     headers.set("x-space", space);
-    return answered(await notebookOf(env, owner, space).fetch(new Request(`${origin}/api/${work}${search}`, new Request(request, { headers }))));
+    return answered(await notebookOf(env, owner, space).fetch(passed(`${origin}/api/${work}${search}`)));
   },
 });
 

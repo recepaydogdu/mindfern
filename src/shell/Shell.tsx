@@ -153,6 +153,7 @@ import { readExpanded, setExpanded } from "./PageTree";
 import { MissingView, readRecent, rememberPage } from "./places";
 import { RowPeek } from "./RowPeek";
 import { SaveNotice } from "./SaveNotice";
+import { untilText } from "./until";
 import { WholePage } from "./WholePage";
 import { SpaceBox } from "../spaces/SpaceBox";
 import { SpaceMark } from "../spaces/SpaceMark";
@@ -1281,10 +1282,12 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     const done = sessionStorage.getItem(RESTORED);
     sessionStorage.removeItem(RESTORED);
     if (done) {
-      const { pages, kept, missing_files, full } = JSON.parse(done) as Restored;
+      const { pages, kept, missing_files, full, filesUntil, left } = JSON.parse(done) as Restored;
       const parts = [t(pages ? "backup.restored" : "backup.nothing", { count: String(pages) })];
       if (kept) parts.push(t("backup.kept", { count: String(kept) }));
-      if (missing_files) parts.push(t(full ? "backup.noRoom" : "backup.missing", { count: String(missing_files) }));
+      const at = (until?: number) => (until ? untilText(until, language) : "");
+      if (left) parts.push(t(!left.pages ? "backup.leftHistory" : left.why === "day" ? "backup.leftDay" : left.why === "full" ? "backup.leftFull" : "backup.leftOther", { count: String(left.pages), time: at(left.until) }));
+      if (missing_files) parts.push(t(full ? "backup.noRoom" : filesUntil ? "backup.filesLater" : "backup.missing", { count: String(missing_files), time: at(filesUntil) }));
       // Uzun bildirim okunabilsin diye düğmeli olanlar kadar kalır.
       setToast({ text: parts.join(" "), action: { label: t("dialog.close"), run: () => {} } });
     }
@@ -2395,6 +2398,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           profile={{
             onSave: () => space.saver.flush(),
             onDownload: account && downloadAll,
+            onWaiting: () => account!.waiting((each) => spaceName(each, t)),
             profile: readProfile(space.setting(PROFILE)),
             onProfile: (change) => space.putSetting(PROFILE, JSON.parse(JSON.stringify({ ...readProfile(space.setting(PROFILE)), ...change })) as NonNullable<Json>),
           }}

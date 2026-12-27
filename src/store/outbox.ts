@@ -32,8 +32,8 @@ export interface Shelf {
   /** Sayfa kapanırken beklemeden saklar; saklayamadıysa `false`. */
   putNow(parcels: Parcel[]): boolean;
   drop(ids: string[]): void;
-  /** Kapanmış sekmelerin bekleyenleri, sırasıyla. */
-  left(): Promise<Parcel[]>;
+  /** Kapanmış sekmelerin bekleyenleri, sırasıyla. `all`: açık sekmelerinkiler de. */
+  left(all?: boolean): Promise<Parcel[]>;
 }
 export interface Wire {
   send(space: string, body: Sent, last?: boolean): Promise<Received>;
@@ -724,6 +724,12 @@ export class Outbox implements Sync {
   /** Kapanmış sekmelerde gönderilememiş yazı var mı? Giriş ekranında sorulur; kimin yazısı olduğuna bakılmaz. */
   async leftovers(): Promise<boolean> {
     return (await this.shelf.left()).length > 0;
+  }
+  /** Bu hesabın, bu tarayıcıda bekleyen yazısı olan alanları; başka sekmede ve başka alanda bekleyenler de sayılır. */
+  async waitingSpaces(): Promise<string[]> {
+    // Tarayıcı saklama yerini açmıyorsa orada bekleyen de yoktur.
+    const others = (await this.shelf.left(true).catch(() => [])).filter(({ who = NOBODY, tab }) => who === this.who && tab !== this.tab);
+    return [...new Set([...this.pending, ...others].map(({ space }) => space))];
   }
   /** Onları bu tarayıcıdan kalıcı siler; yalnız kişi isteyince. Hepsi silindiyse `true`. */
   async discard(): Promise<boolean> {

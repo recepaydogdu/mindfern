@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { collect, restore } from "../server/src/backup";
+import { collectPart, restore } from "../server/src/backup";
 import { ACCOUNT_LIMIT, TOTAL_LIMIT } from "../server/src/depot";
 import { MAX_FILE, rangeOf } from "../server/src/files";
 import { isPublic, readOutside, readTarget } from "../server/src/outside";
@@ -286,7 +286,7 @@ it("yedekte dosyaların listesi vardır; geri yüklenince bulunmayanlar sayılı
   const file = { id: idOf(PNG), name: "r.png", mime: "image/png", size: PNG.length };
   from.addFile(file);
   from.apply([page("s"), written("s", holding(file.id))] as unknown as SentOp[]);
-  const backup = JSON.parse(JSON.stringify(collect(from, Date.now()))) as { files: unknown };
+  const backup = JSON.parse(JSON.stringify(collectPart(from))) as { files: unknown };
   expect(backup.files).toEqual([file]);
   expect(restore(to, structuredClone(backup))).toMatchObject({ pages: 1, missing_files: 1 });
   const other = make();

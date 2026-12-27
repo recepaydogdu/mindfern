@@ -1,41 +1,69 @@
 import { useState } from "react";
 import { type MessageKey, useTranslate } from "../i18n";
-import type { Account } from "../store/backend";
+import type { Account, Downloaded } from "../store/backend";
 import { limitOf } from "../store/sync";
 import { SettingRow } from "../ui/Controls";
 import { Layer } from "../ui/Layer";
 
 interface Props {
   account: Account;
-  /** Bütün alanları indirir; son yazılanlar eksikse `false`. */
-  onDownload: () => Promise<boolean>;
+  /** Bütün alanları indirir; indirilene girmeyenleri verir. */
+  onDownload: () => Promise<Downloaded>;
+  /** Bu tarayıcıda gönderilememiş yazısı olan alanların adları. */
+  onWaiting: () => Promise<string[]>;
 }
-const GOES: MessageKey[] = ["account.delete.notes", "account.delete.files", "account.delete.sessions", "account.delete.devices"];
+const GOES: MessageKey[] = ["account.delete.notes", "account.delete.spaces", "account.delete.files", "account.delete.sessions", "account.delete.devices"];
+
+/** Bildirimde adı yazılan en çok dosya ya da alan. */
+const NAMED = 5;
+const named = (names: string[]) => names.slice(0, NAMED).join(", ") + (names.length > NAMED ? "…" : "");
 
 /** Her şeyi indirme ve hesabı silme; yalnız web'de. */
-export function LeaveAccount({ account, onDownload }: Props) {
+export function LeaveAccount({ account, onDownload, onWaiting }: Props) {
   const t = useTranslate();
   const [busy, setBusy] = useState<"download" | "delete">();
-  const [said, setSaid] = useState<{ text: MessageKey; bad?: boolean }>();
+  const [said, setSaid] = useState<{ text: string; bad?: boolean }>();
+  const [waiting, setWaiting] = useState<string[]>([]);
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const download = async () => {
     setBusy("download");
     setSaid(undefined);
-    setSaid(await onDownload().then((whole) => ({ text: whole ? "account.download.done" : "account.download.partly", bad: !whole }), (error) => ({ text: limitOf(error) ? "account.download.limit" : "account.download.failed", bad: true })));
+    setSaid(
+      await onDownload().then(
+        ({ waiting, missing, deleted }) => {
+          const parts = [t("account.download.done")];
+          if (waiting.length) parts.push(t("account.download.waiting", { names: named(waiting) }));
+          if (missing.length) parts.push(t("account.download.missing", { count: String(missing.length), names: named(missing) }));
+          if (deleted.length) parts.push(t("account.download.deleted", { names: named(deleted) }));
+          return { text: parts.join(" "), bad: waiting.length + missing.length > 0 };
+        },
+        (error) => ({ text: t(limitOf(error) ? "account.download.limit" : "account.download.failed"), bad: true }),
+      ),
+    );
     setBusy(undefined);
+  };
+  const ask = () => {
+    setSaid(undefined);
+    setStep(1);
+    void onWaiting().then(setWaiting, () => {});
   };
   const remove = async () => {
     setBusy("delete");
     setSaid(undefined);
     // Silinince giriş ekranı açılır.
     await account.remove().catch(() => {
-      setSaid({ text: "account.delete.failed", bad: true });
+      setSaid({ text: t("account.delete.failed"), bad: true });
       setBusy(undefined);
     });
   };
   const notice = said && (
     <p role={said.bad ? "alert" : "status"} className={said.bad ? "problem" : undefined}>
-      {t(said.text)}
+      {said.text}
+    </p>
+  );
+  const unsent = waiting.length > 0 && (
+    <p role="alert" className="problem">
+      {t("account.delete.waiting", { names: named(waiting) })}
     </p>
   );
   const save = (id?: string) => (
@@ -57,7 +85,7 @@ export function LeaveAccount({ account, onDownload }: Props) {
         </SettingRow>
         <SettingRow label={t("account.delete")} help={t("account.delete.help")}>
           {(id) => (
-            <button type="button" className="button danger" aria-describedby={id} disabled={!!busy} onClick={() => (setSaid(undefined), setStep(1))}>
+            <button type="button" className="button danger" aria-describedby={id} disabled={!!busy} onClick={ask}>
               {t("account.delete.open")}
             </button>
           )}
@@ -74,6 +102,7 @@ export function LeaveAccount({ account, onDownload }: Props) {
             ))}
           </ul>
           <p>{t("account.delete.stays")}</p>
+          {unsent}
           <div className="leave-account-save">
             <p>{t("account.delete.first")}</p>
             {save()}
@@ -93,6 +122,7 @@ export function LeaveAccount({ account, onDownload }: Props) {
         <Layer role="alertdialog" label={t("account.delete.sure")} className="box confirm leave-account" onClose={close}>
           <h2>{t("account.delete.sure")}</h2>
           <p>{t("account.delete.sureBody", { email: account.email ?? "" })}</p>
+          {unsent}
           {busy && <p role="status">{t("account.delete.busy")}</p>}
           {notice}
           <div className="actions">

@@ -68,7 +68,7 @@ const inside = async (file: Blob) => new Map((await readZip(file)).map((source) 
 
 it("tek alan: bildiğimiz yedeğin kendisi iner; yeni hesaba dosyasıyla geri yüklenir", async () => {
   const { account } = await filled(["ilk"]);
-  expect(await account.download(about)).toBe(true);
+  expect(await account.download(about)).toEqual({ waiting: [], missing: [], deleted: [] });
   expect(saved.map(({ name }) => name)).toEqual(["Mindfern deneme.zip"]);
   const found = await inside(saved[0]!.file);
   expect([...found.keys()].some((path) => path.endsWith(".md"))).toBe(true);
@@ -110,4 +110,90 @@ it("hesap silinince her şey gider, giriş ekranına dönülür; silinemezse kal
   await account.remove();
   expect([went, world.bucket.kept.size, one.cookies.size]).toEqual([["/?giris=silindi"], 0, 0]);
   expect(world.objects.get(`Notebook ${old}`)!.db.prepare("SELECT count(*) AS n FROM sqlite_schema").get()!.n).toBe(0);
+});
+
+/** Sunucunun günlük yazma hakkını elle ilerletir. */
+const spent = (rows: number) => {
+  const { db } = world.objects.get(`Account ${one.who}`)!;
+  const now = JSON.parse(db.prepare("SELECT value FROM used").get()!.value as string) as { mine: { rows: number } };
+  db.prepare("UPDATE used SET value = ?").run(JSON.stringify({ ...now, mine: { ...now.mine, rows } }));
+};
+
+it("büyük yedek parça parça iner, eksiksiz geri yüklenir; günlük hak yetmezse ertesi gün kaldığı yerden sürer", { timeout: 60_000 }, async () => {
+  const { account } = await filled(["ilk"]);
+  const { db } = world.objects.get(`Notebook ${one.who}`)!;
+  const long = JSON.stringify({ v: 1, blocks: [{ id: "b", type: "text", content: [{ text: "uzun ".repeat(30_000) }] }] });
+  for (let i = 0; i < 1200; i++) {
+    // Her sayfa öncekinin altında ya da yanında; kimlik sırası ağacın sırası değildir.
+    db.prepare("INSERT INTO pages (id, title, parent, position, edited_at) VALUES (?, ?, ?, ?, ?)").run(`n${1199 - i}`, `Not ${i}`, i % 3 ? `n${1200 - i}` : null, `a${String(i).padStart(4, "0")}`, 5);
+    db.prepare("INSERT INTO contents (page, content, text) VALUES (?, ?, ?)").run(`n${1199 - i}`, i < 60 ? long : JSON.stringify({ v: 1, blocks: [{ id: "b", type: "text", content: [{ text: `yazı ${i}` }] }] }), `yazı ${i}`);
+    for (let v = 0; v < (i === 7 ? 40 : 3); v++) db.prepare("INSERT INTO versions (id, page, title, content, created_at) VALUES (?, ?, 'eski', ?, ?)").run(`v${i}-${v}`, `n${1199 - i}`, i === 7 ? long.replace("uzun", `sürüm${v}`) : '{"v":1}', v);
+  }
+  const asked: string[] = [];
+  const { fetch } = one;
+  one.fetch = (path, init) => (asked.push(path), fetch.call(one, path, init));
+  expect(await account.download(about)).toEqual({ waiting: [], missing: [], deleted: [] });
+  expect(asked.filter((path) => path.startsWith("/api/backup")).length).toBeGreaterThan(3);
+  const backup = JSON.parse(new TextDecoder().decode(await (await inside(saved[0]!.file)).get("mindfern.json")!.read())) as Record<string, { id: string; page: string; title: string; parent: string | null }[]>;
+  expect([backup.pages!.length, backup.contents!.length, backup.versions!.length]).toEqual([1201, 1201, 1199 * 3 + 40]);
+  expect(backup).not.toHaveProperty("next");
+
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+  vi.resetModules();
+  one = new Browser(world);
+  await one.enter("b");
+  const other = await import("../src/store/backend.web");
+  await other.backend.open();
+  const counts = () => ["pages", "contents", "versions"].map((table) => Number(world.objects.get(`Notebook ${one.who}`)!.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n));
+  spent(8000);
+  const file = saved[0]!.file as File;
+  let done = await other.backend.restoreFile(file);
+  expect(done.left).toMatchObject({ why: "day", until: expect.any(Number) });
+  expect(done.pages).toBeGreaterThan(100);
+  expect(done.pages + done.left!.pages).toBe(1201);
+  let days = 1;
+  for (; done.left && days < 6; days++) {
+    vi.setSystemTime(done.left.until! + 1000);
+    vi.resetModules();
+    const next = await import("../src/store/backend.web");
+    await next.backend.open();
+    done = await next.backend.restoreFile(file);
+  }
+  expect(done.left).toBeUndefined();
+  expect(days).toBeLessThanOrEqual(3);
+  expect(counts()).toEqual([1201, 1201, 1199 * 3 + 40]);
+  const here = world.objects.get(`Notebook ${one.who}`)!.db;
+  expect(new Map(here.prepare("SELECT id, parent FROM pages").all().map(({ id, parent }) => [id, parent]))).toEqual(new Map(backup.pages!.map(({ id, parent }) => [id, parent])));
+  vi.useRealTimers();
+});
+
+it("indirilene girmeyenler adıyla söylenir: başka alanda bekleyen yazı, bulunamayan dosya, silinmiş alan", async () => {
+  const { account } = await filled(["ilk", "is-1", "is-2"]);
+  await one.post("delete", { id: "is-2", from: "ilk" });
+  world.bucket.kept.delete([...world.bucket.kept.keys()].find((key) => key.includes("/ilk/"))!);
+  const parcel = { id: "k", who: one.who, tab: "kapalı", space: "is-1", at: 1, v: 1, ops: [page("k", "Bekleyen")], pages: {} };
+  const kept = new Map<string, Map<string, unknown>>([["parcels", new Map([["k", parcel]])]]);
+  const asked = () => {
+    const request: { result?: unknown; onsuccess?: () => void } = {};
+    return request;
+  };
+  // Kapanmış bir sekmeden kalan yazının durduğu, bellekte küçük bir IndexedDB.
+  vi.stubGlobal("indexedDB", {
+    open: () => {
+      const opening = asked();
+      opening.result = { transaction: () => { const work = { oncomplete: () => {}, objectStore: (name: string) => ({ getAll: () => Object.assign(asked(), { result: [...(kept.get(name)?.values() ?? [])], transaction: work }), put: () => {}, delete: (id: string) => void kept.get(name)?.delete(id) }) }; setTimeout(() => work.oncomplete()); return work; }, close: () => {} };
+      setTimeout(() => opening.onsuccess!());
+      return opening;
+    },
+  });
+  // Yazı gönderilemiyor: o alanın kapısı kapalı.
+  const { fetch } = one;
+  one.fetch = async (path, init) => (path.startsWith("/api/apply?space=is-1") ? (new Response('{"kind":"other"}', { status: 500 }) as Awaited<ReturnType<Browser["fetch"]>>) : fetch.call(one, path, init));
+  expect(await account.download(about)).toEqual({ waiting: ["İş"], missing: ["ek.txt"], deleted: ["İş"] });
+  expect(await account.waiting(({ name }) => name)).toEqual(["İş"]);
+  one.fetch = fetch;
+  // Kapı açılınca indirme önce onu gönderir; yazı dosyaya girer.
+  expect((await account.download(about)).waiting).toEqual([]);
+  const work = (await inside(saved.at(-1)!.file)).get("İş.zip")!;
+  expect(JSON.stringify(JSON.parse(new TextDecoder().decode(await (await inside(new Blob([await work.read()]))).get("mindfern.json")!.read())))).toContain("Bekleyen");
 });

@@ -28,19 +28,25 @@ const text = () => document.body.textContent!;
 
 it("hesap ancak iki onaydan sonra silinir; önce indirme önerilir", async () => {
   const remove = vi.fn(async () => {});
-  const download = vi.fn(async () => true);
+  const download = vi.fn(async () => ({ waiting: [] as string[], missing: ["plan.pdf"], deleted: ["Eski iş"] }));
   const account = { email: "ayse@ornek.test", remove } as unknown as Account;
-  await act(async () => root.render(<LanguageContext value="tr"><LeaveAccount account={account} onDownload={download} /></LanguageContext>));
+  await act(async () => root.render(<LanguageContext value="tr"><LeaveAccount account={account} onDownload={download} onWaiting={async () => ["İş"]} /></LanguageContext>));
   await press("Hesabımı sil…");
   expect(text()).toContain("Bütün çalışma alanların, sayfaların ve geçmişleri");
   expect(text()).toContain("kurduğun Mindfern'deki notlara dokunulmaz");
+  expect(text()).toContain("Son 30 günde silip geri getirebileceğin alanlar da");
+  // Gönderilememiş yazı varsa silmeden önce söylenir.
+  expect(text()).toMatch(/hesabına gönderilememiş yazılar.*: İş\./);
   await press("Her şeyi indir");
   expect(download).toHaveBeenCalledTimes(1);
+  expect(text()).toContain("1 dosya sunucuda bulunamadı, indirilene girmedi: plan.pdf");
+  expect(text()).toContain("Silinmiş alanlar dosyada yok: Eski iş");
   await press("Vazgeç");
   await press("Hesabımı sil…");
   await press("Devam et");
   expect(remove).not.toHaveBeenCalled();
   expect(text()).toContain("ayse@ornek.test hesabındaki her şey silinecek");
+  expect(text()).toMatch(/hesabına gönderilememiş yazılar/);
   remove.mockRejectedValueOnce(new Error("yok"));
   await press("Kalıcı olarak sil");
   expect(text()).toContain("Hesap silinemedi");

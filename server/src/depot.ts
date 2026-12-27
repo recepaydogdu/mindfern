@@ -1,7 +1,7 @@
 import type { ErrorKind } from "../../src/store/types";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
-import { ACCOUNTS, COUNTED, type Counts, dayOf, nextDay, UPLOADS } from "./limits";
+import { ACCOUNTS, chance, COUNTED, type Counts, dayOf, LIMITS, nextDay, UPLOADS } from "./limits";
 import { type Sql, StoreError } from "./sql";
 
 /*
@@ -141,34 +141,45 @@ export class Ledger {
 /** Yalnız kapı, hesaplar ve defterler çağırır; dışarıdan ulaşılamaz. */
 export class Depot {
   private readonly ledger: Ledger;
+  private readonly count = { read: 0, written: 0 };
+  private told = { read: 0, written: 0 };
   constructor(
     state: DurableObjectState,
     private readonly env: Env,
   ) {
-    this.ledger = new Ledger(sqlOf(state));
+    this.ledger = new Ledger(sqlOf(state, this.count));
   }
 
   fetch(request: Request): Promise<Response> {
-    return answerOf(async () => {
-      const { owner, space, id, ids, size, person, free, counts, bytes } = (await request.json()) as { owner: string; space: string; id: string; ids: string[]; size: number; person: string; free: boolean; counts: Partial<Counts>; bytes?: number };
-      const work = new URL(request.url).pathname;
-      if (work === "/reserve") return this.ledger.reserve(owner, space, id, size);
-      if (work === "/release") return this.ledger.release(owner, space, ids);
-      if (work === "/room") return this.ledger.room(owner);
-      if (work === "/list") return this.ledger.list(owner, space);
-      if (work === "/ownerOf") return this.ledger.ownerOf(person);
-      if (work === "/join") return this.ledger.join(person, owner, free);
-      if (work === "/leave") return this.ledger.leave(owner);
-      if (work === "/all") return this.ledger.all(owner);
-      if (work === "/gone") return this.ledger.gone(owner);
-      if (work === "/spend") {
-        const { first, ...all } = this.ledger.spend(owner, counts, bytes);
-        // Yarıda kalmış silme kendiliğinden sürer; çalar saati de kaçırdıysa her günün ilk kullanımı onu yeniden başlatır.
-        if (first) await Promise.allSettled(this.ledger.leaving().map((each) => this.env.ACCOUNT.getByName(each).fetch(new Request("https://hesap/session/resume", { method: "POST", headers: { "x-owner": each }, body: "{}" }))));
-        return all;
-      }
-      throw new StoreError("missing", "böyle bir iş yok");
-    });
+    return answerOf(() => this.answer(request).finally(() => this.spendOwn()));
+  }
+  /** Bu nesneye gelen istek ve onun yazıp okudukları da aynı ortak haktandır. */
+  private async spendOwn() {
+    const [rows, reads] = [this.count.written - this.told.written, this.count.read - this.told.read];
+    this.told = { ...this.count };
+    const counts = { rows: chance(rows, LIMITS.rows.step), reads: chance(reads, LIMITS.reads.step), asks: chance(0.5, LIMITS.asks.step) };
+    if (counts.rows || counts.reads || counts.asks) await this.spend("", counts);
+  }
+  private async spend(owner: string, counts: Partial<Counts>, bytes?: number) {
+    const { first, ...all } = this.ledger.spend(owner, counts, bytes);
+    // Yarıda kalmış silme kendiliğinden sürer; çalar saati de kaçırdıysa her günün ilk kullanımı onu yeniden başlatır.
+    if (first) await Promise.allSettled(this.ledger.leaving().map((each) => this.env.ACCOUNT.getByName(each).fetch(new Request("https://hesap/session/resume", { method: "POST", headers: { "x-owner": each }, body: "{}" }))));
+    return all;
+  }
+  private async answer(request: Request): Promise<unknown> {
+    const { owner, space, id, ids, size, person, free, counts, bytes } = (await request.json()) as { owner: string; space: string; id: string; ids: string[]; size: number; person: string; free: boolean; counts: Partial<Counts>; bytes?: number };
+    const work = new URL(request.url).pathname;
+    if (work === "/reserve") return this.ledger.reserve(owner, space, id, size);
+    if (work === "/release") return this.ledger.release(owner, space, ids);
+    if (work === "/room") return this.ledger.room(owner);
+    if (work === "/list") return this.ledger.list(owner, space);
+    if (work === "/ownerOf") return this.ledger.ownerOf(person);
+    if (work === "/join") return this.ledger.join(person, owner, free);
+    if (work === "/leave") return this.ledger.leave(owner);
+    if (work === "/all") return this.ledger.all(owner);
+    if (work === "/gone") return this.ledger.gone(owner);
+    if (work === "/spend") return this.spend(owner, counts, bytes);
+    throw new StoreError("missing", "böyle bir iş yok");
   }
 }
 

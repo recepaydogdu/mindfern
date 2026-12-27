@@ -6,7 +6,7 @@ import { chooseFiles } from "../ui/files";
 import { type Mail, MAIL_APPS } from "./mail";
 import { type Profile, smallPhoto } from "./profile";
 import { abilities } from "../shell/abilities";
-import { account, cloud } from "../store/backend";
+import { account, cloud, type Downloaded } from "../store/backend";
 import { AppAccount, Devices } from "./Connect";
 import { LeaveAccount } from "./LeaveAccount";
 
@@ -19,11 +19,13 @@ interface ProfileProps {
   /** Ekrandaki yazıları sıraya sokar. */
   onSave: () => Promise<unknown>;
   /** Bütün alanları indirir; yalnız web'de. */
-  onDownload?: () => Promise<boolean>;
+  onDownload?: () => Promise<Downloaded>;
+  /** Bu tarayıcıda gönderilememiş yazısı olan alanların adları. */
+  onWaiting?: () => Promise<string[]>;
 }
 
 /** Giren hesap ve çıkış düğmeleri; yalnız web'de. */
-function SignedIn({ onSave, onDownload }: Pick<ProfileProps, "onSave" | "onDownload">) {
+function SignedIn({ onSave, onDownload, onWaiting }: Pick<ProfileProps, "onSave" | "onDownload" | "onWaiting">) {
   const t = useTranslate();
   const [state, setState] = useState<"busy" | "account.unsent" | "account.failed">();
   if (!account?.email) return null;
@@ -58,12 +60,12 @@ function SignedIn({ onSave, onDownload }: Pick<ProfileProps, "onSave" | "onDownl
           {t(state)}
         </p>
       )}
-      {onDownload && <LeaveAccount account={account} onDownload={onDownload} />}
+      {onDownload && onWaiting && <LeaveAccount account={account} onDownload={onDownload} onWaiting={onWaiting} />}
     </>
   );
 }
 
-export function ProfileSettings({ profile, onProfile, onSave, onDownload }: ProfileProps) {
+export function ProfileSettings({ profile, onProfile, onSave, onDownload, onWaiting }: ProfileProps) {
   const t = useTranslate();
   const [failed, setFailed] = useState(false);
   const choose = async () => {
@@ -100,7 +102,7 @@ export function ProfileSettings({ profile, onProfile, onSave, onDownload }: Prof
           {t("profile.failed")}
         </p>
       )}
-      <SignedIn onSave={onSave} onDownload={onDownload} />
+      <SignedIn onSave={onSave} onDownload={onDownload} onWaiting={onWaiting} />
       {abilities.connect && cloud && <AppAccount cloud={cloud} />}
     </>
   );

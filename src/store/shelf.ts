@@ -110,7 +110,7 @@ export function tabShelf(tab: string): Shelf {
         // Kalan kopya yeniden gönderilir; sunucu aynı kaydı ikinci kez yazmaz.
         .catch(() => {});
     },
-    async left() {
+    async left(all = false) {
       await held;
       if (before && !waited) {
         waited = true;
@@ -122,7 +122,7 @@ export function tabShelf(tab: string): Shelf {
       await finished(asked.transaction!);
       const last = Object.keys(localStorage).filter((key) => key.startsWith(LAST));
       for (const parcel of [...asked.result, ...last.map((key) => JSON.parse(localStorage.getItem(key)!) as Parcel)]) if (parcel.v >= (found.get(parcel.id)?.v ?? 0)) found.set(parcel.id, parcel);
-      const alive = await aliveTabs();
+      const alive = all ? new Set<string>() : await aliveTabs();
       return [...found.values()].filter((parcel) => !alive.has(parcel.tab)).sort((a, b) => a.at - b.at);
     },
   };

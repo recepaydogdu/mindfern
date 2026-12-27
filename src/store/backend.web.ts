@@ -2,7 +2,8 @@ import { printInFrame } from "./paper";
 import { readZip, type Source } from "../import/zip";
 import { readAddress } from "../shell/address";
 import { never, only } from "./absent";
-import type { Account, Attachment, backend as desktop, Cloud, Everything, Restored } from "./backend";
+import type { Account, Attachment, backend as desktop, Cloud, Downloaded, Everything, Restored } from "./backend";
+import { type BackupPart, restoreParts, wholeBackup } from "./backup-parts";
 import { digestOf, fileIdsIn, HEAD, imageMime, isFileId, PLAIN } from "./kinds";
 import { linesFrom } from "./lines";
 import { listen } from "./live";
@@ -146,6 +147,10 @@ export const account: Account = {
   devices: () => post("devices"),
   leaveDevice: (id) => post("leaveDevice", { id }),
   download: (about) => downloadAll(about),
+  waiting: async (nameOf) => {
+    await outbox.send();
+    return waitingIn(await ofAccount("list"), nameOf);
+  },
   remove: async () => {
     await post("deleteAccount", { sure: true });
     await goodbye();
@@ -224,8 +229,8 @@ const here = (list: SpaceList): SpaceList => (list.list.some(({ id }) => id === 
 const ofAccount = (work: string, body?: object) => post<SpaceList>(work, body, { space: "" }).then(here);
 
 const BACKUP_FILE = "mindfern.json";
-/** Sunucu daha büyüğünü bellekte açamaz. */
-const MAX_BACKUP = 32_000_000;
+/** Sekmenin çökmemesi için. Bir hesaba 50 MB yazı sığar; sunucuya parça parça gider. */
+const MAX_BACKUP = 200_000_000;
 const bad = (message: string) => ({ kind: "invalid", message });
 
 /** Saklanan dosyanın kendisi. Sunucuda da yoksa `undefined`; ulaşılamıyorsa hata verir. */
@@ -259,8 +264,8 @@ async function outside(url: string, kind: "page" | "image") {
 }
 
 type BackupFile = FileInfo & { path?: string };
-/** Yedekteki, sunucuda olmayan dosyaları gönderir. Yer dolarsa kalanlar gönderilmez. */
-async function restoreFiles(files: BackupFile[], folder: string, inside: Map<string, Source>): Promise<boolean> {
+/** Yedekteki, sunucuda olmayan dosyaları gönderir. Yer ya da günlük hak dolarsa kalanlar gönderilmez; yazılar yine gelir. */
+async function restoreFiles(files: BackupFile[], folder: string, inside: Map<string, Source>): Promise<Pick<Restored, "full" | "filesUntil">> {
   for (const { id, name, path } of files) {
     if (!isFileId(id) || (await fetch(remoteUrl(shown, id), { method: "HEAD" })).ok) continue;
     const source = path === undefined ? undefined : inside.get(folder + path);
@@ -272,11 +277,15 @@ async function restoreFiles(files: BackupFile[], folder: string, inside: Map<str
       await uploads.add(new Blob([bytes]), typeof name === "string" ? name : "");
     } catch (error) {
       const kind = errorKind(error);
-      if (kind === "accountFull" || kind === "serverFull") return true;
+      if (kind === "accountFull" || kind === "serverFull") return { full: true };
+      const limit = limitOf(error);
+      if (limit) return { filesUntil: limit.until };
       throw error;
     }
+    // Günlük hak dolunca dosya tarayıcıda bekler; kalanlar da oraya yığılmasın.
+    if (uploads.limit) return { filesUntil: uploads.limit.until };
   }
-  return false;
+  return {};
 }
 
 async function restoreFile(file: Blob): Promise<Restored> {
@@ -300,20 +309,19 @@ async function restoreFile(file: Blob): Promise<Restored> {
     if (errorKind(error) === "full") throw error;
     throw { kind: "invalid", message: "dosya bir Mindfern yedeği değil" };
   }
-  if (new Blob([JSON.stringify(backup)]).size > MAX_BACKUP) throw { kind: "full", message: "yedek çok büyük" };
   if (!(await outbox.send())) throw { kind: "other", message: "bekleyen kayıt gönderilemedi" };
   const { app, files } = (backup ?? {}) as { app?: Json; files?: Json };
   const listed = (app === "mindfern" && Array.isArray(files) ? files.filter((each) => typeof each === "object" && each !== null) : []) as unknown as BackupFile[];
-  const full = await restoreFiles(listed, folder, inside);
-  const restored = await post<Restored>("restore", { backup });
+  const filesLeft = await restoreFiles(listed, folder, inside);
+  const restored = await restoreParts(backup, (part) => post<Restored>("restore", { backup: part }));
   // Yazıları da ulaştı; tarayıcıda kopyaları kalmasın.
   uploads.delivered(shown, listed.map(({ id }) => id));
-  return { ...restored, ...(full && { full }) };
+  return { ...restored, ...filesLeft };
 }
 
 type Texts = { path: string; text: string; base64?: boolean }[];
 /** Alanın yazıları, ekleri ve istenirse yedeği. Yedekte bütün dosyalar da vardır; `src-tauri/src/store/backup.rs`teki `export_all` ile aynı düzen. */
-async function pack(space: string, texts: Texts, attachments: Attachment[], backup?: { files: BackupFile[] }) {
+async function pack(space: string, texts: Texts, attachments: Attachment[], backup?: { files: BackupFile[] }, missing: string[] = []) {
   const encode = new TextEncoder();
   const files = texts.map(({ path, text, base64 }) => ({ path, bytes: base64 ? Uint8Array.from(atob(text), (char) => char.charCodeAt(0)) : encode.encode(text) }));
   const places = new Map(attachments.map(({ id, path }) => [id, path]));
@@ -329,25 +337,39 @@ async function pack(space: string, texts: Texts, attachments: Attachment[], back
     for (const file of backup.files) {
       const path = places.get(file.id) ?? `mindfern-files/${file.id}`;
       if (await put(file.id, path)) file.path = path;
+      else missing.push(file.name || file.id.slice(0, 8));
     }
     files.push({ path: BACKUP_FILE, bytes: encode.encode(JSON.stringify(backup)) });
   }
   return files;
 }
-const exportZip = async (name: string, texts: Texts, attachments: Attachment[], all: boolean) => download(name, zipOf(await pack(shown, texts, attachments, all ? await settled("backup") : undefined)));
+const exportZip = async (name: string, texts: Texts, attachments: Attachment[], all: boolean) => download(name, zipOf(await pack(shown, texts, attachments, all ? await outbox.send().then(() => backupOf(shown)) : undefined)));
+
+/** Bir alanın yedeği; sunucu büyüğünü parça parça verir. */
+const backupOf = (space: string) => wholeBackup((after) => post<BackupPart>("backup", { after }, { space })) as unknown as Promise<{ files: BackupFile[] } & Json>;
+/** Bu tarayıcıda gönderilememiş yazısı ya da dosyası olan alanların adları. */
+async function waitingIn({ list, deleted }: SpaceList, nameOf: Everything["nameOf"]): Promise<string[]> {
+  const ids = new Set([...(await outbox.waitingSpaces()), ...uploads.waitingSpaces()]);
+  const known = [...list, ...deleted];
+  return [...ids].map((id) => nameOf(known.find((space) => space.id === id) ?? { id, name: "" }));
+}
 
 /** Bütün alanlar. Tek alan varsa bildiğimiz yedeğin kendisi; çoksa her alanın yedeği, ayrı ayrı geri yüklenebilsin diye kendi zip'inde. */
-async function downloadAll({ name, nameOf, readable, note }: Everything): Promise<boolean> {
-  const sent = await outbox.send();
-  const { list } = await ofAccount("list");
+async function downloadAll({ name, nameOf, readable, note }: Everything): Promise<Downloaded> {
+  await outbox.send();
+  // Kapanmış sekmelerde, başka alanlarda kalmış yazılar da önce yerine gitsin.
+  await outbox.sweep().catch(() => {});
+  const found = await ofAccount("list");
+  const { list } = found;
+  const told: Downloaded = { waiting: await waitingIn(found, nameOf), missing: [], deleted: found.deleted.map(nameOf) };
   const all: Parameters<typeof zipOf>[0] = [];
   for (const space of list) {
-    const backup = await post<{ files: BackupFile[] } & Json>("backup", {}, { space: space.id });
+    const backup = await backupOf(space.id);
     const { texts, attachments } = await readable(backup);
-    const files = await pack(space.id, texts, attachments, backup);
+    const files = await pack(space.id, texts, attachments, backup, told.missing);
     if (list.length === 1) {
       download(`${name}.zip`, zipOf(files));
-      return sent;
+      return told;
     }
     let path = `${nameOf(space)}.zip`;
     for (let n = 2; all.some((each) => each.path.toLowerCase() === path.toLowerCase()); n++) path = `${nameOf(space)} ${n}.zip`;
@@ -355,7 +377,7 @@ async function downloadAll({ name, nameOf, readable, note }: Everything): Promis
   }
   all.push({ path: note.path, bytes: new TextEncoder().encode(note.text) });
   download(`${name}.zip`, zipOf(all));
-  return sent;
+  return told;
 }
 
 /** Dosyayı tarayıcının indirme yoluyla verir. */

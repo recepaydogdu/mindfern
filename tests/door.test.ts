@@ -275,7 +275,7 @@ describe("Google ile giriş", () => {
     const asked = await a.fetch("/auth/google?next=/s/sayfa-1");
     const { searchParams, origin } = new URL(asked.headers.get("location")!);
     expect(origin).toBe("https://google.test");
-    expect(Object.fromEntries(searchParams)).toMatchObject({ scope: "openid email profile", response_type: "code", code_challenge_method: "S256", redirect_uri: `${SITE}/auth/callback` });
+    expect(Object.fromEntries(searchParams)).toMatchObject({ scope: "openid email", response_type: "code", code_challenge_method: "S256", redirect_uri: `${SITE}/auth/callback` });
     expect(searchParams.toString()).not.toContain("sir");
     const answer = await a.fetch(world.google.choose(searchParams, PEOPLE.a));
     expect(answer.headers.get("location")).toBe("/s/sayfa-1");

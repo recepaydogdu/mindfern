@@ -30,7 +30,7 @@ export const LIMITS: Record<Counted, Limit> = {
   // Bir kayıt yaklaşık 4 satır yazar: 20.000 satır, 8 saniyede bir kayıtla 11 saat aralıksız yazmaktır.
   rows: { own: 20_000, busy: 60_000, few: 3000, all: 90_000, step: 100 },
   reads: { own: 1_000_000, busy: 3_000_000, few: 250_000, all: 4_500_000, step: 5000 },
-  // Her istek iki nesneye uğrar (hesap ve defter): 45.000 istek, 90.000 nesne isteğidir.
+  // Her istek iki nesneye uğrar (hesap ve defter): 45.000 istek, 90.000 nesne isteğidir. Nesnelerin kendi aralarındaki istekler yarım sayılır.
   asks: { own: 8000, busy: 30_000, few: 2000, all: 45_000, step: 50 },
 };
 /** Bir hesabın günde okutabildiği dış site; yer imi iki istek yapabilir (sayfa ve resmi). */
@@ -45,8 +45,13 @@ export const ACCOUNTS = { most: 200, aDay: 25, again: 3 };
 export const SLACK = { grow: 64 * 1024, most: 5 * 1024 * 1024 };
 /** Silinmiş ve geri getirilebilir alanlar dahil. */
 export const MOST_SPACES = 20;
-/** Defterin büyüklüğü bu kadar değişmeden hesaba haber verilmez. */
-export const SIZE_STEP = 512 * 1024;
+/**
+ * Defter büyümeden önce yerini hesaptan ayırır; aynı anda gelen kayıtlar sınırı birlikte aşamaz. `more`: her seferinde
+ * sormasın diye fazladan ayrılan. `idle`: bundan çoğu boş kalırsa geri verilir.
+ */
+export const LEASE = { more: 256 * 1024, idle: 768 * 1024 };
+/** Bir kaydın defteri en çok ne kadar büyüteceği: yazı içerikte, arama metninde ve arama dizininde de durur (ölçülen en çok 3,7 kat). */
+export const GROWTH = { times: 4, edge: 64 * 1024 };
 
 /** Olasılıkla yuvarlar: uzun vadede toplam doğru çıkar, sayaç uyuyan nesnenin belleğinde kaybolmaz. */
 export const chance = (amount: number, step: number, random = Math.random) => (Math.floor(amount / step) + Number(random() < (amount % step) / step)) * step;
@@ -100,7 +105,13 @@ export class Meter {
     this.sql.run("INSERT OR REPLACE INTO used VALUES (1, ?)", JSON.stringify(used));
   }
 
+  /** `outside`: dışarıdaki bir site okunacak; onun sınırı, yazma hakkı bitmiş olsa da ayrıca işler. */
   stop(outside = false): Stop | undefined {
+    const stop = this.used();
+    if (!outside || stop?.what === "all") return stop;
+    return this.read().mine.outside >= OUTSIDE_A_DAY ? { what: "outside", kind: "dayLimit", until: nextDay(this.now()) } : stop;
+  }
+  private used(): Stop | undefined {
     const { mine, all } = this.read();
     const until = nextDay(this.now());
     for (const each of ["asks", "reads", "rows"] as const) {
@@ -108,7 +119,7 @@ export class Meter {
       const kind = mine[each] >= limit.own ? "dayLimit" : all[each] >= limit.all || (all[each] >= limit.busy && mine[each] >= limit.few) ? "dayFull" : undefined;
       if (kind) return { what: each === "rows" ? "write" : "all", kind, until };
     }
-    return outside && mine.outside >= OUTSIDE_A_DAY ? { what: "outside", kind: "dayLimit", until } : undefined;
+    return undefined;
   }
   /** Bu kadarı daha bugünkü hakka sığmıyorsa nedeni. */
   short(counts: Partial<Counts>): "dayLimit" | "dayFull" | undefined {
@@ -126,6 +137,17 @@ export class Meter {
     const total = this.total(sizes);
     const here = sizes[space] ?? 0;
     return { here, most: Math.min(Math.max(0, NOTES.own - (total - here)), allSize >= NOTES.all ? here : Number.POSITIVE_INFINITY) };
+  }
+  /** Alana en çok `want` büyüklüğe kadar yer ayırır; ayrılanı verir. Hemen yazılır: aynı anda soran öbür alan aynı yeri alamaz. */
+  lease(space: string, want: number): number {
+    const { here, most } = this.room(space);
+    const given = Math.max(here, Math.min(want, most));
+    if (given !== here) {
+      const used = this.read();
+      used.sizes[space] = given;
+      this.write(used);
+    }
+    return given;
   }
   private total = (sizes: Record<string, number>) => Object.values(sizes).reduce((sum, size) => sum + size, 0);
 

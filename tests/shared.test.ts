@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { collect, restore } from "../server/src/backup";
+import { collectPart, restore } from "../server/src/backup";
 import * as find from "../server/src/search";
 import { sharedOf, Spaces } from "../server/src/spaces";
 import { StoreError } from "../server/src/sql";
@@ -70,7 +70,7 @@ function runNotes(steps: Step[]) {
       if (step.apply) return void store.apply(step.apply);
       if (step.wait) return void (now += step.wait);
       if (step.restore) return restore(store, step.restore);
-      if (step.backup) return collect(store, now);
+      if (step.backup) return collectPart(store, null, now);
       return ask(step.ask!, step.with ?? "");
     });
     return steady(answer, start);

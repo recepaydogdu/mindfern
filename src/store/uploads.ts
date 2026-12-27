@@ -118,6 +118,9 @@ export class Uploads {
     return space === here ? [{ id, name, mime, size: blob.size }] : [];
   });
 
+  /** Sunucuya ulaşmamış dosyası olan alanlar. */
+  waitingSpaces = (): string[] => [...new Set([...this.waiting, ...this.refused.keys()].map((key) => this.held.get(key)!.space))];
+
   /** Dosyayı ekler. Sunucu almazsa hata verir; ulaşılamıyorsa dosya tarayıcıda bekler ve eklenmiş sayılır. */
   async add(file: Blob, name: string): Promise<FileInfo> {
     const { who, space, tab } = this;

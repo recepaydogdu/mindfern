@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OLD_MISSES, OLD_UNTIL } from "../server/src/door";
+import { AT_ONCE, PATIENCE } from "../server/src/body";
 import { ACCOUNTS, chance, type Counts, dayOf, LIMITS, MOST_SPACES, NOTES, nextDay, OUTSIDE_A_DAY, UPLOADS } from "../server/src/limits";
 import { type Op } from "../src/store/types";
 import { Browser, cloud, type Cloud, SITE } from "./cloud";
@@ -109,8 +110,11 @@ describe("günlük yazma hakkı", () => {
     const [a, b] = [await enter("a"), await enter("b")];
     for (const [who, n] of [[a, 300], [b, 200]] as const) expect((await who.post("apply", batch(Array.from({ length: n }, (_, i) => page(`p${i}`))), { space: "ilk" })).status).toBe(200);
     const total = db("Depot", "depo").prepare("SELECT rows FROM days").get()!.rows as number;
-    expect(total).toBeGreaterThanOrEqual(2500);
-    expect(total).toBe(used(a.who!).mine.rows + used(b.who!).mine.rows);
+    const mine = used(a.who!).mine.rows + used(b.who!).mine.rows;
+    expect(mine).toBeGreaterThanOrEqual(2500);
+    // Üstüne, toplamı tutan nesnenin kendi yazdıkları eklenir.
+    expect(total).toBeGreaterThanOrEqual(mine);
+    expect(total).toBeLessThan(mine + 500);
   });
 });
 
@@ -278,8 +282,9 @@ describe("notların yeri", () => {
     expect((await a.post("apply", batch([page("x"), written("x", "ş".repeat(700_000))]), { space: "ilk" })).status).toBe(200);
     expect(used(a.who!).sizes.ilk).toBeGreaterThan(1_000_000);
     expect(Number(db("Depot", "depo").prepare("SELECT sum(bytes) AS n FROM accounts").get()!.n)).toBe(used(a.who!).sizes.ilk);
+    db("Depot", "depo").prepare("INSERT INTO accounts (person, owner, bytes) VALUES ('öbürleri', 'o', ?)").run(NOTES.all);
     use(a.who!, {}, {}, { sizes: used(a.who!).sizes, allSize: NOTES.all });
-    const grow = (await (await a.post("apply", batch([page("y"), written("y", long)]), { space: "ilk" })).json()) as { results: { problem?: { kind: string } }[] };
+    const grow = (await (await a.post("apply", batch([page("y"), written("y", "ş".repeat(700_000))]), { space: "ilk" })).json()) as { results: { problem?: { kind: string } }[] };
     expect(grow.results[0]!.problem?.kind).toBe("notesFull");
   });
 });
@@ -344,4 +349,131 @@ describe("yeni hesaplar", () => {
     world.env.OPEN_TO_ALL = "kapali";
     expect((await one.post("me")).status).toBe(401);
   });
+});
+
+describe("nesneleri uyanık tutan istekler", () => {
+  /** Başlayıp bitmeyen gövde. */
+  const slow = (one: Browser, work: string, type: string, more: Record<string, string> = {}, size = 2_000_000) => {
+    let end!: () => void;
+    const body = new ReadableStream<Uint8Array>({ start: (to) => (to.enqueue(new Uint8Array(10)), (end = () => to.error(new Error("koptu"))), undefined) });
+    const answer = one.fetch(`/api/${work}?space=ilk`, { method: "POST", body, duplex: "half", headers: { origin: SITE, "content-type": type, "content-length": String(size), "x-person": one.who!, ...more } } as RequestInit);
+    return { answer, end };
+  };
+  const upload = (one: Browser) => slow(one, "addFile", "application/octet-stream", { "x-digest": "a".repeat(64), "x-name": "x" });
+
+  it("gövde bütünüyle gelmeden defter uyanmaz; silme, süren yüklemeyi beklemez", async () => {
+    const a = await enter("a");
+    const old = a.who!;
+    const asked = vi.spyOn(world.objects.get(`Notebook ${old}`)!, "fetch");
+    const waiting = [upload(a), slow(a, "apply", "application/json"), slow(a, "restore", "application/json")];
+    await new Promise((done) => setTimeout(done, 20));
+    expect(asked).not.toHaveBeenCalled();
+    expect((await a.post("deleteAccount", { sure: true })).status).toBe(200);
+    for (const each of waiting) each.end();
+    for (const each of waiting) expect((await each.answer).status).toBe(422);
+    expect(world.bucket.kept.size).toBe(0);
+  });
+
+  it("süresi dolan gövde bırakılır; bir hesap aynı anda en çok üç büyük gövde gönderir", async () => {
+    const [a, b] = [await enter("a"), await enter("b")];
+    const waiting = Array.from({ length: AT_ONCE }, () => upload(a));
+    await new Promise((done) => setTimeout(done, 20));
+    const more = await a.upload(new Uint8Array(2_000_000));
+    expect([more.status, more.headers.get("retry-after")]).toEqual([503, "5"]);
+    expect((await a.post("apply", batch([page("küçük")]), { space: "ilk" })).status).toBe(200);
+    expect((await b.upload(new Uint8Array(2_000_000))).status).toBe(200);
+    for (const each of waiting) each.end();
+    await Promise.all(waiting.map(({ answer }) => answer));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const late = upload(a);
+    while (!vi.getTimerCount()) await new Promise((done) => setImmediate(done));
+    await vi.advanceTimersByTimeAsync(PATIENCE.first + 2_000_000 / PATIENCE.bytesPerSecond * 1000 + 1);
+    expect((await late.answer).status).toBe(503);
+  });
+});
+
+it("aynı anda gelen büyük yazılar 50 MB'ı birlikte aşamaz", { timeout: 60_000 }, async () => {
+  const a = await enter("a");
+  const spaces = ["ilk", ...Array.from({ length: 4 }, (_, i) => `s${i}`)];
+  for (const id of spaces.slice(1)) await a.post("add", { id, name: id, icon: null });
+  // Hesaba sorulduktan sonra yazı deftere geç ulaşır.
+  for (const [name, object] of world.objects)
+    if (name.startsWith("Notebook")) {
+      const { fetch } = object;
+      object.fetch = async (request) => (request.url.includes("/api/apply") && (await new Promise((done) => setTimeout(done, 300))), fetch(request));
+    }
+  const kinds: string[] = [];
+  const write = async (space: string, id: string, size: number) => {
+    const answer = await a.post("apply", batch([page(id), { op: "content", id, content: { t: "x".repeat(size) }, text: "", links: [], tasks: [] }]), { space });
+    const said = (await answer.json()) as { kind?: string; results?: { problem?: { kind: string } }[] };
+    kinds.push(said.results ? (said.results[0]!.problem?.kind ?? "yazıldı") : answer.status === 503 ? "bekle" : said.kind!);
+  };
+  for (let round = 0; round < 6; round++) await Promise.all(spaces.map((space) => write(space, `p${round}`, 3_000_000)));
+  const total = () => [...world.objects].filter(([name]) => name.startsWith("Notebook")).reduce((sum, [, { db }]) => sum + Number(db.prepare("PRAGMA page_count").get()!.page_count) * 4096, 0);
+  expect(kinds).toEqual(expect.arrayContaining(["yazıldı", "notesFull"]));
+  expect(total()).toBeGreaterThan(NOTES.own * 0.6);
+  expect(total()).toBeLessThanOrEqual(NOTES.own);
+  // Tek başına gelen yazı, kalan yere sığdığı sürece yazılır.
+  kinds.length = 0;
+  for (let i = 0; i < 40 && !kinds.includes("notesFull"); i++) await write("ilk", `t${i}`, 1_000_000);
+  expect(kinds.at(-1)).toBe("notesFull");
+  expect(total()).toBeGreaterThan(NOTES.own * 0.9);
+  expect(total()).toBeLessThanOrEqual(NOTES.own);
+});
+
+it("eski biçimli uydurma çerezle giriş, olmayan bir hesap kurmaz ve hesap sayısını aşırmaz", async () => {
+  world.env.OPEN_TO_ALL = "acik";
+  await enter("a");
+  const depot = db("Depot", "depo");
+  for (let i = 0; i < ACCOUNTS.most; i++) depot.prepare("INSERT INTO accounts (person, owner) VALUES (?, ?)").run(`p${i}`, `o${i}`);
+  const person = createHash("sha256").update(`google:${PEOPLE.yabanci.sub}`).digest("hex");
+  const a = new Browser(world);
+  const back = await a.ask(PEOPLE.a);
+  a.cookies.set("__Host-mindfern", `${person}.${"A".repeat(43)}`);
+  await a.fetch(back);
+  expect(db("Account", person).prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all()).toEqual([]);
+  const other = new Browser(world);
+  expect((await other.fetch(await other.ask(PEOPLE.yabanci))).headers.get("location")).toBe("/?giris=dolu");
+});
+
+it("yazma hakkı bitince de dışarıdaki siteleri okuma sınırı işler", async () => {
+  const a = await enter("a");
+  vi.stubGlobal("fetch", async () => new Response("{}", { status: 500 }));
+  use(a.who!, { rows: LIMITS.rows.own, outside: OUTSIDE_A_DAY - 1 });
+  const ask = async () => (await a.post("outside", { url: "https://ornek.com/", kind: "page" })).status;
+  expect([await ask(), used(a.who!).mine.outside, await ask()]).toEqual([422, OUTSIDE_A_DAY, 429]);
+  vi.unstubAllGlobals();
+});
+
+it("dosya hesabını tutan nesnenin yazdıkları da toplama girer", async () => {
+  const a = await enter("a");
+  const rows = () => Number(db("Depot", "depo").prepare("SELECT rows FROM days").get()?.rows ?? 0);
+  const before = rows();
+  for (let i = 0; i < 200; i++) await a.upload(new TextEncoder().encode(`d${i}`));
+  // Her yükleme orada dört, defterde bir satır yazar; sayım yüzer yüzer ve olasılıkla yazılır.
+  expect(rows() - before).toBeGreaterThanOrEqual(500);
+});
+
+it("kapanmış oturumun belirteci yeniden sorulmaz", async () => {
+  const a = await enter("a");
+  const [who, kept] = [a.who!, a.cookies.get("__Host-mindfern")!];
+  await a.post("signOut");
+  a.cookies.set("__Host-mindfern", kept);
+  a.who = who;
+  const asked = vi.spyOn(world.objects.get(`Account ${who}`)!, "fetch");
+  for (let i = 0; i < 50; i++) expect((await a.post("me")).status).toBe(401);
+  expect(asked.mock.calls.length).toBeLessThanOrEqual(1);
+});
+
+it("sahibin kapattığı hesap giremez, açık oturumu da geçmez; notları silinmez, listeden çıkınca döner", async () => {
+  world.env.OPEN_TO_ALL = "acik";
+  const a = await enter("a");
+  expect((await a.post("apply", batch([page("not")]), { space: "ilk" })).status).toBe(200);
+  world.env.BLOCKED_EMAILS = " AYSE@ornek.test ";
+  expect((await a.post("open")).status).toBe(401);
+  const other = new Browser(world);
+  expect((await other.fetch(await other.ask(PEOPLE.a))).headers.get("location")).toBe("/?giris=izinsiz");
+  expect((await enter("b")).who).toBeDefined();
+  world.env.BLOCKED_EMAILS = "";
+  expect(((await (await a.post("open")).json()) as { pages: object[] }).pages).toHaveLength(1);
 });

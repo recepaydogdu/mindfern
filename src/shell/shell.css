@@ -2309,6 +2309,10 @@ kbd {
   font-size: var(--ui-size);
 }
 
+.sign-in small a {
+  color: inherit;
+}
+
 .sign-in-left {
   display: grid;
   gap: 10px;

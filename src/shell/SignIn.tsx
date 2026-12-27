@@ -70,7 +70,12 @@ export function SignIn({ language }: { language: Language }) {
           <img src="/google.svg" width="18" height="18" alt="" />
           {translate(language, "signIn.google")}
         </a>
-        <small>{translate(language, "signIn.about")}</small>
+        <small>
+          {translate(language, "signIn.about")}{" "}
+          <a href={translate(language, "signIn.privacy.url")} target="_blank" rel="noreferrer">
+            {translate(language, "signIn.privacy")}
+          </a>
+        </small>
         <Leftovers language={language} />
       </div>
     </main>

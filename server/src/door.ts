@@ -56,15 +56,16 @@ function cookieOf(request: Request, name: string): string | undefined {
   return undefined;
 }
 
-/** İzin listesinde adı geçen kişi mi? */
-function isListed({ ALLOWED_EMAILS }: Env, email: string): boolean {
-  const list = (ALLOWED_EMAILS ?? "").toLowerCase().split(/[\s,;]+/).filter(Boolean);
+/** Virgülle ayrılmış listede bu adres var mı? */
+function isIn(emails: string | undefined, email: string): boolean {
+  const list = (emails ?? "").toLowerCase().split(/[\s,;]+/).filter(Boolean);
   return list.includes(email.toLowerCase());
 }
+const isListed = ({ ALLOWED_EMAILS }: Env, email: string) => isIn(ALLOWED_EMAILS, email);
 /** Herkese açık mı? Yalnız tam bu sözle açılır; boş, eksik ya da yanlış yazılmış ayar kapalı demektir. */
 export const isOpen = ({ OPEN_TO_ALL }: Env) => OPEN_TO_ALL === "acik";
-/** Kapalıyken yalnız listedekiler girer; listede de kimse yoksa kimse giremez. */
-export const allowed = (env: Env, email: string) => isOpen(env) || isListed(env, email);
+/** Kapalıyken yalnız listedekiler girer; listede de kimse yoksa kimse giremez. Sahibin kapattığı hesap hiçbir durumda giremez. */
+export const allowed = (env: Env, email: string) => !isIn(env.BLOCKED_EMAILS, email) && (isOpen(env) || isListed(env, email));
 
 /** Hesap ve belirteç: çerezde, uygulamanın başlığında ve kodunda aynı biçimdedir ama hiçbiri öbürünün yerine geçmez. */
 const TOKEN = /^([0-9a-f]{64})\.([\w-]{43})$/;
@@ -114,6 +115,8 @@ const MOST_RESTING = 1000;
  */
 const old = { known: new Set<string>(), misses: 0, since: 0 };
 export const OLD_MISSES = { most: 5, within: 10 * 60 * 1000 };
+/** Mühürlü ama oturumu kapanmış belirteçler: bir daha açılmaz, o yüzden yeniden sorulmaz. */
+const closed = new Set<string>();
 /** Şimdi bakılamıyor; biraz sonra yeniden denenmeli. */
 export class NotNow extends Error {}
 
@@ -135,7 +138,12 @@ async function ask<T extends { email: string; until: number }>(env: Env, { owner
   const stop = resting.get(owner);
   // Çıkmak ve hesabı silmek her zaman hesaba sorulur.
   if (stop && stop.until > Date.now() && about && about.work !== "signOut" && about.work !== "deleteAccount") throw new Resting(stop);
+  if (closed.has(hash)) return null;
   const session = await askAccount<(T & Allowance) | null>(env, owner, work, { hash, ...about });
+  if (!session) {
+    if (closed.size >= MOST_RESTING) closed.clear();
+    closed.add(hash);
+  }
   if (session?.stop?.what === "all") {
     if (resting.size >= MOST_RESTING) resting.clear();
     resting.set(owner, session.stop);

@@ -7,41 +7,64 @@ import type { Row, Store, Table } from "./store";
 /* Yedek alma ve geri yükleme; `src-tauri/src/store/backup.rs` ile aynı biçim. Dosyaların yalnız listesi buradadır; kendilerini tarayıcı zip'e koyar ve geri yüklerken önce onları gönderir. */
 
 const FORMAT = 1;
-/** Yedekteki en çok kayıt. */
+/** Bir istekte geri yüklenen en çok kayıt. Tarayıcı büyük yedeği böler (`src/store/backup-parts.ts`). */
 export const MOST_RECORDS = 20_000;
+/** Yedeğin bir parçası bundan sonra biter; nesnenin 128 MB belleği var. */
+const PART = 4_000_000;
+/** Büyüyebilen listeler, yedekte verildikleri sırayla. */
+const LISTS = ["pages", "contents", "comments", "versions", "chats"] as const;
 /** Geri yüklenen bir kaydın ortalama yazdığı satır (ölçüldü). */
 export const ROWS_PER_RECORD = 6;
 
-/** Bütün notlar, uygulamanın yedek dosyasındaki biçimde. */
-export function collect(store: Store, now = Date.now()) {
+/**
+ * Bütün notlar, uygulamanın yedek dosyasındaki biçimde. Büyükse parça parça verilir: yanıtta `next` varsa kalanı
+ * `after` ile istenir, listeler uç uca eklenir (`joined`). Ayarlar ve dosya listesi ilk parçadadır.
+ */
+export function collectPart(store: Store, after?: unknown, now = Date.now()) {
   const { sql } = store;
-  const group = (rows: Record<string, unknown>[], key: string) => {
-    const found = new Map<unknown, Record<string, unknown>[]>();
-    for (const row of rows) found.get(row[key])?.push(row) ?? found.set(row[key], [row]);
-    return found;
-  };
-  const links = group(sql.run("SELECT source, target FROM links"), "source");
-  const tasks = group(sql.run("SELECT page, block, text, done FROM tasks"), "page");
-  const all = (table: Table) => store.records(table);
+  const [, from, last] = after == null ? [] : (/^(\w+) (.*)$/s.exec(String(after)) ?? []);
+  if (after != null && !LISTS.includes(from as (typeof LISTS)[number])) throw invalid("yedeğin sırası okunamadı");
+  const found: Record<(typeof LISTS)[number], Record<string, unknown>[]> = { pages: [], contents: [], comments: [], versions: [], chats: [] };
+  let size = 0;
+  let next: string | undefined;
+  for (const name of LISTS.slice(from ? LISTS.indexOf(from as (typeof LISTS)[number]) : 0)) {
+    const key = name === "contents" ? "page" : "id";
+    const start = name === from ? last! : "";
+    const ids: string[] = [];
+    // Uzun yazıların hepsi belleğe alınmasın diye önce boylarına bakılır.
+    for (const row of sql.each(`SELECT ${key} AS id, ${WEIGHT[name]} AS size FROM ${name} WHERE ${key} > ? ORDER BY ${key}`, start)) {
+      if (size >= PART) {
+        next = `${name} ${ids.at(-1) ?? start}`;
+        break;
+      }
+      ids.push(row.id as string);
+      size += Number(row.size) + 200;
+    }
+    if (ids.length) {
+      const among = `${key} > ?1 AND ${key} <= ?2`;
+      if (name !== "contents") found[name] = store.records(name, among, start, ids.at(-1)!);
+      else
+        found.contents = sql.run(`SELECT page, content, text FROM contents WHERE ${among} ORDER BY page`, start, ids.at(-1)!).map(({ page, content, text }) => ({
+          page,
+          content: JSON.parse(content as string) as Json,
+          text,
+          links: sql.run("SELECT target FROM links WHERE source = ? ORDER BY target", page!).map(({ target }) => target),
+          tasks: sql.run("SELECT block, text, done FROM tasks WHERE page = ? ORDER BY block", page!).map(({ block, text, done }) => ({ block, text, done: done !== 0 })),
+        }));
+    }
+    if (next) break;
+  }
   return {
     app: "mindfern",
     v: FORMAT,
     created_at: now,
-    pages: all("pages"),
-    contents: sql.run("SELECT page, content, text FROM contents").map(({ page, content, text }) => ({
-      page,
-      content: JSON.parse(content as string) as Json,
-      text,
-      links: (links.get(page) ?? []).map(({ target }) => target),
-      tasks: (tasks.get(page) ?? []).map(({ block, text, done }) => ({ block, text, done: done !== 0 })),
-    })),
-    comments: all("comments"),
-    versions: all("versions"),
-    chats: all("chats"),
-    settings: Object.fromEntries(all("settings").map(({ id, value }) => [id, value])),
-    files: sql.run("SELECT id, name, mime, size FROM files ORDER BY id"),
+    ...found,
+    settings: from ? {} : Object.fromEntries(store.records("settings").map(({ id, value }) => [id, value])),
+    files: from ? [] : sql.run("SELECT id, name, mime, size FROM files ORDER BY id"),
+    ...(next && { next }),
   };
 }
+const WEIGHT = { pages: ["title", "props", "fields", "views", "style"].map((name) => `coalesce(length(${name}), 0)`).join(" + "), contents: "length(content) + length(text)", comments: "length(text)", versions: "length(content)", chats: "length(messages)" } as const;
 
 const notABackup = () => invalid("dosya bir Mindfern yedeği değil");
 const only = (record: Row, keys: string[]) => Object.fromEntries(keys.flatMap((key) => (key in record ? [[key, record[key]]] : [])));
@@ -77,7 +100,10 @@ export function recordsOf(backup: unknown): number {
   return ["pages", "comments", "versions", "chats", "files", "settings"].reduce((sum, name) => sum + size(backup[name]), 0) + stepsOf(written);
 }
 
-/** Yedekteki eksikleri geri getirir; var olan hiçbir şeyi ezmez. */
+/**
+ * Yedekteki eksikleri geri getirir; var olan hiçbir şeyi ezmez. `more`: tek isteğe sığmayan bir sayfanın kalan notları ve
+ * sürümleri; sayfa önceki parçayla geldiği için burada olması olağandır.
+ */
 export function restore(store: Store, backup: unknown): { pages: number; kept: number; missing_files: number } {
   if (!isRecord(backup) || backup.app !== "mindfern" || !Number.isInteger(backup.v)) throw notABackup();
   if ((backup.v as number) > FORMAT) throw new StoreError("tooNew", "yedek daha yeni bir sürümle alınmış");
@@ -130,7 +156,10 @@ export function restore(store: Store, backup: unknown): { pages: number; kept: n
       }
     }
     for (const [table, records] of [["comments", comments], ["versions", versions]] as const)
-      for (const record of records) if (fresh.has(textOf(record, "page"))) write.put(table, textOf(record, "id"), without(record, ["id"]));
+      for (const record of records) {
+        const [id, page] = [textOf(record, "id"), textOf(record, "page")];
+        if (fresh.has(page) || (backup.more === true && exists(sql, "pages", page) && !exists(sql, table, id))) write.put(table, id, without(record, ["id"]));
+      }
     for (const record of chats) if (!exists(sql, "chats", textOf(record, "id"))) write.put("chats", record.id, without(record, ["id"]));
     for (const [id, saved] of Object.entries(settings)) {
       const value = harmless(id, saved);

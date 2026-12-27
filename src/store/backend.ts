@@ -1,3 +1,4 @@
+import type { PartlyRestored } from "./backup-parts";
 import { WINDOWS } from "../shell/abilities";
 import { printInFrame } from "./paper";
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -10,7 +11,8 @@ import type { ChatRecord, FileInfo, Hit, Json, Mention, Note, Op, OpenTask, Rece
 export type TextFile = { path: string; text: string; base64?: boolean };
 export type Attachment = { path: string; id: string };
 /** Geri gelen sayfalar, eski hâli geçmişine eklenenler ve gelmeyen ekler. `full`: ekler, web'de dosya yeri dolduğu için gelmedi. */
-export type Restored = { pages: number; kept: number; missing_files: number; full?: boolean };
+/** `full`: ek yeri doldu. `filesUntil`: eklerin kalanı bu andan sonra yüklenebilir. `left`: yedeğin hepsi gelmedi. */
+export type Restored = PartlyRestored & { full?: boolean; filesUntil?: number };
 
 /** Notların klasörü ve kapladığı yer, bayt olarak. */
 export type PlaceInfo = { path: string; moved: boolean; database: number; files: number; file_count: number; backups: number };
@@ -57,10 +59,21 @@ export interface Account {
   devices(): Promise<Device[]>;
   /** Birini çıkarır; kalanları verir. */
   leaveDevice(id: string): Promise<Device[]>;
-  /** Bütün alanları dosyalarıyla indirir. Son yazılanlar daha sunucuya gitmediği için eksikse `false`. */
-  download(about: Everything): Promise<boolean>;
+  /** Bütün alanları dosyalarıyla indirir; indirilene girmeyenleri söyler. */
+  download(about: Everything): Promise<Downloaded>;
+  /** Bu tarayıcıda, sunucuya gönderilememiş yazısı ya da dosyası olan alanlar. */
+  waiting(nameOf: Everything["nameOf"]): Promise<string[]>;
   /** Hesabı ve içindeki her şeyi kalıcı siler, sonra giriş ekranına döner. */
   remove(): Promise<void>;
+}
+/** İndirilene girmeyenler, adlarıyla. */
+export interface Downloaded {
+  /** Son yazılanları daha sunucuya gitmemiş alanlar. */
+  waiting: string[];
+  /** Bulunamayan dosyalar. */
+  missing: string[];
+  /** Silinmiş, daha geri getirilebilen alanlar. */
+  deleted: string[];
 }
 /** İndirilen dosyanın adları ve okunur yazıları. */
 export interface Everything {

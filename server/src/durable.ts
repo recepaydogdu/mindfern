@@ -11,7 +11,14 @@ export function sqlOf({ storage }: DurableObjectState, count = { read: 0, writte
       count.written += cursor.rowsWritten;
       return rows;
     },
-    each: (sql, ...values) => storage.sql.exec(sql, ...values),
+    *each(sql, ...values) {
+      const cursor = storage.sql.exec(sql, ...values);
+      try {
+        yield* cursor;
+      } finally {
+        count.read += cursor.rowsRead;
+      }
+    },
     whole: (work) => storage.transactionSync(work),
   };
 }

@@ -1,11 +1,11 @@
 import type { ErrorKind, Json } from "../../src/store/types";
 import { type Changes, type Received, type Sent, stepsOf } from "../../src/store/sync";
 import { accountOf } from "./account";
-import { collect, recordsOf, restore, ROWS_PER_RECORD } from "./backup";
+import { collectPart, recordsOf, restore, ROWS_PER_RECORD } from "./backup";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
 import { Files } from "./files";
-import { BURST, chance, type Counts, LIMITS, ROWS_PER_STEP, SIZE_STEP, SLACK } from "./limits";
+import { BURST, chance, type Counts, GROWTH, LEASE, LIMITS, ROWS_PER_STEP, SLACK } from "./limits";
 import * as find from "./search";
 import { FIRST, gone, sharedOf, withShared } from "./spaces";
 import { type Sql, StoreError } from "./sql";
@@ -37,8 +37,15 @@ export class Notebook {
   private readonly credit = { rows: 0, reads: 0 };
   /** Uyandığından beri önceden ayırmadan kullandığı. */
   private readonly loose = { rows: 0, reads: 0 };
-  /** Bu alanın en çok ne kadar büyüyebileceği. Sınır yalnız kapıdan geçen isteklerde bilinir; yerel denemede yoktur. */
-  private most = Number.POSITIVE_INFINITY;
+  /**
+   * Bu alan için hesaptan ayrılmış yer: defter bundan fazla büyüyemez. Sınır yalnız kapıdan geçen isteklerde vardır; yerel
+   * denemede yoktur.
+   */
+  private lease: number | undefined;
+  /** Yer kurulurken ve silinirken sınıra bakılmaz. */
+  private free = false;
+  /** Yer ayırmış, daha bitmemiş işler. */
+  private flying = 0;
 
   constructor(
     private readonly state: DurableObjectState,
@@ -61,24 +68,33 @@ export class Notebook {
         // Yalnız ilk alan kendiliğinden kurulur; öbürlerini hesap kurar. Silinen alanın yerine boşu açılmaz.
         if (!(space === FIRST && work === "open") && !Store.exists(sql)) throw gone();
         // Yeni sürümün tabloları, yeri dolmuş alanda da kurulur; yoksa defter açılamazdı.
-        this.most = Number.POSITIVE_INFINITY;
-        this.store = new Store(sql);
+        this.unbound(() => (this.store = new Store(sql)));
       }
-      const [here, most] = (request.headers.get("x-room") ?? "").split(",").map(Number);
-      this.most = most ?? Number.POSITIVE_INFINITY;
+      const limited = request.headers.has("x-room");
+      if (limited) this.lease ??= Number(request.headers.get("x-room"));
       if (work === "live") return this.listen(searchParams.get("tab"), request.headers.get("x-session")!, Number(request.headers.get("x-until")), request.headers.has("x-app"));
+      this.flying++;
       try {
         if (work === "addFile") return await this.files.add(request);
         const body = ((await request.json()) ?? {}) as Record<string, unknown>;
-        if (most !== undefined) await this.afford(owner, work!, body);
+        if (limited) await this.afford(owner, space, work!, body, Number(request.headers.get("content-length")));
         return await this.answer(work as NotebookWork, body, owner, space, request.headers);
       } finally {
-        if (most !== undefined) await this.report(owner, space, here ?? 0).catch((error) => console.error("kullanım bildirilemedi", (error as Error).name));
+        this.flying--;
+        if (limited) await this.report(owner, space).catch((error) => console.error("kullanım bildirilemedi", (error as Error).name));
       }
     });
   }
 
   private size = () => this.state.storage.sql.databaseSize;
+  private unbound(work: () => void) {
+    this.free = true;
+    try {
+      work();
+    } finally {
+      this.free = false;
+    }
+  }
   /** Yeri dolmuş alanda defteri büyüten kayıt geri alınır; küçülten ve aynı bırakan geçer, silerek yer açılabilir. */
   private sql(): Sql {
     const sql = sqlOf(this.state, this.count);
@@ -89,31 +105,52 @@ export class Notebook {
           const before = this.size();
           const done = work();
           const after = this.size();
-          if (after > before && after > this.most + (after - before <= SLACK.grow ? SLACK.most : 0)) throw new StoreError("notesFull", "hesabın not yeri doldu");
+          if (!this.free && after > before && after > (this.lease ?? Number.POSITIVE_INFINITY) + (after - before <= SLACK.grow ? SLACK.most : 0)) throw new StoreError("notesFull", "hesabın not yeri doldu");
           return done;
         }),
     };
   }
   private ask = (owner: string, work: string, body: object) => accountOf(this.env, owner).fetch(new Request(`https://hesap/session/${work}`, { method: "POST", headers: { "x-owner": owner }, body: JSON.stringify(body) }));
   /** Büyük ya da art arda gelen işin hakkını önceden ayırır. Yetmiyorsa iş hiç başlamaz: yarısı yüklenmiş yedek olmaz. */
-  private async afford(owner: string, work: string, body: Record<string, unknown>) {
+  private async afford(owner: string, space: string, work: string, body: Record<string, unknown>, weight: number) {
     const batches = work === "apply" && Array.isArray(body.batches) ? body.batches : [];
     const rows = work === "restore" ? recordsOf(body.backup) * ROWS_PER_RECORD : batches.reduce<number>((sum, batch) => sum + stepsOf(batch?.ops), 0) * ROWS_PER_STEP;
     if (work === "restore" && rows > LIMITS.rows.own) throw new StoreError("full", "yedek çok büyük");
     const need: Partial<Counts> = {};
     if (rows > this.credit.rows && this.loose.rows + rows > BURST.rows) need.rows = Math.max(rows, BURST.rows);
     if (this.credit.reads <= 0 && this.loose.reads > BURST.reads) need.reads = BURST.reads;
-    if (!need.rows && !need.reads) return;
-    const answer = await this.ask(owner, "reserve", { counts: need });
+    const size = work === "restore" || batches.length ? this.size() + weight * GROWTH.times + this.replaced(batches) + GROWTH.edge : 0;
+    const grow = size > this.lease! ? { space, want: size + LEASE.more } : undefined;
+    if (need.rows || need.reads || grow) await this.reserve(owner, need, grow);
+  }
+  private async reserve(owner: string, counts: Partial<Counts>, grow?: { space: string; want: number | null }) {
+    const answer = await this.ask(owner, "reserve", { counts, grow });
     if (!answer.ok) {
       const { kind, message, until } = (await answer.json()) as { kind: ErrorKind; message: string; until?: number };
       throw new StoreError(kind, message, undefined, until);
     }
-    this.credit.rows += need.rows ?? 0;
-    this.credit.reads += need.reads ?? 0;
+    this.credit.rows += counts.rows ?? 0;
+    this.credit.reads += counts.reads ?? 0;
+    const given = (await answer.json()) as number | null;
+    if (grow && given !== null) this.lease = Math.max(this.lease!, given);
+  }
+  /** Üstüne yazılacakların boyu: eski hâlleri geçmişe girebilir. */
+  private replaced(batches: { ops?: unknown }[]): number {
+    const ids = batches.flatMap(({ ops }) => (Array.isArray(ops) ? ops : []).flatMap((op) => [op?.id, op?.set?.page].filter((id) => typeof id === "string")));
+    if (!ids.length) return 0;
+    // Harf sayısı baytın altında kalabilir.
+    return 2 * Number(this.store!.sql.run("SELECT coalesce(sum(length(content)), 0) AS n FROM contents WHERE page IN (SELECT value FROM json_each(?))", JSON.stringify([...new Set(ids)]))[0]!.n);
+  }
+  /** Ayrılan yer işe yetmediyse hesapta kalan bütün yer istenir ve iş bir kez daha yapılır. */
+  private async roomy<T>(owner: string, space: string, work: () => T, short: (done: T) => boolean): Promise<T> {
+    const done = work();
+    if (this.lease === undefined || !short(done)) return done;
+    const before = this.lease;
+    await this.reserve(owner, {}, { space, want: null });
+    return this.lease > before ? work() : done;
   }
   /** Kullanılanı önce ayrılmış haktan düşer. Kalanı hesaba bildirir; çoğu istekte bildirecek bir şey çıkmaz. */
-  private async report(owner: string, space: string, known: number) {
+  private async report(owner: string, space: string) {
     const { read, written } = this.count;
     const used = { rows: written - this.told.written, reads: read - this.told.read };
     this.told = { read, written };
@@ -125,7 +162,10 @@ export class Notebook {
     }
     const counts = { rows: chance(used.rows, LIMITS.rows.step), reads: chance(used.reads, LIMITS.reads.step) };
     const bytes = this.size();
-    const size = Math.abs(bytes - known) >= SIZE_STEP ? { space, bytes } : undefined;
+    // Süren başka bir iş varsa onun ayırdığı yer geri verilmez.
+    const idle = this.lease! - bytes;
+    const size = idle < 0 ? { space, bytes } : idle > LEASE.idle && !this.flying ? { space, bytes: bytes + LEASE.more } : undefined;
+    if (size) this.lease = size.bytes;
     if (!counts.rows && !counts.reads && !size) return;
     await this.ask(owner, "spent", { counts, size });
   }
@@ -134,10 +174,10 @@ export class Notebook {
   private async inside(work: string, { session }: { session?: string | null }) {
     if (work === "signOut") return this.tell({ signedOut: true }, this.state.getWebSockets().filter((socket) => session === null || seenBy(socket).session === session));
     if (work === "erased") return this.tell({ accountGone: true });
-    this.most = Number.POSITIVE_INFINITY;
-    if (work === "create") this.store = new Store(this.sql());
+    if (work === "create") this.unbound(() => (this.store = new Store(this.sql())));
     else if (work === "wipe") {
       this.store = undefined;
+      this.lease = undefined;
       // Önce dosyalar: yarıda kalırsa alan listede durur, yeniden denenir.
       this.closing = true;
       try {
@@ -170,10 +210,11 @@ export class Notebook {
         const before = this.count.written;
         const again = this.stillFull(body as unknown as Sent, store);
         if (again) return again;
-        const { answer, others } = store.receive(body as unknown as Sent, sockets.length > 0, app, headers.get("x-session") ?? undefined);
+        const isFull = ({ answer }: { answer: Received }) => answer.results.some(({ problem }) => problem?.kind === "notesFull");
+        const { answer, others } = await this.roomy(owner, space, () => store.receive(body as unknown as Sent, sockets.length > 0, app, headers.get("x-session") ?? undefined), isFull);
         if (body.keep) answer.rows = this.count.written - before;
         const full = answer.results.find(({ problem }) => problem?.kind === "notesFull");
-        if (full) sql.run("INSERT OR REPLACE INTO meta VALUES ('full', ?)", `${full.id} ${this.most - this.size()}`);
+        if (full) sql.run("INSERT OR REPLACE INTO meta VALUES ('full', ?)", `${full.id} ${(this.lease ?? 0) - this.size()}`);
         if (app && answer.news) answer.news = forApp(answer.news);
         if (others) this.tell(others, sockets);
         await this.dropFiles(store);
@@ -214,9 +255,22 @@ export class Notebook {
         await this.files!.sweep();
         return null;
       case "backup":
-        return collect(store);
+        return collectPart(store, body.after);
       case "restore": {
-        const done = restore(store, body.backup);
+        const done = await this.roomy(
+          owner,
+          space,
+          () => {
+            try {
+              return restore(store, body.backup);
+            } catch (error) {
+              if (error instanceof StoreError && error.kind === "notesFull") return error;
+              throw error;
+            }
+          },
+          (done) => done instanceof StoreError,
+        );
+        if (done instanceof StoreError) throw done;
         this.tell({ rev: store.rev() });
         return done;
       }
@@ -230,9 +284,9 @@ export class Notebook {
    */
   private stillFull(sent: Sent, store: Store): Received | undefined {
     const [batch, more] = Array.isArray(sent.batches) ? sent.batches : [];
-    if (!batch || more || !Number.isFinite(this.most)) return undefined;
+    if (!batch || more || this.lease === undefined) return undefined;
     const [id, room] = String(store.sql.run("SELECT value FROM meta WHERE key = 'full'")[0]?.value ?? "").split(" ");
-    if (id !== batch.id || this.most - this.size() > Number(room) + SLACK.grow) return undefined;
+    if (id !== batch.id || this.lease - this.size() > Number(room) + SLACK.grow) return undefined;
     const { answer } = store.receive({ ...sent, batches: [] }, false);
     return { ...answer, results: [{ id, problem: { kind: "notesFull", message: "hesabın not yeri doldu" } }] };
   }

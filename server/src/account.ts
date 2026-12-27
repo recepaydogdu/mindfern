@@ -78,16 +78,17 @@ export class Account {
     if (this.sessions.ready && !this.leaving()) this.meter.add(counts, size, all ?? undefined);
   }
   /** Büyük bir işin hakkını önceden ayırır; sığmıyorsa hiçbir şey ayrılmaz. */
-  private async reserve(owner: string, counts: Partial<Counts>) {
+  private async reserve(owner: string, counts: Partial<Counts>, grow?: { space: string; want: number | null }): Promise<number | undefined> {
     const refuse = (kind: "dayLimit" | "dayFull") => new StoreError(kind, "bugünkü hak yetmiyor", undefined, nextDay(Date.now()));
     const short = this.meter.short(counts);
     if (short) throw refuse(short);
     // Hesaba hemen yazılır: aynı anda gelen öbür istek aynı hakkı bir daha ayıramaz.
-    this.meter.add(counts);
-    const all = await askDepot<{ counts: Counts; size: number }>(this.env, "spend", { owner, counts });
-    if (this.leaving()) return;
+    this.meter.add({ ...counts, asks: chance(0.5, LIMITS.asks.step) });
+    const given = grow && this.meter.lease(grow.space, grow.want ?? Number.POSITIVE_INFINITY);
+    const all = await askDepot<{ counts: Counts; size: number }>(this.env, "spend", { owner, counts, ...(grow && { bytes: this.meter.sizeWith(grow.space, given!) }) });
+    if (this.leaving()) return given;
     this.meter.learn(all.counts, all.size);
-    if (all.counts.rows <= LIMITS.rows.all && all.counts.reads <= LIMITS.reads.all) return;
+    if (all.counts.rows <= LIMITS.rows.all && all.counts.reads <= LIMITS.reads.all) return given;
     // Hak bu arada başka hesaplarda bitmiş; ayrılan geri verilir.
     await this.spend(owner, Object.fromEntries(Object.entries(counts).map(([name, count]) => [name, -count])));
     throw refuse("dayFull");
@@ -101,7 +102,7 @@ export class Account {
   private async allow(owner: string, work: unknown, space: unknown): Promise<Allowance> {
     const outside = work === "outside";
     const stop = this.meter.stop(outside);
-    if (outside && !stop) this.meter.outside();
+    if (outside && (!stop || stop.what === "write")) this.meter.outside();
     // Durdurulmuş hesabın istekleri sayılmaz; sayılsaydı her biri bir satır daha yazardı.
     if (stop?.what !== "all") await this.spend(owner, { asks: chance(1, LIMITS.asks.step) });
     return { ...(stop && { stop }), room: this.meter.room(typeof space === "string" ? space : "") };
@@ -178,14 +179,18 @@ export class Account {
     if (work === "resume") return this.finish();
     if (work === "deleteAccount") return this.remove(owner);
     // Kapı, eski hesabı olan kişiyi bununla tanır; silinmekte olan artık onun değildir.
-    if (work === "lives") return !this.leaving() && (this.sessions.ready || this.hasTable("kept"));
+    if (work === "lives") return !this.leaving() && this.sessions.ready;
     if (this.leaving()) return null;
     if (work === "check" || work === "checkApp") {
       const session: Partial<Session> | null = work === "check" ? this.sessions.check(hash!) : this.apps.check(hash!);
-      return session && { ...session, ...(await this.allow(owner, body.work, space)) };
+      if (session) return { ...session, ...(await this.allow(owner, body.work, space)) };
+      // Kapanmış oturumla gelen istek de sunucunun toplamından düşer; hesabın kendi hakkından değil.
+      const asks = this.sessions.ready ? chance(1, LIMITS.asks.step) : 0;
+      if (asks) await askDepot(this.env, "spend", { owner, counts: { asks } }).catch(() => {});
+      return null;
     }
-    if (work === "spent") return this.spend(owner, body.counts as Partial<Counts>, body.size as { space: string; bytes: number } | undefined);
-    if (work === "reserve") return this.reserve(owner, body.counts as Partial<Counts>);
+    if (work === "spent") return this.spend(owner, { ...(body.counts as Partial<Counts>), asks: chance(0.5, LIMITS.asks.step) }, body.size as { space: string; bytes: number } | undefined);
+    if (work === "reserve") return this.reserve(owner, body.counts as Partial<Counts>, body.grow as { space: string; want: number | null } | undefined);
     if (work === "enter") {
       this.sessions.enter(hash!, email!);
       return true;
@@ -201,6 +206,8 @@ export class Account {
       return this.apps.list();
     }
     if (work !== "leave") throw new StoreError("missing", "böyle bir iş yok");
+    // Uydurma ya da eski biçimli bir çerezle gelen çıkış, olmayan bir hesap kurmasın.
+    if (!this.sessions.ready) return null;
     const which = body.hash as string | null;
     this.sessions.leave(which);
     // "Bütün cihazlar" bağlı uygulamaları ve bekleyen kodları da kapsar.
@@ -225,6 +232,7 @@ export class Account {
     if (work === "list") return spaces.list();
     // `notes`: yazılara kalan yer. Mac, bağlanmadan önce sığmayacağını söyleyebilsin.
     if (work === "room") return { ...(await askDepot<{ used: number; left: number }>(this.env, "room", { owner })), notes: this.meter.room("").most };
+    if (work === "where" || work === "share") await this.spend(owner, { asks: chance(0.5, LIMITS.asks.step) });
     if (work === "where") return { space: spaces.where(body.space), shared: spaces.shared() };
     if (work === "share") return spaces.share(body.values);
     if (work === "add") {
