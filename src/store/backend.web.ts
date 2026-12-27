@@ -100,16 +100,16 @@ const outbox = new Outbox(
   tab,
   {
     send: async (space, body, last) => {
-      const answer = await post<Received>("apply", body, { space, last, wait: hurry });
+      const answer = await post<Received>("apply", body, { space, last, wait: hurry || (last ? 0 : LONG_WAIT + JSON.stringify(body).length / 20) });
       const problems = new Set(answer.results.flatMap(({ id, problem }) => (problem ? [id] : [])));
       const done = new Set(answer.results.map(({ id }) => id));
       const ids = body.batches.flatMap(({ id, ops }) => (done.has(id) && !problems.has(id) ? fileIdsIn(JSON.stringify(ops)) : []));
       uploads.delivered(space, ids, answer.lacking);
       return answer;
     },
-    changes: (space, since) => post("changes", { since }, { space }),
+    changes: (space, since) => post("changes", { since }, { space, wait: 2 * LONG_WAIT }),
     content: async (space, id) => {
-      const found = await post<Content>("content", { id }, { space });
+      const found = await post<Content>("content", { id }, { space, wait: LONG_WAIT });
       void keepContent(id, found, space);
       return found;
     },
@@ -140,6 +140,11 @@ type Content = { content: Json; rev: number };
 /** Açılışta sunucu bu sürede yanıt vermezse, kopya varsa onunla açılır. */
 const OPEN_WAIT = 8000;
 const READ_WAIT = 12_000;
+/** Bağlantı yok denmişken kopyası olan şey için ancak bu kadar beklenir: bağlı görünüp yanıt vermeyen ağda her okuma sırayla beklerdi. */
+const AWAY_WAIT = 2000;
+const waitOf = () => (outbox.away ? AWAY_WAIT : READ_WAIT);
+/** Kopyası olmayanı isterken ve gönderirken (büyük yazıya, boyuna göre daha çok). Yanıt hiç gelmezse arkadaki her şey onu beklerdi; yinelenen kaydı sunucu tanır. */
+const LONG_WAIT = 60_000;
 /** Kopya bu kadar durulunca yazılır; her tuşta bütün sayfa listesi yazılmasın. */
 const COPY_DELAY = 5000;
 /** İçerikler bundan sık istenmez; her istek günlük haktan yer. */
@@ -148,6 +153,9 @@ const FETCH_EVERY = 60_000;
 const COPIED = 200;
 /** Sunucu bir istekte en çok bu kadar sayfanın içeriğini verir. */
 const ASKED = 50;
+
+/** Sunucudan okunamıyor: bağlantı yok, sunucu bozuk ya da günlük hak dolu. Kişi yine kopyadan okur, yazdıkları sırada bekler. */
+const isOut = (error: unknown) => ["offline", "other"].includes(errorKind(error)) || limitOf(error) !== undefined;
 
 /** Kopya, sayfanın o andaki hâline göre damgalanır. */
 const keepContent = (id: string, { content, rev }: Content, space = shown) => copy.put(contentKey(space, id), { content, rev }, { rev, stamp: outbox.pageOf(id)?.edited_at ?? 0 });
@@ -162,7 +170,7 @@ async function orCopy<T>(key: string, ask: () => Promise<T>): Promise<T> {
     void copy.put(key, found);
     return found;
   } catch (error) {
-    const kept = errorKind(error) === "offline" ? await copy.get<T>(key) : undefined;
+    const kept = isOut(error) ? await copy.get<T>(key) : undefined;
     if (kept === undefined) throw error;
     return kept;
   }
@@ -242,8 +250,7 @@ async function open(): Promise<Snapshot> {
   try {
     return await openHere();
   } catch (error) {
-    // Sunucu bozulduysa ya da günlük hak dolduysa da kişi notlarını okur ve yazar; yazdıkları sırada bekler.
-    if (!(["offline", "other"].includes(errorKind(error)) || limitOf(error)) || !hurry || !owner) throw error;
+    if (!isOut(error) || !hurry || !owner) throw error;
     return await openCopy(owner, error);
   } finally {
     hurry = 0;
@@ -352,7 +359,7 @@ outbox.onNews = () => void (todos = undefined);
 async function openTasks(): Promise<OpenTask[]> {
   if (!todos || Date.now() - todos.at > TODOS_KEPT) {
     for (const id of [...wrote.keys()]) if (!outbox.contentOf(id)) wrote.delete(id);
-    const asked = orCopy(`openTasks ${shown}`, () => post<OpenTask[]>("openTasks", {}, { wait: READ_WAIT }));
+    const asked = orCopy(`openTasks ${shown}`, () => post<OpenTask[]>("openTasks", {}, { wait: waitOf() }));
     todos = { asked, at: Date.now() };
     asked.catch(() => (todos = undefined));
   }
@@ -370,7 +377,7 @@ async function openTasks(): Promise<OpenTask[]> {
 }
 
 async function recentNotes(): Promise<RecentNote[]> {
-  const found = new Map((await orCopy(`recentNotes ${shown}`, () => post<RecentNote[]>("recentNotes", {}, { wait: READ_WAIT }))).map((note) => [note.id, note]));
+  const found = new Map((await orCopy(`recentNotes ${shown}`, () => post<RecentNote[]>("recentNotes", {}, { wait: waitOf() }))).map((note) => [note.id, note]));
   for (const [id, note] of outbox.notesNow()) {
     if (note?.text !== undefined && note.parent === null && note.resolved_at === null) found.set(id, note);
     else found.delete(id);
@@ -400,7 +407,7 @@ async function applyTo(space: string, ops: Op[]) {
 
 /** Sunucu son açılan alanı bilir; bu sekmede açık olan başka olabilir. */
 const here = (list: SpaceList): SpaceList => (list.list.some(({ id }) => id === shown) ? { ...list, open: shown } : list);
-const ofAccount = (work: string, body?: object) => post<SpaceList>(work, body, { space: "" }).then(here);
+const ofAccount = (work: string, body?: object, wait = 0) => post<SpaceList>(work, body, { space: "", wait }).then(here);
 
 const BACKUP_FILE = "mindfern.json";
 /** Sekmenin çökmemesi için. Bir hesaba 50 MB yazı sığar; sunucuya parça parça gider. */
@@ -618,9 +625,9 @@ export const backend: Backend = only<Backend>({
     if (waiting) return waiting.content;
     // Bağlantı yoksa beklenmez; varsa sunucudaki yenidir.
     const kept = await copy.get<Content>(contentKey(shown, id));
-    const found = await post<Content>("content", { id }, { wait: kept ? READ_WAIT : 0 }).then(
+    const found = await post<Content>("content", { id }, { wait: kept ? waitOf() : LONG_WAIT }).then(
       (now) => (void keepContent(id, now), now),
-      (error) => (errorKind(error) === "offline" && kept) || Promise.reject(error),
+      (error) => (isOut(error) && kept) || Promise.reject(error),
     );
     outbox.readContent(id, found.rev, found === kept);
     return found.content;
@@ -682,7 +689,8 @@ export const backend: Backend = only<Backend>({
   print: printInFrame,
   spaces: {
     list: async () => {
-      const list = await ofAccount("list").catch(async (error) => (errorKind(error) === "offline" && (await copy.spaces())) || Promise.reject(error));
+      const kept = await copy.spaces();
+      const list = await ofAccount("list", {}, kept ? waitOf() : LONG_WAIT).catch((error) => (isOut(error) && kept) || Promise.reject(error));
       void copy.putSpaces(list);
       return here(list);
     },
@@ -691,7 +699,7 @@ export const backend: Backend = only<Backend>({
     open: async (id) => {
       const list = await post<SpaceList>("enter", { id }, { space: "" }).catch(async (error) => {
         // Kopyası olan alana internetsiz de geçilir.
-        const kept = errorKind(error) === "offline" && (await copy.space(id)) ? await copy.spaces() : undefined;
+        const kept = isOut(error) && (await copy.space(id)) ? await copy.spaces() : undefined;
         return kept ? { ...kept, open: id } : Promise.reject(error);
       });
       // Yazılanlar gitmeden geçilirse eski alanın kaydı yolda kalırdı; giderse gider, gitmezse tarayıcıda bekler.
