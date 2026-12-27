@@ -335,8 +335,6 @@ mod system {
 
     #[cfg(test)]
     mod tests {
-        use super::*;
-
         #[test]
         fn commands_are_found_by_their_windows_names() {
             let dir = tempfile::tempdir().unwrap();

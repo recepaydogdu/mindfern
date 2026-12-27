@@ -40,6 +40,9 @@ jobs:
           restore-keys: sinama-${{ hashFiles('src-tauri/Cargo.lock') }}-
       - run: npm run build
       - name: Rust sınamaları
+        env:
+          # Yerel modelin programı sınamalarda kullanılmaz.
+          TAURI_CONFIG: '{"bundle":{"externalBin":[]}}'
         run: cargo test --locked --no-fail-fast --manifest-path src-tauri/Cargo.toml
       - name: Arayüz sınamaları
         if: ${{ !cancelled() }}
@@ -74,6 +77,15 @@ jobs:
             src-tauri/target
           key: kurulum-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.run_id }}
           restore-keys: kurulum-${{ hashFiles('src-tauri/Cargo.lock') }}-
+      - name: Yerel modelin programı (önbellek)
+        id: llama
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/binaries
+          key: llama-${{ hashFiles('scripts/llama.sh', 'scripts/llama.ps1') }}
+      - name: Yerel modelin programını derle
+        if: steps.llama.outputs.cache-hit != 'true'
+        run: ./scripts/llama.ps1
       - name: Kurulum dosyasını yap
         run: npx tauri build --ci
       - name: Önbelleği sakla
@@ -87,7 +99,7 @@ jobs:
       - name: Başka paket istemediğini denetle
         run: |
           $tools = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
-          $needs = & $tools /nologo /dependents src-tauri\target\release\mindfern.exe
+          $needs = Get-ChildItem src-tauri\target\release\mindfern*.exe | ForEach-Object { & $tools /nologo /dependents $_ }
           $needs
           if ($needs -match 'VCRUNTIME|MSVCP|VCOMP') { throw 'Visual C++ paketi gerekiyor' }
       - name: Özetini yaz
