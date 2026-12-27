@@ -1,4 +1,4 @@
-﻿; Kurulum programının sözleri. Tauri 2 şablonundaki dosyanın aynısıdır, birkaçı açık yazılmıştır.
+; Kurulum programının sözleri. Tauri 2 şablonundaki dosyanın aynısıdır, birkaçı açık yazılmıştır.
 LangString addOrReinstall ${LANG_TURKISH} "Mindfern'i yeniden kur (notların yerinde kalır)"
 LangString alreadyInstalled ${LANG_TURKISH} "Daha Önceden Yüklenmiş"
 LangString alreadyInstalledLong ${LANG_TURKISH} "${PRODUCTNAME} ${VERSION} daha önceden yüklenmiş. Gerçekleştirmek istediğiniz işlemi seçin ve devam etmek için İleri'ye tıklayın."
