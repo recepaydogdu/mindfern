@@ -1,11 +1,12 @@
 # Mindfern
 
-> A free, open source (MIT) note app for Mac. It keeps notes in a folder on the user's Mac. AI apps on the same Mac can be connected to it through MCP.
+> A free, open source (MIT) note app for Mac. It keeps notes in a folder on the user's Mac. A separate web version runs in the browser at app.mindfern.app. AI apps on the same Mac can be connected to it through MCP.
 
 - Requires macOS 14 or later and Apple Silicon. The interface is in English and Turkish.
 - Pages, databases, spreadsheets, whiteboards, handwriting, voice notes, study cards and tests.
 - Connected apps are off by default. When connected, an app can read notes and asks before each change; the user can change this for each app. A connected app sends the notes it reads to its own AI service.
-- Only apps on the same Mac can connect. There is no web, phone or Windows version yet.
+- The web version needs a Google account and also works in phone browsers. Its notes are stored on Cloudflare in the user's account, with daily limits; they are not end-to-end encrypted. AI apps cannot connect to it. Everything can be downloaded, and the account deleted, in Settings > Profile.
+- Only apps on the same Mac can connect. There is no Windows version yet.
 
 ## Links
 
@@ -13,7 +14,7 @@
 - [Ana sayfa](https://mindfern.app/tr/): the same page in Turkish
 - [Guide](https://mindfern.app/guide/): installing Mindfern and first steps for writing, search, whiteboards, calendar, voice notes, study cards, AI apps and backup
 - [Rehber](https://mindfern.app/tr/rehber/): the guide in Turkish
-- [Privacy](https://mindfern.app/privacy/): what the website and the app do with data
+- [Privacy](https://mindfern.app/privacy/): what the website, the web version and the Mac app do with data
 - [Source code](https://github.com/recepaydogdu/mindfern)
 - [Latest release](https://github.com/recepaydogdu/mindfern/releases/latest)
 - [Every network connection the app makes](https://github.com/recepaydogdu/mindfern/blob/main/README.en.md#privacy)
