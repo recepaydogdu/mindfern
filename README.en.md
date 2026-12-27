@@ -10,13 +10,25 @@ Mindfern is a free, open source note app for Mac: write, organize, draw, record 
   <a href="https://github.com/recepaydogdu/mindfern/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/indir-en-dark.webp"><img src="docs/gorseller/indir-en-light.webp" alt="Download Mindfern" width="300"></picture></a>
   <br>
   <sub>macOS 14 or later · Apple Silicon · free · MIT license</sub>
+  <br>
+  <a href="https://mindfern.app/">Website</a> · <a href="https://mindfern.app/guide/">Guide</a> · <a href="#whats-next">What's next?</a>
 </p>
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/tanitim-en-dark.gif"><img src="docs/gorseller/tanitim-en-light.gif" alt="Short demo: “tomorrow 15:00 exhibition meeting” is typed on the home page and the meeting joins the upcoming list. Then the fern records board opens, the Canopy look is chosen in Settings and the same board appears in the new look." width="100%"></picture>
 </p>
 
-<p align="center"><sub>Defne and Mossy Valley are invented. The notes are examples; the screens are the app itself.</sub></p>
+<p align="center"><sub>Defne and Mossy Valley are invented. The notes are examples; the screens show the app as it was in development on December 27, 2026, so the 0.2.0 you download may look slightly different.</sub></p>
+
+## Potto and Ferni
+
+Potto writes everything down, then forgets where. Ferni helps find it. Watch them in a half-minute film, or follow them step by step in the [guide](https://mindfern.app/guide/).
+
+<p align="center">
+  <a href="https://mindfern.app/video/film-en-yatay.mp4"><img src="docs/gorseller/film.webp" alt="Watch the film: Potto, a curled shoot in a clay pot, high-fives Ferni, a bushy fern." width="100%"></a>
+</p>
+
+<p align="center"><sub>Half a minute, with sound. Click the picture to open the film.</sub></p>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-1-dark.svg"><img src="docs/gorseller/filiz-1-light.svg" alt="" width="48"></picture>
 
@@ -31,9 +43,23 @@ Start with a blank page. Add whatever you need, and nest new pages under it.
 </p>
 
 - Headings, to-dos, tables, columns, formulas, highlighted code, images, video, audio and files
-- Page links, backlinks and a mind map
+- Page links and backlinks
 - Margin notes, page history, tabs, two pages side by side
 - Search across every page
+
+### See
+
+The mind map shows your whole notebook at a glance: each main page is a branch, and the pages under it are its leaves.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/harita-en-dark.webp"><img src="docs/gorseller/harita-en-light.webp" alt="The mind map in the Branches view: “My notes” in the middle, colored branches growing like fern fronds on both sides, with page names at their tips." width="100%"></picture>
+</p>
+
+- Open, close or focus on a branch; drag a page to another branch
+- Add pages from the map, find what you need, save the map as a picture
+- See the links between pages in the **Net** view
+
+> **The Branches view is new.** Version 0.2.0 only has the net of links; Branches comes with the next version.
 
 ### Organize
 
@@ -122,11 +148,22 @@ The assistant does nothing until you set it up. Templates are ready from day one
 
 The fern on the Herbarium and Airy home pages grows through the year: each leaf is a week, and its length shows how much you wrote.
 
+## What's next?
+
+The code for these is in this repository, but not in version 0.2.0, the one you can download:
+
+| What | Where it stands |
+|---|---|
+| The **Branches** view of the mind map | Ready, waiting for the next Mac version |
+| Mindfern **in the browser and on your phone** | Being tested at [app.mindfern.app](https://app.mindfern.app), not open to everyone yet |
+| **Sync** between Mac and web | Will be optional; you choose which workspaces go. Being tested |
+| **Windows** version | Runs in a virtual Windows, not tried on a real computer, not released |
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-3-dark.svg"><img src="docs/gorseller/filiz-3-light.svg" alt="" width="48"></picture>
 
 ## Privacy
 
-Mindfern has no server, no accounts and no usage tracking. Your notes are kept on your Mac, in this folder:
+Version 0.2.0, the one you download, has no server, no accounts and no usage tracking. Your notes are kept on your Mac, in this folder:
 
 ```
 ~/Library/Application Support/app.mindfern.desktop
@@ -136,6 +173,8 @@ Mindfern has no server, no accounts and no usage tracking. Your notes are kept o
 - Mindfern does not encrypt your notes itself; FileVault in macOS can protect your disk.
 - It makes a backup once a day and keeps the last 14. They are on the same disk, so use **Export everything** now and then to keep a copy somewhere else.
 - Voice recordings and transcription stay on your computer. API keys are kept in the macOS Keychain.
+
+**What changes when the web version arrives?** Nothing, if you only use it on your Mac; you still won't need an account. If you want to use it in the browser or sync, you sign in with Google, and the notes you choose are kept on Mindfern's server. They are not end-to-end encrypted there.
 
 **When does it go online?** By itself, it only asks GitHub whether there is a new version, and you can turn that off in **Settings > Updates**. Every other connection is something you set up or start; calendars and scheduled assistant tasks then run on their own.
 
@@ -183,7 +222,7 @@ sh scripts/llama.sh   # once: builds llama.cpp, which runs the local AI model
 npm run app           # development window
 ```
 
-`npm test` runs all the tests, and `npm run app:build` makes `Mindfern.app`.
+`npm test` runs all the tests, and `npm run app:build` makes `Mindfern.app`. To try the web version on your computer, run `npm run web` and open `http://127.0.0.1:8788`.
 
 <details>
 <summary><b>What is in which folder?</b></summary>
@@ -193,12 +232,13 @@ npm run app           # development window
 | Folder | Contents |
 |---|---|
 | `src/` | Interface: React and TypeScript |
-| `src/editor/`, `src/database/`, `src/board/`, `src/sheet/`, `src/ink/` | Editor, databases, whiteboard, spreadsheet, handwriting |
+| `src/editor/`, `src/database/`, `src/board/`, `src/sheet/`, `src/ink/`, `src/map/` | Editor, databases, whiteboard, spreadsheet, handwriting, mind map |
 | `src/theme/` | Looks, colors and sizes |
 | `src/i18n/` | Turkish and English text |
 | `src-tauri/` | App core: Rust, Tauri 2 and SQLite |
-| `tests/` | Interface tests |
-| `site/` | Website: plain HTML and CSS |
+| `server/` | Server of the web version: Cloudflare Workers |
+| `tests/` | Interface, server and sync tests |
+| `site/` | Website and guide: HTML, CSS and JavaScript without a framework |
 | `licenses/` | Licenses of the parts used |
 
 Code comments are in Turkish. To prepare a release, set the version in `package.json` and `src-tauri/Cargo.toml` and write the changes in `src/updates/news.json`. `npm run release` prepares the files but does not publish them; see the top of `scripts/release.mjs`.
