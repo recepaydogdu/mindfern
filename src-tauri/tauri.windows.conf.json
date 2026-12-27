@@ -26,8 +26,10 @@
       "nsis": {
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
         "sidebarImage": "windows/kenar.bmp",
         "languages": ["Turkish", "English"],
+        "customLanguageFiles": { "Turkish": "windows/Turkish.nsh", "English": "windows/English.nsh" },
         "installerHooks": "windows/kurulum.nsh"
       }
     }
