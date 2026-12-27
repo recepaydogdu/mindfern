@@ -18,6 +18,8 @@ const LONGEST_NEWS = 500_000;
 interface Seen {
   session: string;
   until: number;
+  /** Bağlı uygulama; ona yalnız sıra numarası gider. */
+  app?: boolean;
 }
 const seenBy = (socket: WebSocket) => socket.deserializeAttachment() as Seen;
 
@@ -52,7 +54,7 @@ export class Notebook {
         if (!(space === FIRST && work === "open") && !Store.exists(sql)) throw gone();
         this.store = new Store(sql);
       }
-      if (work === "live") return this.listen(searchParams.get("tab"), request.headers.get("x-session")!, Number(request.headers.get("x-until")));
+      if (work === "live") return this.listen(searchParams.get("tab"), request.headers.get("x-session")!, Number(request.headers.get("x-until")), request.headers.has("x-app"));
       if (work === "addFile") return this.files.add(request);
       const body = ((await request.json()) ?? {}) as Record<string, unknown>;
       return this.answer(work as NotebookWork, body, owner, space, request.headers.has("x-app"));
@@ -99,7 +101,8 @@ export class Notebook {
         if (app && answer.news) answer.news = forApp(answer.news);
         if (others) this.tell(others, sockets);
         await this.dropFiles(store);
-        const shared = this.sharedIn(body as unknown as Sent, answer.results);
+        // Uygulamanın yazabildiği ayarların hiçbiri alanlar arasında ortak değildir.
+        const shared = app ? {} : this.sharedIn(body as unknown as Sent, answer.results);
         if (Object.keys(shared).length) await this.share(owner, shared);
         return answer;
       }
@@ -166,9 +169,9 @@ export class Notebook {
   }
 
   /** Açık sekme buradan haber alır. Haber beklerken nesne uyuyabilir. */
-  private listen(tab: string | null, session: string, until: number): Response {
+  private listen(tab: string | null, session: string, until: number, app: boolean): Response {
     const pair = new WebSocketPair();
-    pair[1].serializeAttachment({ session, until } satisfies Seen);
+    pair[1].serializeAttachment({ session, until, ...(app && { app }) } satisfies Seen);
     this.state.acceptWebSocket(pair[1], [named(tab)]);
     pair[1].send(JSON.stringify({ rev: this.store!.rev() }));
     return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
@@ -179,7 +182,7 @@ export class Notebook {
     for (const socket of sockets) {
       try {
         // Süresi dolan bağlantı haber almaz; sekme yeniden bağlanırken oturumuna yine bakılır.
-        if (seenBy(socket).until > Date.now()) socket.send(text);
+        if (seenBy(socket).until > Date.now()) socket.send(seenBy(socket).app && "rev" in news ? JSON.stringify({ rev: news.rev }) : text);
         if ("signedOut" in news || "gone" in news || seenBy(socket).until <= Date.now()) socket.close(1000);
       } catch {
         // Kopmuş sekme yeniden bağlanınca aradakileri kendisi ister.

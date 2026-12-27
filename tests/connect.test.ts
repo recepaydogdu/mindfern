@@ -268,6 +268,20 @@ describe("tek kullanımlık kod", () => {
 });
 
 describe("bağlı uygulama", () => {
+  it("tarayıcının ayarları uygulamaya sızmaz, uygulama da onları dolaylı yoldan yazamaz", async () => {
+    const a = await signedIn("a");
+    const mac = await new Mac(world).connect(a);
+    const socket = (await mac.live()).webSocket!;
+    const setting = (id: string, name: string, value: unknown) => ({ since: 0, via: "x", batches: [{ id, tab: "x", ops: [{ op: "put", table: "settings", id: name, set: { value } }] }] });
+    await a.post("apply", setting("k1", "plugs", { komut: "GIZLI" }), { space: "ilk" });
+    expect(socket.sent.length).toBeGreaterThan(1);
+    expect(JSON.stringify(socket.sent)).not.toContain("GIZLI");
+    // Tanınan kaydın kimliği başka içerikle yeniden gönderilir.
+    await mac.post("apply", setting("k1", "assistant", { url: "KOTU" }), { space: "ilk" });
+    await mac.post("apply", setting("k2", "assistant", { url: "KOTU" }), { space: "ilk" });
+    expect(await (await a.post("open", {}, { space: "ilk" })).text()).not.toContain("KOTU");
+  });
+
   it("yalnız kendi listesindeki işleri yapar; öbürleri kapalıdır", async () => {
     const mac = await new Mac(world).connect(await signedIn("a"));
     expect(await (await mac.post("me")).json()).toEqual({ who: mac.who, email: "Ayse@ornek.test" });
