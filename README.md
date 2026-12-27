@@ -6,12 +6,14 @@
 
 Mindfern, Mac için ücretsiz ve açık kaynaklı bir not uygulaması: yaz, düzenle, çiz, sesini kaydet, istersen aynı Mac'teki yapay zekâ uygulamalarını bağla. Notların Mac'indeki bir klasörde durur. Hesap açman gerekmez, not yazmak için internet de gerekmez.
 
+Kurmadan da kullanabilirsin: [app.mindfern.app](https://app.mindfern.app) tarayıcıda, telefonda da açılır. Ücretsizdir, Google hesabıyla girilir; notların orada Mindfern'in sunucusunda durur. Hesap sayısı sınırlı, yer dolabilir.
+
 <p align="center">
   <a href="https://github.com/recepaydogdu/mindfern/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/indir-tr-dark.webp"><img src="docs/gorseller/indir-tr-light.webp" alt="Mindfern’i indir" width="300"></picture></a>
   <br>
   <sub>macOS 14 ve üstü · Apple Silicon · ücretsiz · MIT lisansı</sub>
   <br>
-  <a href="https://mindfern.app/tr/">Site</a> · <a href="https://mindfern.app/tr/rehber/">Rehber</a> · <a href="#neler-geliyor">Neler geliyor?</a>
+  <a href="https://app.mindfern.app/"><b>Tarayıcıda aç</b></a> · <a href="https://mindfern.app/tr/">Site</a> · <a href="https://mindfern.app/tr/rehber/">Rehber</a> · <a href="#neler-geliyor">Neler geliyor?</a>
 </p>
 
 <p align="center">
@@ -155,7 +157,6 @@ Bunların kodu bu depoda, ama indirebildiğin 0.2.0 sürümünde yok:
 | Ne | Durumu |
 |---|---|
 | Zihin haritasında **Dallar** görünümü | Hazır, sonraki Mac sürümünü bekliyor |
-| **Tarayıcıda ve telefonda** Mindfern | [app.mindfern.app](https://app.mindfern.app) adresinde deneniyor, henüz herkese açık değil |
 | Mac ile web arasında **eşitleme** | İsteğe bağlı olacak; hangi çalışma alanının gideceğini sen seçeceksin. Deneniyor |
 | **Windows** sürümü | Sanal Windows'ta çalışıyor, gerçek bilgisayarda denenmedi, yayımlanmadı |
 
@@ -174,7 +175,7 @@ Bunların kodu bu depoda, ama indirebildiğin 0.2.0 sürümünde yok:
 - Günde bir kez yedek alır, son 14 yedeği saklar. Yedekler aynı diskte olduğu için ara sıra **Her şeyi dışa aktar** ile başka bir yere de kopya al.
 - Ses kayıtların ve yazıya çevirme bilgisayarında kalır. API anahtarların macOS Anahtar Zinciri'nde saklanır.
 
-**Web sürümü gelince ne değişecek?** Yalnız Mac'te kullanırsan hiçbir şey; hesap yine gerekmeyecek. Tarayıcıda kullanmak ya da eşitlemek istersen Google hesabınla girersin ve seçtiğin notlar Mindfern'in internetteki sunucusunda durur. Orada uçtan uca şifreli değildir.
+**Web sürümünde ne farklı?** Yalnız Mac'te kullanırsan hiçbir şey değişmez; hesap gerekmez. Tarayıcıda Google hesabınla girersin ve orada yazdıkların Mindfern'in internetteki sunucusunda durur. Eşitleme sonraki Mac sürümüyle gelince yalnız seçtiğin çalışma alanları da oraya gider. Notların orada uçtan uca şifreli değildir. Ayrıntısı [gizlilik sayfasında](https://mindfern.app/tr/gizlilik/).
 
 **İnternete ne zaman bağlanır?** Kendiliğinden yalnız yeni sürüm var mı diye GitHub'a sorar; bunu **Ayarlar > Güncellemeler** bölümünden kapatabilirsin. Kalan bağlantıların hepsi senin kurduğun ya da başlattığın şeylerdir; takvimler ve zamanlanmış asistan işleri, sen kurduktan sonra kendiliğinden çalışır.
 

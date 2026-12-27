@@ -6,12 +6,14 @@
 
 Mindfern is a free, open source note app for Mac: write, organize, draw, record your voice and, if you like, connect the AI apps on the same Mac. Your notes are in a folder on your Mac. You don't need an account, and you don't need the internet to take notes.
 
+You can also use it without installing: [app.mindfern.app](https://app.mindfern.app) opens in the browser, on phones too. It is free and you sign in with Google; notes you write there are kept on Mindfern's server. The number of accounts is limited, so it may fill up.
+
 <p align="center">
   <a href="https://github.com/recepaydogdu/mindfern/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/indir-en-dark.webp"><img src="docs/gorseller/indir-en-light.webp" alt="Download Mindfern" width="300"></picture></a>
   <br>
   <sub>macOS 14 or later · Apple Silicon · free · MIT license</sub>
   <br>
-  <a href="https://mindfern.app/">Website</a> · <a href="https://mindfern.app/guide/">Guide</a> · <a href="#whats-next">What's next?</a>
+  <a href="https://app.mindfern.app/"><b>Open in browser</b></a> · <a href="https://mindfern.app/">Website</a> · <a href="https://mindfern.app/guide/">Guide</a> · <a href="#whats-next">What's next?</a>
 </p>
 
 <p align="center">
@@ -155,7 +157,6 @@ The code for these is in this repository, but not in version 0.2.0, the one you 
 | What | Where it stands |
 |---|---|
 | The **Branches** view of the mind map | Ready, waiting for the next Mac version |
-| Mindfern **in the browser and on your phone** | Being tested at [app.mindfern.app](https://app.mindfern.app), not open to everyone yet |
 | **Sync** between Mac and web | Will be optional; you choose which workspaces go. Being tested |
 | **Windows** version | Runs in a virtual Windows, not tried on a real computer, not released |
 
@@ -174,7 +175,7 @@ Version 0.2.0, the one you download, has no server, no accounts and no usage tra
 - It makes a backup once a day and keeps the last 14. They are on the same disk, so use **Export everything** now and then to keep a copy somewhere else.
 - Voice recordings and transcription stay on your computer. API keys are kept in the macOS Keychain.
 
-**What changes when the web version arrives?** Nothing, if you only use it on your Mac; you still won't need an account. If you want to use it in the browser or sync, you sign in with Google, and the notes you choose are kept on Mindfern's server. They are not end-to-end encrypted there.
+**What is different in the web version?** Nothing changes if you only use it on your Mac; you don't need an account. In the browser you sign in with Google, and what you write there is kept on Mindfern's server. When sync arrives with the next Mac version, only the workspaces you choose will go there too. Notes are not end-to-end encrypted there. Details are on the [privacy page](https://mindfern.app/privacy/).
 
 **When does it go online?** By itself, it only asks GitHub whether there is a new version, and you can turn that off in **Settings > Updates**. Every other connection is something you set up or start; calendars and scheduled assistant tasks then run on their own.
 
