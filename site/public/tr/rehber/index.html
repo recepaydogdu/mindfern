@@ -63,6 +63,7 @@
           <li><a href="#kartlar">Kartlar</a></li>
           <li><a href="#yapay-zeka">Yapay zekâ</a></li>
           <li><a href="#yedek">Yedek</a></li>
+          <li><a href="#tasima">Taşınma</a></li>
         </ol>
       </nav>
       <div>
@@ -201,6 +202,7 @@
               <li data-t="4.88">Sonuca tıkla, sayfa açılır.</li>
             </ol>
             <p class="quiet">Sözcüğün başını yazman yeter: “çad” da “çadır”ı bulur.</p>
+            <p class="quiet">Hiçbir şey çıkmazsa Potto ya da Ferni gelir; ne zaman yazdığını ve ne olduğunu sorup listeyi daraltır. Çıkanların içinde aradığın yoksa <b>Bulamadın mı?</b>’ya bas.</p>
           </div>
         </div>
       </section>
@@ -356,6 +358,7 @@
               <li data-t="9.28"><b>Hangi alanı görebilirler?</b> bölümünde öbür alanlarının kapalı olduğuna bak.</li>
               <li data-t="13.23">Uygulamaya notlarınla ilgili bir iş ver. Bir şey ekleyecek ya da değiştirecekse Mindfern’de sana sorulur: <b>Onayla</b> ya da <b>Reddet</b>.</li>
             </ol>
+            <p class="quiet">Sayfandaki bir yazı değişecekse eskisi ve yenisi birlikte görünür. Birkaç değişiklik varsa çoğu zaman istemediğinin yanındaki <b>Olmasın</b>’a basıp kalanını onaylayabilirsin.</p>
             <p class="quiet">Bağladığın uygulama, okuduğu notları kendi yapay zekâ hizmetine gönderir. Kişisel notlarını ayrı bir alanda tutup o alana izin vermeyebilirsin.</p>
             <p class="quiet">Tek alanın varsa ikinci adımdaki liste yerine <b>Notlara erişim</b> anahtarını görürsün.</p>
           </div>
@@ -390,6 +393,33 @@
             <p class="quiet">Sayfa duruyor ama içi bozulduysa: üç nokta &gt; <b>Sayfa geçmişi</b>. Eski bir hâlini seç, <b>Bu sürüme dön</b>’e bas.</p>
           </div>
         </div>
+      </section>
+      <section class="topic" id="tasima">
+        <h2>Notlarını yanında getir</h2>
+        <p class="lead">Notların başka bir uygulamada duruyorsa baştan yazma. Seçtiğin dosya da oradaki notların da değişmez.</p>
+        <div class="both pair">
+          <div class="how">
+            <h3>Google Keep’ten</h3>
+            <ol class="steps">
+              <li><a href="https://takeout.google.com/">takeout.google.com</a> adresini aç. Bütün seçimleri kaldır, yalnız <b>Keep</b>’i işaretle ve <b>.zip</b> olarak iste.</li>
+              <li>Google hazır olunca haber verir. Zip’i indir ama açma.</li>
+              <li>Mindfern’de <b>Ayarlar &gt; Yedek ve dışa aktarma</b> bölümünde <b>Not getir</b>’e, sonra <b>Dosya seç</b>’e bas ve zip’i seç. Birkaç parça geldiyse hepsini birlikte seç.</li>
+              <li>Bitince kaç notun geldiği, gelmeyen varsa adı yazar.</li>
+            </ol>
+            <p class="quiet">Google’ın dosyasında hatırlatmaların günü ve saati yok; onları yeniden kurman gerekir. Çöpteki notlar gelmez. Arşivdekiler “Arşiv” sayfasının altında durur.</p>
+          </div>
+          <div class="how">
+            <h3>Bear’dan</h3>
+            <ol class="steps">
+              <li>Mac’te Bear’ı aç, <b>File &gt; Backup Notes…</b>’u seç. Telefonda kenar çubuğunun üstündeki menüden <b>Backup all notes</b>’u seç.</li>
+              <li>Gelen <b>.bear2bk</b> dosyasını bulabileceğin bir yere kaydet.</li>
+              <li>Mindfern’de <b>Ayarlar &gt; Yedek ve dışa aktarma</b> bölümünde <b>Not getir</b>’e, sonra <b>Dosya seç</b>’e bas ve dosyayı seç.</li>
+              <li>Bitince kaç notun geldiği, gelmeyen varsa adı yazar.</li>
+            </ol>
+            <p class="quiet">Şifreli notlar gelmez. Önce Bear’da kilidini kaldır, sonra yeniden yedek al.</p>
+          </div>
+        </div>
+        <p class="quiet after-pair">Evernote, Notion, Obsidian, Word ve Excel için ne seçeceğin aynı pencerede yazar. Aynı dosyayı iki kez getirirsen notların ikinci bir kopyası olur.</p>
       </section>
       </div>
     </div>

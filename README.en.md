@@ -24,7 +24,7 @@ You can also use it without installing: [app.mindfern.app](https://app.mindfern.
 
 ## Potto and Ferni
 
-Potto writes everything down, then forgets where. Ferni helps find it. Watch them in a half-minute film, or follow them step by step in the [guide](https://mindfern.app/guide/).
+Potto writes everything down, then forgets where. Ferni helps find it. Watch them in a half-minute film, or follow them step by step in the [guide](https://mindfern.app/guide/). In the app, one of them steps in when a search finds nothing.
 
 <p align="center">
   <a href="https://mindfern.app/video/film-en-yatay.mp4"><img src="docs/gorseller/film.webp" alt="Watch the film: Potto, a curled shoot in a clay pot, high-fives Ferni, a bushy fern." width="100%"></a>
@@ -47,7 +47,7 @@ Start with a blank page. Add whatever you need, and nest new pages under it.
 - Headings, to-dos, tables, columns, formulas, highlighted code, images, video, audio and files
 - Page links and backlinks
 - Margin notes, page history, tabs, two pages side by side
-- Search across every page
+- Search across every page; if you can't find something, it asks when you wrote it and what it was, and narrows the list
 
 ### See
 
@@ -98,6 +98,7 @@ The assistant does nothing until you set it up. Templates are ready from day one
 - Chat, rewrite and summarize with a model on your computer or with your own API key
 - Search that finds related pages even when the words differ
 - Connect Claude, ChatGPT/Codex and other apps to your notes (MCP); you choose what they may do
+- When a connected app wants to change the text on a page, you see the old and the new together; most of the time you can leave out single changes
 - 100 ready-made templates, plus your own
 
 <details>
@@ -110,7 +111,7 @@ The assistant does nothing until you set it up. Templates are ready from day one
 - A home page with open tasks, what's coming up and a weekly review
 - A quick note that opens from anywhere and understands phrases like "tomorrow 15:00"
 - Reminders that arrive even when the app is closed, if you allow notifications
-- Other calendars through their .ics address
+- Other calendars through their .ics address, and a way to add a row with a date to your own calendar
 
 #### Study and present
 
@@ -120,7 +121,7 @@ The assistant does nothing until you set it up. Templates are ready from day one
 
 #### Bring your notes in, take them out
 
-- Import: Notion, Obsidian, Evernote, Word, Excel, PowerPoint, Markdown, HTML and CSV
+- Import: Google Keep, Bear, Evernote, Notion, Obsidian, Word, Excel, PowerPoint, Markdown, HTML and CSV
 - Export: PDF, Word, PowerPoint, Excel, CSV, Markdown, web page and website
 - Folder mirror: a Markdown copy of your notes stays in a folder you choose, and changes you make there come back to Mindfern
 
@@ -213,7 +214,7 @@ You need Windows 11.
 
 > **Why the warning?** The installer is not signed with a paid certificate, so Windows cannot verify who made it.
 
-The Windows version is new: it was tested on a virtual Windows 11, but not on a real PC yet. If you see a problem, [tell me](https://github.com/recepaydogdu/mindfern/issues). When you uninstall, your notes stay on your computer unless you tick "Also permanently delete my notes and settings".
+The Windows version is new: it was tested on a virtual Windows 11, but not on a real PC yet. If you see a problem, tell me [on GitHub](https://github.com/recepaydogdu/mindfern/issues) or with **Settings > Write to us**. When you uninstall, your notes stay on your computer unless you tick "Also permanently delete my notes and settings".
 
 ### Updates
 

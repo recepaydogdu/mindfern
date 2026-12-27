@@ -75,7 +75,7 @@ function filmOf(topic, real) {
 }
 
 const middle = new IntersectionObserver((l) => { for (const e of l) { const t = topics.find((t) => t.section === e.target); if (e.isIntersecting) focus = t; else if (focus === t) focus = null; } turn(); }, { rootMargin: "-50% 0px -49%" });
-for (const section of document.querySelectorAll(".topic")) {
+for (const section of document.querySelectorAll(".topic:has(.act)")) {
   const real = section.querySelector(".real"), topic = { section, held: false }, scenes = [];
   for (const act of section.querySelectorAll(".act")) {
     const scene = { topic, act, svg: act.querySelector("svg"), button: act.querySelector(".replay"), seen: false, done: false, ready: false, part: 0 }; scenes.push(scene);

@@ -24,7 +24,7 @@ Kurmadan da kullanabilirsin: [app.mindfern.app](https://app.mindfern.app) taray�
 
 ## Potto ile Ferni
 
-Potto her şeyi bir yere not eder, sonra nereye yazdığını unutur. Ferni bulmasına yardım eder. İkisini yarım dakikalık filmde izle, [rehberde](https://mindfern.app/tr/rehber/) adım adım takip et.
+Potto her şeyi bir yere not eder, sonra nereye yazdığını unutur. Ferni bulmasına yardım eder. İkisini yarım dakikalık filmde izle, [rehberde](https://mindfern.app/tr/rehber/) adım adım takip et. Uygulamada da arama bir şey bulamayınca biri yardıma gelir.
 
 <p align="center">
   <a href="https://mindfern.app/video/film-tr-yatay.mp4"><img src="docs/gorseller/film.webp" alt="Tanıtım filmini izle: saksıdaki kıvrık filiz Potto ile gür eğrelti Ferni ellerini havada çakıyor." width="100%"></a>
@@ -47,7 +47,7 @@ Boş bir sayfayla başla. İçine ne gerekiyorsa ekle, altına yeni sayfalar aç
 - Başlık, yapılacak, tablo, sütun, formül, renkli kod, resim, video, ses ve dosya
 - Sayfa bağlantıları ve geri bağlantılar
 - Kenar notları, sayfa geçmişi, sekmeler, iki sayfayı yan yana açma
-- Bütün sayfalarda, Türkçe harfleri tanıyan arama
+- Bütün sayfalarda, Türkçe harfleri tanıyan arama; bulamazsan ne zaman yazdığını ve ne olduğunu sorup listeyi daraltır
 
 ### Gör
 
@@ -98,6 +98,7 @@ Asistan sen kurana kadar çalışmaz. Şablonlar ise ilk günden hazır.
 - Bilgisayarında çalışan bir modelle ya da kendi API anahtarınla sohbet, yeniden yazma ve özet
 - Aynı sözcükler geçmese de yakın sayfaları bulan arama
 - Claude, ChatGPT/Codex ve başka uygulamaları notlarına bağlama (MCP); neye izin vereceğini sen seçersin
+- Bağlı uygulama sayfandaki yazıyı değiştirmek isteyince eskisi ve yenisi birlikte görünür; çoğu zaman istemediğin değişikliği tek tek çıkarabilirsin
 - 100 hazır şablon; kendi şablonunu da yapabilirsin
 
 <details>
@@ -110,7 +111,7 @@ Asistan sen kurana kadar çalışmaz. Şablonlar ise ilk günden hazır.
 - Ana sayfada bekleyen işler, yaklaşanlar ve haftalık özet
 - "Yarın 15:00" gibi yazıları anlayan, her yerden açılan hızlı not
 - Bildirimlere izin verirsen uygulama kapalıyken de gelen hatırlatmalar
-- Başka takvimleri .ics adresiyle görme
+- Başka takvimleri .ics adresiyle görme; tarihi olan bir satırı kendi takvimine ekleme
 
 #### Çalış ve sun
 
@@ -120,7 +121,7 @@ Asistan sen kurana kadar çalışmaz. Şablonlar ise ilk günden hazır.
 
 #### Notlarını getir, istediğinde götür
 
-- Getir: Notion, Obsidian, Evernote, Word, Excel, PowerPoint, Markdown, HTML ve CSV
+- Getir: Google Keep, Bear, Evernote, Notion, Obsidian, Word, Excel, PowerPoint, Markdown, HTML ve CSV
 - Götür: PDF, Word, PowerPoint, Excel, CSV, Markdown, web sayfası ve web sitesi
 - Klasör aynası: notlarının Markdown kopyası seçtiğin klasörde durur, oradaki değişiklikler Mindfern'e gelir
 
@@ -213,7 +214,7 @@ Windows 11 gerekir.
 
 > **Bu uyarı neden çıkıyor?** Kurulum dosyası ücretli bir sertifikayla imzalı değil; Windows bu yüzden kimin yaptığını doğrulayamıyor.
 
-Windows sürümü yeni: sanal Windows 11'de denendi, gerçek bir bilgisayarda daha denenmedi. Sorun görürsen [yaz](https://github.com/recepaydogdu/mindfern/issues). Kaldırırken "Notlarımı ve ayarlarımı da kalıcı olarak sil" kutusunu işaretlemezsen notların bilgisayarında durur.
+Windows sürümü yeni: sanal Windows 11'de denendi, gerçek bir bilgisayarda daha denenmedi. Sorun görürsen [GitHub'da](https://github.com/recepaydogdu/mindfern/issues) ya da **Ayarlar > Bize yaz** ile yaz. Kaldırırken "Notlarımı ve ayarlarımı da kalıcı olarak sil" kutusunu işaretlemezsen notların bilgisayarında durur.
 
 ### Güncelleme
 
