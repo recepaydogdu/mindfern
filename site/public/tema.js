@@ -16,3 +16,6 @@
     if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(turn); else turn();
   }));
 })();
+
+// Windows'tan gelene Windows indirmesi öne çıkar; sayfa çizilmeden bilinir ki düğme gözün önünde değişmesin.
+if (/Windows NT/.test(navigator.userAgent)) document.documentElement.dataset.os = "win";

@@ -257,7 +257,23 @@ section { padding-block: clamp(60px, 7vw, 100px); }
 .looks figure { display: none; margin-top: 22px; }
 #look-1:checked ~ .look-1, #look-2:checked ~ .look-2, #look-3:checked ~ .look-3 { display: block; }
 
-.get .wide { display: grid; gap: 32px 64px; }
+/* Mac ve Windows: seçim düz radyo düğmesi, betik gerekmez. İlk ekranda ziyaretçinin sistemi öne çıkar (tema.js). */
+:root:not([data-os="win"]) .hero .for-win, :root[data-os="win"] .hero .for-mac { display: none; }
+.os { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; min-width: 0; max-width: 36em; padding: 4px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--line); }
+.os input { position: absolute; opacity: 0; scroll-margin-top: 10rem; }
+.os label { display: grid; place-items: center; min-height: 46px; border: 2px solid transparent; border-radius: 5px; font-weight: 570; cursor: pointer; }
+.os label:hover { border-color: var(--line-strong); } .os label:active { translate: 0 1px; }
+.os input:checked + label { border-color: var(--ink); background: var(--raised); color: var(--ink); }
+.os input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 3px; }
+@media (forced-colors: active) { .os input:checked + label { border-color: Highlight; } }
+.get .wide { display: grid; gap: 28px 64px; }
+.choose { display: grid; gap: 22px; }
+@media (min-width: 60em) and (max-width: 75em) { .get-how .buttons { display: grid; } .get-how .button { justify-content: center; } }
+/* İki sistemin yazısı ve sahnesi üst üste durur: seçim değişince bölümün boyu değişmez. */
+.get-how, .get-show { display: grid; grid-template-columns: minmax(0, 1fr); } .get-how > *, .get-show > * { grid-area: 1 / 1; min-width: 0; }
+.get-how .buttons + .quiet, .get-how .sent + .quiet { margin-top: 10px; } .get-how .after-download { margin-top: 24px; } .get-how .sent:not(:empty) { display: block; margin-top: 10px; }
+/* Sahnenin parçaları kendi görünürlüğünü yazar; o yüzden içindekiler de tek tek gizlenir. */
+.get:has(#windows:checked) .for-mac, .get:has(#windows:checked) .for-mac *, .get:not(:has(#windows:checked)) .for-win, .get:not(:has(#windows:checked)) .for-win * { visibility: hidden; }
 .steps { counter-reset: s; list-style: none; display: grid; gap: 14px; margin-block: 14px 18px; }
 .steps li { counter-increment: s; position: relative; padding-left: 40px; }
 .steps li::before { content: counter(s); position: absolute; left: 0; top: -.28em; color: var(--ink); font-size: 1.7rem; line-height: 1.3; }
@@ -267,7 +283,7 @@ section { padding-block: clamp(60px, 7vw, 100px); }
 .act svg { display: block; width: 100%; }
 .act figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 10px; color: var(--text-2); font-size: .94rem; }
 .soon { padding-top: 22px; border-top: 1px solid var(--line-strong); }
-@media (min-width: 60em) { .get .wide { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } .get .text { grid-column: 1; } .after-download { grid-column: 1; } .act { grid-column: 2; grid-row: 1 / 3; align-self: center; } .soon { grid-column: 1 / 3; } }
+@media (min-width: 60em) { .get .wide { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } .choose, .get-how { grid-column: 1; } .get-show { grid-column: 2; grid-row: 1 / 3; align-self: center; } .soon { grid-column: 1 / 3; } }
 
 footer { border-top: 1px solid var(--line); padding-block: 28px 44px; }
 footer .wide { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; }

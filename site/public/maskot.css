@@ -16,3 +16,7 @@
 .s-ground { fill: none; stroke: var(--s-line); stroke-width: 1.5; } .s-ink { fill: var(--s-ink); } .s-on { fill: var(--s-on); } .s-bin { fill: var(--s-bin); } .s-bin-2 { fill: none; stroke: var(--s-paper); stroke-width: 3; stroke-linecap: round; }
 .s-hit { fill: var(--s-hit); } .s-trail { fill: var(--m-leaf); opacity: .35; } .s-text { font: 600 13px Literata, Georgia, serif; } .s-title { fill: var(--s-title); } .dar .s-text { font-size: 15.5px; } .s-shout { font: 700 24px Literata, Georgia, serif; fill: #1f2a21; }
 .s-warn { fill: #df9468; } .s-app { fill: #239050; } .s-app-2 { fill: none; stroke: #d9f7df; stroke-width: 4; stroke-linecap: round; }
+/* Windows'un uyarı penceresi: temsilî çizim, iki temada da mavi */
+.w-pane { fill: #1c6ea4; } .w-light { fill: #ffffff; } .w-title { font-size: 16px; } .dar .w-title { font-size: 18px; } .w-dark { fill: #12293a; } .w-button { fill: #ffffff; }
+.w-line { fill: none; stroke: #ffffff; stroke-width: 1.5; stroke-linecap: round; } .w-soft { fill: none; stroke: #ffffff59; stroke-width: 6; stroke-linecap: round; } .w-ring { fill: none; stroke: var(--s-hit); stroke-width: 3; }
+.w-box { fill: #d9a066; } .w-box-2 { fill: #c4854a; }

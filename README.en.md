@@ -4,23 +4,23 @@
 
 **AIs come and go. Your notebook stays with you.**
 
-Mindfern is a free, open source note app for Mac: write, organize, draw, record your voice and, if you like, connect the AI apps on the same Mac. Your notes are in a folder on your Mac. You don't need an account, and you don't need the internet to take notes.
+Mindfern is a free, open source note app for Mac and Windows: write, organize, draw, record your voice and, if you like, connect the AI apps on the same computer. Your notes are in a folder on your computer. You don't need an account, and you don't need the internet to take notes.
 
 You can also use it without installing: [app.mindfern.app](https://app.mindfern.app) opens in the browser, on phones too. It is free and you sign in with Google; notes you write there are kept on Mindfern's server. The number of accounts is limited, so it may fill up.
 
 <p align="center">
   <a href="https://github.com/recepaydogdu/mindfern/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/indir-en-dark.webp"><img src="docs/gorseller/indir-en-light.webp" alt="Download Mindfern" width="300"></picture></a>
   <br>
-  <sub>macOS 14 or later · Apple Silicon · free · MIT license</sub>
+  <sub>Mac: macOS 14 or later, Apple Silicon · Windows 11 · free · MIT license</sub>
   <br>
-  <a href="https://app.mindfern.app/"><b>Open in browser</b></a> · <a href="https://mindfern.app/">Website</a> · <a href="https://mindfern.app/guide/">Guide</a> · <a href="#whats-next">What's next?</a>
+  <a href="https://app.mindfern.app/"><b>Open in browser</b></a> · <a href="https://mindfern.app/">Website</a> · <a href="https://mindfern.app/guide/">Guide</a> · <a href="#install">Install</a>
 </p>
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/tanitim-en-dark.gif"><img src="docs/gorseller/tanitim-en-light.gif" alt="Short demo: “tomorrow 15:00 exhibition meeting” is typed on the home page and the meeting joins the upcoming list. Then the fern records board opens, the Canopy look is chosen in Settings and the same board appears in the new look." width="100%"></picture>
 </p>
 
-<p align="center"><sub>Defne and Mossy Valley are invented. The notes are examples; the screens show the app as it was in development on December 27, 2026, so the 0.2.0 you download may look slightly different.</sub></p>
+<p align="center"><sub>Defne and Mossy Valley are invented. The notes are examples; the screens are from the real app, on a Mac.</sub></p>
 
 ## Potto and Ferni
 
@@ -61,8 +61,6 @@ The mind map shows your whole notebook at a glance: each main page is a branch, 
 - Add pages from the map, find what you need, save the map as a picture
 - See the links between pages in the **Net** view
 
-> **The Branches view is new.** Version 0.2.0 only has the net of links; Branches comes with the next version.
-
 ### Organize
 
 See the same records as a table, board, calendar, timeline, list, gallery or chart, and add new ones with a form.
@@ -86,7 +84,7 @@ Spread an idea across a whiteboard, or write it by hand.
 
 - Notes, boxes, arrows, pen, images and page cards on the board, with automatic layout
 - Four pens, an eraser, a lasso, a ruler and four papers for handwriting
-- Voice notes: write a note at any moment of the recording, then turn it into text on your Mac
+- Voice notes: write a note at any moment of the recording, then turn it into text on your computer
 
 ### Get help
 
@@ -111,7 +109,7 @@ The assistant does nothing until you set it up. Templates are ready from day one
 
 - A home page with open tasks, what's coming up and a weekly review
 - A quick note that opens from anywhere and understands phrases like "tomorrow 15:00"
-- Reminders that arrive even when the app is closed, if you allow macOS notifications
+- Reminders that arrive even when the app is closed, if you allow notifications
 - Other calendars through their .ics address
 
 #### Study and present
@@ -150,32 +148,23 @@ The assistant does nothing until you set it up. Templates are ready from day one
 
 The fern on the Herbarium and Airy home pages grows through the year: each leaf is a week, and its length shows how much you wrote.
 
-## What's next?
-
-The code for these is in this repository, but not in version 0.2.0, the one you can download:
-
-| What | Where it stands |
-|---|---|
-| The **Branches** view of the mind map | Ready, waiting for the next Mac version |
-| **Sync** between Mac and web | Will be optional; you choose which workspaces go. Being tested |
-| **Windows** version | Runs in a virtual Windows, not tried on a real computer, not released |
-
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-3-dark.svg"><img src="docs/gorseller/filiz-3-light.svg" alt="" width="48"></picture>
 
 ## Privacy
 
-Version 0.2.0, the one you download, has no server, no accounts and no usage tracking. Your notes are kept on your Mac, in this folder:
+The app you download needs no account and does not track how you use it. Your notes are kept on your computer, in this folder:
 
 ```
-~/Library/Application Support/app.mindfern.desktop
+Mac:      ~/Library/Application Support/app.mindfern.desktop
+Windows:  %APPDATA%\app.mindfern.desktop
 ```
 
 - You can move the folder from **Settings > Storage**.
-- Mindfern does not encrypt your notes itself; FileVault in macOS can protect your disk.
+- Mindfern does not encrypt your notes itself; FileVault on a Mac, and BitLocker or device encryption on Windows, can protect your disk.
 - It makes a backup once a day and keeps the last 14. They are on the same disk, so use **Export everything** now and then to keep a copy somewhere else.
-- Voice recordings and transcription stay on your computer. API keys are kept in the macOS Keychain.
+- Voice recordings are turned into text on your computer and aren't sent anywhere for it. API keys are kept in the Keychain on a Mac and in Credential Manager on Windows.
 
-**What is different in the web version?** Nothing changes if you only use it on your Mac; you don't need an account. In the browser you sign in with Google, and what you write there is kept on Mindfern's server. When sync arrives with the next Mac version, only the workspaces you choose will go there too. Notes are not end-to-end encrypted there. Details are on the [privacy page](https://mindfern.app/privacy/).
+**What is different in the web version?** If you only use the app on your computer, you don't need an account and your notes don't come to our server. In the browser you sign in with Google, and what you write there is kept on Mindfern's server. If you like, you can sync a workspace and see it on the web too: **Settings > Workspaces > Show on the web too**. This is off by default; only the notes and files of workspaces you turn on go there. Notes are not end-to-end encrypted there. Details are on the [privacy page](https://mindfern.app/privacy/).
 
 **When does it go online?** By itself, it only asks GitHub whether there is a new version, and you can turn that off in **Settings > Updates**. Every other connection is something you set up or start; calendars and scheduled assistant tasks then run on their own.
 
@@ -191,6 +180,7 @@ Version 0.2.0, the one you download, has no server, no accounts and no usage tra
 | Calendar subscription: refreshed regularly after you add it | The calendar's address | Only a read request |
 | Adding a bookmark, or a cover image from an address | The site you enter and the address of its preview image | Only a request for the page or image |
 | Embedded video, music, map or document: when you press **Load** | YouTube, Vimeo, Spotify, Figma or Google | The player runs under that site's rules |
+| If you choose to show a workspace on the web too | Mindfern's server | **That workspace's pages, comments and files.** Later changes are sent on their own |
 | If you choose an online assistant service with your own key | The service you choose | **Your questions and the notes the assistant reads.** If you set up scheduled tasks or Second brain, these are also sent on their own |
 | If you add a plugin to the assistant | The service you add | **What the assistant writes to that tool** |
 
@@ -202,12 +192,30 @@ If you connect an app such as Claude or ChatGPT, that app sends the notes it rea
 
 ## Install
 
+There is a version with pictures in the [guide](https://mindfern.app/guide/#install).
+
+### Mac
+
 1. Download the file ending in `.dmg` from the [release page](https://github.com/recepaydogdu/mindfern/releases/latest).
 2. Open it and drag Mindfern to your **Applications** folder.
 3. Open Mindfern. macOS stops it the first time; close the warning.
 4. In **System Settings > Privacy & Security**, scroll down, click **Open Anyway** next to Mindfern and confirm with your Mac password.
 
 > **Why the warning?** Mindfern has not been approved through Apple's paid developer membership, so macOS says it cannot verify who made it. All of the code is here, and you can [build it yourself](#build-from-source).
+
+### Windows
+
+You need Windows 11.
+
+1. Download [Mindfern-setup.exe](https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern-setup.exe) and open it.
+2. If you see "Windows protected your PC", click **More info**, then **Run anyway**.
+3. In the installer, keep clicking **Next**, then click **Finish**.
+
+> **Why the warning?** The installer is not signed with a paid certificate, so Windows cannot verify who made it.
+
+The Windows version is new: it was tested on a virtual Windows 11, but not on a real PC yet. If you see a problem, [tell me](https://github.com/recepaydogdu/mindfern/issues). When you uninstall, your notes stay on your computer unless you tick "Also permanently delete my notes and settings".
+
+### Updates
 
 Later versions install from **Settings > Updates**.
 

@@ -68,8 +68,13 @@
       <div>
       <section class="topic b-sun" id="kurulum">
         <h2>Mindfern’i kur</h2>
-        <p class="lead">Potto macOS’in uyarısını görünce uygulamayı çöpe atıyor. Oysa uyarı, Apple’ın Mindfern’i tanımadığını söylüyor; açmanın yolu Sistem Ayarları’nda.</p>
-        <div class="both">
+        <fieldset class="os">
+          <legend class="sr">Hangi bilgisayara kuracaksın?</legend>
+          <input type="radio" name="os" id="mac" autocomplete="off" checked><label for="mac">Mac</label>
+          <input type="radio" name="os" id="windows" autocomplete="off"><label for="windows">Windows</label>
+        </fieldset>
+        <p class="lead for-mac">Potto macOS’in uyarısını görünce uygulamayı çöpe atıyor. Oysa uyarı, Apple’ın Mindfern’i tanımadığını söylüyor; açmanın yolu Sistem Ayarları’nda.</p>
+        <div class="both for-mac">
           <figure class="act" data-scene="kurulum">
             <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto uyarıyı görünce Mindfern’i çöpe götürür. Ferni yaprağıyla bir şaplak atıp onu durdurur ve Yine de Aç düğmesini gösterir. Potto düğmeye basar, uygulama açılır."></svg>
             <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
@@ -77,7 +82,7 @@
           <div class="how">
             <ol class="steps">
               <li>Mac’ine bak: Apple menüsü &gt; <b>Bu Mac Hakkında</b>. Çip satırında <b>Apple</b> yazmalı, macOS 14 ya da daha yeni olmalı.</li>
-              <li><a class="get-app" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Bağlantıyı Mac’ine gönder" data-copied="Bağlantı kopyalandı.">Mindfern.dmg dosyasını indir</a> (20 MB).</li>
+              <li><a class="get-app for-mac" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern.dmg" data-phone="Bağlantıyı Mac’ine gönder" data-copied="Bağlantı kopyalandı.">Mindfern.dmg dosyasını indir</a> (20 MB).</li>
               <li>İndirilenler klasöründe <b>Mindfern.dmg</b> dosyasına çift tıkla. Açılan pencerede Mindfern’i <b>Uygulamalar</b> klasörüne sürükle.</li>
               <li>Uygulamalar klasöründen Mindfern’i aç. macOS “Mindfern Açılmadı” der. <b>Bitti</b>’ye bas, <b>Çöp Sepeti’ne Taşı</b>’ya basma.</li>
               <li><b>Sistem Ayarları &gt; Gizlilik ve Güvenlik</b> bölümünde en aşağı in. Mindfern’in yanındaki <b>Yine de Aç</b> düğmesine bas ve Mac parolanla onayla.</li>
@@ -86,6 +91,56 @@
             <p class="quiet">Kurmadan da kullanabilirsin: <a href="https://app.mindfern.app/">tarayıcıda aç</a>, Google hesabınla gir. Ücretsiz; hesap sayısı sınırlı. Bu rehberdeki ekranlar Mac uygulamasından.</p>
             <p class="quiet">Yine de Aç düğmesi görünmüyorsa Mindfern’i bir kez daha açmayı dene, sonra yeniden bak.</p>
             <p class="quiet">Neden? Mindfern Apple’ın ücretli geliştirici programında değil; macOS kimin yaptığını doğrulayamıyor. Ben Recep Aydoğdu, Mindfern’i ben yapıyorum. Kodu açık kaynakta, beraber geliştirebiliriz. <a href="https://recepaydogdu.com.tr/" rel="me author">Bana buradan ulaşabilirsin</a>.</p>
+          </div>
+        </div>
+        <p class="lead for-win">Potto mavi pencerede yalnız Çalıştırma düğmesini görüp telaşlanıyor. Oysa Ek bilgi’ye basınca asıl düğme çıkıyor. Pencere, Windows’un Mindfern’i henüz tanımadığını söylüyor.</p>
+        <div class="both for-win">
+          <figure class="act" data-scene="kurulum-win">
+            <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Mavi uyarı penceresinde yalnız Çalıştırma düğmesi görünür, Potto telaşlanıp sağa sola koşar. Ferni yaprağıyla Ek bilgi yazısını gösterir, Yine de çalıştır düğmesi çıkar. Potto ona basar, Mindfern kurulur ve açılır; ikisi beşlik çakar."></svg>
+            <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>
+          </figure>
+          <div class="how">
+            <ol class="steps">
+              <li>Bilgisayarına bak: <b>Ayarlar &gt; Sistem &gt; Hakkında</b>. Windows sürümü <b>Windows 11</b> olmalı.</li>
+              <li><a class="get-app for-win" href="https://github.com/recepaydogdu/mindfern/releases/latest/download/Mindfern-setup.exe" data-phone="Bağlantıyı bilgisayarına gönder" data-copied="Bağlantı kopyalandı.">Mindfern-setup.exe dosyasını indir</a> (15 MB).</li>
+              <li>İndirilenler klasöründe <b>Mindfern-setup</b> dosyasına çift tıkla.</li>
+              <li>“Windows kişisel bilgisayarınızı korudu” penceresi çıkarsa <b>Ek bilgi</b>’ye bas. Altta beliren <b>Yine de çalıştır</b>’a bas.</li>
+              <li>Kurulum penceresinde <b>İleri</b>’ye bas; klasörü değiştirmen gerekmez. Kurulum bitince yine <b>İleri</b>’ye, son pencerede <b>Bitir</b>’e bas.</li>
+              <li>Mindfern açılır. Sonra onu Başlat menüsünden ya da masaüstünden açarsın.</li>
+            </ol>
+            <p class="quiet">Kurmadan da kullanabilirsin: <a href="https://app.mindfern.app/">tarayıcıda aç</a>, Google hesabınla gir. Ücretsiz; hesap sayısı sınırlı. Rehberin öbür bölümlerindeki ekranlar Mac uygulamasından; Windows’ta <kbd>⌘</kbd> yerine <kbd>Ctrl</kbd> tuşuna basarsın.</p>
+            <p class="quiet">Windows dosyayı hiç açtırmıyor, Ek bilgi de çıkmıyorsa Akıllı Uygulama Denetimi açık olabilir; o, imzasız programlara izin vermez. O zaman Mindfern’i tarayıcıda kullanabilirsin.</p>
+            <p class="quiet">Neden? Kurulum dosyası ücretli bir sertifikayla imzalı değil; Windows kimin yaptığını doğrulayamıyor. Ben Recep Aydoğdu, Mindfern’i ben yapıyorum. Kodu açık kaynakta, beraber geliştirebiliriz. <a href="https://recepaydogdu.com.tr/" rel="me author">Bana buradan ulaşabilirsin</a>.</p>
+            <p class="quiet">Windows sürümü yeni: sanal Windows 11’de denendi, gerçek bir bilgisayarda daha denenmedi. Bir şey ters giderse <a href="https://github.com/recepaydogdu/mindfern/issues">bana yaz</a>.</p>
+            <p class="quiet">Kaldırmak istersen: <b>Ayarlar &gt; Uygulamalar &gt; Yüklü uygulamalar</b>. “Notlarımı ve ayarlarımı da kalıcı olarak sil” kutusunu işaretlemezsen notların bilgisayarında durur.</p>
+          </div>
+          <div class="seen">
+            <h3>Ekranda sırayla bunları görürsün</h3>
+            <p class="quiet">Görüntüler sanal bir Windows 11’den. Dosyanın adı sende biraz farklı olabilir.</p>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-dosya.webp" width="560" height="520" loading="lazy" alt="İndirilenler klasörü: Mindfern kurulum dosyası seçili."></div>
+              <figcaption>3. adım: dosyaya çift tıkla.</figcaption>
+            </figure>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-uyari.webp" width="560" height="520" loading="lazy" alt="Mavi pencere: “Windows kişisel bilgisayarınızı korudu”. Solda Ek bilgi yazısı, sağ altta yalnız Çalıştırma düğmesi."></div>
+              <figcaption>4. adım: <b>Ek bilgi</b>’ye bas.</figcaption>
+            </figure>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-yine.webp" width="560" height="520" loading="lazy" alt="Aynı pencere, Ek bilgi’den sonra: yayımcı satırında “Bilinmeyen yayıncı”, altta Yine de çalıştır ve Çalıştırma düğmeleri."></div>
+              <figcaption>4. adım: <b>Yine de çalıştır</b>’a bas.</figcaption>
+            </figure>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-ileri.webp" width="560" height="520" loading="lazy" alt="Mindfern Kurulumu’nun ilk penceresi: altta İleri ve Vazgeç düğmeleri."></div>
+              <figcaption>5. adım: <b>İleri</b>’ye bas.</figcaption>
+            </figure>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-bitir.webp" width="560" height="520" loading="lazy" alt="Kurulumun son penceresi: Mindfern programını çalıştır ve Masaüstü kısayolu oluştur kutuları işaretli, altta Bitir düğmesi."></div>
+              <figcaption>5. adım: <b>Bitir</b>’e bas.</figcaption>
+            </figure>
+            <figure>
+              <div class="shot"><img src="/img/kur-win-kaldir.webp" width="560" height="520" loading="lazy" alt="Mindfern Kaldırma penceresi: “Notlarımı ve ayarlarımı da kalıcı olarak sil” kutusu boş, altta Kaldır düğmesi."></div>
+              <figcaption>Kaldırırken: kutu boş kalırsa notların durur.</figcaption>
+            </figure>
           </div>
         </div>
       </section>
@@ -214,7 +269,7 @@
       <section class="topic" id="sesli-not">
         <h2>Konuş, yazıya dönsün</h2>
         <div class="both with-film">
-          <p class="lead">Potto mikrofona bağırıyor; ses Ferni’nin yaprağını geri büküyor, yaprak da yay gibi dönüyor. Bağırman gerekmez. Kaydın bu Mac’te yazıya döner.</p>
+          <p class="lead">Potto mikrofona bağırıyor; ses Ferni’nin yaprağını geri büküyor, yaprak da yay gibi dönüyor. Bağırman gerekmez. Kaydın bilgisayarında yazıya döner.</p>
           <figure class="act" data-scene="sesli">
             <svg class="sahne" viewBox="0 0 700 350" role="img" aria-label="Potto mikrofona bağırır, ses Ferni’nin yaprağını geriye büker. Ses kesilince yaprak kendiliğinden geri tepip Potto’ya çarpar. Potto kaydı başlatıp sakince konuşur; ses yazıya döner."></svg>
             <figcaption>Potto ile Ferni <button type="button" class="replay" data-play="Yeniden oynat" data-stop="Durdur" hidden></button></figcaption>

@@ -1,13 +1,13 @@
 # Mindfern
 
-> A free, open source (MIT) note app for Mac. It keeps notes in a folder on the user's Mac. A web version runs in the browser at app.mindfern.app. AI apps on the same Mac can be connected to it through MCP.
+> A free, open source (MIT) note app for Mac and Windows. It keeps notes in a folder on the user's computer. A web version runs in the browser at app.mindfern.app. AI apps on the same computer can be connected to it through MCP.
 
-- Requires macOS 14 or later and Apple Silicon. The interface is in English and Turkish.
+- Mac: macOS 14 or later and Apple Silicon. Windows: Windows 11; new in 0.3.0, tested on a virtual Windows 11 but not on a real PC yet. The installer is not signed with a paid certificate, so Windows shows a warning (More info, then Run anyway). The interface is in English and Turkish.
 - Pages, databases, spreadsheets, whiteboards, handwriting, voice notes, study cards and tests.
 - Connected apps are off by default. When connected, an app can read notes and asks before each change; the user can change this for each app. A connected app sends the notes it reads to its own AI service.
 - The web version is open to everyone and free. It needs a Google account and also works in phone browsers; the number of accounts is limited, so new sign-ups may stop when it is full. Its notes are stored on Cloudflare in the user's account, with daily limits; they are not end-to-end encrypted. AI apps cannot connect to it. Everything can be downloaded, and the account deleted, in Settings > Profile.
-- Sync between the Mac app and the web version is optional, off by default and chosen for each workspace; it sends that workspace's notes to the server. The current public download (0.2.0) does not have it yet; it will come with the next version.
-- Only apps on the same Mac can connect. There is no Windows version yet.
+- Sync between the desktop app and the web version is optional, off by default and chosen for each workspace; it sends that workspace's notes to the server. It arrived with version 0.3.0.
+- Only apps on the same computer can connect.
 
 ## Links
 
@@ -15,7 +15,7 @@
 - [Ana sayfa](https://mindfern.app/tr/): the same page in Turkish
 - [Guide](https://mindfern.app/guide/): installing Mindfern and first steps for writing, search, whiteboards, calendar, voice notes, study cards, AI apps and backup
 - [Rehber](https://mindfern.app/tr/rehber/): the guide in Turkish
-- [Privacy](https://mindfern.app/privacy/): what the website, the web version and the Mac app do with data
+- [Privacy](https://mindfern.app/privacy/): what the website, the web version and the desktop app do with data
 - [Terms](https://mindfern.app/terms/): terms of use for the web version
 - [Source code](https://github.com/recepaydogdu/mindfern)
 - [Latest release](https://github.com/recepaydogdu/mindfern/releases/latest)

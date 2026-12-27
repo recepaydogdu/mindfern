@@ -76,11 +76,17 @@ function filmOf(topic, real) {
 
 const middle = new IntersectionObserver((l) => { for (const e of l) { const t = topics.find((t) => t.section === e.target); if (e.isIntersecting) focus = t; else if (focus === t) focus = null; } turn(); }, { rootMargin: "-50% 0px -49%" });
 for (const section of document.querySelectorAll(".topic")) {
-  const act = section.querySelector(".act"), real = section.querySelector(".real"), topic = { section, held: false }, scene = topic.scene = { topic, svg: act.querySelector("svg"), button: act.querySelector(".replay"), seen: false, done: false, ready: false, part: 0 };
+  const real = section.querySelector(".real"), topic = { section, held: false }, scenes = [];
+  for (const act of section.querySelectorAll(".act")) {
+    const scene = { topic, act, svg: act.querySelector("svg"), button: act.querySelector(".replay"), seen: false, done: false, ready: false, part: 0 }; scenes.push(scene);
+    scene.button.addEventListener("click", () => press(scene));
+    new IntersectionObserver((l) => { scene.part = share(l.at(-1)); scene.seen = scene.part >= .55; turn(); }, sees).observe(scene.svg);
+    new IntersectionObserver((l, o) => { if (l.at(-1).isIntersecting) { o.disconnect(); load(scene, act); } }, { rootMargin: "500px 0px" }).observe(act);
+  }
+  // Kurulumda iki sahne var: yalnız seçili sisteminki sıraya girer.
+  const choose = () => { topic.scene = scenes.find((s) => getComputedStyle(s.act.parentElement).display !== "none") ?? scenes[0]; };
+  choose(); for (const r of section.querySelectorAll(".os input")) r.addEventListener("change", () => { choose(); topic.held = false; asked = null; turn(); });
   topics.push(topic); if (real) topic.film = filmOf(topic, real);
-  scene.button.addEventListener("click", () => press(scene));
-  new IntersectionObserver((l) => { scene.part = share(l.at(-1)); scene.seen = scene.part >= .55; turn(); }, sees).observe(scene.svg);
-  new IntersectionObserver((l, o) => { if (l.at(-1).isIntersecting) { o.disconnect(); load(scene, act); } }, { rootMargin: "500px 0px" }).observe(act);
   middle.observe(section);
 }
 document.addEventListener("visibilitychange", turn); still.addEventListener("change", turn);
