@@ -4,7 +4,7 @@
  */
 export const ACCOUNT_WORKS = ["list", "add", "change", "enter", "delete", "restoreSpace", "erase", "room"] as const;
 export const NOTEBOOK_WORKS = [
-  "open", "look", "apply", "changes", "content", "contents", "fill", "search", "pageStart", "linksTo", "mentionsOf", "graph", "openTasks", "recentNotes", "notes", "versions", "clean",
+  "open", "look", "apply", "changes", "content", "contents", "fill", "search", "held", "pageStart", "linksTo", "mentionsOf", "graph", "openTasks", "recentNotes", "notes", "versions", "clean",
   "backup", "restore", "live", "addFile",
 ] as const;
 /** Defter açmayan işler: dosyayı verme ve dışarıdaki bir siteyi okuma. */

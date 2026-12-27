@@ -12,7 +12,7 @@ import { Outbox, partsOf } from "./outbox";
 import type { Links } from "./cloud";
 import { fileShelf, forget, tabShelf } from "./shelf";
 import { limitOf, type Received, type Sync } from "./sync";
-import { errorKind, type FileInfo, type Hit, type Json, type Mention, type Note, type Op, type OpenTask, type RecentNote, type Snapshot, type SpaceList, type Task, type Version } from "./types";
+import { errorKind, type FileInfo, type Hit, type Json, type Mention, type Note, type Op, type OpenTask, type RecentNote, type Snapshot, type SpaceList, type Task, type Version, type What } from "./types";
 import { Uploads } from "./uploads";
 import { zipOf } from "./zip";
 
@@ -422,7 +422,8 @@ export const backend: Backend = only<Backend>({
     outbox.readContent(id, rev);
     return content;
   },
-  search: (query) => settled<Hit[]>("search", { query }),
+  search: (query, narrow) => settled<Hit[]>("search", { query, narrow }),
+  held: () => settled<What[]>("held"),
   pageStart: async (id) => {
     const waiting = outbox.contentOf(id);
     return waiting ? linesFrom(waiting.text) : post<string[]>("pageStart", { id });

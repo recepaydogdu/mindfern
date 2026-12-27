@@ -6282,6 +6282,407 @@
         "tasks": [],
         "versions": []
       }
+    ],
+    "zaman ve türle daraltılan arama": [
+      [],
+      null,
+      null,
+      [
+        "table",
+        "ink",
+        "voice"
+      ],
+      [
+        {
+          "cut": false,
+          "id": "çizim",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "günlük",
+          "inside": false,
+          "lines": [
+            "menekşe suladım"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "dikim",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "gösteren",
+          "inside": false,
+          "lines": [
+            "başka"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "yazı",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "bütçe",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "tahta",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "işler",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "ses",
+          "inside": false,
+          "lines": [
+            "menekşe toplantısı"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "fiyat",
+          "inside": false,
+          "lines": [
+            "menekşe fiyatları"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "tuzak",
+          "inside": false,
+          "lines": [
+            "\"type\":\"audio\" ve \"type\":\"table\""
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "çizim",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "günlük",
+          "inside": false,
+          "lines": [
+            "menekşe suladım"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "gösteren",
+          "inside": false,
+          "lines": [
+            "başka"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "ses",
+          "inside": false,
+          "lines": [
+            "menekşe toplantısı"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "fiyat",
+          "inside": false,
+          "lines": [
+            "menekşe fiyatları"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "tuzak",
+          "inside": false,
+          "lines": [
+            "\"type\":\"audio\" ve \"type\":\"table\""
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "dikim",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "işler",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "fiyat",
+          "inside": false,
+          "lines": [
+            "menekşe fiyatları"
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "dikim",
+          "inside": false,
+          "lines": []
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "tahta",
+          "inside": false,
+          "lines": []
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "bütçe",
+          "inside": false,
+          "lines": []
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "çizim",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "yazı",
+          "inside": false,
+          "lines": []
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "gösteren",
+          "inside": false,
+          "lines": [
+            "başka"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "ses",
+          "inside": false,
+          "lines": [
+            "menekşe toplantısı"
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "ses",
+          "inside": false,
+          "lines": [
+            "menekşe toplantısı"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "fiyat",
+          "inside": false,
+          "lines": [
+            "menekşe fiyatları"
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "çizim",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "günlük",
+          "inside": false,
+          "lines": [
+            "menekşe suladım"
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "dikim",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "günlük",
+          "inside": false,
+          "lines": [
+            "menekşe suladım"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "tuzak",
+          "inside": false,
+          "lines": [
+            "\"type\":\"audio\" ve \"type\":\"table\""
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "günlük",
+          "inside": false,
+          "lines": [
+            "menekşe suladım"
+          ]
+        }
+      ],
+      [],
+      [
+        {
+          "cut": false,
+          "id": "dikim",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "bütçe",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "şablon",
+          "inside": true,
+          "lines": [
+            "menekşe"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "günlük",
+          "inside": true,
+          "lines": [
+            "menekşe suladım"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "ses",
+          "inside": true,
+          "lines": [
+            "menekşe toplantısı"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "fiyat",
+          "inside": true,
+          "lines": [
+            "menekşe fiyatları"
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "dikim",
+          "inside": false,
+          "lines": []
+        },
+        {
+          "cut": false,
+          "id": "fiyat",
+          "inside": true,
+          "lines": [
+            "menekşe fiyatları"
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "şablon",
+          "inside": true,
+          "lines": [
+            "menekşe"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "ses",
+          "inside": true,
+          "lines": [
+            "menekşe toplantısı"
+          ]
+        },
+        {
+          "cut": false,
+          "id": "fiyat",
+          "inside": true,
+          "lines": [
+            "menekşe fiyatları"
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "ses",
+          "inside": true,
+          "lines": [
+            "menekşe toplantısı"
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "gösteren",
+          "inside": true,
+          "lines": [
+            "ortak söz"
+          ]
+        }
+      ],
+      [
+        {
+          "cut": false,
+          "id": "bütçe",
+          "inside": false,
+          "lines": []
+        }
+      ],
+      [],
+      []
     ]
   },
   "shared": [

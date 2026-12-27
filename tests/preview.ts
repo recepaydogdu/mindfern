@@ -1,10 +1,13 @@
-import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { mockConvertFileSrc, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { US_KEYMAP } from "../src/actions/keys";
+import type { Narrow } from "../src/store/types";
+import { fold } from "../src/ui/Menu";
 
 /*
  * Arayüzü örnek notlarla tarayıcıda gösterir. Adrese yazılabilenler:
  * mode=light|dark, look={"style":"canopy"}, open=<sayfanın adı>, set={"ayar":değer}, empty (hiç not yok), welcome,
- * paper={"paper":"night"} (Likya yürüyüşü sayfasının kendi kâğıdı)
+ * paper={"paper":"night"} (Likya yürüyüşü sayfasının kendi kâğıdı),
+ * ask=[{"name":"rewrite_page","args":{…}}] (bağlı uygulamadan gelmiş istekler; yanıtlar `window.web.answers` içinde)
  */
 const query = new URLSearchParams(location.search);
 const DAY = 86_400_000;
@@ -82,6 +85,17 @@ const WALK = {
     { id: "b13", type: "text", content: [text("Asıl tırmanış ikinci gün. Erken çıkarsak öğle sıcağına kalmadan sırtı geçeriz.")] },
   ],
 };
+const cell = (words: string) => ({ content: [text(words)] });
+const GARDEN = {
+  v: 1,
+  blocks: [
+    { id: "g1", type: "text", content: [text("Nane budandı, fesleğen içeri alındı")] },
+    { id: "g2", type: "table", table: { columns: [null, null], headerRows: 1, rows: [["Bitki", "Saksı"], ["Nane", "2"], ["Fesleğen", "1"], ["Kekik", "3"]].map((line) => line.map(cell)) } },
+    { id: "g3", type: "code", props: { language: "javascript" }, content: [text("const gun = 3;\nsula(nane);\nsula(kekik);")] },
+    { id: "g4", type: "image", props: { file: "a".repeat(64), name: "balkon.png" } },
+    { id: "g5", type: "text", content: [text("Saksıların altına tabak koy")] },
+  ],
+};
 const STARTS: Record<string, string[]> = {
   walk: ["Kaş’tan başlayıp dört günde Kekova’ya iniyoruz"],
   books: ["Yarım kalanlar önce bitecek"],
@@ -90,10 +104,21 @@ const STARTS: Record<string, string[]> = {
   talk: ["Ocak planı ve açık kalan üç konu"],
   gear: ["Uyku tulumu, ocak, iki matara"],
 };
+/** Asıl arama Rust'ta ve sunucudadır; burada yalnız görünümü denemeye yetecek kadarı var. */
+const find = (words: string, narrow?: Narrow) => {
+  const within = (time: number) => time >= (narrow?.since ?? 0) && time < (narrow?.until ?? Number.POSITIVE_INFINITY);
+  const kinds: Partial<Record<string, string[]>> = { table: ["database"], cards: ["database"] };
+  return pages
+    .filter(({ id, title }) => fold(`${title} ${STARTS[id]?.join(" ") ?? ""}`).includes(fold(words)))
+    .filter(({ kind, created_at, edited_at }) => (within(created_at) || within(edited_at)) && (!narrow?.what || (kinds[narrow.what] ?? [narrow.what]).includes(kind)))
+    .filter(() => words || narrow)
+    .map(({ id }) => ({ id, lines: STARTS[id] ?? [], cut: false, inside: !!words && !!STARTS[id] }));
+};
 const task = (host: string, block: string, words: string) => ({ host, page: host, block, text: words });
 const activity = Object.fromEntries(Array.from({ length: 350 }, (_, i) => [dayOf(-i), { done: (i * 7) % 4, pages: { walk: (i * 13 + (i >> 3) * 5) % 23 } }]));
 
 mockWindows(query.get("window") ?? "main");
+mockConvertFileSrc("macos");
 /*
  * Asistanın sahte hizmeti. "dogru" ile başlayan anahtarı kabul eder. İkinci soru dakikalık sınıra,
  * dördüncüsü günlük sınıra takılır.
@@ -101,6 +126,7 @@ mockWindows(query.get("window") ?? "main");
 const keys = new Set<string>();
 let left = 97;
 let asked = 0;
+const calls = (JSON.parse(query.get("ask") ?? "[]") as object[]).map((call, id) => ({ id, app: "claude", client: "Claude", ...call }));
 const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
 async function assistant(command: string, { target, key, on }: { target?: { kind: string }; key?: string; on?: { onmessage: (line: string) => void } }) {
   const kind = target?.kind ?? "";
@@ -129,7 +155,7 @@ async function assistant(command: string, { target, key, on }: { target?: { kind
   return null;
 }
 
-const web = { pages: [] as object[], settings: {}, contents: {} as Record<string, [unknown, number]>, applied: [] as object[] };
+const web = { pages: [] as object[], settings: {}, contents: {} as Record<string, [unknown, number]>, applied: [] as object[], answers: [] as object[] };
 Object.assign(window, { web });
 mockIPC(
   (command, args) => {
@@ -166,13 +192,17 @@ mockIPC(
     if (command === "update_check") return later(500).then(() => (query.has("update") ? { version: "9.9.0", changes: { tr: ["Takvimde hafta görünümü.", "Hesap tablosu daha hızlı açılıyor."], en: ["Week view in the calendar.", "Spreadsheets open faster."] } } : null));
     if (command === "update_load") return (async () => { for (let i = 0; i <= 100; i += 10) { (args as { progress: { onmessage: (n: number) => void } }).progress.onmessage(i); await later(150); } })();
     if (command === "keymap") return US_KEYMAP;
-    if (command === "page_seen") return web.contents[id!] ?? [id === "walk" ? WALK : null, 0, ""];
+    if (command === "page_seen") return web.contents[id!] ?? [id === "walk" ? WALK : id === "garden" ? GARDEN : null, 0, ""];
     // Web'den gelmiş gibi: önce `window.web` doldurulur, sonra `cloud-news` olayı gönderilir.
     if (command === "cloud_fresh") return { pages: web.pages, settings: web.settings, comments: [] };
     if (command === "store_apply") web.applied.push(...(args as { ops: object[] }).ops);
     if (command === "page_start") return STARTS[id!] ?? [];
     if (command === "open_tasks") return pages.length ? [task("walk", "b8", "Pansiyonu ara"), task("garden", "x", "Fesleğeni büyük saksıya al"), task("books", "y", "Kütüphane kitabını uzat")] : [];
-    if (["page_search", "page_links", "page_mentions", "page_graph", "recent_notes", "page_records", "backup_days", "chat_list"].includes(command)) return [];
+    if (command === "mcp_calls") return calls.splice(0);
+    if (command === "mcp_answer") web.answers.push((args as { answer: object }).answer);
+    if (command === "page_held") return ["table", "ink", "voice"];
+    if (command === "page_search") return find((args as { query: string }).query, (args as { narrow?: Narrow }).narrow);
+    if (["page_links", "page_mentions", "page_graph", "recent_notes", "page_records", "backup_days", "chat_list"].includes(command)) return [];
     return null;
   },
   { shouldMockEvents: true },

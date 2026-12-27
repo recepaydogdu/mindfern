@@ -1,5 +1,5 @@
 import "./assistant.css";
-import { ArrowBendDownLeft, ArrowClockwise, ArrowsInLineHorizontal, ArrowsOutLineHorizontal, ChatTeardropText, Check, ListChecks, MagicWand, PencilSimple, Plus, Table, TextAlignLeft, TextAa, Translate as TranslateIcon, X } from "@phosphor-icons/react";
+import { ArrowBendDownLeft, ArrowClockwise, ArrowsInLineHorizontal, ArrowsOutLineHorizontal, ChatTeardropText, Check, ListChecks, MagicWand, PencilSimple, Plus, PlusMinus, Table, TextAlignLeft, TextAa, Translate as TranslateIcon, X } from "@phosphor-icons/react";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { Popover } from "../editor/Popover";
 import type { StoredBlock } from "../editor/format";
@@ -11,6 +11,9 @@ import { NoteField } from "../notes/NoteThread";
 import type { Json } from "../store/types";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { asProblem, AssistantError, type Problem, Stopper } from "./chat";
+import { align } from "../mcp/align";
+import { Comparison } from "../mcp/Comparison";
+import { rowsOf } from "../mcp/difference";
 import { Formatted } from "./Formatted";
 import type { AssistantHost } from "./host";
 import { clean, composePrompt, continuePrompt, isPlain, LANGUAGE_CODES, LANGUAGES, RECORDING_TASK, replaced, type Rewrite, REWRITE_SYSTEM, rewriteAsk, rewriteLabel, rewritePrompt, REWRITES, sliceInline, SUMMARY_TASK, translateAsk, WRITE_SYSTEM } from "./rewrite";
@@ -49,6 +52,7 @@ export function Draft({ editor, job, onClose }: { editor: Editor; job: DraftJob;
   const [text, setText] = useState("");
   const [state, setState] = useState<"writing" | "done" | Problem>("writing");
   const [again, setAgain] = useState(0);
+  const [differing, setDiffering] = useState(false);
   const names = useMemo(() => new Intl.DisplayNames(language, { type: "language" }), [language]);
   /** Menü önce kapanır, sonra seçileni yapar; sonraki adım varsa kart kapanmaz. */
   const next = useRef(false);
@@ -154,7 +158,7 @@ export function Draft({ editor, job, onClose }: { editor: Editor; job: DraftJob;
   const canReplace = job.name === "rewrite" && isPlain(job.selected.blocks);
   return (
     <Popover key="write" label={stage.label} anchor={job.anchor} onClose={onClose}>
-      <DraftText assistant={assistant} label={stage.label} text={text} writing={state === "writing"} />
+      <DraftText assistant={assistant} label={stage.label} text={text} writing={state === "writing"} {...(done && canReplace && differing && { selected: job.selected })} />
       {state !== "writing" && !done && (
         <p className="problem" role="alert">
           {t(`assistant.problem.${state}`)}
@@ -171,6 +175,12 @@ export function Draft({ editor, job, onClose }: { editor: Editor; job: DraftJob;
           <button type="button" className={canReplace ? "button" : "button-main"} onClick={() => place("below")}>
             <ArrowBendDownLeft aria-hidden />
             {t(job.name === "rewrite" ? "draft.below" : "draft.insert")}
+          </button>
+        )}
+        {done && canReplace && (
+          <button type="button" className="button" onClick={() => setDiffering(!differing)}>
+            <PlusMinus aria-hidden />
+            {t(differing ? "draft.text" : "draft.diff")}
           </button>
         )}
         {state !== "writing" && (
@@ -193,10 +203,15 @@ export function Draft({ editor, job, onClose }: { editor: Editor; job: DraftJob;
   );
 }
 
-function DraftText({ assistant, label, text, writing }: { assistant: AssistantHost; label: string; text: string; writing: boolean }) {
+function DraftText({ assistant, label, text, writing, selected }: { assistant: AssistantHost; label: string; text: string; writing: boolean; /** Verilirse taslak yerine, seçilen yere konunca neyin değişeceği görünür. */ selected?: Selected }) {
   const t = useTranslate();
   const box = useRef<HTMLDivElement>(null);
   const blocks = useMemo(() => assistant.blocks(clean(text)), [assistant, text]);
+  const rows = useMemo(() => {
+    if (!selected) return undefined;
+    const after = align(selected.blocks, replaced(selected.blocks, blocks, selected.part));
+    return rowsOf({ before: { v: 1, blocks: selected.blocks }, after: { v: 1, blocks: after } }, () => t("editor.insideLink"));
+  }, [selected, blocks, t]);
   useEffect(() => {
     if (writing && box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [writing, text]);
@@ -206,8 +221,8 @@ function DraftText({ assistant, label, text, writing }: { assistant: AssistantHo
         <MagicWand weight="fill" aria-hidden />
         {label}
       </h2>
-      <div ref={box} className="draft-text formatted" tabIndex={0} role="group" aria-label={t("draft.text")}>
-        <Formatted blocks={blocks} titleOf={() => t("editor.insideLink")} onPage={() => {}} onUrl={() => {}} />
+      <div ref={box} className={rows ? "draft-text" : "draft-text formatted"} tabIndex={0} role="group" aria-label={t("draft.text")}>
+        {rows ? <Comparison rows={rows} title={() => t("editor.insideLink")} /> : <Formatted blocks={blocks} titleOf={() => t("editor.insideLink")} onPage={() => {}} onUrl={() => {}} />}
         {writing && <span className="chat-wave" role="img" aria-label={t("assistant.working")} />}
       </div>
     </div>

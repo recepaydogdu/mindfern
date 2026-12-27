@@ -1,7 +1,7 @@
 import { ClockCounterClockwise, X } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { StoredContent } from "../editor/format";
-import { type Language, type MessageKey, useTranslate } from "../i18n";
+import { type Language, useTranslate } from "../i18n";
 import { clockTag } from "../i18n/region";
 import { backend } from "../store/backend";
 import type { Json, Page, Version } from "../store/types";
@@ -12,33 +12,7 @@ import { INK, isInk, readInk } from "../ink/model";
 import { isSheets, readSheets, type Sheet, SHEET } from "../sheet/model";
 import { show } from "../sheet/value";
 import { type Change, compare, compareWords, restoreBlock } from "./compare";
-
-const NAMES: Record<string, MessageKey> = {
-  divider: "block.divider",
-  image: "block.image",
-  video: "block.video",
-  audio: "block.audio",
-  file: "block.file",
-  embed: "block.embed",
-  bookmark: "block.bookmark",
-  table: "block.table",
-  math: "block.math",
-  contents: "block.toc",
-  synced: "block.synced",
-  code: "block.code",
-  callout: "block.callout",
-  "board-note": "board.note",
-  "board-text": "board.text",
-  "board-rect": "board.rect",
-  "board-oval": "board.oval",
-  "board-arrow": "board.arrow",
-  "board-draw": "board.draw",
-  "board-image": "board.image",
-  "board-page": "board.page",
-  "sheet-row": "sheet.row",
-  ink: "block.ink",
-  button: "block.button",
-};
+import { NAMES } from "./names";
 
 /** Satırların sırası ve iç içeliği. */
 const order = (blocks: StoredContent["blocks"]): string => blocks.map(({ id, children }) => `${id}(${children?.length ? order(children) : ""})`).join();

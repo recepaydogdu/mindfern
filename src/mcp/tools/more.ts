@@ -6,14 +6,14 @@ import { addDays, dayDate, dayId } from "../../editor/dates";
 import { type StoredBlock, type StoredContent, summarize } from "../../editor/format";
 import { isCounted, readItems } from "../../home/agenda";
 import { SHEET } from "../../sheet/model";
-import type { Json } from "../../store/types";
+import type { Json, Page } from "../../store/types";
 import { buildTemplate, LIBRARY } from "../../templates/library";
 import { seedOf } from "../../templates/seed";
 import { CHOICES, choosePaper, currentPaper, type InkId, INKS, type PaperId, PAPERS, readLook, type Style, STYLES } from "../../theme/look";
 import { type ModeChoice, readMode } from "../../theme/mode";
 import { ToolError } from "../schema";
 import { lineOf } from "../text";
-import { contentOf, livePage, nameOf, openPage, PAGE_ID, putText, tool, type Tools, tracked } from "../tool";
+import { contentOf, livePage, nameOf, openPage, PAGE_ID, putText, tool, type Change, type Tools, tracked, write } from "../tool";
 import { parentFor } from "./pages";
 
 const DAY = { type: "string", description: "Local date, 2026-12-25." } as const;
@@ -84,31 +84,17 @@ export const moreTools = [
       properties: { task_id: TASK_ID, done: { type: "boolean" }, title: { type: "string", maxLength: 2000 }, date: { type: "string", description: 'Local date or date and time: 2026-12-25 or 2026-12-25T14:30. "" removes it. Only for tasks in a database.' } },
       required: ["task_id"],
     },
-    about: ({ task_id, done, title, date }, tools) => {
+    about: async ({ task_id, done, title, date }, tools) => {
       const [page = "", block] = task_id.split("#");
       const name = block ? nameOf(tools, openPage(tools, page)) : nameOf(tools, taskRow(tools, page).row);
       const { t } = tools;
-      return { title: t(done === undefined ? "did.task" : done ? "did.taskDone" : "did.taskOpen", { page: name }), detail: [title, date].filter(Boolean).join("\n") || undefined };
+      return { title: t(done === undefined ? "did.task" : done ? "did.taskDone" : "did.taskOpen", { page: name }), detail: [title, date].filter(Boolean).join("\n") || undefined, ...(block && { change: await todoChange(tools, page, block, { done, title, date }) }) };
     },
-    run: async ({ task_id, done, title, date }, tools) => {
-      const { commands, space } = tools;
+    run: async ({ task_id, done, title, date }, tools, shown) => {
+      const { commands } = tools;
       if (done === undefined && title === undefined && date === undefined) throw new ToolError("Nothing to change. Give done, title or date.");
       const [id = "", block] = task_id.split("#");
-      if (block) {
-        // Eşzamanlı bloğun içindeki yapılacak, kendi içeriğinde durur.
-        const page = space.page(id);
-        if (!page || page.trashed_at !== null || page.locked) openPage(tools, id);
-        if (date !== undefined) throw new ToolError("A to-do inside a page has no date field. Write the date into its title.");
-        const content = await contentOf(tools, id);
-        const found = findTodo(content.blocks, block);
-        if (found?.type !== "todo") throw new ToolError("This to-do no longer exists. Use list_tasks again.");
-        if (title !== undefined) found.content = [{ text: title }];
-        if (done !== undefined) {
-          const { done: _, ...rest } = found.props ?? {};
-          found.props = done ? { ...rest, done } : rest;
-        }
-        return { text: "Task updated.", page: id, undo: await putText(tools, id, content) };
-      }
+      if (block) return write(tools, shown ?? (await todoChange(tools, id, block, { done, title, date })));
       const { row, fields } = taskRow(tools, id);
       const field = fields.find(({ type }) => type === "date");
       if (date !== undefined && !field) throw new ToolError("This database has no date field.");
@@ -208,14 +194,16 @@ export const moreTools = [
     group: "edit",
     description: "Put an older version of a page back. The current content is kept in the history.",
     input: { type: "object", properties: { page_id: PAGE_ID, version_id: { type: "string", description: "Version id from page_history." } }, required: ["page_id", "version_id"] },
-    about: ({ page_id }, tools) => ({ title: tools.t("did.version", { page: nameOf(tools, openPage(tools, page_id)) }) }),
-    run: async ({ page_id, version_id }, tools) => {
-      const { space, backend, boards, books } = tools;
+    about: async ({ page_id, version_id }, tools) => {
       const page = openPage(tools, page_id);
-      await space.saver.flush();
-      const version = (await backend.versions(page.id)).find(({ id }) => id === version_id);
-      if (!version) throw new ToolError("No such version. Use page_history.");
-      if (page.kind === "page" || page.kind === DATABASE) return { text: `Restored "${page.title}".`, page: page.id, undo: await putText(tools, page.id, version.content as never) };
+      return { title: tools.t("did.version", { page: nameOf(tools, page) }), ...(page.kind === "page" && { change: await versionChange(tools, page, version_id) }) };
+    },
+    run: async ({ page_id, version_id }, tools, shown) => {
+      const { space, boards, books } = tools;
+      const page = openPage(tools, page_id);
+      if (page.kind === "page") return write(tools, shown ?? (await versionChange(tools, page, version_id)));
+      const version = await versionOf(tools, page, version_id);
+      if (page.kind === DATABASE) return { text: `Restored "${page.title}".`, page: page.id, undo: await putText(tools, page.id, version.content as never) };
       const opened = page.kind === BOARD ? boards : page.kind === SHEET ? books : undefined;
       if (!opened) throw new ToolError(`The history of a ${page.kind} page can only be restored in Mindfern.`);
       const before = await space.content(page.id);
@@ -315,3 +303,34 @@ function templateName({ space, language, t }: Tools, id: string): string {
   if (!own) throw new ToolError("No such template. Use list_templates.");
   return nameOf({ t }, own);
 }
+
+/** Sayfanın içindeki yapılacakta istenen değişiklik. */
+async function todoChange(tools: Tools, id: string, block: string, { done, title, date }: { done?: boolean; title?: string; date?: string }): Promise<Change> {
+  // Eşzamanlı bloğun içindeki yapılacak, kendi içeriğinde durur.
+  const page = tools.space.page(id);
+  if (!page || page.trashed_at !== null || page.locked) openPage(tools, id);
+  if (done === undefined && title === undefined && date === undefined) throw new ToolError("Nothing to change. Give done, title or date.");
+  if (date !== undefined) throw new ToolError("A to-do inside a page has no date field. Write the date into its title.");
+  const before = await contentOf(tools, id);
+  const after = structuredClone(before);
+  const found = findTodo(after.blocks, block);
+  if (found?.type !== "todo") throw new ToolError("This to-do no longer exists. Use list_tasks again.");
+  if (title !== undefined) found.content = [{ text: title }];
+  if (done !== undefined) {
+    const { done: _, ...rest } = found.props ?? {};
+    found.props = done ? { ...rest, done } : rest;
+  }
+  return { page: id, before, after, said: "Task updated." };
+}
+
+async function versionOf({ space, backend }: Tools, page: Page, id: string) {
+  await space.saver.flush();
+  const version = (await backend.versions(page.id)).find((each) => each.id === id);
+  if (!version) throw new ToolError("No such version. Use page_history.");
+  return version;
+}
+
+const versionChange = async (tools: Tools, page: Page, id: string): Promise<Change> => {
+  const { content } = await versionOf(tools, page, id);
+  return { page: page.id, before: await contentOf(tools, page.id), after: (content as unknown as StoredContent | null) ?? { v: 1, blocks: [] }, said: `Restored "${page.title}".` };
+};

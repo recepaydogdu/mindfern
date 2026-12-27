@@ -5,9 +5,10 @@ import { newCover, PAGE_FONTS, PAGE_PAPERS, type PagePaper, type PageStyle, read
 import { CHOICES, type Choices } from "../../theme/look";
 import type { Json, Page, PagePatch } from "../../store/types";
 import { PAGE_ICONS } from "../../ui/icons";
+import { align } from "../align";
 import { ToolError } from "../schema";
-import { blocksFrom, lineOf, pathOf, readText } from "../text";
-import { contentOf, livePage, nameOf, openPage, PAGE_ID, putText, textPage, tool, type Tools, tracked } from "../tool";
+import { blocksFrom, lineOf, pathOf, readText, seenAs } from "../text";
+import { contentOf, livePage, nameOf, openPage, PAGE_ID, textPage, tool, type Tools, tracked, writer } from "../tool";
 
 /** Bir okumada verilen en çok harf; kalanı `offset` ile istenir. */
 const MOST_TEXT = 60_000;
@@ -117,52 +118,52 @@ export const pageTools = [
     },
   }),
 
-  tool<{ page_id: string; markdown: string }>({
+  writer<{ page_id: string; markdown: string }>({
     name: "append_to_page",
     group: "edit",
     description: "Add content to the end of a text page. What is already there does not change.",
     input: { type: "object", properties: { page_id: PAGE_ID, markdown: MARKDOWN }, required: ["page_id", "markdown"] },
     about: ({ page_id, markdown }, tools) => ({ title: tools.t("did.append", { page: nameOf(tools, textPage(tools, page_id)) }), detail: markdown }),
-    run: async ({ page_id, markdown }, tools) => {
+    plan: async ({ page_id, markdown }, tools) => {
       const page = textPage(tools, page_id);
       const added = blocksFrom(tools, markdown);
       if (!added.length) throw new ToolError("markdown is empty.");
-      const { blocks } = await contentOf(tools, page.id);
-      const kept = isEmpty(blocks.at(-1)) ? blocks.slice(0, -1) : blocks;
-      const undo = await putText(tools, page.id, { v: 1, blocks: [...kept, ...added] });
-      return { text: `Added ${added.length} blocks to the end of "${page.title}".`, page: page.id, undo };
+      const before = await contentOf(tools, page.id);
+      const kept = isEmpty(before.blocks.at(-1)) ? before.blocks.slice(0, -1) : before.blocks;
+      return { page: page.id, before, after: { v: 1, blocks: [...kept, ...added] }, said: `Added ${added.length} blocks to the end of "${page.title}".` };
     },
   }),
 
-  tool<{ page_id: string; markdown: string }>({
+  writer<{ page_id: string; markdown: string }>({
     name: "rewrite_page",
     group: "edit",
     description:
-      "Replace the whole content of a text page. Colors, columns, synced blocks, buttons and embedded databases that Markdown cannot hold are lost, so prefer append_to_page, replace_text or edit_blocks for small changes. To keep pictures and files, keep their mindfern://file/ links from read_page. The old version stays in the page history.",
+      "Replace the whole content of a text page. Blocks you leave as they are keep everything they have; in the rest, colors, columns, synced blocks, buttons and embedded databases that Markdown cannot hold are lost, so prefer append_to_page, replace_text or edit_blocks for small changes. To keep pictures and files, keep their mindfern://file/ links from read_page. The old version stays in the page history.",
     input: { type: "object", properties: { page_id: PAGE_ID, markdown: MARKDOWN }, required: ["page_id", "markdown"] },
     about: ({ page_id, markdown }, tools) => ({ title: tools.t("did.rewrite", { page: nameOf(tools, textPage(tools, page_id)) }), detail: markdown }),
-    run: async ({ page_id, markdown }, tools) => {
+    plan: async ({ page_id, markdown }, tools) => {
       const page = textPage(tools, page_id);
-      const undo = await putText(tools, page.id, { v: 1, blocks: blocksFrom(tools, markdown) });
-      return { text: `Rewrote "${page.title}".`, page: page.id, undo };
+      const before = await contentOf(tools, page.id);
+      const fresh = blocksFrom(tools, markdown);
+      return { page: page.id, before, after: { v: 1, blocks: align(before.blocks, fresh, await seenAs(tools, before.blocks, fresh)) }, said: `Rewrote "${page.title}".` };
     },
   }),
 
-  tool<{ page_id: string; find: string; replace: string; all?: boolean }>({
+  writer<{ page_id: string; find: string; replace: string; all?: boolean }>({
     name: "replace_text",
     group: "edit",
     description: "Replace exact text in a text page and keep its formatting. find must be inside one block and match upper and lower case. If it appears more than once, set all to true or give a longer text.",
     input: { type: "object", properties: { page_id: PAGE_ID, find: { type: "string", maxLength: 20_000 }, replace: { type: "string", maxLength: 100_000 }, all: { type: "boolean" } }, required: ["page_id", "find", "replace"] },
     about: ({ page_id, find, replace }, tools) => ({ title: tools.t("did.replace", { page: nameOf(tools, textPage(tools, page_id)) }), detail: `${find}\n→ ${replace}` }),
-    run: async ({ page_id, find, replace, all = false }, tools) => {
+    plan: async ({ page_id, find, replace, all = false }, tools) => {
       const page = textPage(tools, page_id);
       if (!find) throw new ToolError("find is empty.");
-      const content = await contentOf(tools, page.id);
-      const count = replaceIn(content.blocks, find, replace);
+      const before = await contentOf(tools, page.id);
+      const after = structuredClone(before);
+      const count = replaceIn(after.blocks, find, replace);
       if (!count) throw new ToolError(`"${find.slice(0, 200)}" is not in this page. Read the page again; the text must match exactly and be inside one block.`);
       if (count > 1 && !all) throw new ToolError(`It appears ${count} times. Set all to true, or give a longer text that appears once.`);
-      const undo = await putText(tools, page.id, content);
-      return { text: `Replaced ${count} time${count > 1 ? "s" : ""} in "${page.title}".`, page: page.id, undo };
+      return { page: page.id, before, after, said: `Replaced ${count} time${count > 1 ? "s" : ""} in "${page.title}".` };
     },
   }),
 

@@ -372,6 +372,87 @@ body {
   font-size: var(--ui-size-small);
 }
 
+.finder-lost {
+  flex: none;
+  padding: 9px 20px;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+  text-align: start;
+}
+
+.finder-lost:hover {
+  color: var(--ink);
+}
+
+/* Aranan bulunamayınca soru soran maskot */
+.guide {
+  display: flex;
+  flex: none;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  outline: none;
+}
+
+.guide .mascot {
+  width: 64px;
+  height: 65px;
+}
+
+.guide > .icon-button {
+  align-self: flex-start;
+}
+
+.guide-talk {
+  flex: 1;
+  min-width: 0;
+}
+
+.guide-talk p {
+  margin: 0 0 8px;
+}
+
+.guide-talk b {
+  font-weight: 600;
+}
+
+.guide-talk small {
+  display: block;
+  margin-top: 7px;
+  color: var(--text-3);
+  font-size: var(--ui-size-small);
+}
+
+.guide-choices,
+.guide-said {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.guide-choices:not(:empty) + .guide-said {
+  margin-top: 8px;
+}
+
+.guide-said button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--wash-strong);
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+}
+
+.guide-said svg {
+  width: 10px;
+  height: 10px;
+}
+
 .finder mark {
   border-radius: 3px;
   background: var(--marker);

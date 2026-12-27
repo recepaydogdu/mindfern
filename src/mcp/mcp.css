@@ -11,6 +11,10 @@
   box-shadow: var(--shadow-menu);
 }
 
+.approval[data-wide] {
+  width: min(600px, calc(100vw - 40px));
+}
+
 .approval header {
   display: flex;
   gap: 10px;
@@ -45,7 +49,24 @@
   white-space: pre-wrap;
 }
 
+.approval-again {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+}
+
+.approval-diff {
+  max-height: min(460px, 52vh);
+  margin: 10px 0 6px;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
 .approval .actions {
+  flex-wrap: wrap;
   display: flex;
   gap: 8px;
   justify-content: flex-end;

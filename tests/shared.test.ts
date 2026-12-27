@@ -13,7 +13,7 @@ import { sqlOf } from "./sqlite";
 
 /* Mac uygulamasının deposuyla aynı örnekler; öbür yarısı `src-tauri/tests/shared.rs`. */
 
-type Step = { apply?: unknown; wait?: number; restore?: unknown; backup?: true; ask?: string; with?: string };
+type Step = { apply?: unknown; wait?: number; restore?: unknown; backup?: true; ask?: string; with?: string; narrow?: unknown };
 
 /** Çalışınca değişen zaman ve kimlikler aynı sözcükle değişir. */
 function steady(value: unknown, start: number): unknown {
@@ -56,12 +56,14 @@ function runNotes(steps: Step[]) {
       rev,
     };
   };
-  const ask = (what: string, id: string): unknown => {
+  const ask = (what: string, id: string, narrow?: unknown): unknown => {
     if (what === "all") return all();
     if (what === "content") return store.content(id);
     if (what === "notes") return store.ofPage("comments", id);
     if (what === "versions") return store.ofPage("versions", id);
-    if (what === "search" || what === "pageStart" || what === "linksTo" || what === "mentionsOf") return find[what](sql, id);
+    if (what === "search") return find.search(sql, id, find.readNarrow(narrow));
+    if (what === "held") return find.held(sql);
+    if (what === "pageStart" || what === "linksTo" || what === "mentionsOf") return find[what](sql, id);
     if (what === "graph" || what === "openTasks" || what === "recentNotes") return find[what](sql);
     throw new Error(`bilinmeyen soru: ${what}`);
   };
@@ -71,7 +73,7 @@ function runNotes(steps: Step[]) {
       if (step.wait) return void (now += step.wait);
       if (step.restore) return restore(store, step.restore);
       if (step.backup) return collectPart(store, null, now);
-      return ask(step.ask!, step.with ?? "");
+      return ask(step.ask!, step.with ?? "", step.narrow);
     });
     return steady(answer, start);
   });
