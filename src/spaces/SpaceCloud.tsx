@@ -13,7 +13,7 @@ import { spaceName } from "./spaces";
 const NAMED = 3;
 /** Söylenen sınır (`files.limit`) yuvarlaktır; kalan yer ondan çok görünmesin. */
 const ROOM = 40_000_000;
-const PROBLEMS: readonly LinkProblem[] = ["offline", "busy", "signedOut", "locked", "oldApp", "full", "backup", "owner", "last"];
+const PROBLEMS: readonly LinkProblem[] = ["offline", "busy", "signedOut", "locked", "oldApp", "full", "backup", "owner", "last", "unseen"];
 const problemOf = (error: unknown): LinkProblem => PROBLEMS.find((each) => each === error) ?? "other";
 
 /** Bağlı alanların durumu; bağlama yoksa boştur. */

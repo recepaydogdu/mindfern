@@ -316,6 +316,10 @@ impl<H: Home> Engine<H> {
     /// Hesap değişti.
     pub fn account(&self) {
         self.ring(|now| {
+            // Süren tur eski oturumla sürmesin: çıkan kişiden veri gitmez. Hâlâ girişliyse sonraki tur kaldığı yerden sürer.
+            if let Some((_, stop)) = &now.running {
+                stop.store(true, SeqCst);
+            }
             for line in now.lines.values_mut() {
                 (line.hold, line.failures, line.due) = (None, 0, Instant::now());
                 // Başka hesapla durmuş olabilir; o hesap geri geldiyse sürer.
@@ -883,14 +887,22 @@ impl<H: Home> Engine<H> {
 
     /// Alanı web'den ayırır. Bu bilgisayardaki hiçbir not değişmez. `erase` ise web'deki kopya silinir;
     /// orada 30 gün geri getirilebilir. Silinemediyse nedeni döner, alan yine de ayrılmıştır.
+    /// Web'de olup buraya daha inmemiş yazı varken silinmez, alan da ayrılmaz: "unseen".
     pub fn unbind(&self, id: &str, erase: bool) -> Said<Option<&'static str>> {
-        let mut web = None;
+        let (mut web, mut unseen) = (None, false);
         self.home
             .with(id, &mut None, &mut |store| {
                 web = tables::link(store)?;
+                unseen = erase && web.is_some() && tables::has_unseen(store.connection())?;
+                if unseen {
+                    return Ok(());
+                }
                 tables::unlink(store)
             })
             .map_err(problem)?;
+        if unseen {
+            return Err("unseen");
+        }
         self.ring(|now| {
             if let Some((running, stop)) = &now.running {
                 if running == id {

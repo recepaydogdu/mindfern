@@ -50,7 +50,8 @@
     "link.problem.full": "Bilgisayarında yedek için yer yok. Yer açıp yeniden dene; notlarına dokunulmadı.",
     "link.restored": "Bu alan silinip geri getirildiği için eşitleme durdu. Notların bu bilgisayarda duruyor.",
     "link.fault.locked": "Windows'un Kimlik Bilgileri Yöneticisi'ne ulaşılamadığı için eşitleme durdu. Yazdıkların bu bilgisayarda bekliyor.",
-    "link.problem.locked": "Windows'un Kimlik Bilgileri Yöneticisi'ne ulaşılamadı. Bir şey gönderilmedi; yeniden dene."
+    "link.problem.locked": "Windows'un Kimlik Bilgileri Yöneticisi'ne ulaşılamadı. Bir şey gönderilmedi; yeniden dene.",
+    "link.problem.unseen": "Web'deki bazı yazılar daha bu bilgisayara inmedi. Kaybolmasınlar diye kopya silinmedi, eşitleme sürüyor. Biraz sonra yeniden dene ya da kopyayı web'de bırak."
   },
   "en": {
     "settings.shortcuts.modifier": "A shortcut needs Ctrl or the Windows key. Ctrl and Alt can't be used together because AltGr types that way.",
@@ -103,6 +104,7 @@
     "link.problem.full": "There's no space on your computer for a backup. Free some up and try again. Your notes weren't touched.",
     "link.restored": "Syncing stopped because this workspace was deleted and restored. Your notes are still on this computer.",
     "link.fault.locked": "Syncing stopped because Windows Credential Manager couldn't be opened. What you write waits on this computer.",
-    "link.problem.locked": "Windows Credential Manager couldn't be opened. Nothing was sent. Try again."
+    "link.problem.locked": "Windows Credential Manager couldn't be opened. Nothing was sent. Try again.",
+    "link.problem.unseen": "Some writing on the web hasn't reached this computer yet. The copy wasn't deleted so nothing is lost, and syncing continues. Try again in a bit, or keep the web copy."
   }
 }

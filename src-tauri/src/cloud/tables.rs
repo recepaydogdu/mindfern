@@ -198,6 +198,15 @@ pub fn bind(store: &mut Store, owner: &str, space: &str, down: bool) -> Result<(
 pub fn unlink(store: &Store) -> Result<()> {
     stop(store.connection(), "off", "")
 }
+/// Web'de olup burada daha görülmemiş bir şey var mı?
+pub fn has_unseen(db: &Connection) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM cloud_unseen)
+             OR EXISTS (SELECT 1 FROM cloud_contents c JOIN pages p ON p.id = c.page WHERE c.wanted > 0)",
+        [],
+        |r| r.get(0),
+    )?)
+}
 /// Durmuş eşitlemeyi sürdürür. Fren durdurduysa yanıtı `pass`a ayrıca verilir.
 pub fn resume(store: &Store) -> Result<()> {
     if is_linked(store.connection())? {

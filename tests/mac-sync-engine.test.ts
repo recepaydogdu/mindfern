@@ -283,6 +283,44 @@ describe.skipIf(!ready)("Mac'teki motor", () => {
     expect((await mac.rounds()).status).toMatchObject({ state: "on", why: "", waiting: false });
   });
 
+  it("gönderirken hesaptan çıkılınca, sunucu bunu duymasa da gönderme durur", { timeout: 60_000 }, async () => {
+    const pages = Array.from({ length: 3000 }, (_, i) => put(`p${i}`, { title: `Sayfa ${i}` }));
+    const { mac, road } = await start(...pages);
+    await mac.link();
+    let out = false;
+    road.trouble = (work) =>
+      work === "apply" && !out
+        ? async () => {
+            out = true;
+            await mac.sign({ token: "" });
+            road.asked = [];
+          }
+        : undefined;
+    await mac.work();
+    await until(() => out);
+    await new Promise((go) => setTimeout(go, 3000));
+    expect(road.asked).toEqual([]);
+    road.trouble = () => undefined;
+    await mac.sign();
+    await until(async () => (await mac.sql<number[][]>("SELECT count(*) FROM cloud_base WHERE kind = 'pages'"))[0]![0] === 3001, 40_000);
+  });
+  it("yazısı daha inmemiş sayfa varken web'deki kopya silinmez, alan da ayrılmaz", async () => {
+    const { mac, web, road, space } = await bound();
+    web.notes.putPages([{ id: "w", set: { title: "Web sayfası" } }]);
+    web.notes.putContent("w", { v: 1, blocks: [{ id: "b", type: "text", content: [{ text: "yalnız web'de" }] }] });
+    await web.sync();
+    road.trouble = (work) => (work === "contents" ? "request" : undefined);
+    await mac.retry();
+    await mac.rounds();
+    await expect(mac.cut(true)).rejects.toThrow("unseen");
+    expect((await listOf(web)).list).toContain(space);
+    road.trouble = () => undefined;
+    await mac.retry();
+    expect((await mac.rounds()).status?.state).toBe("on");
+    expect(await mac.words("w")).toEqual(["yalnız web'de"]);
+    expect(await mac.cut(true)).toBeNull();
+    expect((await listOf(web)).deleted).toContain(space);
+  });
   it("çok sayfa birden silinirse sorar: evet denince yedek alınıp silinir, hayır denince geri gider", async () => {
     const many = Array.from({ length: 60 }, (_, i) => put(`p${i}`, { title: `P${i}` }));
     const { mac, web } = await bound(...many);

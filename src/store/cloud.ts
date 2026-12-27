@@ -294,7 +294,7 @@ export interface Preview {
   again: boolean;
 }
 /** Rust'un söylediği nedenler. */
-export type LinkProblem = "offline" | "busy" | "signedOut" | "locked" | "oldApp" | "full" | "backup" | "owner" | "last" | "other";
+export type LinkProblem = "offline" | "busy" | "signedOut" | "locked" | "oldApp" | "full" | "backup" | "owner" | "last" | "unseen" | "other";
 
 /** Alanları web'e bağlama; yalnız Mac uygulamasında vardır. */
 export interface Links {
