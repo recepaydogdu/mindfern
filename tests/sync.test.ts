@@ -236,6 +236,27 @@ describe("aynı sayfa iki sekmede", () => {
     expect([world.text("a"), one.space.page("a")?.trashed_at]).toEqual(["ilk", null]);
   });
 
+  it("sunucunun almadığı taşıma, aynı anda yazılan adı ve değeri düşürmez", async () => {
+    world.store.apply([{ op: "put", table: "pages", id: "b", set: { title: "B" } }]);
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    two.space.putPages([{ id: "a", set: { parent: "b" } }]);
+    two.space.putPages([{ id: "a", set: { title: "Yeni ad", props: { x: "1" } } }]);
+    await two.space.saver.flush();
+    world.store.apply([{ op: "put", table: "pages", id: "b", set: { parent: "a" } }]);
+    await two.send();
+    expect(world.store.snapshot().pages.find(({ id }) => id === "a")).toMatchObject({ title: "Yeni ad", props: { x: "1" }, parent: null });
+    expect(two.outbox.state).toBe("rejected");
+    one.kill();
+  });
+
+  it("silinen sayfaya yazılan not, sayfayı adıyla geri getirir", async () => {
+    const two = await world.tab("2");
+    two.outbox.add([{ op: "put", table: "comments", id: "n", set: { page: "a", text: "not" } } as never]);
+    world.store.apply([{ op: "erase", table: "pages", ids: ["a"] }]);
+    await two.send();
+    expect(world.store.snapshot().pages.map(({ title }) => title)).toEqual(["Sayfa"]);
+  });
+
   it("silinen sayfa ve not öbür sekmeden de kalkar", async () => {
     const [one, two] = [await world.tab("1"), await world.tab("2")];
     one.space.erasePages(["a"]);

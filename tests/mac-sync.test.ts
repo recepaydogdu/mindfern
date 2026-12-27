@@ -257,6 +257,26 @@ describe.skipIf(!ready)("Mac ve web", () => {
     expect([(await mac.page("a"))![1], (await mac.page("b"))![1], await web.words_("b")]).toEqual([null, "a", ["b'nin yazısı"]]);
   });
 
+  it("gelen taşıma, daha gitmemiş taşımayla döngü yaparsa sayfalar ağaçtan kaybolmaz", async () => {
+    const all = await linked(put("b", { title: "B" }), put("c", { title: "C" }));
+    const { mac, web } = all;
+    web.notes.putPages([{ id: "b", set: { parent: "a" } }]);
+    await web.sync();
+    await mac.apply(put("a", { parent: "c" }), put("c", { parent: "b" }));
+    // Taşımalar gönderilmeden önce web'deki gelir.
+    await mac.run("UPDATE cloud SET seen = (SELECT value FROM meta WHERE key = 'rev')");
+    expect((await mac.pass()).news.moved.length).toBeGreaterThan(0);
+    const up = new Map((await mac.sql<[string, string | null][]>("SELECT id, parent FROM pages")).map(([id, parent]) => [id, parent]));
+    for (const id of up.keys()) {
+      let depth = 0;
+      for (let at: string | null | undefined = id; at; at = up.get(at)) expect(++depth).toBeLessThan(4);
+    }
+    await mac.apply(write("a", ["ilk", "sonra"]));
+    expect((await mac.sync()).end).toBe("done");
+    await web.sync();
+    await even(all);
+  });
+
   it("yalnız sırası değişen taşımalar döngü sanılmaz", async () => {
     const all = await linked(put("b", { title: "B", parent: "a" }), put("c", { title: "C", parent: "b" }));
     const { mac, web } = all;
@@ -378,6 +398,19 @@ describe.skipIf(!ready)("Mac ve web", () => {
     expect((await mac.sync()).news.conflicts).toEqual([]);
   });
 
+  it("yalnız yazı ezildiğinde de sunucu çakışmayı görür", async () => {
+    const { mac, web } = await linked();
+    const [, base] = await mac.seen("a");
+    await web.write("a", ["ilk", "ara"]);
+    await web.sync();
+    await web.write("a", ["ilk", "web'den inen"]);
+    await web.sync();
+    await mac.sync();
+    await mac.apply({ ...write("a", ["ilk", "editörde yazılan"]), base });
+    expect((await mac.sync()).news.conflicts).toEqual(["a"]);
+    for (const history of [await mac.history("a"), await web.history("a")]) expect(history.flatMap(({ words }) => words)).toContain("web'den inen");
+  });
+
   it("izsiz eksilen kayıt silme değildir; yeni başlayan veritabanı web'i silmez", async () => {
     const all = await linked(put("b", { title: "B", parent: "a" }), write("b", ["b yazısı"]), put("n", { page: "a", text: "not" }, "comments"), put("trashDays", { value: 30 }, "settings"));
     const { mac, web } = all;
@@ -444,6 +477,11 @@ describe.skipIf(!ready)("Mac ve web", () => {
     expect([(await stranger.pass()).end, road.asked]).toEqual(["stopped:owner", []]);
     await mac.run("UPDATE cloud SET born = 'baska'");
     expect((await mac.pass()).end).toBe("stopped:other");
+    // Gönderilecek bir şey yokken de anlaşılır: yoksa başka bir defterin boşluğu buradakileri sildirebilirdi.
+    await mac.run("DELETE FROM cloud_sending; UPDATE cloud SET seen = (SELECT value FROM meta WHERE key = 'rev')");
+    await mac.resume();
+    expect((await mac.pass()).end).toBe("stopped:other");
+    await mac.apply(write("a", ["ilk", "sonra"]));
     expect(await web.words_("a")).toEqual(["ilk"]);
     const born = (await web.post<{ born: string }>("changes", { since: 0 })).born;
     await mac.run(`UPDATE cloud SET born = '${born}', since = since + 1000`);
