@@ -5,7 +5,7 @@ import { Store } from "../server/src/store";
 import { orphans, overflow } from "../src/store/copy";
 import { merge } from "../src/store/merge";
 import { Outbox, SENDING, type Shelf } from "../src/store/outbox";
-import { type Changes, type Limit, MOST_STEPS, type Parcel, stepsOf } from "../src/store/sync";
+import { type Changes, inOrder, type Limit, MOST_STEPS, type Parcel, stepsOf } from "../src/store/sync";
 import type { Json, Op } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 import { sqlOf } from "./sqlite";
@@ -49,7 +49,7 @@ class World {
       },
       putNow: (parcels) => (parcels.forEach((parcel) => shelf.set(parcel.id, structuredClone(parcel))), true),
       drop: (ids) => ids.forEach((id) => shelf.delete(id)),
-      left: async () => [...shelf.values()].filter(({ tab }) => !alive.has(tab)).sort((a, b) => a.at - b.at),
+      left: async () => [...shelf.values()].filter(({ tab }) => !alive.has(tab)).sort(inOrder),
     };
     const outbox: Outbox = new Outbox(
       name,
@@ -93,11 +93,14 @@ class World {
       take: (news) => {
         space.take(news);
         for (const id of news.contents)
-          void outbox.fresh(id).then((found) => {
-            if (!found) return;
-            space.adopt(id, found.content);
-            seen[id] = found.content;
-          });
+          void outbox.fresh(id).then(
+            (found) => {
+              if (!found) return;
+              space.adopt(id, found.content);
+              seen[id] = found.content;
+            },
+            () => {},
+          );
       },
       tell: (what, pages) => void said.push([what, pages]),
     });
@@ -1120,5 +1123,130 @@ describe("yanıtı kaybolan, geciken ve üst üste binen kayıtlar", () => {
     world.online = true;
     await vi.advanceTimersByTimeAsync(31_000);
     expect(one.space.page("a")?.title).toBe("Yeni ad");
+  });
+
+  it("eski kopyanın üstüne yazıp sayfayı kalıcı silen, görmediği yazıyı silmez", async () => {
+    const one = await world.tab("1");
+    world.copies.set("a", structuredClone(world.store.contentAt("a")) as { content: Json; rev: number });
+    others("mac", content("görülmeyen"));
+    await catchUp(one);
+    const kept = structuredClone(one.outbox.base());
+    one.kill();
+    const two = await world.tab("2", "yerel", kept);
+    await two.write("a", "eskinin üstüne");
+    world.deaf = true;
+    await two.send();
+    two.outbox.wake(world.store.rev());
+    await settle();
+    two.space.erasePages(["a"]);
+    world.deaf = false;
+    await two.send();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([world.text("a"), ...world.history("a")]).toContain("görülmeyen");
+  });
+
+  it("değiştiği duyulup yenisi okunmadan kalıcı silinen sayfa, görülmeyen yazısıyla kalır", async () => {
+    const one = await world.tab("1");
+    await one.space.content("a");
+    others("mac", content("görülmeyen"));
+    // Haber gelir, yenisi daha okunmamıştır.
+    one.outbox.follow({ drain: () => one.space.saver.flush(), take: () => {}, tell: () => {} });
+    one.outbox.hear(structuredClone(world.store.changes(one.outbox.base().rev)) as Changes);
+    await settle();
+    one.space.erasePages(["a"]);
+    await one.send();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([world.text("a"), ...world.history("a")]).toContain("görülmeyen");
+  });
+
+  it("devralınan iki yazıdan biri sunucuda çoktan varsa, sonra yazılan öbürünü geçmişe koyar", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    world.online = false;
+    await one.write("a", "birinci");
+    await one.space.saver.flush();
+    await vi.advanceTimersByTimeAsync(1000);
+    await two.write("a", "ikinci");
+    await two.space.saver.flush();
+    const kept = structuredClone(two.outbox.base());
+    const [later] = [...world.shelf.values()].filter(({ tab }) => tab === "2");
+    one.kill();
+    two.kill();
+    // İkincinin isteği yazılmış, yanıtı kaybolmuştu.
+    world.store.receive({ since: null, batches: [{ id: later!.id, tab: "2", ops: later!.ops }] }, false);
+    const three = await world.tab("3", "yerel", kept);
+    await three.space.content("a");
+    world.online = true;
+    const sending = three.send();
+    // Yanıt gelmeden, ekrandaki “ikinci”nin üstüne yazılır.
+    three.space.putContent("a", written("üçüncü"));
+    await sending;
+    await three.send();
+    await vi.advanceTimersByTimeAsync(30_000);
+    const all = [world.text("a"), ...world.history("a")];
+    for (const each of ["birinci", "ikinci", "üçüncü"]) expect(all).toContain(each);
+  });
+
+  it("bölünen kaydın parçaları, tarayıcıdan geri okununca da kendi sırasında durur", () => {
+    const parcel = (id: string, at: number, part?: string) => ({ id, at, ...(part && { part }) }) as Parcel;
+    const mixed = [parcel("sonraki", 2), parcel("c", 1, "00001.00000."), parcel("b", 1, "00000."), parcel("d", 1, "00001.00001.")];
+    expect(mixed.sort(inOrder).map(({ id }) => id)).toEqual(["b", "c", "d", "sonraki"]);
+  });
+
+  it("aynı anda iki kez okunan sayfada, arada değişen yazı sonradan gelen eski okumaya yenilmez", async () => {
+    const answers: ((content: Json) => void)[] = [];
+    const space = new Workspace(structuredClone(world.store.snapshot()), { apply: async () => {}, content: () => new Promise<Json>((done) => answers.push(done)) } as never);
+    const first = space.content("a");
+    space.drop("a");
+    const second = space.content("a");
+    answers[1]!(written("yeni"));
+    answers[0]!(written("eski"));
+    expect([wordsOf(await first), wordsOf(await second), wordsOf(await space.content("a"))]).toEqual(["yeni", "yeni", "yeni"]);
+  });
+
+  it("yedek geri yüklenirken başka sekmede internetsiz bekleyen yazı da, yedekten gelen de kurtarılabilir", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    await one.write("a", "yedekteki");
+    await one.send();
+    const backup = structuredClone(world.store.content("a")!);
+    await catchUp(two);
+    await one.write("a", "yedekten sonraki");
+    await one.send();
+    world.online = false;
+    await two.write("a", "internetsiz yazılan");
+    two.space.putPages([{ id: "a", set: { title: "İnternetsiz ad" } }]);
+    await two.send();
+    two.kill();
+    world.online = true;
+    // Geri yükleme yazıyı yerine koyar, şimdikini geçmişe ekler.
+    one.outbox.add([{ op: "keep", id: "a" }]);
+    one.space.putContent("a", backup);
+    await one.send();
+    await world.tab("3");
+    await vi.advanceTimersByTimeAsync(30_000);
+    const all = [world.text("a"), ...world.history("a")];
+    for (const each of ["yedekteki", "internetsiz yazılan"]) expect(all).toContain(each);
+    expect([world.store.snapshot().pages[0]!.title, world.shelf.size]).toEqual(["İnternetsiz ad", 0]);
+  });
+
+  it("büyük aktarma sürerken başka sekmede yazılan da aktarılan da eksiksiz gider", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    const ops: Op[] = Array.from({ length: 6000 }, (_, i) => `y${i}`).flatMap((id, i): Op[] => [
+      { op: "put", table: "pages", id, set: { title: id, position: `b${String(i).padStart(5, "0")}` } },
+      { op: "content", id, content: written(id), text: id, links: [], tasks: [] },
+    ]);
+    one.outbox.add(ops);
+    const going = one.send();
+    for (let i = 0; i < 20; i++) {
+      await two.write("a", `iki ${i}`);
+      if (i === 7) world.deaf = true;
+      if (i === 9) world.deaf = false;
+      await two.send();
+      await vi.advanceTimersByTimeAsync(4000);
+    }
+    await going;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect([world.text("a"), world.store.snapshot().pages.length, world.shelf.size]).toEqual(["iki 19", 6001, 0]);
+    expect([world.text("y0"), world.text("y5999")]).toEqual(["y0", "y5999"]);
+    expect(two.space.livePages().length).toBe(6001);
   });
 });

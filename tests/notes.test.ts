@@ -167,3 +167,15 @@ describe("harita", () => {
     expect(layout.at(500, layout.y[0]!)).toBe(0);
   });
 });
+
+it("kenar notları okunurken başka yerde yazılan ve silinen, okunan eski listeye yenilmez", async () => {
+  const note = (id: string, text: string): Note => ({ id, page: "a", parent: null, anchor: null, text, created_at: 1, resolved_at: null });
+  let answer!: (notes: Note[]) => void;
+  const space = { saver: { push: () => {} } } as unknown as Workspace;
+  const notes = new Notes(space, () => new Promise((done) => (answer = done)));
+  const opening = notes.open("a");
+  notes.take([note("yeni", "yeni")], ["silinen"]);
+  answer([note("duran", "duran"), note("silinen", "silinen")]);
+  await opening;
+  expect(notes.threads("a").map(({ note: { text } }) => text).sort()).toEqual(["duran", "yeni"]);
+});

@@ -1,5 +1,5 @@
 import { merge, same } from "./merge";
-import { type Changes, type Followed, type Limit, limitOf, type News, type Parcel, type Received, type Sent, type SentOp, stepsOf, type Sync, waitFor } from "./sync";
+import { type Batch, type Changes, type Followed, type Limit, limitOf, type News, type Parcel, type Received, type Sent, type SentOp, stepsOf, type Sync, waitFor } from "./sync";
 import type { Uploads } from "./uploads";
 import { type Json, type Note, type Op, type Page, type Snapshot, type Task, errorKind } from "./types";
 
@@ -73,6 +73,15 @@ function smallest(op: SentOp): SentOp[] {
     { op: "put", table: "pages", id: op.id, set: { parent }, ...(from !== undefined && { was: { parent: from } }) },
   ];
 }
+const batchOf = ({ id, tab, ops, instead }: Parcel): Batch => ({ id, tab, ops, ...(instead && { instead }) });
+/**
+ * Kaydın yerine, sırası bozulmadan geçenler. `said`: eskisi sunucuya söylenmişti; yerini aldıklarını yalnız sonuncusu söyler,
+ * çünkü sekme arada kapanırsa saklanmış olan eski kayıt yeniden gönderilebilmeli.
+ */
+function divide({ clash, instead = [], ...old }: Parcel, lists: SentOp[][], said = true): Parcel[] {
+  const gone = said ? [...instead, old.id].slice(-5) : instead;
+  return lists.map((ops, i) => ({ ...old, id: newId(), v: 1, ops, part: `${old.part ?? ""}${String(i).padStart(5, "0")}.`, ...(i === lists.length - 1 && { ...(clash && { clash }), ...(gone.length && { instead: gone }) }) }));
+}
 /** İşlemin dayandığı kayıtlar: kendisi, sayfası ve üst sayfası. */
 const touched = (op: SentOp): string[] => (op.op === "erase" ? [] : [op.id, ...(op.op === "put" ? [op.set.page, op.set.parent].filter((id) => typeof id === "string") : [])]);
 /** İşlemleri, sırası bozulmadan, birer isteğe sığacak parçalara ayırır. */
@@ -136,6 +145,10 @@ export class Outbox implements Sync {
   private readonly missed = new Map<string, number>();
   /** İki sekmenin de yazıp gönderemediği sayfalar (`parted`); bekleyenleri bitene kadar üstlerine yazılan da öncekini geçmişe koyar. */
   private readonly contested = new Set<string>();
+  /** Yazısının başka yerde değiştiği duyulmuş, yenisi daha okunmamış sayfalar: okunana kadar ekranda eskisi vardır. */
+  private readonly unread = new Set<string>();
+  /** Bu sekmenin okumadığı sayfaların duyulan son numarası: haber, sürmekte olan okumayı geçmiş olabilir. */
+  private readonly heard = new Map<string, number>();
   /** Başka yerde kalıcı silinmiş, burada bekleyen yazısı onu geri getirecek kayıtlar; o ana kadar sunucuda yokturlar. */
   private readonly ghosts = new Set<string>();
   /** Sunucunun almadığı ya da başka türlü birleştirdiği değişikliklerin sayfaları; ekranda kayıttaki hâllerine dönerler. */
@@ -271,7 +284,7 @@ export class Outbox implements Sync {
     this.since = rev;
     this.known.clear();
     this.revs.clear();
-    for (const each of [this.doubted, this.missed, this.ghosts, this.contested]) each.clear();
+    for (const each of [this.doubted, this.missed, this.ghosts, this.contested, this.unread, this.heard]) each.clear();
     for (const page of pages) this.known.set(keyOf("pages", page.id), page as unknown as Fields);
     for (const [id, value] of Object.entries(settings)) this.known.set(keyOf("settings", id), { value });
     this.gone = false;
@@ -321,7 +334,10 @@ export class Outbox implements Sync {
   /** `copied`: sunucudan değil, cihazdaki kopyadan okundu; eski olabilir. */
   readContent(id: string, rev: number, copied = false) {
     this.revs.set(id, rev);
-    if (!copied) return void this.doubted.delete(id);
+    this.unread.delete(id);
+    const heard = this.heard.get(id) ?? 0;
+    this.heard.delete(id);
+    if (!copied && heard <= rev) return void this.doubted.delete(id);
     this.doubt(id);
   }
   private doubt(id: string) {
@@ -332,6 +348,8 @@ export class Outbox implements Sync {
   /** Kopyadan okunanların sunucudaki hâli istenir. Kopya, sayfa listesinden de eski olabildiği için değişiklik haberi yetmez. */
   private async recheck() {
     const contents = [...this.doubted].filter((id) => this.revs.has(id) && !this.written.has(id));
+    // Eski kopyanın üstüne yazılmış; aradakini kişi, yazdığı gidip çakışma söylenene kadar görmüş sayılmaz.
+    for (const id of this.doubted) if (this.written.has(id)) this.miss(id, this.revs.get(id) ?? 0);
     this.doubted.clear();
     if (contents.length && !this.closed) this.notes?.take({ pages: [], settings: {}, comments: [], erased: { pages: [], comments: [], settings: [] }, contents });
   }
@@ -341,6 +359,7 @@ export class Outbox implements Sync {
   }
   forget(id: string) {
     this.revs.delete(id);
+    this.unread.delete(id);
   }
   follow(notes: Followed) {
     this.notes = notes;
@@ -404,7 +423,7 @@ export class Outbox implements Sync {
     }
     if (op.op === "erase") {
       // Çöpteki sayfa arada başka yerde geri getirildiyse sunucu onu silmez.
-      const seen = Math.min(this.since, ...(op.table === "pages" ? op.ids.map((id) => Math.min(this.missed.get(id) ?? this.since, this.doubted.has(id) ? (this.revs.get(id) ?? 0) : this.since)) : []));
+      const seen = Math.min(this.since, ...(op.table === "pages" ? op.ids.map((id) => this.missed.get(id) ?? this.sawUntil(id, this.since)) : []));
       // Bağlantı yokken silinen sayfaya arada başka yerde yazılmış olabilir; görülmeyen yazı silinmez.
       ops.push(op.table === "pages" ? { ...op, seen, live: op.ids.filter((id) => this.value("pages", id, "trashed_at") === null) } : op.table === "comments" ? { ...op, seen } : op);
       for (const id of op.ids) this.mine.delete(keyOf(op.table, id)), this.known.delete(keyOf(op.table, id));
@@ -540,7 +559,7 @@ export class Outbox implements Sync {
     void this.send();
   }
 
-  private body = (batches: Parcel[]): Sent & { via: string } => ({ via: this.tab, since: this.since, batches: batches.map(({ id, tab, ops }) => ({ id, tab, ops })) });
+  private body = (batches: Parcel[]): Sent & { via: string } => ({ via: this.tab, since: this.since, batches: batches.map(batchOf) });
 
   private async deliver(): Promise<boolean> {
     clearTimeout(this.timer);
@@ -611,9 +630,9 @@ export class Outbox implements Sync {
     const ready: Parcel[] = [];
     const parted: Parcel[] = [];
     const split = this.frozen.flatMap((parcel) => {
-      const { ops, id, pages } = parcel;
+      const { ops, id } = parcel;
       const stops = this.heavy.has(id) || ops.some(waits);
-      const each = stops && ops.length > 1 ? ops.flatMap(smallest).map((op) => this.wrap([op], pages)) : [parcel];
+      const each = stops && ops.length > 1 ? divide(parcel, ops.flatMap(smallest).map((op) => [op]), false) : [parcel];
       if (each.length > 1) parted.push(parcel);
       for (const one of each) {
         if (!this.heavy.has(one.id) && !one.ops.some(waits)) ready.push(one);
@@ -639,7 +658,7 @@ export class Outbox implements Sync {
   private postpone(parcel: Parcel) {
     const ops = parcel.ops.flatMap(smallest);
     if (ops.length < 2) return void this.heavy.add(parcel.id);
-    this.frozen.splice(this.frozen.indexOf(parcel), 1, ...ops.map((op) => this.wrap([op], parcel.pages)));
+    this.frozen.splice(this.frozen.indexOf(parcel), 1, ...divide(parcel, ops.map((op) => [op]), false));
     this.replaced(parcel.id);
   }
   private fail() {
@@ -669,12 +688,18 @@ export class Outbox implements Sync {
   private refuse(parcel: Parcel) {
     const at = this.frozen.indexOf(parcel);
     const ops = parcel.ops.flatMap(smallest);
-    if (ops.length > 1) this.frozen.splice(at, 1, ...ops.map((op) => this.wrap([op], parcel.pages)));
+    if (ops.length > 1) this.frozen.splice(at, 1, ...divide(parcel, ops.map((op) => [op])));
     else {
       this.frozen.splice(at, 1);
       this.rejected = true;
       this.recount();
-      for (const op of ops) if (op.op === "put" && op.table === "pages") this.undone.add(op.id);
+      for (const op of ops)
+        if (op.op === "put" && op.table === "pages") {
+          this.undone.add(op.id);
+          // Kalıcı silinip geri gelen sayfa eski yerine konamadıysa sunucuda en üsttedir; bilinen, silinmeden önceki yeriydi.
+          const known = this.known.get(keyOf("pages", op.id));
+          if (known && !op.was && "parent" in op.set) this.known.set(keyOf("pages", op.id), { ...known, parent: null });
+        }
     }
     this.replaced(parcel.id);
   }
@@ -705,21 +730,22 @@ export class Outbox implements Sync {
         // Kayıt beklerken başka yerde değişmişse son bilinen hâliyle döner.
         const { id: page, ...set } = (this.known.get(keyOf("pages", problem.page)) as Page | undefined) ?? parcel.pages[problem.page] ?? { id: problem.page, title: "" };
         const back: SentOp = { op: "put", table: "pages", id: page, set: { ...set, trashed_at: null } };
-        this.frozen.splice(this.frozen.indexOf(parcel), 1, this.wrap([back, ...parcel.ops], parcel.pages));
+        this.frozen.splice(this.frozen.indexOf(parcel), 1, ...divide(parcel, [[back, ...parcel.ops]]));
         this.replaced(id);
         revived.push(page);
         // Ekranda çöpte görünüyor olabilir; geri gelen hâli gösterilir.
         this.undone.add(page);
       } else this.refuse(parcel);
     }
-    for (const [id, at] of written) this.revs.set(id, at);
+    for (const [id, at] of written) this.revs.set(id, at), this.unread.delete(id);
     this.recount();
-    for (const id of this.contested) if (!this.written.has(id)) this.contested.delete(id);
     // Ekranda çoktan verilmiş kalıcı silme, görülmemiş yazı daha unutulmadan sıraya girsin.
     if (this.missed.size) await this.notes?.drain();
     for (const id of this.missed.keys()) if (!this.mine.has(keyOf("pages", id)) && !this.written.has(id)) this.missed.delete(id);
     if (news) await this.take(news, left);
     else this.since = rev;
+    // Yazılıp daha sıraya girmemiş olan ve sunucudaki yeni hâl okunmadan yazılacak olan da öncekini geçmişe koysun.
+    for (const id of this.contested) if (!this.written.has(id) && !this.unread.has(id)) this.contested.delete(id);
     this.onBase();
     if (conflicts.length) this.notes?.tell("clash", conflicts);
     if (revived.length) this.notes?.tell("revived", revived);
@@ -804,25 +830,30 @@ export class Outbox implements Sync {
         continue;
       }
       this.known.delete(key);
-      if (table === "pages") this.revs.delete(id);
+      if (table === "pages") this.forget(id);
       if (table === "pages" || table === "comments" || table === "settings") news.erased[table].push(id);
     }
+    // Bu sekmenin yazdığı ama yanıtı daha gelmemiş olan, başkasının yazdığını örtmüş olabilir; numarasından anlaşılmaz.
+    for (const [id] of contents) if (this.written.has(id)) this.miss(id, before);
     for (const [id, at, tab] of contents) if (tab === this.tab && this.revs.has(id)) this.revs.set(id, at);
-    for (const [id, , tab] of contents) if (tab !== this.tab && this.written.has(id)) this.miss(id, before);
+    for (const [id, at] of contents) if (!this.revs.has(id)) this.heard.set(id, at);
     for (const [id, at] of contents) if (this.revs.has(id) && this.revs.get(id)! < at && !this.written.has(id)) news.contents.push(id);
     for (const { id } of pages)
       if (left?.has(id) && !this.written.has(id)) {
         this.revs.set(id, 0);
         if (!news.contents.includes(id)) news.contents.push(id);
       }
+    for (const id of news.contents) this.unread.add(id);
     this.onNews();
     this.onBase();
     this.notes?.take(news);
     if (conflicts.length) this.notes?.tell("clash", conflicts);
   }
 
+  /** Ekrandaki yazı eski olabilirse ondan sonrası görülmüş sayılmaz. */
+  private sawUntil = (id: string, rev: number) => (this.doubted.has(id) || this.unread.has(id) ? Math.min(rev, this.revs.get(id) ?? 0) : rev);
   private miss(id: string, before: number) {
-    if (!this.missed.has(id)) this.missed.set(id, before);
+    if (!this.missed.has(id)) this.missed.set(id, this.sawUntil(id, before));
   }
 
   async fresh(id: string): Promise<{ content: Json } | undefined> {
@@ -832,8 +863,11 @@ export class Outbox implements Sync {
     });
     await this.notes?.drain();
     // Okuma sürerken burada yazıldıysa alınmaz; gönderilince öbürü geçmişe girer.
-    if (this.written.has(id) || !((this.revs.get(id) ?? Number.POSITIVE_INFINITY) < rev)) return undefined;
+    if (this.written.has(id)) return undefined;
+    this.unread.delete(id);
+    if (!((this.revs.get(id) ?? Number.POSITIVE_INFINITY) < rev)) return undefined;
     this.revs.set(id, rev);
+    this.contested.delete(id);
     return { content };
   }
 
@@ -848,7 +882,7 @@ export class Outbox implements Sync {
     const large = new Set(left.flatMap(({ id, ops }) => (partsOf(ops).length > 1 ? [id] : [])));
     for (const { at } of left) this.last = Math.max(this.last, at);
     if (large.size) {
-      left = left.flatMap((parcel) => (large.has(parcel.id) ? partsOf(parcel.ops).map((ops, i) => ({ ...parcel, id: `${i}.${parcel.id}`, v: 1, ops })) : [{ ...parcel, v: parcel.v + 1 }])).map((parcel) => ({ ...parcel, at: this.stamp() }));
+      left = left.flatMap((parcel) => (large.has(parcel.id) ? divide(parcel, partsOf(parcel.ops)).map((part, i) => ({ ...part, id: `${i}.${parcel.id}` })) : [{ ...parcel, v: parcel.v + 1 }])).map((parcel) => ({ ...parcel, at: this.stamp() }));
       await this.shelf.put(left, [...large]);
     }
     const blocked = new Set<string>();
@@ -858,10 +892,10 @@ export class Outbox implements Sync {
         left.shift();
         continue;
       }
-      const { id, tab, ops } = parcel;
+      const { id, ops } = parcel;
       let problem: Received["results"][number]["problem"];
       try {
-        problem = (await this.wire.send(parcel.space, { since: null, batches: [{ id, tab, ops }] })).results[0]!.problem;
+        problem = (await this.wire.send(parcel.space, { since: null, batches: [batchOf(parcel)] })).results[0]!.problem;
       } catch (error) {
         const kind = errorKind(error);
         if (kind === "missing") {
@@ -887,10 +921,10 @@ export class Outbox implements Sync {
         let next: Parcel[] = [];
         if (page && !this.isRevived(parcel, page)) {
           const { id: _, ...set } = parcel.pages[page] ?? { id: page, title: "" };
-          next = [{ ...parcel, id: newId(), ops: [{ op: "put", table: "pages", id: page, set: { ...set, trashed_at: null } }, ...ops] }];
+          next = divide(parcel, [[{ op: "put", table: "pages", id: page, set: { ...set, trashed_at: null } }, ...ops]]);
         } else {
           const single = ops.flatMap(smallest);
-          if (single.length > 1) next = single.map((op) => ({ ...parcel, id: newId(), ops: [op] }));
+          if (single.length > 1) next = divide(parcel, single.map((op) => [op]));
           else this.rejected = true;
         }
         if (next.length) await this.shelf.put(next);

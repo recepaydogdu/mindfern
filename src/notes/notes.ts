@@ -13,6 +13,8 @@ export class Notes {
   active?: string;
   private readonly lists = new Map<string, Note[]>();
   private readonly loading = new Map<string, Promise<void>>();
+  /** Okuma sürerken başka yerden gelenler; okunan ondan eski olabilir. */
+  private readonly early = new Map<string, { changed: Note[]; erased: string[] }>();
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -28,16 +30,20 @@ export class Notes {
   open(page: string): Promise<void> {
     const known = this.loading.get(page);
     if (known) return known;
+    const early: { changed: Note[]; erased: string[] } = { changed: [], erased: [] };
+    this.early.set(page, early);
     const loading = this.read(page).then(
       (found) => {
         // Okuma sürerken yazılanlar kaybolmasın.
         const written = this.lists.get(page) ?? [];
         const ids = new Set(written.map(({ id }) => id));
         this.lists.set(page, [...found.filter(({ id }) => !ids.has(id)), ...written]);
-        this.notify();
+        this.early.delete(page);
+        this.take(early.changed, early.erased);
       },
       (error) => {
         this.loading.delete(page);
+        this.early.delete(page);
         throw error;
       },
     );
@@ -78,6 +84,11 @@ export class Notes {
   /** Başka sekmede yazılan ve silinen notlar; okunmamış sayfanınki zaten okunurken gelir. */
   take(changed: Note[], erased: string[], whole: readonly string[] = []) {
     for (const page of whole) if (this.lists.has(page)) this.lists.set(page, []);
+    for (const [page, early] of this.early) {
+      const fresh = changed.filter((note) => note.page === page);
+      early.changed = [...early.changed.filter(({ id }) => !erased.includes(id) && !fresh.some((note) => note.id === id)), ...fresh];
+      early.erased = [...early.erased.filter((id) => !fresh.some((note) => note.id === id)), ...erased];
+    }
     const gone = new Set(erased);
     for (const [page, list] of this.lists) {
       const fresh = changed.filter((note) => note.page === page);

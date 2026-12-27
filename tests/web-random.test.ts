@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Store } from "../server/src/store";
 import { arrive } from "../src/store/arrive";
 import { Outbox, type Shelf } from "../src/store/outbox";
-import type { Changes, Parcel } from "../src/store/sync";
+import { type Changes, inOrder, type Parcel } from "../src/store/sync";
 import type { Json, Op } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 import { sqlOf } from "./sqlite";
@@ -95,7 +95,7 @@ class Device {
         return true;
       },
       drop: (ids) => ids.forEach((id) => shelf.delete(id)),
-      left: async () => [...shelf.values()].filter(({ tab }) => !server.devices.some((each) => each.shelf === shelf && each.tab?.name === tab)).sort((a, b) => a.at - b.at),
+      left: async () => [...shelf.values()].filter(({ tab }) => !server.devices.some((each) => each.shelf === shelf && each.tab?.name === tab)).sort(inOrder),
     };
     const outbox: Outbox = new Outbox(
       name,

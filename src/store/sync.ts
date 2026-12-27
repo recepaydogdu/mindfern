@@ -13,6 +13,8 @@ export interface Batch {
   id: string;
   tab: string;
   ops: SentOp[];
+  /** Bu kaydın yerini aldığı, yazılamayıp bölünen ya da sayfasıyla yeniden hazırlanan kayıtlar. Onların geç ulaşan isteği yazılsa yenisinin üstüne binerdi. */
+  instead?: string[];
 }
 /** Sunucunun bir istekte aldığı en çok adım. Yazanlar en çok 1000 gönderir; tek bir sayfada bundan çok bağlantı ve iş olabilir. */
 export const MOST_STEPS = 4000;
@@ -94,6 +96,8 @@ export interface Parcel extends Batch {
   space: string;
   /** Hazırlanış sırası. */
   at: number;
+  /** Başka kaydın yerini aldıysa onun sırası içindeki yeri; arkasındakilerin önünde kalır. */
+  part?: string;
   /** Her eklemede artar; saklanan kopyanın güncel olduğu bununla anlaşılır. */
   v: number;
   /** Aynı tarayıcıdaki başka bir sekmenin de yazdığı, eski hâli bu kayıtla geçmişe giren sayfalar. */
@@ -101,6 +105,9 @@ export interface Parcel extends Batch {
   /** Yazılan sayfaların o günkü hâli; sayfa başka yerde kalıcı silinirse bununla geri gelir. */
   pages: Record<string, Page>;
 }
+
+/** Bekleyenlerin gönderilme sırası. */
+export const inOrder = (a: Parcel, b: Parcel) => a.at - b.at || ((a.part ?? "") < (b.part ?? "") ? -1 : Number((a.part ?? "") > (b.part ?? "")));
 
 /** Ekrana geçecek değişiklikler; sekmenin daha göndermediği yazıları üstünde durur. */
 export interface News {

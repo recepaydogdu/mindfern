@@ -54,6 +54,8 @@ export class Workspace {
   private readonly pages = new Map<string, Page>();
   private readonly settings: Record<string, Json>;
   private readonly contents = new Map<string, Json>();
+  /** Süren okumalar: aynı sayfa aynı anda iki kez okunursa ekrana giren ile son okunan ayrı düşmesin. */
+  private readonly reading = new Map<string, Promise<Json>>();
   /** Açık sayfalarda yazılıp henüz çevrilmemiş içerikler. */
   private readonly drafts = new Map<string, () => Json>();
   /** Sayfaların son kayıttaki işaretli yapılacakları; yeni işaretlenenler sayılır. */
@@ -267,10 +269,24 @@ export class Workspace {
     const draft = this.drafts.get(id);
     if (draft) return draft();
     if (this.contents.has(id)) return this.contents.get(id)!;
-    const loaded = await this.io.content(id);
-    // Okuma sürerken yazılan yeni içerik eskisiyle ezilmez.
-    if (!this.contents.has(id)) this.contents.set(id, loaded);
-    return this.contents.get(id)!;
+    const going = this.reading.get(id);
+    if (going) return going;
+    const reading: Promise<Json> = this.io.content(id).then(
+      (loaded) => {
+        // Okuma sürerken başka yerde değişmiş (`drop`).
+        if (this.reading.get(id) !== reading) return this.content(id);
+        this.reading.delete(id);
+        // Okuma sürerken yazılan yeni içerik eskisiyle ezilmez.
+        if (!this.contents.has(id)) this.contents.set(id, loaded);
+        return this.contents.get(id)!;
+      },
+      (error) => {
+        if (this.reading.get(id) === reading) this.reading.delete(id);
+        throw error;
+      },
+    );
+    this.reading.set(id, reading);
+    return reading;
   }
 
   /** Şu anki hâli geçmişe ekler; ardından içerik değiştirilebilir. */
@@ -306,6 +322,7 @@ export class Workspace {
   /** İçerik bir daha istendiğinde yeniden okunur. */
   drop(id: string) {
     this.contents.delete(id);
+    this.reading.delete(id);
     this.ticked.delete(id);
   }
 
