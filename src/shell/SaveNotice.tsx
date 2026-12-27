@@ -9,12 +9,20 @@ import { untilText } from "./until";
 const NOTHING = () => () => {};
 const SAID: Partial<Record<Sync["state"], MessageKey>> = { waiting: "save.waiting", losing: "save.failed", gone: "save.gone", signedOut: "save.signedOut", rejected: "save.rejected", uploading: "save.uploading", filesWaiting: "save.filesWaiting", filesFull: "save.filesFull", filesRefused: "save.filesRefused", limited: "save.dayLimit", notesFull: "save.notesFull" };
 
+/** Web'de yazılanlar daha sunucuya ulaşmadıysa söylenecek. */
+export function useUnsent(language: Language): { key: MessageKey; text: string } | undefined {
+  const state = useSyncExternalStore(sync?.subscribe ?? NOTHING, () => sync?.state, () => sync?.state);
+  const limit = state === "limited" ? sync!.limit : undefined;
+  const key = limit ? (limit.files ? "save.filesLimit" : `save.${limit.kind}` as const) : state && SAID[state];
+  return key && { key, text: translate(language, key, limit ? { time: untilText(limit.until, language) } : key === "save.filesFull" ? { limit: roomNote((name, values) => translate(language, name, values)) } : undefined) };
+}
+
 /** Kaydedilemeyen ya da web'de daha gönderilemeyen yazıların bildirimi. */
 export function SaveNotice({ language, saver, onElsewhere }: { language: Language; saver: Saver; onElsewhere: () => void }) {
-  const state = useSyncExternalStore(sync?.subscribe ?? NOTHING, () => sync?.state, () => sync?.state);
+  const unsent = useUnsent(language);
   const { status } = saver;
-  const limit = state === "limited" ? sync!.limit : undefined;
-  const said = limit ? (limit.files ? "save.filesLimit" : `save.${limit.kind}` as const) : state && SAID[state];
+  const state = sync?.state;
+  const said = unsent?.key;
   if (status.state !== "failed" && !said) return null;
   const rejected = status.state === "failed" ? status.kind === "invalid" : state === "rejected";
   const text = status.state !== "failed" ? said! : rejected ? "save.rejected" : status.kind === "full" ? "save.full" : "save.failed";
@@ -25,8 +33,8 @@ export function SaveNotice({ language, saver, onElsewhere }: { language: Languag
     else void saver.flush();
   };
   return (
-    <div className="notice" role={text === "save.waiting" || text === "save.uploading" || text === "save.filesWaiting" || limit ? "status" : "alert"}>
-      <span>{translate(language, text, limit ? { time: untilText(limit.until, language) } : text === "save.filesFull" ? { limit: roomNote((key, values) => translate(language, key, values)) } : undefined)}</span>
+    <div className="notice" role={text === "save.waiting" || text === "save.uploading" || text === "save.filesWaiting" || state === "limited" ? "status" : "alert"}>
+      <span>{text === said ? unsent!.text : translate(language, text)}</span>
       {text !== "save.uploading" && <button type="button" className="button-main" onClick={run}>
         {translate(language, dismiss ? "save.dismiss" : text === "save.gone" ? "save.elsewhere" : text === "save.signedOut" ? "save.signIn" : "save.retry")}
       </button>}

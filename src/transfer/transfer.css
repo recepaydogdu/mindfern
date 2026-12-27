@@ -62,8 +62,37 @@
   color: var(--text-2);
 }
 
+.transfer-guides a {
+  display: block;
+  width: fit-content;
+  padding: 2px 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
 .transfer-result {
   margin: 12px 0 0;
+}
+
+.transfer-unsent {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--wash);
+}
+
+.transfer-left {
+  margin-top: 10px;
+}
+
+.transfer-left summary {
+  padding: 6px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.transfer-left .hint {
+  margin: 0 0 8px;
 }
 
 .transfer-skipped {

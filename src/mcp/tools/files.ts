@@ -186,7 +186,7 @@ export const fileTools = [
   tool<{ path: string; parent_id?: string }>({
     name: "import_file",
     group: "create",
-    description: "Turn a file on this computer into pages: Markdown, text, HTML, Word, Excel, PowerPoint, CSV, Evernote (.enex) or a .zip of them. The file itself does not change.",
+    description: "Turn a file on this computer into pages: Markdown, text, HTML, Word, Excel, PowerPoint, CSV, Evernote (.enex), Google Keep (Takeout .zip), Bear (.bear2bk) or a .zip of them. The file itself does not change.",
     input: { type: "object", properties: { path: { type: "string", description: PATH }, parent_id: { type: "string", description: 'Id of the page to put it in, or "" for the top level.' } }, required: ["path"] },
     about: ({ path, parent_id }, tools) => {
       const parent = parentFor(tools, parent_id);

@@ -162,7 +162,7 @@ export async function readAppBackup(backup: AppBackup, box: string | undefined, 
     }
     used.add(source);
     if (source.size > MAX_FILE_SIZE) {
-      haul.skip(label(source.path), "tooBig");
+      haul.skip(label(source.path), "tooBig", "file");
       return undefined;
     }
     return haul.attach({ ...source, path: label(source.path) }, own.name || name || undefined);
@@ -578,7 +578,7 @@ export async function readAppBackup(backup: AppBackup, box: string | undefined, 
     const seed = made.get(text(raw.page));
     const own = noteIds.get(text(raw.id));
     if (!seed || !own || (raw.reply && !noteIds.has(text(raw.reply)))) {
-      if (!seed && !all.has(text(raw.page))) haul.skip(text(raw.text).slice(0, 80), "missing");
+      if (!seed && !all.has(text(raw.page))) haul.skip(text(raw.text).slice(0, 80), "missing", "part");
       continue;
     }
     const [blockId, quote] = [text(raw.block), text(raw.quote)];

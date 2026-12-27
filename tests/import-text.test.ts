@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { StoredBlock } from "../src/editor/format";
-import { readEvernote } from "../src/import/evernote";
+import { NoteLinks, readEvernote } from "../src/import/evernote";
 import { Haul, plain } from "../src/import/haul";
 import { type Links, readHtml } from "../src/import/html";
 import { readMarkdown, readText } from "../src/import/markdown";
@@ -123,7 +123,7 @@ describe("Evernote okuma", () => {
     const enex = `<?xml version="1.0"?><!DOCTYPE en-export SYSTEM "x"><en-export><note><title>Gezi &amp; Işık</title><created>20260102T030405Z</created><tag>yol</tag><tag>deniz</tag><note-attributes><source-url>https://a.b</source-url></note-attributes><content><![CDATA[<?xml version="1.0"?><!DOCTYPE en-note SYSTEM "y"><en-note><div>Bir&nbsp;iki</div><div><en-todo checked="true"/>al</div><ul style="--en-todo:true;"><li style="--en-checked:false;"><div>ver</div></li></ul><en-media type="image/png" hash="${hash}"/></en-note>]]></content><resource><data encoding="base64">${data.toString("base64")}</data><mime>image/png</mime><resource-attributes><file-name>k.png</file-name></resource-attributes></resource></note><note><title>Bozuk</title><content>&yok;</content></note></en-export>`;
     const haul = new Haul();
     const bytes = new TextEncoder().encode(enex);
-    await readEvernote({ path: "defter.enex", size: bytes.length, read: async () => bytes }, haul, { tags: "Etiketler", from: "Kaynak" });
+    await readEvernote({ path: "defter.enex", size: bytes.length, read: async () => bytes }, haul, { tags: "Etiketler", from: "Kaynak" }, new NoteLinks());
     const [holder, note] = haul.pages;
     expect([holder!.title, note!.title, note!.parent, note!.created_at]).toEqual(["defter", "Gezi & Işık", holder!.id, Date.UTC(2026, 0, 2, 3, 4, 5)]);
     const [file] = haul.files.values();
@@ -131,6 +131,6 @@ describe("Evernote okuma", () => {
     expect(short((note!.content as unknown as { blocks: StoredBlock[] }).blocks)).toEqual([
       ["text", "Etiketler: yol, deniz"], ["text", "Kaynak: https://a.b"], ["text", "Bir\u00a0iki"], ["todo", "al", { done: true }], ["todo", "ver"], ["image", "", { file: file!.id, name: "k.png" }],
     ]);
-    expect(haul.skipped).toEqual([{ path: "defter.enex: Bozuk", reason: "broken" }]);
+    expect(haul.skipped).toEqual([{ path: "defter.enex: Bozuk", reason: "broken", what: "note" }]);
   });
 });

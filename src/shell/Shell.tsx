@@ -1318,7 +1318,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     if (path) saved(path);
   };
   const importFiles = async (sources: Source[], onProgress: (done: number, all: number) => void) =>
-    saveHaul(await bring(sources, { language, words: { tags: t("import.tags"), from: t("import.from"), untitled: t("page.untitled") }, onProgress }), space, commands, onProgress);
+    saveHaul(await bring(sources, { language, words: { tags: t("import.tags"), from: t("import.from"), untitled: t("page.untitled"), archive: t("import.archive") }, onProgress }), space, commands, onProgress);
   const exportAll = async () => {
     await space.saver.flush();
     const { texts, attachments } = await toMarkdown(space, space.livePages(), exportNames);
@@ -2135,6 +2135,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         <ImportBox
           language={language}
           onBring={importFiles}
+          onAddress={(url) => system.openUrl(url).catch(() => setToast({ text: t("editor.linkFailed") }))}
           onOpen={(id) => {
             closeOverlay();
             openPage(id);
