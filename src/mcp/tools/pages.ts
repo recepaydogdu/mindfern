@@ -138,7 +138,7 @@ export const pageTools = [
     name: "rewrite_page",
     group: "edit",
     description:
-      "Replace the whole content of a text page. Blocks you leave as they are keep everything they have; in the rest, colors, columns, synced blocks, buttons and embedded databases that Markdown cannot hold are lost, so prefer append_to_page, replace_text or edit_blocks for small changes. To keep pictures and files, keep their mindfern://file/ links from read_page. The old version stays in the page history.",
+      "Replace the whole content of a text page. Most blocks you leave as they are keep everything they have. Toggles, callouts, columns, synced blocks and tables of contents are lost, and so are the colors in lines you change, so prefer append_to_page, replace_text or edit_blocks for small changes. To keep pictures and files, keep their mindfern://file/ links from read_page. The old version stays in the page history.",
     input: { type: "object", properties: { page_id: PAGE_ID, markdown: MARKDOWN }, required: ["page_id", "markdown"] },
     about: ({ page_id, markdown }, tools) => ({ title: tools.t("did.rewrite", { page: nameOf(tools, textPage(tools, page_id)) }), detail: markdown }),
     plan: async ({ page_id, markdown }, tools) => {
