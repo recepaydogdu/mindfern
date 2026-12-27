@@ -110,7 +110,7 @@ The assistant does nothing until you set it up. Templates are ready from day one
 
 - A home page with open tasks, what's coming up and a weekly review
 - A quick note that opens from anywhere and understands phrases like "tomorrow 15:00"
-- Reminders that arrive even when the app is closed, if you allow notifications
+- Reminders that arrive even when the app is closed, if you allow notifications; you can turn them on in the web version too, but on iPhone you need to add it to the Home Screen first
 - Other calendars through their .ics address, and a way to add a row with a date to your own calendar
 
 #### Study and present

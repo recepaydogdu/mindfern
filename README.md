@@ -110,7 +110,7 @@ Asistan sen kurana kadar çalışmaz. Şablonlar ise ilk günden hazır.
 
 - Ana sayfada bekleyen işler, yaklaşanlar ve haftalık özet
 - "Yarın 15:00" gibi yazıları anlayan, her yerden açılan hızlı not
-- Bildirimlere izin verirsen uygulama kapalıyken de gelen hatırlatmalar
+- Bildirimlere izin verirsen uygulama kapalıyken de gelen hatırlatmalar; web sürümünde de açabilirsin, iPhone'da önce ana ekrana eklemen gerekir
 - Başka takvimleri .ics adresiyle görme; tarihi olan bir satırı kendi takvimine ekleme
 
 #### Çalış ve sun

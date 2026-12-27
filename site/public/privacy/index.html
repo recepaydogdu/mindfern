@@ -77,6 +77,9 @@
         <p>Your browser also keeps what you typed but could not send yet, for example while you are offline. It is deleted from the browser once it has been sent. Your browser may also keep copies of the pictures and files you open in its own cache. Signing out does not delete what is in the cache; on a shared computer, clear the browser’s cache too. “Delete my account” clears them in the browser you use.</p>
         <p>Requests to app.mindfern.app also go through Cloudflare, which handles the technical details described under “Hosting” above (IP address, browser, time). We do not keep request logs.</p>
         <p>To keep the free service running for everyone, we count how much each account writes, reads and stores in a day. These are only numbers; they do not say what you wrote.</p>
+        <h3>Notifications</h3>
+        <p>Notifications are off until you turn them on. If you do, our server keeps that device’s notification address and encryption keys, your language, your time zone and whether to show what a reminder is about. Your browser’s own notification service delivers the reminder: Apple on iPhone and Safari, Google in Chrome, Mozilla in Firefox, Microsoft in Edge. The content is encrypted with your device’s key and that service cannot read it, but it can see when a notification is sent to you. If you turn off “Show what it’s about”, the lock screen doesn’t show the name of the task.</p>
+        <p>When you turn notifications off, sign out or your sign-in ends, we stop sending to that address. If you delete your account, these records are deleted too.</p>
         <h3>Bookmarks and embedded content</h3>
         <p>When you add a bookmark or a picture from a web address, our server opens that address for you. The site sees our server, not your device. To check that the address is safe, the server first asks Cloudflare’s name service where the site is; only the site’s name is sent. If you press Load on an embedded video, song, map or document, your browser connects to that service directly and its rules apply.</p>
         <h3>Downloading and deleting</h3>
@@ -97,6 +100,7 @@
         <ul>
           <li><strong>Your account:</strong> your email address, the code made from your Google account, your sign-ins and the computers you connect. To recognize you and open your notebook. Legal ground: necessary for the agreement between us that lets you use the service (KVKK Art. 5/2-c).</li>
           <li><strong>What you write:</strong> your notes, their earlier versions, your files and the workspaces you choose to show on the web. To store them and show them on your devices. Legal ground: the same agreement (Art. 5/2-c).</li>
+          <li><strong>Notification records:</strong> the notification address and keys of a device you turn on, your language and time zone. To send you the reminders you ask for. Legal ground: the same agreement (Art. 5/2-c).</li>
           <li><strong>Usage counts, the list of closed accounts, and the code kept on the day you delete your account:</strong> to keep the free service available to everyone and prevent abuse. Legal ground: our legitimate interest (Art. 5/2-f).</li>
           <li><strong>Technical details and the visitor counter:</strong> such as your IP address, browser and the time. To show you the page, stop attacks and see how many people visit the site. Legal ground: our legitimate interest (Art. 5/2-f).</li>
           <li><strong>Emails you send us:</strong> to answer you. Legal ground: our legitimate interest (Art. 5/2-f). If your email is a request about your rights, answering it is our legal obligation (Art. 5/2-ç).</li>
@@ -108,6 +112,7 @@
           <li><strong>Cloudflare</strong> (United States): hosts the site and the web version, stores your notes and files for us, and forwards mail sent to info@mindfern.app. Its <a href="https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/">list of sub-processors</a> is public.</li>
           <li><strong>GoatCounter</strong> (Ireland, with servers in Finland and Germany): only the visitor counter on this site.</li>
           <li><strong>Google:</strong> runs the sign-in under its own rules and knows that you signed in to Mindfern. We do not send it your notes.</li>
+          <li><strong>Notification services</strong> (Apple, Google, Mozilla or Microsoft): only if you turn notifications on; they deliver the encrypted notifications to your device.</li>
           <li><strong>An email service:</strong> emails you send us are kept by the company that provides the mailbox of the person who makes Mindfern.</li>
           <li><strong>Competent authorities:</strong> only when the law requires it, and only what is required.</li>
         </ul>
