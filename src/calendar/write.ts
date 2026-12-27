@@ -126,7 +126,7 @@ function eventLines({ uid, title, value }: Dated, stamp: string, zone: string | 
   const rule = ruleOf(value);
   return [
     "BEGIN:VEVENT",
-    `UID:${uid}`,
+    `UID:${escape(uid)}`,
     `DTSTAMP:${stamp}`,
     at("DTSTART", value.start),
     at("DTEND", end),

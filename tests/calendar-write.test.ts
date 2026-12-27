@@ -78,6 +78,8 @@ describe("takvim dosyası yazma", () => {
     const tricky = write({ start: "2026-12-28" }, "a\r\nEND:VEVENT\nb\u0000");
     expect(readFeed(tricky).entries).toHaveLength(1);
     expect(line(tricky, "SUMMARY")).toBe("SUMMARY:a\\nEND:VEVENT\\nb");
+    // Kimlik yedekten ya da başka uygulamadan gelmiş olabilir.
+    expect(readFeed(writeCalendar({ uid: "a\r\nEND:VEVENT\r\nBEGIN:VEVENT", title: "b", value: { start: "2026-12-28" } }, NOW)).entries).toHaveLength(1);
   });
 
   it("aynı satır her seferinde aynı kimliği alır", () => {
