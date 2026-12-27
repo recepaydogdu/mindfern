@@ -6,7 +6,7 @@ import { TAG_COLORS } from "../../store/look";
 import type { Json } from "../../store/types";
 import { ToolError } from "../schema";
 import { inlineFrom, inlineText } from "../text";
-import { contentOf, livePage, nameOf, PAGE_ID, putText, textPage, tool, type Tools } from "../tool";
+import { contentOf, livePage, nameOf, PAGE_ID, textPage, tool, type Tools, writer } from "../tool";
 import { iconFrom, isEmpty } from "./pages";
 
 const MOST_ADDED = 600;
@@ -293,7 +293,6 @@ export function carry(before: StoredInline[] = [], after: StoredInline[]): Store
   return items;
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 function change(tools: Tools, one: StoredBlock, { type = one.type, text, rows, ...rest }: Record<string, unknown> & { type?: string }) {
   if (!Object.hasOwn(KNOWN, one.type)) bad(`A ${one.type} block can only be moved or deleted.`);
@@ -409,9 +408,6 @@ function apply(tools: Tools, blocks: StoredBlock[], edits: Edit[]): { said: stri
 
 const BLOCKS = { type: "array", minItems: 1, maxItems: MOST_ADDED, items: { type: "object", properties: { type: { type: "string", enum: Object.keys(KNOWN) } }, required: ["type"], additionalProperties: true } } as const;
 
-/** Değişiklikleri bir kopyada dener; kullanıcı neyi onayladığını görür, olmayacak iş hiç sorulmaz. */
-const planned = async (tools: Tools, id: string, edits: Edit[]) => apply(tools, (await contentOf(tools, textPage(tools, id).id)).blocks, edits).said.join("\n");
-
 /** Yazı sayfası; okumak için kilidi sorulmaz. */
 function readable(tools: Tools, given: string) {
   const page = livePage(tools, given);
@@ -452,23 +448,23 @@ export const blockTools = [
     },
   }),
 
-  tool<{ page_id: string; blocks: unknown } & Where>({
+  writer<{ page_id: string; blocks: unknown } & Where>({
     name: "add_blocks",
     group: "edit",
     description: `Add blocks to a text page, for things Markdown cannot hold: colors, columns, callouts, buttons, bookmarks, databases inside a page. At most ${MOST_ADDED} at a time. Without after, before or inside they go to the end.\n${FORMAT}`,
     input: { type: "object", properties: { page_id: PAGE_ID, blocks: BLOCKS, ...WHERE }, required: ["page_id", "blocks"] },
-    about: async ({ page_id, blocks, ...where }, tools) => ({ title: tools.t("did.addBlocks", { page: nameOf(tools, textPage(tools, page_id)) }), detail: await planned(tools, page_id, [{ action: "insert", blocks, ...where }]) }),
-    run: async ({ page_id, blocks: given, ...where }, tools) => {
+    about: ({ page_id }, tools) => ({ title: tools.t("did.addBlocks", { page: nameOf(tools, textPage(tools, page_id)) }) }),
+    plan: async ({ page_id, blocks: given, ...where }, tools) => {
       const page = textPage(tools, page_id);
       const added = blocksOf(tools, given);
-      const { blocks } = await contentOf(tools, page.id);
-      put(blocks, added, where);
-      const undo = await putText(tools, page.id, { v: 1, blocks });
-      return { text: `Added ${added.length} blocks to "${page.title}". Block ids: ${added.map(({ id }) => id).join(", ")}`, page: page.id, undo };
+      const before = await contentOf(tools, page.id);
+      const after = structuredClone(before);
+      put(after.blocks, added, where);
+      return { page: page.id, before, after, detail: `+ ${brief(added, tools)}`, said: `Added ${added.length} blocks to "${page.title}". Block ids: ${added.map(({ id }) => id).join(", ")}` };
     },
   }),
 
-  tool<{ page_id: string; edits: Edit[] }>({
+  writer<{ page_id: string; edits: Edit[] }>({
     name: "edit_blocks",
     group: "edit",
     description: `Change, move, delete or insert blocks in a text page, by the ids from read_blocks. Edits run in order and either all happen or none. update changes only the values in set; the rest of the block stays. set may also give a new type.\n${FORMAT}`,
@@ -495,15 +491,13 @@ export const blockTools = [
       },
       required: ["page_id", "edits"],
     },
-    about: async ({ page_id, edits }, tools) => ({ title: tools.t("did.editBlocks", { page: nameOf(tools, textPage(tools, page_id)), count: String(edits.length) }), detail: await planned(tools, page_id, edits) }),
-    run: async ({ page_id, edits }, tools) => {
+    about: ({ page_id, edits }, tools) => ({ title: tools.t("did.editBlocks", { page: nameOf(tools, textPage(tools, page_id)), count: String(edits.length) }) }),
+    plan: async ({ page_id, edits }, tools) => {
       const page = textPage(tools, page_id);
-      const { blocks } = await contentOf(tools, page.id);
-      const before = structuredClone(blocks);
-      const { added } = apply(tools, blocks, edits);
-      if (same(before, blocks)) return { text: "Nothing changed; the page already looked like that." };
-      const undo = await putText(tools, page.id, { v: 1, blocks });
-      return { text: `Made ${edits.length} edit${edits.length > 1 ? "s" : ""} in "${page.title}".${added.length ? ` New block ids: ${added.join(", ")}` : ""}`, page: page.id, undo };
+      const before = await contentOf(tools, page.id);
+      const after = structuredClone(before);
+      const { said, added } = apply(tools, after.blocks, edits);
+      return { page: page.id, before, after, detail: said.join("\n"), said: `Made ${edits.length} edit${edits.length > 1 ? "s" : ""} in "${page.title}".${added.length ? ` New block ids: ${added.join(", ")}` : ""}` };
     },
   }),
 ];

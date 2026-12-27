@@ -1,6 +1,7 @@
 import { type Access, ASSISTANT, type Group, type Level, levelsOf, readAccess, writeAccess } from "./access";
 import { check, ToolError } from "./schema";
-import type { About, Outcome, Tool, Tools } from "./tool";
+import { leaveOut } from "./difference";
+import { type About, type Change, nameOf, type Outcome, Stale, type Tool, type Tools } from "./tool";
 
 /** Bağlı uygulamadan gelen istek. */
 export interface Call {
@@ -24,6 +25,8 @@ export interface Asked {
   about: About;
   /** Sürekli izin verilemez. */
   once?: true;
+  /** Onaylanmıştı ama sayfa bu arada değiştiği için yeni farkla bir daha soruluyor. */
+  again?: true;
 }
 
 /** Yapılmış iş. */
@@ -31,7 +34,7 @@ export interface Work {
   id: string;
   app: string;
   client: string;
-  about: About;
+  about: Omit<About, "change">;
   time: number;
   page?: string;
   undo?: Outcome["undo"];
@@ -46,14 +49,28 @@ const KEEP = 10 * 60_000;
 const MOST_ASKED = 20;
 const MOST_WORK = 200;
 
+/** Karttaki yanıt. */
+interface Decision {
+  yes: boolean;
+  /** Yalnız kartta gösterilen yazılır. Kartı görülmeden onaylanan işte yoktur; o, sayfanın şu anki hâliyle yapılır. */
+  shown?: true;
+  /** Kullanıcının istemediği satırlar. */
+  without?: readonly string[];
+}
+
 interface Pending {
   asked: Asked;
   outcome: Promise<Answer>;
-  decide: (yes: boolean) => void;
+  decide: (decision: Decision) => void;
+  /** Kartta gösterileni sayfanın şu anki hâliyle yeniden hazırlar. */
+  look: () => Promise<About>;
+  /** Sahibi vazgeçti; bir daha sorulmaz. */
+  gone?: true;
 }
 
 const say = (text: string, isError = false): Answer => ({ content: [{ type: "text", text }], ...(isError && { isError }) });
 const DECLINED = "The user declined this in Mindfern. Do not try it again unless they ask.";
+const BUSY = "The page kept changing while this was being written, so nothing was changed. Read the page again and retry.";
 const WAITING = "On hold: Mindfern is showing the user an approval card for this change, and nothing has been changed so far. Let them know the card is waiting in the Mindfern window. To learn what they decided, repeat this call later and leave every argument as it was; a changed argument counts as a new request.";
 
 /** Bağlı uygulamaların isteklerini izinlere göre yapar, sorar ya da geri çevirir. */
@@ -94,6 +111,9 @@ export class Gate {
 
   /** Yanıtın arkasındaki iş; okuyan araçta yoktur. */
   workOf = (answer: Answer): Work | undefined => this.done.get(answer);
+
+  /** Karttaki sayfa bağlantılarının adı. */
+  titleOf = (page: string) => nameOf(this.given(), this.given().space.page(page));
 
   private access(): Access {
     return readAccess(this.given().space);
@@ -136,7 +156,7 @@ export class Gate {
     } catch (error) {
       return this.failed(call.name, error);
     }
-    if (level === "always" && !found.asks) return this.perform(found, args, call, about);
+    if (level === "always" && !found.asks) return (await this.perform(found, args, call, about)) ?? say(BUSY, true);
     return this.ask(found, group, args, call, about ?? { title: call.name }, patience);
   }
 
@@ -146,18 +166,12 @@ export class Gate {
     let waiting = this.pending.get(key);
     if (!waiting) {
       if (this.asked.length >= MOST_ASKED) return Promise.resolve(say("Too many requests are already waiting for the user's approval in Mindfern.", true));
-      const asked: Asked = { id: crypto.randomUUID(), app: call.app, client: call.client, group, about, ...(found.asks && { once: true }) };
-      let decide: Pending["decide"] = () => {};
-      const outcome = new Promise<boolean>((resolve) => (decide = resolve)).then((yes) => {
-        this.asked = this.asked.filter(({ id }) => id !== asked.id);
-        this.notify();
-        return yes ? this.perform(found, args, call, about) : say(DECLINED, true);
-      });
-      waiting = { asked, outcome, decide };
+      const look = async () => (await found.about?.(args as never, this.given())) ?? about;
+      const card = (about: About): Asked => ({ id: crypto.randomUUID(), app: call.app, client: call.client, group, about, ...(found.asks && { once: true }) });
+      const made: Pending = { asked: card(about), outcome: Promise.resolve(say(DECLINED, true)), decide: () => {}, look };
+      made.outcome = this.settle(made, found, args, call);
+      waiting = made;
       this.pending.set(key, waiting);
-      this.asked = [...this.asked, asked];
-      this.notify();
-      this.onAsk(asked);
     }
     const mine = waiting;
     return new Promise((resolve) => {
@@ -179,20 +193,64 @@ export class Gate {
     });
   }
 
-  /** Karttaki yanıt. `always` verilirse bu uygulama aynı tür işi bir daha sormaz. */
-  decide(id: string, yes: boolean, always = false) {
+  /** Kartı gösterir ve yanıtına göre işi yapar. Sayfa kart açıkken değiştiyse yazmaz, yeni farkla bir daha sorar. */
+  private async settle(waiting: Pending, found: Tool, args: unknown, call: Call): Promise<Answer> {
+    for (;;) {
+      const decided = new Promise<Decision>((resolve) => (waiting.decide = resolve));
+      this.asked = waiting.asked.again ? [waiting.asked, ...this.asked] : [...this.asked, waiting.asked];
+      this.notify();
+      this.onAsk(waiting.asked);
+      const { yes, shown, without = [] } = await decided;
+      // Kart sıradayken tazelenmiş olabilir; onaylanan, en son gösterilendir.
+      const { id, about } = waiting.asked;
+      this.asked = this.asked.filter((each) => each.id !== id);
+      this.notify();
+      if (!yes) return say(DECLINED, true);
+      const change = shown && about.change;
+      const answer = await this.perform(found, args, call, about, change && without.length ? leaveOut(change, without, this.titleOf) : change);
+      if (answer) return answer;
+      if (waiting.gone) return say(DECLINED, true);
+      try {
+        waiting.asked = { ...waiting.asked, id: crypto.randomUUID(), about: await waiting.look(), again: true };
+      } catch (error) {
+        return this.failed(call.name, error);
+      }
+      if (waiting.gone) return say(DECLINED, true);
+    }
+  }
+
+  /** Sayfa değişince sırada bekleyen kartların farkını yeniler. Kimlikleri de değişir: eski kartta basılan düğme yenisini onaylamaz. */
+  private async refresh(page: string) {
+    for (const waiting of [...this.pending.values()]) {
+      const old = waiting.asked;
+      if (old.about.change?.page !== page || !this.asked.includes(old)) continue;
+      // Artık yapılamıyorsa kart durur; nedeni onaylanınca yapay zekâya söylenir.
+      const about = await waiting.look().catch(() => undefined);
+      if (!about || waiting.asked !== old || !this.asked.includes(old)) continue;
+      waiting.asked = { ...old, id: crypto.randomUUID(), about };
+      this.asked = this.asked.map((each) => (each === old ? waiting.asked : each));
+      this.notify();
+    }
+  }
+
+  /** Karttaki yanıt. `always` verilirse bu uygulama aynı tür işi bir daha sormaz; `without`, kartta istenmeyen satırlardır. */
+  decide(id: string, yes: boolean, always = false, without: readonly string[] = []) {
     const waiting = [...this.pending.values()].find(({ asked }) => asked.id === id);
     if (!waiting) return;
     const { app, group } = waiting.asked;
     if (yes && always) this.setLevel(app, group, "always");
-    waiting.decide(yes);
+    waiting.decide({ yes, shown: true, without });
     if (!yes || !always) return;
-    for (const { asked, decide } of this.pending.values()) if (asked.app === app && asked.group === group && !asked.once) decide(true);
+    for (const { asked, decide } of this.pending.values()) if (asked.app === app && asked.group === group && !asked.once) decide({ yes: true });
   }
 
   /** Sahibi vazgeçince bekleyen onayları kapatır. */
   withdraw(app: string) {
-    for (const { asked, decide } of [...this.pending.values()]) if (asked.app === app) decide(false);
+    for (const waiting of [...this.pending.values()]) {
+      if (waiting.asked.app !== app) continue;
+      waiting.gone = true;
+      waiting.decide({ yes: false });
+    }
   }
 
   setLevel(app: string, group: Group, level: Level) {
@@ -201,20 +259,24 @@ export class Gate {
     writeAccess(this.given().space, { ...access, apps: { ...access.apps, [app]: { ...known, levels: { ...known.levels, [group]: level } } } });
   }
 
-  private perform(found: Tool, args: unknown, call: Call, about: About | undefined): Promise<Answer> {
-    const run = async (): Promise<Answer> => {
+  /** İşi yapar. Sayfa arada değiştiği için yapılmadıysa yanıt yoktur. */
+  private perform(found: Tool, args: unknown, call: Call, about: About | undefined, shown?: Change): Promise<Answer | undefined> {
+    const run = async (): Promise<Answer | undefined> => {
       try {
-        const { text, images = [], undo, page } = await found.run(args as never, this.given());
+        const { text, images = [], undo, page } = await found.run(args as never, this.given(), shown);
         const answer: Answer = { content: [{ type: "text", text }, ...images.map((image) => ({ type: "image" as const, ...image }))] };
         if (about && found.group !== "read") {
-          const done: Work = { id: crypto.randomUUID(), app: call.app, client: call.client, about, time: Date.now(), page, undo };
+          const { change: _, ...brief } = about;
+          const done: Work = { id: crypto.randomUUID(), app: call.app, client: call.client, about: brief, time: Date.now(), page, undo };
           this.work = [done, ...this.work].slice(0, MOST_WORK);
           this.done.set(answer, done);
           this.notify();
           this.onWork(done);
+          if (page) void this.refresh(page);
         }
         return answer;
       } catch (error) {
+        if (error instanceof Stale) return undefined;
         return this.failed(call.name, error);
       }
     };
