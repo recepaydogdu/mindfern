@@ -81,7 +81,6 @@ pub fn run() {
             commands::space_delete,
             commands::space_restore,
             commands::space_erase,
-            commands::page_content,
             commands::page_seen,
             commands::page_records,
             commands::chat_list,

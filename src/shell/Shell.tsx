@@ -82,7 +82,9 @@ import { useReminders } from "../reminders/useReminders";
 import { HistoryPanel } from "../history/HistoryPanel";
 import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
-import { backend, fileUrl, type Restored, sync, type TextFile } from "../store/backend";
+import { backend, FILES_CAME, fileUrl, links, type Restored, sync, type TextFile } from "../store/backend";
+import { arrive } from "../store/arrive";
+import type { LinkStatus } from "../store/cloud";
 import type { Followed } from "../store/sync";
 import { errorKind } from "../store/types";
 import { dayId } from "../editor/dates";
@@ -153,6 +155,7 @@ import { SaveNotice } from "./SaveNotice";
 import { WholePage } from "./WholePage";
 import { SpaceBox } from "../spaces/SpaceBox";
 import { SpaceMark } from "../spaces/SpaceMark";
+import { needsYou } from "../spaces/SpaceCloud";
 import { type Arrival, arrival, leaveFor, spaceName, type Spaces } from "../spaces/spaces";
 import { Sidebar } from "./Sidebar";
 import { useLogin } from "./useLogin";
@@ -1344,30 +1347,33 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     () =>
       sync?.follow({
         drain: () => space.saver.flush(),
-        take: (news) => {
-          space.take(news);
-          notes.take(news.comments, news.erased.comments);
-          for (const id of news.contents) {
-            const open = [documents, boards, books, inks].filter((each) => each.isOpen(id));
-            if (!open.length) {
-              space.drop(id);
-              sync!.forget(id);
-              continue;
-            }
-            sync!.fresh(id).then(
-              async (found) => {
-                if (!found) return;
-                space.adopt(id, found.content);
-                await Promise.all(open.map((each) => each.refresh(id, found.content)));
-              },
-              (error) => console.error("Başka sekmedeki yazı alınamadı", (error as Error).name),
-            );
-          }
-        },
+        take: (news) => void arrive(news, { space, notes, opened: [documents, boards, books, inks], sync: sync! }),
         tell: (what, pages) => clashed.current(what, pages),
       }),
     [space, documents, boards, books, inks, notes],
   );
+  // Web'le eşitleme kişi bir şey yapmadan sürmeyecekse bir kez söylenir; ayrıntısı alan ayarlarındadır.
+  const halted = useRef(new Map<string, string | undefined>());
+  const stopped = useRef((_: LinkStatus[]) => {});
+  stopped.current = (all) => {
+    for (const status of all) {
+      const now = needsYou(status);
+      const old = halted.current.get(status.id);
+      halted.current.set(status.id, now);
+      const of = spaces?.find(status.id);
+      if (!now || now === old || !of || overlay?.name === "settings") continue;
+      setToast({ text: t(now.startsWith("brake") ? "link.needs.brake" : "link.needs", { name: spaceName(of, t) }), action: { label: t("link.needs.show"), run: () => setOverlay({ name: "settings", first: "spaces" }) } });
+    }
+  };
+  useEffect(() => links?.watch((all) => stopped.current(all)), []);
+  useEffect(() => {
+    // Web'den sonradan inen resimler: sayfadakiler kendileri bakar, simge ve kapaklar burada yenilenir.
+    const hear = (event: Event) => {
+      for (const id of (event as CustomEvent<string[]>).detail) for (const image of document.querySelectorAll<HTMLImageElement>(`img[src*="${id}"]`)) if (!image.naturalWidth) image.src = image.src;
+    };
+    addEventListener(FILES_CAME, hear);
+    return () => removeEventListener(FILES_CAME, hear);
+  }, []);
   const mirror = useMirror(
     space,
     commands,
@@ -2303,6 +2309,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               onEdit: ({ id }) => setOverlay({ name: "space", id, next: { name: "settings", first: "spaces" } }),
               onNew: () => setOverlay({ name: "space", next: { name: "settings", first: "spaces" } }),
               onFailed: () => setToast({ text: t("spaces.workFailed") }),
+              links,
             }
           }
           backup={{

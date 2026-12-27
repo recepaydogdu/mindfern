@@ -337,11 +337,6 @@ pub async fn space_erase(app: AppHandle, id: Option<String>) -> Result<Spaces> {
     .await
 }
 
-#[tauri::command]
-pub async fn page_content(app: AppHandle, id: String) -> Result<Option<Value>> {
-    run(app, move |_, store| opened(store)?.content(&id)).await
-}
-
 /// İçerik ve web'den en son alınan hâlinin numarası; yazarken `base` olarak geri verilir.
 #[tauri::command]
 pub async fn page_seen(app: AppHandle, id: String) -> Result<(Option<Value>, i64)> {

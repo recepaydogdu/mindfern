@@ -130,7 +130,9 @@ struct Now<W> {
     look: bool,
     front: bool,
     wire: Option<(u64, Option<Road<W>>)>,
-    said: Vec<Status>,
+    /// Ekrana en son söylenen; notlar daha açılmadıysa boştur.
+    said: Option<Vec<Status>>,
+    counted: bool,
     /// Çalışan turun durdurucusu.
     running: Option<(String, Arc<AtomicBool>)>,
     rung: bool,
@@ -263,7 +265,8 @@ impl<H: Home> Engine<H> {
                 look: true,
                 front: true,
                 wire: None,
-                said: vec![],
+                said: None,
+                counted: false,
                 running: None,
                 rung: false,
                 first: "Mindfern".into(),
@@ -332,7 +335,7 @@ impl<H: Home> Engine<H> {
         });
     }
     pub fn status(&self) -> Vec<Status> {
-        self.hold().said.clone()
+        self.hold().said.clone().unwrap_or_default()
     }
 
     // ---- Döngü ----
@@ -423,6 +426,8 @@ impl<H: Home> Engine<H> {
             }
         }
         let mut now = self.hold();
+        // En az bir alan hep vardır; hiç yoksa notlar daha açılmamıştır.
+        now.counted |= !spaces.is_empty();
         let mut old = std::mem::take(&mut now.lines);
         for (id, status) in found {
             let line = match (old.remove(&id), status) {
@@ -726,10 +731,10 @@ impl<H: Home> Engine<H> {
         let all: Vec<Status> = {
             let mut now = self.hold();
             let all: Vec<_> = now.lines.values().map(|line| line.status.clone()).collect();
-            if all == now.said {
+            if !now.counted || now.said.as_ref() == Some(&all) {
                 return;
             }
-            now.said.clone_from(&all);
+            now.said = Some(all.clone());
             all
         };
         self.home.tell(&all);

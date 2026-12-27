@@ -107,9 +107,11 @@ export interface News {
   erased: { pages: string[]; comments: string[]; settings: string[] };
   /** İçeriği başka yerde değişen, bu sekmenin okumuş olduğu sayfalar. */
   contents: string[];
+  /** Kenar notlarının hepsi verilen sayfalar; burada olmayanı silinmiştir. */
+  threads?: string[];
 }
 
-/** Yazılanların sunucuya gidişi. Mac uygulamasında yoktur: orada kayıt doğrudan diske yazılır. */
+/** Yazılanların sunucuya gidişi. Mac uygulamasında kayıt doğrudan diske yazılır, göndermeyi Rust yapar (`cloud.ts`). */
 export interface Sync {
   subscribe(listener: () => void): () => void;
   /** `waiting`: gönderilemeyen yazılar tarayıcıda bekliyor. `losing`: tarayıcı saklayamadı. `gone`: alan silindi. `signedOut`: oturum kapandı ya da başka hesap açıldı. `files…`: eklenen dosya daha yüklenmedi ya da sunucu almadı. */

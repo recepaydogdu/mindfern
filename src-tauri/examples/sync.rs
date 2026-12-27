@@ -247,6 +247,15 @@ fn answer(macs: &mut HashMap<String, Mac>, root: &str, ask: &Value) -> Result<Va
             .content_seen(&text("id"))
             .map(|found| json!(found))
             .map_err(said),
+        "snapshot" => store().snapshot().map(|found| json!(found)).map_err(said),
+        "fresh" => {
+            let ids = |name: &str| -> Vec<String> {
+                serde_json::from_value(ask[name].clone()).unwrap_or_default()
+            };
+            cloud::host::fresh(&store(), &ids("pages"), &ids("settings"), &ids("comments"))
+                .map(|found| json!(found))
+                .map_err(said)
+        }
         "sql" => Ok(rows(&store(), &text("sql"))),
         "run" => {
             let store = store();

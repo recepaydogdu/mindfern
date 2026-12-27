@@ -15,7 +15,7 @@ import {
 import { type PointerEvent, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import { abilities } from "../shell/abilities";
-import { backend, fileUrl } from "../store/backend";
+import { backend, FILES_CAME, fileUrl } from "../store/backend";
 import { putBlock, writeAfter } from "./blocks";
 import { type Embed, readEmbed } from "./embeds";
 import { HostContext } from "./host";
@@ -96,6 +96,17 @@ export function usePlayer(block: string, seek: (seconds: number) => void) {
       if (players.get(block) === go) players.delete(block);
     };
   }, [block]);
+}
+
+/** Dosya sonradan web'den inerse yeniden denenir. */
+function useArrival(file: string, run: () => void) {
+  const latest = useRef(run);
+  latest.current = run;
+  useEffect(() => {
+    const hear = (event: Event) => (event as CustomEvent<string[]>).detail.includes(file) && latest.current();
+    addEventListener(FILES_CAME, hear);
+    return () => removeEventListener(FILES_CAME, hear);
+  }, [file]);
 }
 
 export function Missing({ name }: { name: string }) {
@@ -207,6 +218,7 @@ export const imageBlock = createReactBlockSpec(
       const [lost, setLost] = useState(false);
       const { file, name, width, caption } = block.props;
       const set = (props: { width?: number; caption?: string }) => editor.updateBlock(block, { props });
+      useArrival(file, () => setLost(false));
       if (lost) return <Missing name={name} />;
       return (
         <figure className="media" contentEditable={false}>
@@ -251,6 +263,7 @@ export const videoBlock = createReactBlockSpec(
         // Sona gelmiş videoyu oynatmak onu başa sarardı.
         if (!(seconds >= Math.floor(player.current.duration))) void player.current.play();
       });
+      useArrival(file, () => setLost(false));
       if (lost) return <Missing name={name} />;
       return (
         <figure className="media" contentEditable={false}>
@@ -305,11 +318,17 @@ export const fileBlock = createReactBlockSpec(
       const { file, name, size } = block.props;
       useEffect(() => {
         let current = true;
-        backend.fileExists(file).then(
-          (exists) => current && setLost(!exists),
-          () => {},
-        );
-        return () => void (current = false);
+        const look = () =>
+          void backend.fileExists(file).then(
+            (exists) => current && setLost(!exists),
+            () => {},
+          );
+        look();
+        addEventListener(FILES_CAME, look);
+        return () => {
+          current = false;
+          removeEventListener(FILES_CAME, look);
+        };
       }, [file]);
       if (lost) return <Missing name={name} />;
       return (
@@ -450,6 +469,7 @@ export const bookmarkBlock = createReactBlockSpec(
       const host = use(HostContext);
       const [lost, setLost] = useState(false);
       const { url, title, description, file } = block.props;
+      useArrival(file, () => setLost(false));
       return (
         <button type="button" className="bookmark" onClick={() => host?.openLink(url)}>
           <span className="bookmark-text">

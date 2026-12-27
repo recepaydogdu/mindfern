@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { type Language, type MessageKey, translate } from "../i18n";
 import { sync } from "../store/backend";
+import { roomNote } from "../spaces/contact";
 import type { Saver } from "../store/saver";
 import type { Sync } from "../store/sync";
 
@@ -23,7 +24,7 @@ export function SaveNotice({ language, saver, onElsewhere }: { language: Languag
   };
   return (
     <div className="notice" role={text === "save.waiting" || text === "save.uploading" || text === "save.filesWaiting" ? "status" : "alert"}>
-      <span>{translate(language, text)}</span>
+      <span>{translate(language, text, text === "save.filesFull" ? { limit: roomNote((key, values) => translate(language, key, values)) } : undefined)}</span>
       {text !== "save.uploading" && <button type="button" className="button-main" onClick={run}>
         {translate(language, dismiss ? "save.dismiss" : text === "save.gone" ? "save.elsewhere" : text === "save.signedOut" ? "save.signIn" : "save.retry")}
       </button>}

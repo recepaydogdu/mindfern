@@ -46,7 +46,7 @@ it("bağlanır, sayıyı gösterir, vazgeçer ve çıkar; not gönderilmediğini
   expect(cloud.stop).toHaveBeenCalledOnce();
   await act(async () => tell({ ...OFF, state: "on", email: "ayse@ornek.test" }));
   expect(box.textContent).toContain("ayse@ornek.test");
-  expect(box.textContent).toContain("hiçbir notun gönderilmiyor");
+  expect(box.textContent).toContain("Yalnız Ayarlar > Çalışma alanları'nda açtığın alanlar");
   expect(buttons()).toEqual(["Çıkış yap"]);
   await press("Çıkış yap");
   expect(cloud.leave).toHaveBeenCalledOnce();

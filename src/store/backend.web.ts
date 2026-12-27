@@ -7,6 +7,7 @@ import { linesFrom } from "./lines";
 import { listen } from "./live";
 import { Outbox, partsOf } from "./outbox";
 import { fileShelf, tabShelf } from "./shelf";
+import type { Links } from "./cloud";
 import type { Received, Sync } from "./sync";
 import { errorKind, type FileInfo, type Hit, type Json, type Mention, type Note, type Op, type OpenTask, type RecentNote, type Snapshot, type SpaceList, type Task, type Version } from "./types";
 import { Uploads } from "./uploads";
@@ -78,6 +79,8 @@ const outbox = new Outbox(
 );
 outbox.attach(uploads);
 export const sync: Sync = outbox;
+export const links: Links | undefined = undefined;
+export const FILES_CAME = "mindfern-files";
 /** Sayfa kapanıyor ya da arkaya geçiyor. */
 export const leave = () => outbox.leave();
 /** Sayfa şimdi kapanırsa yazılan bir şey kaybolur mu? */
