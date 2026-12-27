@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BACKUP_AGE, BACKUP_LIMIT, KEPT } from "../server/src/backups";
 import { ACCOUNT_LIMIT, HELD_LIMIT, Ledger } from "../server/src/depot";
@@ -299,6 +299,21 @@ it("sığmayacak yedek eldeki yedekleri silmez, günde bir denenir", async () =>
   await ring();
   expect(await list()).toHaveLength(3);
   expect(stored()).toHaveLength(3);
+  expect(book().alarm).toBe(Date.now() + DAY);
+});
+
+it("sınırı aşan yedek hiç saklanmaz, eldekiler durur", async () => {
+  await write([page("a")]);
+  await ring();
+  const { own } = BACKUP_LIMIT;
+  BACKUP_LIMIT.own = 2000;
+  try {
+    for (const name of ["b", "c"]) await write([page(name), text(name, randomBytes(9000).toString("base64"))]);
+    await ring();
+  } finally {
+    BACKUP_LIMIT.own = own;
+  }
+  expect([(await list()).length, stored().length, depot("backed").length]).toEqual([1, 1, 1]);
   expect(book().alarm).toBe(Date.now() + DAY);
 });
 

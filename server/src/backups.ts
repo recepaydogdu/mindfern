@@ -44,16 +44,36 @@ interface Row {
 /** Yedeğin parçaları satır satır yazılır ve sıkıştırılır; hepsi aynı anda belleğe açılmaz. */
 async function packed(store: Store, now: number): Promise<Uint8Array<ArrayBuffer>> {
   const zip = new CompressionStream("gzip");
-  const whole = new Response(zip.readable).arrayBuffer();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const gathered = (async () => {
+    for (const reader = zip.readable.getReader(); ; ) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      size += value.length;
+      // Zaten sığmayacak yedek belleğe bütünüyle alınmaz; nesnenin 128 MB'ı var.
+      if (size <= BACKUP_LIMIT.own) chunks.push(value);
+      else chunks.length = 0;
+    }
+  })();
   const writer = zip.writable.getWriter();
   const encode = new TextEncoder();
   for (let after: string | undefined, first = true; first || after; first = false) {
     const part = collectPart(store, after, now, WANTED);
     await writer.write(encode.encode(`${JSON.stringify(part)}\n`));
     after = part.next;
+    if (size > BACKUP_LIMIT.own) break;
   }
   await writer.close();
-  return new Uint8Array(await whole);
+  await gathered;
+  if (size > BACKUP_LIMIT.own) throw new StoreError("serverFull", "yedek çok büyük");
+  const whole = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks.splice(0)) {
+    whole.set(chunk, at);
+    at += chunk.length;
+  }
+  return whole;
 }
 
 export class Backups {
