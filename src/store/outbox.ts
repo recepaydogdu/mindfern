@@ -175,6 +175,10 @@ export class Outbox implements Sync {
   readContent(id: string, rev: number) {
     this.revs.set(id, rev);
   }
+  /** Okunan kenar notları; üstüne yazılırken `was` buradan gelir. */
+  readNotes(notes: Note[]) {
+    for (const note of notes) this.known.set(keyOf("comments", note.id), note as unknown as Fields);
+  }
   forget(id: string) {
     this.revs.delete(id);
   }
@@ -198,7 +202,7 @@ export class Outbox implements Sync {
   private join(op: Op): boolean {
     if (op.op === "put") {
       const key = keyOf(op.table, op.id);
-      const tracked = op.table === "pages" || op.table === "settings";
+      const tracked = op.table === "pages" || op.table === "settings" || op.table === "comments";
       const before = this.known.get(key);
       const mine = this.mine.get(key);
       const at = this.places.get(key);
@@ -451,11 +455,7 @@ export class Outbox implements Sync {
     for (const [id, at] of written) this.revs.set(id, at);
     this.recount();
     if (news) await this.take(news);
-    else {
-      // Araya başkası girmedi: bekleyen silmelerin görmediği tek şey bu sekmenin kendi yazdıklarıdır.
-      for (const op of this.waiting()) if (op.op === "erase" && op.seen === this.since) op.seen = rev;
-      this.since = rev;
-    }
+    else this.since = rev;
     if (conflicts.length) this.notes?.tell("clash", conflicts);
     if (revived.length) this.notes?.tell("revived", revived);
   }
@@ -464,7 +464,7 @@ export class Outbox implements Sync {
   /** Sunucuya yazılanlar artık onun da bildiğidir. */
   private learn(ops: SentOp[]) {
     for (const op of ops) {
-      if (op.op === "put" && (op.table === "pages" || op.table === "settings")) {
+      if (op.op === "put" && (op.table === "pages" || op.table === "settings" || op.table === "comments")) {
         const key = keyOf(op.table, op.id);
         this.known.set(key, { ...(this.known.get(key) ?? (op.table === "pages" ? { id: op.id, trashed_at: null } : {})), ...op.set });
       } else if (op.op === "erase") for (const id of op.ids) this.known.delete(keyOf(op.table, id));
@@ -511,6 +511,7 @@ export class Outbox implements Sync {
       if (!leaving.has(key) || this.mine.has(key)) news.pages.push(next);
     }
     for (const [id, value] of Object.entries(settings)) news.settings[id] = mixed(keyOf("settings", id), { value }).value as Json;
+    this.readNotes(comments);
     for (const note of comments) if (!leaving.has(keyOf("comments", note.id)) && !this.mine.has(keyOf("comments", note.id))) news.comments.push(note);
     for (const [table, id] of erased) {
       const key = keyOf(table, id);

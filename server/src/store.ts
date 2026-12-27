@@ -18,6 +18,9 @@ const MIGRATIONS = [
   "ALTER TABLE contents ADD COLUMN rev INTEGER NOT NULL DEFAULT 0; ALTER TABLE contents ADD COLUMN tab TEXT NOT NULL DEFAULT '';",
   // Dosyanın hiçbir yerde geçmediğinin anlaşıldığı an; kullanılan dosyada boştur.
   "ALTER TABLE files ADD COLUMN loose INTEGER;",
+  // Son yazan sekme ve ondan başkasının son yazdığı numara: kişinin kendi yazdığı, silerken "görülmemiş" sayılmaz.
+  // Eski kayıtta yazan bilinmez; temkinli davranılır, başkası yazmış sayılır.
+  ["pages", "comments"].map((table) => `ALTER TABLE ${table} ADD COLUMN tab TEXT NOT NULL DEFAULT ''; ALTER TABLE ${table} ADD COLUMN other INTEGER NOT NULL DEFAULT 0;`).join(" "),
 ];
 const VERSION_GAP = 10 * 60 * 1000;
 const VERSIONS_KEPT = 40;
@@ -222,11 +225,11 @@ export class Store {
   }
 
   /** İşi tek seferde yapar: ya bütünüyle yazılır ya da hiç. */
-  writing<T>(work: (writer: Writer) => T, batch?: Batch, unseen?: ReadonlySet<string>): T {
+  writing<T>(work: (writer: Writer) => T, batch?: Batch): T {
     try {
       return this.sql.whole(() => {
         const { device, rev, batches } = this.meta();
-        const writer = new Writer(this.sql, device, rev, this.now, batch?.tab, unseen);
+        const writer = new Writer(this.sql, device, rev, this.now, batch?.tab);
         const done = work(writer);
         const kept = batch ? [batch.id, ...batches].slice(0, BATCHES_KEPT) : batches;
         this.sql.run("UPDATE meta SET value = ? WHERE key = 'rev'", [writer.rev, ...kept].join(" "));
@@ -263,7 +266,6 @@ export class Store {
     const [freed, lacking] = [new Set<string>(), new Set<string>()];
     const results: Received["results"] = [];
     const kept: Kept[] = [];
-    const unseen = this.unseen(batches);
     for (const batch of batches) {
       const id = named(batch?.id);
       if (this.meta().batches.includes(id)) {
@@ -276,7 +278,7 @@ export class Store {
       try {
         if (!isText(batch.tab) || !batch.tab || batch.tab.length > 60 || id.includes(" ") || !Array.isArray(batch.ops)) throw invalid("kayıt okunamadı");
         if (app && !batch.ops.every(isForApp)) throw invalid("bu kayıt uygulamadan yazılamaz");
-        const writer = this.writing((writer) => (batch.ops.forEach((op) => writer.write(op)), writer), batch, unseen);
+        const writer = this.writing((writer) => (batch.ops.forEach((op) => writer.write(op)), writer), batch);
         for (const page of writer.conflicts) conflicts.add(page);
         if (writer.adjusted) settled = false;
         for (const name of ["pages", "settings", "comments", "contents"] as const) for (const each of writer.touched[name]) all[name].add(each);
@@ -300,24 +302,6 @@ export class Store {
     // Sekme geride kalmışsa aradakilerin hepsi, kalmamışsa yalnız sunucunun değiştirdikleri gider.
     const news = since === null ? undefined : since !== before.rev ? this.changes(since) : settled ? undefined : own;
     return { answer: { rev, results, written, conflicts: [...conflicts], ...(news && { news }), ...(lacking.size && { lacking: [...lacking] }), ...(keep && { kept, born: before.device }) }, ...(tell && wrote && { others: own }) };
-  }
-
-  /**
-   * Silenin son hâlini görmediği kayıtlar. İstek yazılmaya başlamadan bakılır: gönderenin aynı istekte,
-   * silmeden önce yazdıkları görülmemiş sayılmaz, onların üstünü örttüğü başka yazılar da gözden kaçmaz.
-   */
-  private unseen(batches: Sent["batches"]): Set<string> {
-    const found = new Set<string>();
-    for (const op of batches.flatMap((batch) => (Array.isArray(batch?.ops) ? (batch.ops as unknown[]) : []))) {
-      if (!isRecord(op) || op.op !== "erase" || !Array.isArray(op.ids) || !Number.isSafeInteger(op.seen) || !isText(op.table) || !Object.hasOwn(COLUMNS, op.table)) continue;
-      const [table, seen] = [op.table as Table, op.seen as number];
-      for (const id of op.ids) {
-        if (!isText(id)) continue;
-        const newer = this.sql.run(`SELECT 1 FROM ${table} WHERE id = ? AND rev > ?`, id, seen).length || (table === "pages" && this.sql.run("SELECT 1 FROM comments WHERE page = ? AND rev > ?", id, seen).length);
-        if (newer) found.add(`${seen} ${table} ${id}`);
-      }
-    }
-    return found;
   }
 
   /** Tanınan kaydın yanıtı kaybolmuştu; o sırada geçmişe girenler yeniden söylenir. Gönderen elindekileri ayıklar. */
@@ -413,6 +397,9 @@ export class Store {
   }
 }
 
+/** Yazanı kaydeder; yazan değişiyorsa öncekinin numarası `other`a geçer. `rev`in eski hâli okunur. */
+const BY = "other = CASE WHEN tab = ? THEN other ELSE rev END, tab = ?";
+
 export class Writer {
   private time = 0;
   readonly touched: Touched = { pages: new Set(), settings: new Set(), comments: new Set(), contents: new Set(), erased: [] };
@@ -434,7 +421,6 @@ export class Writer {
     private readonly now: () => number,
     /** Yazan sekme. Yoksa (geri yükleme gibi) çakışmaya bakılmaz. */
     private readonly tab = "",
-    private readonly unseen: ReadonlySet<string> = new Set(),
   ) {
     this.time = now();
   }
@@ -475,6 +461,10 @@ export class Writer {
     if (!set) return;
     const assigned = ["rev = ?", "changed_at = ?", "device = ?"];
     const values: Cell[] = [this.rev, this.time, this.device];
+    if (table === "pages" || table === "comments") {
+      assigned.push(BY);
+      values.push(this.tab, this.tab);
+    }
     let size = 0;
     for (const [name, value] of Object.entries(set)) {
       const cell = cellOf(columns[name]!, value);
@@ -593,7 +583,7 @@ export class Writer {
     }
     for (const { block, text, done } of jobs.values())
       this.sql.run("INSERT INTO tasks VALUES (?, ?, ?, ?) ON CONFLICT (page, block) DO UPDATE SET text = excluded.text, done = excluded.done", id, block, text, Number(done));
-    this.sql.run("UPDATE pages SET edited_at = ?1, changed_at = ?1, rev = ?2, device = ?3 WHERE id = ?4", this.time, this.rev, this.device, id);
+    this.sql.run(`UPDATE pages SET edited_at = ?, changed_at = ?, rev = ?, device = ?, ${BY} WHERE id = ?`, this.time, this.time, this.rev, this.device, this.tab, this.tab, id);
     this.touched.pages.add(id);
     this.index(id);
   }
@@ -633,7 +623,7 @@ export class Writer {
   erase(table: Table, id: string, live?: unknown[], seen?: number) {
     // Olmayanın izi de yazılmaz: uydurma kimlikler günlük satır hakkını yerdi.
     if (!this.sql.run(`SELECT 1 FROM ${table} WHERE id = ?`, id).length) return;
-    if (this.unseen.has(`${seen} ${table} ${id}`)) {
+    if (seen !== undefined && this.isUnseen(table, id, seen)) {
       // Yerinde kalır; silen, sayfayı içeriği ve notlarıyla geri alır.
       if (table !== "versions" && table !== "chats") this.touched[table].add(id);
       if (table === "pages") {
@@ -665,6 +655,16 @@ export class Writer {
     if (table === "comments" || table === "settings") this.touched[table].delete(id);
     this.sql.run(`DELETE FROM ${table} WHERE id = ?`, id);
     this.bury(table, id);
+  }
+  /**
+   * Kaydı ya da sayfanın bir notunu, gönderenin görmediği bir anda başkası da yazmış mı? Gönderenin kendi yazdığı
+   * sayılmaz: yanıtı yolda kalmış olabilir. Onun üstünü örttüğü başka yazı ise yine sayılır.
+   */
+  private isUnseen(table: Table, id: string, seen: number): boolean {
+    if (table !== "pages" && table !== "comments") return false;
+    const theirs = "(CASE WHEN tab = ? THEN other ELSE rev END) > ?";
+    const has = (from: string, column: string) => this.sql.run(`SELECT 1 FROM ${from} WHERE ${column} = ? AND ${theirs} LIMIT 1`, id, this.tab, seen).length > 0;
+    return has(table, "id") || (table === "pages" && has("comments", "page"));
   }
   private bury(kind: Table | "contents", id: string) {
     this.sql.run("INSERT OR REPLACE INTO erased VALUES (?, ?, ?, ?, ?)", kind, id, this.rev, this.time, this.device);

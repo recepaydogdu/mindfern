@@ -12,6 +12,7 @@ import { sqlOf } from "./sqlite";
 /* Sunucunun Mac eşitlemesi için söyledikleri. Uçtan uca denemeler `mac-sync.test.ts` içindedir. */
 
 const written = (text: string): Json => ({ v: 1, blocks: [{ id: "b1", type: "text", content: [{ text }] }] });
+const wordsAt = (content: Json) => (content as unknown as { blocks: { content: { text: string }[] }[] }).blocks.map(({ content }) => content[0]!.text).join("|");
 const page = (id: string, set: object) => ({ op: "put", table: "pages", id, set }) as unknown as SentOp;
 const write = (id: string, text: string, base = 0) => ({ op: "content", id, content: written(text), text, links: [], tasks: [], base }) as unknown as SentOp;
 
@@ -89,6 +90,51 @@ describe("Mac'in gönderdiği kayıt", () => {
     const { rev } = store.changes(0);
     expect(send("mac", rev, [{ ...gone, seen: rev } as SentOp]).results[0]!.problem).toBeUndefined();
     expect(store.changes(0).pages).toEqual([]);
+  });
+
+  it("silenin kendi yazdığı görülmemiş sayılmaz; üstünü örttüğü başka yazı sayılır", () => {
+    const note = (text: string) => ({ op: "put", table: "comments", id: "n", set: { page: "a", text } }) as unknown as SentOp;
+    const gone = (table: string, id: string, seen: number) => ({ op: "erase", table, ids: [id], seen }) as SentOp;
+    const left = () => [store.changes(0).pages.length, store.changes(0).comments.length];
+    const { rev } = send("mac", 0, [page("a", { title: "A" }), write("a", "yazı"), note("mac")]);
+    // Yanıtı yolda kaldı: gönderen yeni numarayı bilmez.
+    send("web", rev, [page("a", { title: "B" }), write("a", "web", rev), note("web")]);
+    send("web", rev, [gone("comments", "n", rev)]);
+    expect(left()).toEqual([1, 0]);
+    send("web", rev, [gone("pages", "a", rev)]);
+    expect(left()).toEqual([0, 0]);
+    // Mac yazdı, silen görmeden üstüne yazdı.
+    const { rev: seen } = send("web", rev, [page("a", { title: "A" }), note("ilk")]);
+    send("mac", seen, [write("a", "mac'in yazısı"), note("mac")]);
+    send("web", seen, [page("a", { title: "C" }), note("web")]);
+    send("web", seen, [gone("comments", "n", seen), gone("pages", "a", seen)]);
+    expect(left()).toEqual([1, 1]);
+    // Başka sekmenin yazdığı da başkasınındır.
+    expect((send("öbür", seen, [gone("pages", "a", seen)]), left())).toEqual([1, 1]);
+  });
+
+  it("canlıdaki eski defter notlarıyla açılır; eski kayıtta temkinli davranılır, kayıt başına satır artmaz", () => {
+    const db = new DatabaseSync(":memory:");
+    // Üçüncü sürümün defteri: yeni sütunlar yok.
+    const fresh = new Store(sqlOf(db), () => now);
+    fresh.receive({ since: 0, batches: [{ id: "x", tab: "web", ops: [page("a", { title: "Eski" }), write("a", "eski yazı"), { op: "put", table: "comments", id: "n", set: { page: "a", text: "not" } } as never] }] }, false);
+    for (const table of ["pages", "comments"]) for (const column of ["tab", "other"]) db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+    db.exec("UPDATE meta SET value = '3' WHERE key = 'schema'");
+    const old = new Store(sqlOf(db), () => now);
+    const { pages, comments, rev } = old.changes(0);
+    expect([pages[0]!.title, comments[0]!.text, wordsAt(old.content("a"))]).toEqual(["Eski", "not", "eski yazı"]);
+    expect(db.prepare("SELECT value FROM meta WHERE key = 'schema'").get()).toEqual({ value: "4" });
+    expect(new Store(sqlOf(db)).changes(0).rev).toBe(rev);
+    const say = (id: string, ops: SentOp[]) => old.receive({ since: 0, batches: [{ id, tab: "web", ops }] }, false);
+    const changed = () => (db.prepare("SELECT total_changes() AS n").get() as { n: number }).n;
+    say("1", [{ op: "erase", table: "pages", ids: ["a"], seen: 0 } as SentOp]);
+    expect(old.changes(0).pages).toHaveLength(1);
+    // Yazan yazılırken başka satır yazılmaz: sayfa ve numara.
+    const before = changed();
+    say("2", [page("a", { pinned: true })]);
+    expect(changed() - before).toBe(2);
+    say("3", [{ op: "erase", table: "pages", ids: ["a"], seen: old.changes(0).rev } as SentOp]);
+    expect(old.changes(0).pages).toEqual([]);
   });
 
   it("silinen sayfanın notları ve yazısı da silinmiş sayılır; yeniden yazılınca sayılmaz", () => {

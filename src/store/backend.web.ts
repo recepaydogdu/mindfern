@@ -382,7 +382,11 @@ export const backend: Backend = only<Backend>({
   graph: () => settled("graph"),
   openTasks,
   recentNotes,
-  notes: (id) => settled<Note[]>("notes", { id }),
+  notes: async (id) => {
+    const notes = await settled<Note[]>("notes", { id });
+    outbox.readNotes(notes);
+    return notes;
+  },
   versions: (id) => settled<Version[]>("versions", { id }),
   clean: () => post("clean"),
   backUp: async () => false,

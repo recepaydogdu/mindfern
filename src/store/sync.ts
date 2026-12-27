@@ -5,7 +5,8 @@ import type { ErrorKind, Json, Note, Op, Page, Task } from "./types";
 /**
  * Bir sekmenin tek seferde yazılacak değişiklikleri. İşlemlerde, gönderenin üstüne yazdığı hâl de bulunur:
  * `was` alanların, `base` içeriğin, `live` silinen sayfaların gönderendeki hâlini söyler.
- * `seen`, silinenin gönderence bilinen son numarasıdır: sonrasında başka yerde değişen silinmez.
+ * `seen`, silinenin gönderence bilinen son numarasıdır: sonrasında başka sekmenin yazdığı silinmez.
+ * `born`, `base`i veren defterdir; yalnız Mac'in kendi içinde geçer.
  * `fresh`'i yalnız Mac uygulaması gönderir: gönderenin sunucuda olduğunu bilmediği kayıttır.
  */
 export interface Batch {
@@ -21,7 +22,7 @@ export function stepsOf(ops: unknown): number {
   const size = (list: unknown) => (Array.isArray(list) ? list.length : 0);
   return ops.reduce<number>((sum, op) => sum + 1 + (op?.op === "erase" ? size(op.ids) : op?.op === "content" ? size(op.links) + size(op.tasks) : 0), 1);
 }
-export type SentOp = Op & { was?: Record<string, Json>; base?: number; live?: string[]; fresh?: true; seen?: number };
+export type SentOp = Op & { was?: Record<string, Json>; base?: number; live?: string[]; fresh?: true; seen?: number; born?: string };
 export interface Sent {
   /** Sekmenin gördüğü son değişikliğin numarası. `null` ise yeni değişiklikler istenmez. */
   since: number | null;
