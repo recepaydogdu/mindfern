@@ -1901,7 +1901,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           {page ? (
             pageView(page, { host, tools, trail: true, onReady: setEditor, editor, facts: mainFacts })
           ) : place === MAP ? (
-            <MapView space={space} tools={tools} chosen={mapped} onOpen={goTo} onBeside={openBeside} />
+            <MapView space={space} commands={commands} name={spaces ? spaceName(spaces.open, t) : t("spaces.first")} newLook={newPageLook} tools={tools} chosen={mapped} notify={rowActions.notify} onOpen={goTo} onBeside={openBeside} />
           ) : place === TEMPLATES ? (
             <Paper title={t("templates.title")} tools={tools}>
               <TemplatesView

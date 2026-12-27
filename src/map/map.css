@@ -1,4 +1,4 @@
-/* Sayfaların haritası */
+/* Zihin haritası: Dallar ve Ağ görünümleri */
 .map {
   position: relative;
   display: flex;
@@ -8,7 +8,8 @@
   font-family: var(--font-text);
 }
 
-.map canvas {
+.map > canvas,
+.branches > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -17,7 +18,30 @@
 }
 
 .map .topbar {
+  z-index: 3;
   background: none;
+  pointer-events: none;
+}
+
+/* Çizim başlığın altından geçerken yazılar birbirine karışmaz. */
+.map .topbar::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -8px;
+  background: linear-gradient(var(--paper) 72%, transparent);
+  content: "";
+}
+
+.map[data-view="net"] .topbar::before {
+  content: none;
+}
+
+.map .topbar > * {
+  pointer-events: auto;
+}
+
+.map .topbar > .map-title {
+  pointer-events: none;
 }
 
 .map-title {
@@ -35,7 +59,7 @@
 
 .map-find > svg {
   position: absolute;
-  left: 11px;
+  left: 13px;
   color: var(--text-3);
   pointer-events: none;
 }
@@ -72,9 +96,12 @@
 
 .map-count {
   position: absolute;
-  bottom: 22px;
-  left: 22px;
+  bottom: 19px;
+  left: 14px;
   margin: 0;
+  padding: 3px 8px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
   color: var(--text-3);
   font-size: var(--ui-size-small);
   pointer-events: none;
@@ -142,5 +169,479 @@
 @container (max-width: 760px) {
   .map-count {
     bottom: 74px;
+  }
+}
+
+/* --- Dallar --- */
+.branches {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  animation: map-in 0.24s var(--ease-out);
+}
+
+.map[data-view="net"] > canvas {
+  animation: map-in 0.24s var(--ease-out);
+}
+
+@keyframes map-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Ekran okuyucunun ağacı: görünmez, ama odağı çizimdeki dalın üstünde durur. */
+.branch-tree {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40px;
+  height: 30px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.branch-tree > div {
+  position: absolute;
+  width: 40px;
+  height: 30px;
+  overflow: hidden;
+  outline: none;
+  white-space: nowrap;
+}
+
+.map-tools {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+}
+
+.map-tool {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: 520 var(--ui-size) / 1 var(--font-text);
+  white-space: nowrap;
+}
+
+.map-tool svg {
+  width: 17px;
+  height: 17px;
+  color: var(--ink);
+}
+
+.map-tool:hover {
+  background: var(--wash-strong);
+}
+
+.map-name {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius);
+  outline: 2px solid var(--ink);
+  background: var(--raised);
+  color: var(--text);
+  font-family: var(--font-text);
+  font-weight: var(--text-weight);
+  line-height: 1;
+  transform-origin: 0 0;
+}
+
+.map-name[data-main] {
+  font-family: var(--font-display);
+  font-weight: var(--heading-weight);
+}
+
+.map-ghost {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  max-width: 260px;
+  padding: 7px 12px 8px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+  font: 520 var(--ui-size) / 1.35 var(--font-text);
+  pointer-events: none;
+}
+
+.map-ghost small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+  font-weight: 450;
+}
+
+.map-ghost[data-allowed] small {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.map-scope {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--topbar-height) + 6px);
+  left: 50%;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 17px;
+  background: var(--ink-wash);
+  color: var(--ink);
+  font: 560 var(--ui-size) / 1 var(--font-text);
+  white-space: nowrap;
+  translate: -50% 0;
+}
+
+.map-views {
+  display: flex;
+  gap: 2px;
+}
+
+.map-rule {
+  align-self: stretch;
+  width: 1px;
+  margin: 5px 5px;
+  background: var(--line);
+}
+
+.map-hint {
+  position: absolute;
+  top: calc(50% + 66px);
+  right: 24px;
+  left: 24px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 15px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.map-hint + .map-count {
+  display: none;
+}
+
+/* Kısa haber alttaki çubuğu örtmesin. */
+:root:has(.map) .toast-place .notice {
+  bottom: calc(86px + var(--safe-bottom, 0px));
+}
+
+@media (width < 700px) {
+  :root:has(.map .map-tools) .toast-place .notice {
+    bottom: calc(142px + var(--safe-bottom, 0px));
+  }
+}
+
+/* --- Pencereler --- */
+.map-lesson,
+.map-sheet {
+  width: min(680px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100% - 32px);
+  padding: 26px 28px 22px;
+  overflow: auto;
+  border-radius: var(--box-radius);
+  background: var(--raised);
+  color: var(--text);
+}
+
+:is(.map-lesson, .map-sheet) h2 {
+  margin: 0;
+  color: var(--heading-color);
+  font: var(--heading-weight) 25px / 1.2 var(--font-display);
+}
+
+.map-lesson-what {
+  max-width: 56ch;
+  margin: 8px 0 14px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.map-lesson-field {
+  position: relative;
+  height: 316px;
+  border-radius: var(--radius-large);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+  touch-action: none;
+}
+
+.map-lesson-field canvas {
+  touch-action: none;
+}
+
+.map-lesson-end {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-height: 84px;
+  margin-top: 10px;
+}
+
+.map-lesson-end p {
+  flex: 1;
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+
+.map-lesson-steps {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.map-lesson-steps i {
+  display: grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  color: var(--on-ink);
+}
+
+.map-lesson-steps i[data-now] {
+  box-shadow: inset 0 0 0 5px var(--ink);
+}
+
+.map-lesson-steps i[data-done] {
+  background: var(--ink);
+  box-shadow: none;
+}
+
+.map-lesson-steps svg {
+  width: 10px;
+  height: 10px;
+}
+
+.map-lesson-say {
+  display: block;
+  animation: map-say 0.3s var(--ease-out);
+}
+
+@keyframes map-say {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+.ferni {
+  flex: none;
+  width: 78px;
+  height: 79px;
+  overflow: visible;
+}
+
+.ferni .m-limb {
+  fill: none;
+  stroke: var(--ferni-limb);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.ferni .m-leaf {
+  fill: var(--ferni-leaf);
+}
+
+.ferni .m-leaf-2 {
+  fill: var(--ferni-leaf-2);
+}
+
+.ferni .m-jade {
+  fill: var(--ferni-jade);
+}
+
+.ferni :is(.m-ink, .m-mouth) {
+  fill: var(--ferni-ink);
+}
+
+.ferni :is(.m-line, .m-mouth) {
+  stroke: var(--ferni-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.ferni .m-line {
+  fill: none;
+}
+
+.ferni[data-happy] {
+  animation: ferni-hop 0.5s var(--ease-out) 2;
+}
+
+@keyframes ferni-hop {
+  40% {
+    transform: translateY(-9px) scaleY(1.04);
+  }
+}
+
+.map-picture {
+  display: grid;
+  place-items: center;
+  height: min(380px, 50vh);
+  margin: 14px 0 12px;
+  overflow: hidden;
+  border-radius: var(--radius-large);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.map-picture canvas {
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.map-sheet p {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.map-sheet-end {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* --- Dar ekran ve parmak --- */
+@container (max-width: 640px) {
+  .map-count,
+  .map-zoom {
+    display: none;
+  }
+
+  /* Dar çubukta arama bir düğme kadardır; dokununca adın yerini alır. */
+  .map-find {
+    flex: none;
+    width: 44px;
+    transition: width var(--time-panel) var(--ease-out);
+  }
+
+  .map-find:focus-within,
+  .map-find:has(ul) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .map-find:not(:focus-within, :has(ul)) input {
+    padding: 0;
+    color: transparent;
+  }
+
+  .map-find:not(:focus-within, :has(ul)) input::placeholder {
+    color: transparent;
+  }
+
+  .map-title {
+    font-size: 17px;
+    white-space: nowrap;
+  }
+
+  .topbar:has(.map-find:focus-within, .map-find ul) .map-title {
+    display: none;
+  }
+
+  .map-bar {
+    bottom: calc(12px + var(--safe-bottom, 0px));
+    flex-wrap: wrap;
+    justify-content: center;
+    width: max-content;
+    max-width: calc(100% - 16px);
+  }
+
+  .map-bar > * {
+    flex: none;
+  }
+
+  .branches:not([data-small]) .map-tools {
+    top: auto;
+    bottom: calc(74px + var(--safe-bottom, 0px));
+    left: 50%;
+    translate: -50% 0;
+  }
+
+  .branches:not([data-small]) .map-tool,
+  .map-bar button:not(.icon-button) {
+    height: 44px;
+  }
+
+  .map-bar .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .map-tool {
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  .map-find input {
+    height: 44px;
+    font-size: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  .map-lesson .map-tool,
+  .map-lesson-end button {
+    height: 44px;
+  }
+
+  .map-tool,
+  .map-bar button:not(.icon-button),
+  .map-scope,
+  :is(.map-lesson, .map-sheet) .button,
+  :is(.map-lesson, .map-sheet) .button-main {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .map-bar .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  .map-lesson,
+  .map-sheet {
+    padding: 20px 16px 14px;
+  }
+
+  .map-lesson-field {
+    height: min(410px, 50dvh);
+  }
+
+  .ferni {
+    width: 58px;
   }
 }
