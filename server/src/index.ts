@@ -103,6 +103,8 @@ export const serve = (door: Door) => ({
 
     // Nesnelere yalnız gerekenler gider; çerez ve dışarıdan verilmiş `x-` başlıkları gitmez.
     const headers = new Headers({ "x-owner": owner, "x-session": session, "x-until": String(Math.min(until, Date.now() + LONGEST_LIVE)) });
+    // Defter, uygulamadan gelen kaydı daha dar bir listeyle alır.
+    if (app) headers.set("x-app", APP_VERSION);
     for (const name of ["content-type", "content-length"]) if (request.headers.has(name)) headers.set(name, request.headers.get(name)!);
     if (adding) for (const name of ["x-digest", "x-name"]) headers.set(name, request.headers.get(name) ?? "");
     if (live) for (const [name, value] of request.headers) if (name === "upgrade" || name === "connection" || name.startsWith("sec-websocket-")) headers.set(name, value);

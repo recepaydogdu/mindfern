@@ -69,6 +69,7 @@ export class Account {
     const spaces = this.spaces!;
     const { id } = body;
     if (work === "list") return spaces.list();
+    if (work === "room") return (await this.env.DEPOT.getByName("depo").fetch(new Request("https://depo/room", { method: "POST", body: JSON.stringify({ owner }) }))).json();
     if (work === "where") return { space: spaces.where(body.space), shared: spaces.shared() };
     if (work === "share") return spaces.share(body.values);
     if (work === "add") {
