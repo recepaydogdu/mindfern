@@ -1,5 +1,7 @@
 import { accountOf } from "./account";
-import { askGoogle, base64url, hashOf, type Provider, random, whoIs } from "./google";
+import type { Device } from "./apps";
+import { askPage, type Asked, backTo, isSealed, lostPage, packAsked, readAsked, unpackAsked } from "./connect";
+import { askGoogle, base64url, challengeOf, hashOf, type Provider, random, whoIs } from "./google";
 import type { Env } from "./index";
 import { SESSION_AGE, type Session } from "./sessions";
 
@@ -17,13 +19,18 @@ export interface Person {
   cookie?: string;
 }
 export interface Door {
+  /** Tarayıcı: yalnız çereze bakar. */
   who(request: Request, env: Env): Promise<Person | null>;
+  /** Bağlanmış uygulama: yalnız `Authorization` başlığına bakar. */
+  app(request: Request, env: Env): Promise<Person | null>;
   /** `/auth/...` adresleri. */
   answer(request: Request, env: Env): Promise<Response>;
 }
 
 const SESSION = "__Host-mindfern";
 const ASKED = "__Host-mindfern-giris";
+/** Hesaba bağlanmak isteyen uygulamanın isteği; araya Google girişi girebilir. */
+const LINKING = "__Host-mindfern-bagla";
 /** Google'da hesap seçmek için verilen süre. */
 const PATIENCE = 10 * 60;
 
@@ -45,8 +52,15 @@ export function allowed({ ALLOWED_EMAILS }: Env, email: string): boolean {
   return list.includes(email.toLowerCase());
 }
 
+/** Hesap ve belirteç: çerezde, uygulamanın başlığında ve kodunda aynı biçimdedir ama hiçbiri öbürünün yerine geçmez. */
+const TOKEN = /^([0-9a-f]{64})\.([\w-]{43})$/;
+/** Uygulamayla konuşmanın sürümü. */
+export const APP_VERSION = "1";
+/** Tarayıcının kendi koyduğu başlıklar; uygulamadan gelen istekte hiçbiri olmaz. */
+export const fromBrowser = (headers: Headers) => [...headers.keys()].some((name) => name === "cookie" || name === "origin" || name.startsWith("sec-fetch-"));
+
 async function readSession(request: Request): Promise<{ owner: string; token: string; hash: string } | undefined> {
-  const [, owner, token] = /^([0-9a-f]{64})\.([\w-]{43})$/.exec(cookieOf(request, SESSION) ?? "") ?? [];
+  const [, owner, token] = TOKEN.exec(cookieOf(request, SESSION) ?? "") ?? [];
   return owner && token ? { owner, token, hash: await hashOf(token) } : undefined;
 }
 async function askAccount<T>(env: Env, owner: string, work: string, body: object): Promise<T> {
@@ -57,13 +71,74 @@ async function askAccount<T>(env: Env, owner: string, work: string, body: object
 /** `null` bütün cihazlardır. */
 export const signOut = (env: Env, owner: string, hash: string | null) => askAccount(env, owner, "leave", { hash });
 
-/** Girişten sonra yalnız bu sitenin bir sayfasına dönülür (`src/shell/address.ts`teki adresler). */
-const safePlace = (path: string | null) => (path && /^(?:\/a\/[a-z0-9-]{1,40})?(?:\/s\/[\w-]{1,200})?$/.test(path) ? path : "/");
+export const signOutApp = (env: Env, owner: string, hash: string) => askAccount(env, owner, "leaveApp", { hash });
+export const devicesOf = (env: Env, owner: string) => askAccount<Device[]>(env, owner, "devices", {});
+/** Bağlı bir bilgisayarı kimliğiyle çıkarır; kalanları verir. */
+export const leaveDevice = (env: Env, owner: string, id: unknown) => askAccount<Device[]>(env, owner, "leaveDevice", { id });
+
+const APPROVE = "/auth/app";
+/** Girişten sonra yalnız bu sitenin bir sayfasına dönülür (`src/shell/address.ts`teki adresler ya da onay sayfası). */
+const safePlace = (path: string | null) => (path === APPROVE ? path : path && /^(?:\/a\/[a-z0-9-]{1,40})?(?:\/s\/[\w-]{1,200})?$/.test(path) ? path : "/");
 
 function go(to: string, ...cookies: string[]): Response {
+  return send(302, to, cookies);
+}
+function send(status: 302 | 303, to: string, cookies: string[] = []): Response {
   const headers = new Headers({ location: to, "cache-control": "no-store", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" });
   for (const each of cookies) headers.append("set-cookie", each);
-  return new Response(null, { status: 302, headers });
+  return new Response(null, { status, headers });
+}
+/** Uygulamaya döner; istek bitmiştir. */
+const back = (asked: Asked, said: Record<string, string>) => send(303, backTo(asked, said), [cookie(LINKING, "", 0)]);
+
+/** Onay sayfası ve düğmeleri. */
+async function approve(door: Door, request: Request, env: Env): Promise<Response> {
+  const { origin, search, searchParams } = new URL(request.url);
+  if (request.method === "GET" && search) {
+    const asked = readAsked(searchParams);
+    // İstek çerezde bekler; adreste kalmaz.
+    return asked ? go(APPROVE, cookie(LINKING, packAsked(asked), PATIENCE)) : lostPage(request);
+  }
+  if (request.method !== "GET" && request.method !== "POST") return new Response(null, { status: 405 });
+  if (request.method === "POST" && (request.headers.get("origin") !== origin || request.headers.get("content-type") !== "application/x-www-form-urlencoded" || !(Number(request.headers.get("content-length") ?? Number.NaN) <= 1000))) return new Response(null, { status: 403 });
+  const asked = unpackAsked(cookieOf(request, LINKING));
+  if (!asked) return lostPage(request);
+  const person = await door.who(request, env);
+  const token = (await readSession(request))?.token;
+  // Formdan sonra Google'a geçilmez: sayfanın `form-action` kuralı onu keser. Kişi uygulamadan yeniden başlar.
+  if (!person?.email || !token) return request.method === "GET" ? go(`/auth/google?next=${APPROVE}`) : lostPage(request);
+  if (request.method === "GET") {
+    const page = await askPage(request, person, token, asked);
+    if (person.cookie) page.headers.append("set-cookie", person.cookie);
+    return page;
+  }
+  const form = new URLSearchParams(await request.text());
+  // Bu arada başka hesap açıldıysa ya da başka bir istek geldiyse kişi yenisini görmeden onaylamış olmaz.
+  if (!(await isSealed(form.get("key"), token, asked))) return send(303, APPROVE);
+  if (form.get("answer") !== "yes") return back(asked, { error: "access_denied" });
+  const code = random();
+  await askAccount(env, person.owner, "grant", { hash: await hashOf(code), challenge: asked.challenge, email: person.email });
+  return back(asked, { code: `${person.owner}.${code}` });
+}
+
+/** Uygulama kodu oturuma çevirir. Tarayıcıdan çağrılamaz. */
+async function exchange(request: Request, env: Env): Promise<Response> {
+  const say = (status: number, body: object) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
+  const no = (status: number, kind: string) => say(status, { kind, message: "" });
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  if (fromBrowser(request.headers) || request.headers.get("content-type") !== "application/json") return no(403, "other");
+  if (request.headers.get("x-app") !== APP_VERSION) return no(400, "oldApp");
+  if (!(Number(request.headers.get("content-length") ?? Number.NaN) <= 2000)) return no(413, "invalid");
+  const { code, verifier, name } = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const [, owner, secret] = (typeof code === "string" && TOKEN.exec(code)) || [];
+  if (!owner || !secret || typeof verifier !== "string" || !/^[\w-]{43}$/.test(verifier)) return no(400, "invalid");
+  const granted = await askAccount<{ email: string } | null>(env, owner, "redeem", { hash: await hashOf(secret), challenge: await challengeOf(verifier) });
+  // Onaydan sonra izin listesinden çıkarılan da giremez.
+  if (!granted || !allowed(env, granted.email)) return no(401, "signedOut");
+  const token = random();
+  const called = typeof name === "string" ? name.replace(/[\p{C}\s]+/gu, " ").trim().slice(0, 60) : "";
+  await askAccount(env, owner, "enterApp", { hash: await hashOf(token), id: crypto.randomUUID(), email: granted.email, name: called || "Mac" });
+  return say(200, { who: owner, email: granted.email, token: `${owner}.${token}` });
 }
 
 export const googleDoor = (google: Provider): Door => ({
@@ -77,22 +152,40 @@ export const googleDoor = (google: Provider): Door => ({
     return { owner, email: session.email, session: hash, until: session.until, ...(session.renewed && { cookie: cookie(SESSION, `${owner}.${token}`, SESSION_AGE / 1000) }) };
   },
 
+  async app(request, env) {
+    const [, owner, token] = TOKEN.exec(/^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "") ?? [];
+    if (!owner || !token) return null;
+    const hash = await hashOf(token);
+    const session = await askAccount<{ email: string; until: number } | null>(env, owner, "checkApp", { hash });
+    return session && allowed(env, session.email) ? { owner, email: session.email, session: hash, until: session.until } : null;
+  },
+
   async answer(request, env) {
     const { pathname, origin, searchParams } = new URL(request.url);
+    if (pathname === APPROVE) return approve(this, request, env);
+    if (pathname === "/auth/token") return exchange(request, env);
     if (request.method !== "GET") return new Response(null, { status: 405 });
     const client = { id: env.GOOGLE_CLIENT_ID ?? "", secret: env.GOOGLE_CLIENT_SECRET ?? "" };
-    const back = `${origin}/auth/callback`;
+    const here = `${origin}/auth/callback`;
     if (pathname === "/auth/google") {
       if (!client.id || !client.secret) return go("/?giris=olmadi");
       const asked = { state: random(), nonce: random(), verifier: random() };
       const kept = base64url(new TextEncoder().encode(JSON.stringify([asked.state, asked.nonce, asked.verifier, safePlace(searchParams.get("next"))])));
-      return go(await askGoogle(google, client, back, asked), cookie(ASKED, kept, PATIENCE));
+      return go(await askGoogle(google, client, here, asked), cookie(ASKED, kept, PATIENCE));
     }
     if (pathname !== "/auth/callback") return new Response(null, { status: 404 });
 
     const done = cookie(ASKED, "", 0);
+    /** Girilemedi. Uygulama bekliyorsa neden ona da söylenir. */
+    const fail = (why: "olmadi" | "izinsiz", place?: string) => {
+      const asked = place === APPROVE ? unpackAsked(cookieOf(request, LINKING)) : undefined;
+      if (!asked) return go(`/?giris=${why}`, done);
+      const answer = back(asked, { error: why === "izinsiz" ? "not_allowed" : "failed" });
+      answer.headers.append("set-cookie", done);
+      return answer;
+    };
     let someone: Awaited<ReturnType<typeof whoIs>>;
-    let next: string;
+    let next: string | undefined;
     try {
       const kept = cookieOf(request, ASKED);
       const [state, nonce, verifier, place] = JSON.parse(atob((kept ?? "").replaceAll("-", "+").replaceAll("_", "/"))) as string[];
@@ -100,13 +193,13 @@ export const googleDoor = (google: Provider): Door => ({
       // Girişi bu tarayıcı başlatmadıysa kod kullanılmaz.
       if (!state || !nonce || !verifier || searchParams.get("state") !== state) throw new Error("state");
       next = safePlace(place ?? null);
-      if (!code) return go("/", done);
-      someone = await whoIs(google, client, back, code, verifier, nonce);
+      if (!code) return go(next === APPROVE ? next : "/", done);
+      someone = await whoIs(google, client, here, code, verifier, nonce);
     } catch (error) {
       console.error("giriş olmadı", (error as Error).name);
-      return go("/?giris=olmadi", done);
+      return fail("olmadi", next);
     }
-    if (!allowed(env, someone.email)) return go("/?giris=izinsiz", done);
+    if (!allowed(env, someone.email)) return fail("izinsiz", next);
     const owner = await hashOf(`google:${someone.sub}`);
     const token = random();
     // Bu tarayıcıdaki eski oturum açık kalmaz; onun sekmeleri de kapanır.

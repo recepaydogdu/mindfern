@@ -35,7 +35,54 @@ export interface Account {
   leftovers(): Promise<boolean>;
   /** Kalanları kalıcı siler; hepsi silindiyse `true`. */
   discard(): Promise<boolean>;
+  /** Hesaba bağlı Mindfern uygulamaları. */
+  devices(): Promise<Device[]>;
+  /** Birini çıkarır; kalanları verir. */
+  leaveDevice(id: string): Promise<Device[]>;
 }
+export interface Device {
+  id: string;
+  name: string;
+  /** Bağlandığı an. */
+  made: number;
+}
+
+/** Bu Mac'in web'deki hesaba bağlılığı. Oturumun kendisi Rust tarafında kalır. */
+export interface CloudState {
+  state: "off" | "waiting" | "on" | "out";
+  email: string | null;
+  /** Beklerken tarayıcıdaki onay sayfasında da görünmesi gereken sayı. */
+  code: string | null;
+  problem: "declined" | "denied" | "slow" | "offline" | "chain" | "oldApp" | "left" | "other" | null;
+}
+export interface Cloud {
+  /** Şimdiki hâlini ve sonraki her değişikliği söyler; dönen iş dinlemeyi bırakır. */
+  watch(run: (state: CloudState) => void): () => void;
+  /** Tarayıcıyı açar. Sonuç `watch`tan gelir. */
+  connect(words: { done: string; failed: string }): Promise<unknown>;
+  stop(): Promise<unknown>;
+  leave(): Promise<unknown>;
+  /** Oturum web'den kapatılmış mı diye sunucuya bakar. */
+  check(): Promise<unknown>;
+}
+/** Web sürümünde yoktur: orada zaten hesapla girilir. */
+export const cloud: Cloud | undefined = {
+  watch: (run) => {
+    let on = true;
+    const tell = (state: CloudState | null) => on && state && run(state);
+    // Önce dinlenir, sonra sorulur: aradaki değişiklik kaçmaz.
+    const stop = listen<CloudState>("cloud-account", ({ payload }) => tell(payload));
+    void stop.then(() => invoke<CloudState | null>("cloud_state")).then(tell, () => {});
+    return () => {
+      on = false;
+      void stop.then((stop) => stop(), () => {});
+    };
+  },
+  connect: (words) => invoke("cloud_connect", { words }),
+  stop: () => invoke("cloud_stop"),
+  leave: () => invoke("cloud_leave"),
+  check: () => invoke("cloud_check"),
+} as Cloud | undefined;
 
 /** Rust çekirdeğinin arayüze açtığı depolama işleri. */
 export const backend = {

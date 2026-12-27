@@ -1,5 +1,6 @@
 pub mod assistant;
 mod calendars;
+pub mod cloud;
 mod commands;
 pub mod connect;
 mod fetch;
@@ -10,6 +11,7 @@ mod keys;
 mod leaving;
 mod links;
 mod login;
+mod loopback;
 pub mod mcp;
 pub mod meaning;
 mod menu;
@@ -57,6 +59,7 @@ pub fn run() {
                 let _ = std::fs::remove_dir_all(cache.join("opened"));
             }
             mcp::listen(app.handle(), &dir);
+            app.manage(cloud::account::Cloud::for_app(app.handle(), &dir));
             app.manage(Data::new(dir));
             // Pencere ayar dosyasında gizli kurulur; istekle açılan Mindfern öne çıkmaz.
             if !std::env::args().any(|arg| arg == mcp::QUIET) {
@@ -165,6 +168,11 @@ pub fn run() {
             plugs::plug_sign_in,
             plugs::plug_sign_out,
             plugs::plug_forget,
+            cloud::account::cloud_state,
+            cloud::account::cloud_connect,
+            cloud::account::cloud_stop,
+            cloud::account::cloud_leave,
+            cloud::account::cloud_check,
             meaning::meaning_state,
             meaning::meaning_load,
             meaning::meaning_load_stop,
@@ -219,6 +227,7 @@ pub fn run() {
                 app.state::<assistant::Assistant>().finish();
                 app.state::<meaning::Meaning>().finish();
                 app.state::<plugs::Plugs>().finish();
+                app.state::<cloud::account::Cloud>().stop();
             }
         });
 }

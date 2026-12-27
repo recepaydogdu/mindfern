@@ -7,20 +7,17 @@ use super::{
     Result, Trouble, Vault,
 };
 use crate::assistant::{custom, secret as random};
+use crate::loopback::{Ended, Gate, Words};
 use base64::prelude::{Engine, BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    io::{Read, Write},
-    net::{TcpListener, TcpStream},
     sync::atomic::{AtomicBool, Ordering::SeqCst},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const PATIENCE: Duration = Duration::from_secs(20);
-/// Kullanıcının tarayıcıda işini bitirmesi için beklenen süre.
-const SIGNING: Duration = Duration::from_secs(300);
 /// Süresi bu kadar kalan giriş önceden yenilenir.
 const EARLY: u64 = 120;
 
@@ -54,11 +51,13 @@ impl Grant {
     }
 }
 
-/// Giriş bitince tarayıcıda görünen yazılar.
-#[derive(Clone, Deserialize)]
-pub struct Words {
-    pub done: String,
-    pub failed: String,
+impl From<Ended> for Trouble {
+    fn from(ended: Ended) -> Self {
+        Self::bare(match ended {
+            Ended::Stopped => "stopped",
+            Ended::Slow => "slow",
+        })
+    }
 }
 
 fn now() -> u64 {
@@ -99,25 +98,6 @@ fn encode(text: &str) -> String {
             _ => format!("%{byte:02X}"),
         })
         .collect()
-}
-
-fn decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let code = (bytes[at] == b'%')
-            .then(|| text.get(at + 1..at + 3))
-            .flatten()
-            .and_then(|code| u8::from_str_radix(code, 16).ok());
-        out.push(match (code, bytes[at]) {
-            (Some(code), _) => code,
-            (None, b'+') => b' ',
-            (None, byte) => byte,
-        });
-        at += if code.is_some() { 3 } else { 1 };
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn form(fields: &[(&str, &str)]) -> String {
@@ -485,16 +465,8 @@ pub fn sign_in(
             }
         }
     }
-    let other = |error: &dyn std::fmt::Display| Trouble::new("other", error);
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|error| other(&error))?;
-    listener
-        .set_nonblocking(true)
-        .map_err(|error| other(&error))?;
-    let host = listener
-        .local_addr()
-        .map_err(|error| other(&error))?
-        .to_string();
-    let back = format!("http://{host}/callback");
+    let gate = Gate::open().map_err(|error| Trouble::new("other", error))?;
+    let back = gate.back();
     let client = register(&door, &back)?;
     if stop.load(SeqCst) {
         return Err(Trouble::bare("stopped"));
@@ -524,7 +496,26 @@ pub fn sign_in(
     if !open(&format!("{}{joint}{}", door.authorize, form(&fields))) {
         return Err(Trouble::bare("other"));
     }
-    let code = catch(&listener, &host, &state, &door, words, stop)?;
+    let code = gate.wait(&state, words, stop, |value| {
+        let issuer = value("iss");
+        let right = match &issuer {
+            Some(issuer) => *issuer == door.issuer,
+            None => !door.must_say_issuer,
+        };
+        match value("code").filter(|code| !code.is_empty()) {
+            _ if !right => Err(Trouble::new("noSignIn", "iss")),
+            Some(code) => Ok(code),
+            None if value("error").as_deref() == Some("access_denied") => {
+                Err(Trouble::bare("declined"))
+            }
+            None => Err(Trouble::new(
+                "said",
+                value("error_description")
+                    .or(value("error"))
+                    .unwrap_or_default(),
+            )),
+        }
+    })?;
     let fields = [
         ("grant_type", "authorization_code"),
         ("code", code.as_str()),
@@ -554,105 +545,6 @@ pub fn sign_in(
     };
     fill(&mut grant, &said)?;
     Ok(grant)
-}
-
-/// Tarayıcının geri getirdiği kodu bekler. Başka istekler beklemeyi bozmaz.
-fn catch(
-    listener: &TcpListener,
-    host: &str,
-    state: &str,
-    door: &Door,
-    words: &Words,
-    stop: &AtomicBool,
-) -> Result<String> {
-    let end = Instant::now() + SIGNING;
-    loop {
-        if stop.load(SeqCst) {
-            return Err(Trouble::bare("stopped"));
-        }
-        if Instant::now() >= end {
-            return Err(Trouble::bare("slow"));
-        }
-        let Ok((mut stream, _)) = listener.accept() else {
-            std::thread::sleep(Duration::from_millis(50));
-            continue;
-        };
-        let Some(query) = asked(&mut stream, host) else {
-            answer(&mut stream, "404 Not Found", "");
-            continue;
-        };
-        let value = |name: &str| {
-            let mut pairs = query.split('&').filter_map(|pair| pair.split_once('='));
-            pairs
-                .find(|(key, _)| *key == name)
-                .map(|(_, value)| decode(value))
-        };
-        if value("state").as_deref() != Some(state) {
-            answer(&mut stream, "400 Bad Request", &words.failed);
-            continue;
-        }
-        let issuer = value("iss");
-        let right = match &issuer {
-            Some(issuer) => *issuer == door.issuer,
-            None => !door.must_say_issuer,
-        };
-        let code = value("code").filter(|code| !code.is_empty());
-        let result = match code {
-            _ if !right => Err(Trouble::new("noSignIn", "iss")),
-            Some(code) => Ok(code),
-            None if value("error").as_deref() == Some("access_denied") => {
-                Err(Trouble::bare("declined"))
-            }
-            None => Err(Trouble::new(
-                "said",
-                value("error_description")
-                    .or(value("error"))
-                    .unwrap_or_default(),
-            )),
-        };
-        let said = if result.is_ok() {
-            &words.done
-        } else {
-            &words.failed
-        };
-        answer(&mut stream, "200 OK", said);
-        return result;
-    }
-}
-
-/// Beklenen adrese gelen isteğin soru kısmı.
-fn asked(stream: &mut TcpStream, host: &str) -> Option<String> {
-    stream.set_nonblocking(false).ok()?;
-    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
-    let since = Instant::now();
-    let mut head = Vec::new();
-    let mut part = [0; 2048];
-    while !head.windows(4).any(|end| end == b"\r\n\r\n") {
-        let count = stream.read(&mut part).ok()?;
-        head.extend(&part[..count]);
-        if count == 0 || head.len() > 16 * 1024 || since.elapsed() > Duration::from_secs(5) {
-            return None;
-        }
-    }
-    let head = String::from_utf8(head).ok()?;
-    let mut lines = head.split("\r\n");
-    let target = lines.next()?.strip_prefix("GET ")?.split(' ').next()?;
-    let ours = lines.any(|line| {
-        line.split_once(':')
-            .is_some_and(|(name, value)| name.eq_ignore_ascii_case("host") && value.trim() == host)
-    });
-    let query = target.strip_prefix("/callback?")?;
-    ours.then(|| query.to_owned())
-}
-
-fn answer(stream: &mut TcpStream, status: &str, said: &str) {
-    let said = said.replace('&', "&amp;").replace('<', "&lt;");
-    let body = format!("<!doctype html><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light dark\"><title>Mindfern</title><p style=\"font:18px system-ui;margin:20vh auto;max-width:30em;text-align:center\">{said}</p>");
-    let _ = write!(
-        stream,
-        "HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\ncache-control: no-store\r\nreferrer-policy: no-referrer\r\ncontent-security-policy: default-src 'none'; style-src 'unsafe-inline'\r\nconnection: close\r\n\r\n{body}",
-        body.len()
-    );
 }
 
 /// Çıkışta sunucuya girişin bittiği söylenir; söylenemezse de yerelde silinmiştir.

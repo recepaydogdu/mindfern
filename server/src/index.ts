@@ -1,13 +1,13 @@
 import { Account, accountOf, notebookOf } from "./account";
 import { Depot } from "./depot";
-import { type Door, FORGET, googleDoor, signOut } from "./door";
+import { APP_VERSION, devicesOf, type Door, FORGET, fromBrowser, googleDoor, leaveDevice, signOut, signOutApp } from "./door";
 import { answerOf } from "./durable";
 import { MAX_FILE, serveFile } from "./files";
 import { GOOGLE } from "./google";
 import { Notebook } from "./notebook";
 import { readOutside } from "./outside";
 import { isSpaceId } from "./spaces";
-import { isAccountWork, isFileWork, isNotebookWork, isSessionWork } from "./works";
+import { isAccountWork, isAppWork, isFileWork, isNotebookWork, isSessionWork } from "./works";
 
 export { Account, Depot, Notebook };
 
@@ -45,17 +45,25 @@ export const serve = (door: Door) => ({
     if (api !== "api" || !work || (more !== undefined) !== file || deeper !== undefined || !(isAccountWork(work) || isNotebookWork(work) || isFileWork(work) || isSessionWork(work))) return no(404, "bulunamadı");
     const live = work === "live";
     if (file ? request.method !== "GET" && request.method !== "HEAD" : request.method !== (live ? "GET" : "POST")) return no(405, "yöntem uygun değil");
+    // İki ayrı yol vardır: tarayıcı çereziyle, bağlanmış uygulama `Authorization` başlığıyla gelir. Biri tutmazsa öbürü denenmez.
+    const app = request.headers.has("authorization");
+    if (app) {
+      if (fromBrowser(request.headers)) return no(403, "istek reddedildi");
+      if (!isAppWork(work)) return no(404, "bulunamadı");
+      if (request.headers.get("x-app") !== APP_VERSION) return no(400, "uygulama eski", "oldApp");
     // Resim etiketi kaynağını söylemez; onun yerine tarayıcının isteği nereden yaptığını söyleyen başlıklara bakılır.
-    if (file ? !shownInPage(request.headers) || (request.headers.get("origin") ?? origin) !== origin : request.headers.get("origin") !== origin) return no(403, "istek reddedildi");
+    } else if (file ? !shownInPage(request.headers) || (request.headers.get("origin") ?? origin) !== origin : request.headers.get("origin") !== origin) {
+      return no(403, "istek reddedildi");
+    }
     const adding = work === "addFile";
     if (!file && (live ? request.headers.get("upgrade") !== "websocket" : request.headers.get("content-type") !== (adding ? "application/octet-stream" : "application/json"))) return no(403, "istek reddedildi");
 
-    const person = await door.who(request, env);
+    const person = await (app ? door.app(request, env) : door.who(request, env));
     if (!person) return no(401, "giriş yapılmamış", "signedOut");
     const { owner, email, session, until } = person;
     // Sekme hangi hesapla açıldıysa onu söyler. O sırada bu tarayıcıda başka hesaba geçildiyse yazdığı oraya gitmez.
-    const meant = live || file ? searchParams.get("who") : request.headers.get("x-person");
-    if (meant !== owner && !(work === "me" && meant === null)) return no(401, "bu tarayıcıda başka hesap açık", "signedOut");
+    const meant = !app && (live || file) ? searchParams.get("who") : request.headers.get("x-person");
+    if (meant !== owner && !(work === "me" && meant === null && !app)) return no(401, "bu tarayıcıda başka hesap açık", "signedOut");
     if (!live && !file) {
       const size = Number(request.headers.get("content-length") ?? Number.NaN);
       if (!(size <= (work === "restore" ? MAX_RESTORE : adding ? MAX_FILE : MAX_BODY))) return no(413, "istek çok büyük", "invalid");
@@ -68,8 +76,18 @@ export const serve = (door: Door) => ({
       return new Response(answer.body, { status: answer.status, headers });
     };
     if (work === "me") return answered(Response.json({ who: owner, email }, { headers: { "cache-control": "no-store" } }));
+    if (work === "devices" || work === "leaveDevice") {
+      const { id } = ((await request.json().catch(() => null)) ?? {}) as { id?: unknown };
+      return answered(Response.json(work === "devices" ? await devicesOf(env, owner) : await leaveDevice(env, owner, id), { headers: { "cache-control": "no-store" } }));
+    }
     if (work === "signOut") {
       const { everywhere } = ((await request.json().catch(() => null)) ?? {}) as { everywhere?: unknown };
+      if (app) {
+        // Uygulama yalnız kendi oturumunu kapatabilir.
+        if (everywhere) return no(403, "istek reddedildi");
+        await signOutApp(env, owner, session);
+        return Response.json(null);
+      }
       await signOut(env, owner, everywhere === true ? null : session);
       return answered(Response.json(null), FORGET);
     }

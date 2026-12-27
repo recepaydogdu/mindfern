@@ -33,6 +33,9 @@ export const random = () => base64url(crypto.getRandomValues(new Uint8Array(32))
 const digest = async (text: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", utf8(text)));
 export const hashOf = async (text: string) => [...(await digest(text))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
+/** PKCE S256. */
+export const challengeOf = async (verifier: string) => base64url(await digest(verifier));
+
 export async function askGoogle(google: Provider, client: Client, back: string, { state, nonce, verifier }: Record<"state" | "nonce" | "verifier", string>): Promise<string> {
   const asked = new URLSearchParams({
     client_id: client.id,
@@ -41,7 +44,7 @@ export async function askGoogle(google: Provider, client: Client, back: string, 
     scope: "openid email profile",
     state,
     nonce,
-    code_challenge: base64url(await digest(verifier)),
+    code_challenge: await challengeOf(verifier),
     code_challenge_method: "S256",
     // Çıkıp başka hesapla girmek isteyene hesap seçtirilir.
     prompt: "select_account",
