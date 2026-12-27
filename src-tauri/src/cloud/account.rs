@@ -156,6 +156,10 @@ impl Cloud {
         let app = app.clone();
         Self::new(Arc::new(Chain), root(), dir, move |state| {
             let _ = app.emit("cloud-account", state);
+            // Eşitleme de yeni oturumla sürer ya da durur.
+            if let Some(sync) = app.try_state::<super::host::Sync>() {
+                sync.account();
+            }
         })
     }
 
@@ -192,6 +196,7 @@ impl Cloud {
             Ok(Some(person)) => {
                 now.waiting = None;
                 now.person = Some(person);
+                now.turn += 1;
             }
             Err(Problem(kind)) => {
                 now.waiting = None;
@@ -385,6 +390,15 @@ impl Cloud {
         now.problem = (said["kind"] == json!("oldApp")).then_some("oldApp");
         drop(now);
         self.changed()
+    }
+
+    /// Hesap her değiştiğinde artan sayı ve oturumun açık olup olmadığı; Anahtar Zinciri okunmaz.
+    pub fn session(&self) -> (u64, bool) {
+        let now = self.hold();
+        (
+            now.turn,
+            now.person.as_ref().is_some_and(|person| !person.out),
+        )
     }
 
     /// Eşitlemenin sunucuyla konuşacağı yol ve girilmiş hesap; bağlı değilse `None`. Anahtar Zinciri

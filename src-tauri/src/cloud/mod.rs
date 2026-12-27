@@ -2,10 +2,14 @@
 //!
 //! Eşitleme bağlanmamış alanda hiç çalışmaz: istek çıkmaz, notların dosyasına satır eklenmez.
 //! Hakem sunucudur (`server/src/store.ts`); burada neyin gideceği (`diff`) ve gelenin nasıl
-//! yazılacağı (`take`) bulunur. İkisini `pass` sırayla yürütür, ne zaman çalışacağını çağıran bilir.
+//! yazılacağı (`take`) bulunur. İkisini `pass` sırayla yürütür, dosyaları `files` taşır; ne zaman
+//! çalışacaklarını `engine` bilir, uygulamaya `host` bağlar.
 
 pub mod account;
 mod diff;
+pub mod engine;
+pub mod files;
+pub mod host;
 pub mod merge;
 pub mod pass;
 pub(crate) mod tables;

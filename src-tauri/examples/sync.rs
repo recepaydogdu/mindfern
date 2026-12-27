@@ -10,22 +10,107 @@
 use mindfern_lib::{
     cloud::{
         self,
-        pass::{stuck, wait_for, Brake, Outcome, Pass},
+        engine::{Engine, Home, Named, Shut, Status},
+        pass::{stuck, wait_for, Brake, News, Outcome, Pass},
         wire::Http,
     },
-    store::{Op, SeenOp, Store},
+    store::{Op, Result as Done, SeenOp, Store},
 };
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     io::BufRead,
     path::Path,
-    sync::{atomic::AtomicBool, Mutex},
+    sync::{atomic::AtomicBool, Arc, Mutex},
+    time::Duration,
 };
 
 struct Mac {
-    store: Mutex<Store>,
+    store: Arc<Mutex<Store>>,
     tab: String,
+    engine: Option<Arc<Engine<Desk>>>,
+}
+
+/// Tek alanlı bir uygulama: Anahtar Zinciri yerine verilen belirteç kullanılır, kaç kez okunduğu sayılır.
+struct Desk {
+    dir: std::path::PathBuf,
+    root: String,
+    store: Arc<Mutex<Store>>,
+    said: Mutex<Said>,
+}
+#[derive(Default)]
+struct Said {
+    turn: u64,
+    owner: String,
+    token: String,
+    reads: u32,
+    news: Vec<News>,
+    arrived: Vec<String>,
+    /// Kapalı alan gibi davransın.
+    shut: bool,
+}
+impl Home for Desk {
+    type Wire = Http;
+    fn spaces(&self) -> Vec<Named> {
+        vec![Named {
+            id: "ilk".into(),
+            name: String::new(),
+            icon: Value::Null,
+        }]
+    }
+    fn is_open(&self, _: &str) -> bool {
+        !self.said.lock().unwrap().shut
+    }
+    fn with(
+        &self,
+        _: &str,
+        _: &mut Shut,
+        work: &mut dyn FnMut(&mut Store) -> Done<()>,
+    ) -> Done<()> {
+        work(&mut self.store.lock().unwrap())
+    }
+    fn reader(&self, _: &str) -> Done<Store> {
+        Store::reader(&self.dir)
+    }
+    fn session(&self) -> (u64, bool) {
+        let said = self.said.lock().unwrap();
+        (said.turn, !said.token.is_empty())
+    }
+    fn wire(&self) -> Option<(String, Http)> {
+        let mut said = self.said.lock().unwrap();
+        said.reads += 1;
+        Some((
+            said.owner.clone(),
+            Http::new(&self.root, &said.owner, &said.token),
+        ))
+    }
+    fn signed_out(&self) {
+        let mut said = self.said.lock().unwrap();
+        said.token.clear();
+        said.turn += 1;
+    }
+    fn tell(&self, _: &[Status]) {}
+    fn news(&self, _: &str, news: &News) {
+        self.said.lock().unwrap().news.push(news.clone());
+    }
+    fn arrived(&self, _: &str, files: &[String]) {
+        self.said.lock().unwrap().arrived.extend_from_slice(files);
+    }
+}
+/// Bekleyen iş kalmayana kadar döner.
+fn rounds(engine: &Engine<Desk>) -> Value {
+    let mut wait = Some(Duration::ZERO);
+    for _ in 0..500 {
+        if wait != Some(Duration::ZERO) {
+            break;
+        }
+        wait = engine.round();
+    }
+    let mut said = engine.home.said.lock().unwrap();
+    json!({
+        "status": engine.status().first(), "wait": wait.map(|wait| wait.as_secs()), "reads": said.reads,
+        "news": std::mem::take(&mut said.news), "arrived": std::mem::take(&mut said.arrived),
+    })
 }
 
 fn rows(store: &Store, sql: &str) -> Value {
@@ -61,15 +146,77 @@ fn answer(macs: &mut HashMap<String, Mac>, root: &str, ask: &Value) -> Result<Va
             .as_str()
             .unwrap()
             .to_owned();
-        let store = Mutex::new(store);
-        macs.insert(name, Mac { store, tab });
+        let store = Arc::new(Mutex::new(store));
+        let engine = None;
+        macs.insert(name, Mac { store, tab, engine });
         return Ok(Value::Null);
     }
     if ask["do"] == json!("close") {
         macs.remove(&name);
         return Ok(Value::Null);
     }
-    let mac = macs.get(&name).ok_or("böyle bir Mac yok")?;
+    let mac = macs.get_mut(&name).ok_or("böyle bir Mac yok")?;
+    if ask["do"] == json!("sign") {
+        // Hesaba girer, çıkar (boş belirteç) ya da başka hesaba geçer.
+        let engine = mac.engine.get_or_insert_with(|| {
+            let home = Desk {
+                dir: text("dir").into(),
+                root: root.into(),
+                store: mac.store.clone(),
+                said: Mutex::default(),
+            };
+            Arc::new(Engine::new(home, mac.tab.clone()))
+        });
+        {
+            let mut said = engine.home.said.lock().unwrap();
+            said.turn += 1;
+            (said.owner, said.token) = (text("owner"), text("token"));
+            said.shut = ask["shut"] == json!(true);
+        }
+        engine.account();
+        return Ok(Value::Null);
+    }
+    if let Some(engine) = &mac.engine {
+        let erase = ask["erase"] == json!(true);
+        let done =
+            |done: Result<(), &'static str>| done.map(|()| Value::Null).map_err(str::to_owned);
+        match ask["do"].as_str().unwrap_or_default() {
+            "rounds" => return Ok(rounds(engine)),
+            "preview" => {
+                return engine
+                    .preview("ilk")
+                    .map(|found| json!(found))
+                    .map_err(str::to_owned)
+            }
+            "link" => return done(engine.bind("ilk", "Kişisel")),
+            "cut" => {
+                return engine
+                    .unbind("ilk", erase)
+                    .map(|left| json!(left))
+                    .map_err(str::to_owned)
+            }
+            "answer" => return done(engine.answer("ilk", erase)),
+            "retry" => {
+                engine.retry("ilk");
+                return Ok(Value::Null);
+            }
+            "front" => {
+                engine.front(ask["on"] == json!(true));
+                return Ok(Value::Null);
+            }
+            "look" => {
+                engine.look();
+                return Ok(Value::Null);
+            }
+            // Uygulamadaki gibi kendi iş parçacığında, gerçek süreleriyle.
+            "work" => {
+                let engine = engine.clone();
+                std::thread::spawn(move || engine.work());
+                return Ok(Value::Null);
+            }
+            _ => {}
+        }
+    }
     let store = || mac.store.lock().unwrap();
     match ask["do"].as_str().unwrap_or_default() {
         "bind" => {
@@ -83,6 +230,13 @@ fn answer(macs: &mut HashMap<String, Mac>, root: &str, ask: &Value) -> Result<Va
             let ops: Vec<SeenOp> =
                 serde_json::from_value(ask["ops"].clone()).map_err(|e| e.to_string())?;
             store().apply_seen(&ops).map(|()| Value::Null).map_err(said)
+        }
+        "file" => {
+            let bytes = std::fs::read(text("path")).map_err(|e| e.to_string())?;
+            store()
+                .add_file(&text("name"), "application/octet-stream", &bytes)
+                .map(|info| json!(info.id))
+                .map_err(said)
         }
         "plain" => {
             let ops: Vec<Op> =
@@ -119,7 +273,7 @@ fn answer(macs: &mut HashMap<String, Mac>, root: &str, ask: &Value) -> Result<Va
                 _ => Brake::Ask,
             };
             let pass = Pass {
-                place: &mac.store,
+                place: &*mac.store,
                 wire: &wire,
                 owner: &text("owner"),
                 tab: &mac.tab,

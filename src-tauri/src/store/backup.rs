@@ -8,6 +8,7 @@
 use super::*;
 use base64::Engine;
 use rusqlite::OpenFlags;
+use serde_json::json;
 use std::{
     collections::{BTreeMap, HashMap},
     io::{BufReader, BufWriter, Read, Seek},
@@ -285,6 +286,68 @@ impl Store {
         })
     }
 
+    /// Geri dönülemeyecek bir işten önceki kopya, dosyalarla birlikte `backups/<ad>-<zaman>.zip` olarak.
+    /// Diskten yeniden okunup karşılaştırılır; eksikse hata verir. Günlük temizlik bunlara dokunmaz.
+    pub fn safe_copy(&self, name: &str) -> Result<PathBuf> {
+        let stamp: String = self.db.query_row(
+            "SELECT strftime('%Y-%m-%d-%H%M%f', 'now', 'localtime')",
+            [],
+            |r| r.get(0),
+        )?;
+        let path = self
+            .dir
+            .join("backups")
+            .join(format!("{name}-{}.zip", stamp.replace('.', "")));
+        let mut backup = self.collect()?;
+        for file in &mut backup.files {
+            if self.file_path(&file.id)?.exists() {
+                file.path = Some(format!("mindfern-files/{}", file.id));
+            }
+        }
+        let at = local_time(&self.db)?;
+        write_zip(&path, |zip| {
+            for file in &backup.files {
+                if let Some(place) = &file.path {
+                    self.write_file(zip, &file.id, place, at)?;
+                }
+            }
+            write_data(zip, &backup, at)
+        })?;
+        let sound = (|| {
+            let (copy, zip) = read(File::open(&path)?)?;
+            let mut zip = zip.ok_or_else(not_a_backup)?;
+            for file in backup.files.iter().filter(|file| file.path.is_some()) {
+                let place = file.path.as_deref().unwrap_or_default();
+                let mut inside = zip.by_name(place).map_err(broken)?;
+                std::io::copy(&mut inside, &mut std::io::sink())?;
+            }
+            // Ondalık sayılar metinden bir kıl payı farklı okunabilir; kimlikler ve yazılar karşılaştırılır.
+            let ids = |all: &[Record]| -> Vec<Value> {
+                all.iter()
+                    .map(|one| json!([one.get("id"), one.get("title"), one.get("text")]))
+                    .collect()
+            };
+            let texts = |all: &[Content]| -> Vec<Value> {
+                all.iter()
+                    .map(|one| json!([one.page, one.text, one.content.is_null()]))
+                    .collect()
+            };
+            Ok::<bool, StoreError>(
+                ids(&copy.pages) == ids(&backup.pages)
+                    && texts(&copy.contents) == texts(&backup.contents)
+                    && ids(&copy.comments) == ids(&backup.comments)
+                    && copy.versions.len() == backup.versions.len(),
+            )
+        })();
+        match sound {
+            Ok(true) => Ok(path),
+            wrong => {
+                let _ = fs::remove_file(&path);
+                Err(wrong.err().unwrap_or_else(not_a_backup))
+            }
+        }
+    }
+
     /// Ekleri olan tek bir sayfa.
     pub fn export_some(
         &self,
@@ -494,6 +557,16 @@ impl Store {
 
     /// Bir günden eski olup hiçbir sayfada, geçmişte ve çöpte geçmeyen eşzamanlı içerikler.
     fn loose_synced(&self) -> Result<Vec<String>> {
+        // Web'den daha inmemiş bir yazıda geçiyor olabilir; hepsi inmeden hiçbiri boşta sayılmaz.
+        if tables::is_linked(&self.db)?
+            && self.db.query_row(
+                "SELECT EXISTS (SELECT 1 FROM cloud_contents WHERE wanted > 0)",
+                [],
+                |r| r.get(0),
+            )?
+        {
+            return Ok(vec![]);
+        }
         // Bağlantı tablosu çoğunu hemen eler; yalnız kalanlar için bütün yazılara bakılır.
         let mut query = self.db.prepare(
             "SELECT id FROM pages p WHERE kind = 'synced' AND changed_at < ?1

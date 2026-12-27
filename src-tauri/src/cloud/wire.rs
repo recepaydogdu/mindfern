@@ -1,5 +1,6 @@
 //! Sunucuyla konuşma. Eşitleme yalnız [`Wire`]ı görür; sınamada yerine sahtesi geçer.
 
+use super::files::{refusal, Refusal};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -59,6 +60,92 @@ impl Http {
     }
 }
 
+/// Başlıkta yalnız sade harf geçer; dosyanın adı bu yüzden kodlanır.
+fn encoded(name: &str) -> String {
+    name.bytes()
+        .map(|b| match b {
+            b'0'..=b'9' | b'a'..=b'z' | b'A'..=b'Z' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+fn asked_wait(headers: &ureq::http::HeaderMap) -> Option<Duration> {
+    headers
+        .get("retry-after")
+        .and_then(|wait| wait.to_str().ok()?.parse().ok())
+        .map(|seconds: u64| Duration::from_secs(seconds.min(LONGEST_WAIT)))
+}
+
+impl Http {
+    /// Dosyayı olduğu gibi gönderir. Sunucu, özeti kimliğe uymayanı almaz.
+    pub(super) fn put_file(
+        &self,
+        space: &str,
+        id: &str,
+        name: &str,
+        bytes: &[u8],
+    ) -> Result<(), Refusal> {
+        // Sunucu adın en çok 300 harfini saklar.
+        let name: String = name.chars().take(200).collect();
+        let mut answer = self
+            .agent
+            .post(format!("{}/api/addFile?space={space}", self.root))
+            .header("content-type", "application/octet-stream")
+            .header("x-digest", id)
+            .header("x-name", encoded(&name))
+            .header("x-app", VERSION)
+            .header("x-person", &self.owner)
+            .header("authorization", format!("Bearer {}", self.token))
+            .send(bytes)
+            .map_err(|_| Refusal::Fault(Fault::Offline))?;
+        let (status, wait) = (answer.status().as_u16(), asked_wait(answer.headers()));
+        let said = answer
+            .body_mut()
+            .with_config()
+            .limit(64 * 1024)
+            .read_to_vec()
+            .map_err(|_| Refusal::Fault(Fault::Offline))?;
+        match judge(status, wait, &said) {
+            Ok(_) => Ok(()),
+            Err(fault) => Err(refusal(status, &said, fault)),
+        }
+    }
+
+    pub(super) fn get_file(&self, space: &str, id: &str) -> Result<(String, Vec<u8>), Refusal> {
+        let mut answer = self
+            .agent
+            .get(format!("{}/api/file/{id}?space={space}", self.root))
+            .header("x-app", VERSION)
+            .header("x-person", &self.owner)
+            .header("authorization", format!("Bearer {}", self.token))
+            .call()
+            .map_err(|_| Refusal::Fault(Fault::Offline))?;
+        let (status, wait) = (answer.status().as_u16(), asked_wait(answer.headers()));
+        let mime = answer
+            .headers()
+            .get("content-type")
+            .and_then(|mime| mime.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
+        let said = answer
+            .body_mut()
+            .with_config()
+            .limit(LONGEST)
+            .read_to_vec()
+            .map_err(|_| Refusal::Fault(Fault::Offline))?;
+        match status {
+            200 => Ok((mime, said)),
+            // Gövdesiz 404 sunucunun "böyle bir dosya yok" sözüdür; araya giren ağın sayfası yazı taşır.
+            404 if said.is_empty() => Err(Refusal::Missing),
+            _ => Err(refusal(
+                status,
+                &said,
+                judge(status, wait, &said).err().unwrap_or(Fault::Offline),
+            )),
+        }
+    }
+}
+
 impl Wire for Http {
     fn ask(&self, work: &str, space: Option<&str>, body: &Value) -> Result<Value, Fault> {
         let space = space.map_or(String::new(), |space| format!("?space={space}"));
@@ -72,11 +159,7 @@ impl Wire for Http {
             .send(body.to_string())
             .map_err(|_| Fault::Offline)?;
         let status = answer.status().as_u16();
-        let wait = answer
-            .headers()
-            .get("retry-after")
-            .and_then(|wait| wait.to_str().ok()?.parse().ok())
-            .map(|seconds: u64| Duration::from_secs(seconds.min(LONGEST_WAIT)));
+        let wait = asked_wait(answer.headers());
         let said = answer
             .body_mut()
             .with_config()

@@ -127,7 +127,8 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
         self.place.with(|store| tables::link(store))
     }
 
-    fn go(&self, news: &mut News) -> Result<End> {
+    /// `run` gibi; yarıda hata çıksa da o ana kadar yazılanlar `news`te kalır.
+    pub fn go(&self, news: &mut News) -> Result<End> {
         let mut memory = Memory::new(self.brake == Brake::Erase);
         let mut misses: HashMap<String, u32> = HashMap::new();
         // Bu turda sunucudan bir kez haber alındı mı, ilk yükleme denetlendi mi?
