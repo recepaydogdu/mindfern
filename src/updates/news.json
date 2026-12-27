@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.3.0",
+    "date": "2026-12-27",
+    "tr": ["Mindfern artık Windows'ta da var.", "İstersen bir çalışma alanını web'de de görebilirsin: Ayarlar > Çalışma alanları > Web'de de görünsün. Baştan kapalıdır.", "Zihin haritası yenilendi. Dallar görünümünde maddeleri tutup taşıyabilirsin.", "Etiket, vurgu ve yazı rengi seçenekleri baştan seçildi. Notların aynı kalır, yalnız renklerin tonu değişir.", "Sayfayı kaydederken, yedek alırken ve dosya eklerken not kaybını önleyen düzeltmeler."],
+    "en": ["Mindfern is now on Windows too.", "You can show a workspace on the web as well: Settings > Workspaces > Show on the web too. It is off by default.", "The mind map is new. In the Branches view you can pick items up and move them.", "Tag, highlight and ink colors were chosen afresh. Your notes stay the same; only the shades change.", "Fixes that prevent losing notes while saving pages, making backups and adding files."]
+  },
+  {
     "version": "0.2.0",
     "date": "2026-12-25",
     "tr": ["Yeni görünüm Ferah: yumuşak zeminde açık bir kâğıt, düz yazı, bol boşluk. Ayarlar > Görünüm'den seçilir.", "Gölgelik'te sekmelerin arkası artık ayrı bir renkte."],
