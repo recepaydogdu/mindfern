@@ -267,6 +267,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
           held={held}
           who={mascot.current!}
           answers={answers}
+          opened={lost}
           found={settled && !answer.failed ? found.length : undefined}
           onAnswer={(next) => {
             setLost(true);

@@ -158,6 +158,8 @@ describe("iki soruyla bulma", () => {
     await type("a");
     expect(guide()).toBeNull();
     await choose("Bulamadın mı?");
+    // Basılan düğme kaybolur; klavyeyle gelen sorunun içinde kalır.
+    expect(document.activeElement!.textContent).toBe("Bugün");
     await choose("Bugün");
     expect(rows()).toEqual(["Işıklar", "“a” sayfasını oluştur"]);
     expect(status()).toBe("1 sonuç");

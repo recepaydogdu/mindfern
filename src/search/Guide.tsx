@@ -74,6 +74,8 @@ interface Props {
   held: () => Promise<What[]>;
   who: Mascot;
   answers: Answers;
+  /** Düğmesine basılarak açıldı; o düğme kaybolduğu için odak ilk seçeneğe geçer. */
+  opened: boolean;
   /** Listede çıkan sayfa sayısı; yanıt beklenirken `undefined`. */
   found?: number;
   onAnswer: (answers: Answers) => void;
@@ -83,7 +85,7 @@ interface Props {
 }
 
 /** Aranan bulunmayınca iki kısa soru sorar; yanıtlar listeyi hemen daraltır. */
-export function Guide({ space, held, who, answers, found, onAnswer, onDone, onClose }: Props) {
+export function Guide({ space, held, who, answers, opened, found, onAnswer, onDone, onClose }: Props) {
   const t = useTranslate();
   const { touch } = useDevice();
   const kinds = useKinds(space, held);
@@ -96,7 +98,7 @@ export function Guide({ space, held, who, answers, found, onAnswer, onDone, onCl
   const step = shown.current;
   const box = useRef<HTMLDivElement>(null);
   /** Basılan düğme yerini yenisine bırakır; odak boşa düşmesin. */
-  const pressed = useRef(false);
+  const pressed = useRef(opened);
   const answer = (next: Answers) => {
     pressed.current = true;
     onAnswer(next);
