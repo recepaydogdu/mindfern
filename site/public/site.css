@@ -221,6 +221,7 @@ section { padding-block: clamp(60px, 7vw, 100px); }
 .movie .go svg { width: 30px; height: 30px; fill: currentColor; } .movie .go b { display: block; font-weight: 570; } .movie .go small { display: block; font-size: .84rem; }
 .movie video { width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 10px; background: #f4f3e9; }
 .movie details { margin-top: 8px; font-size: .94rem; } .movie summary { width: fit-content; padding-block: 9px; color: var(--ink); cursor: pointer; } .movie summary:hover { text-decoration: underline; }
+.movie .more { margin-top: 2px; font-size: .94rem; } .movie .more a { display: inline-flex; align-items: center; min-height: 44px; }
 .movie details p { max-width: 40em; } .movie details ul { display: grid; gap: 6px; max-width: 40em; margin-block: 10px; padding-left: 1.2em; } .movie li::marker { color: var(--ink); }
 @media (max-width: 40em) and (orientation: portrait) { .movie .play img { aspect-ratio: 4 / 5; object-position: bottom; } .movie .go { bottom: 8%; } }
 /* Dikey film açıkken telefon yan çevrilirse ekrana sığsın. */

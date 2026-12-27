@@ -30,7 +30,7 @@ Potto writes everything down, then forgets where. Ferni helps find it. Watch the
   <a href="https://mindfern.app/video/film-en-yatay.mp4"><img src="docs/gorseller/film.webp" alt="Watch the film: Potto, a curled shoot in a clay pot, high-fives Ferni, a bushy fern." width="100%"></a>
 </p>
 
-<p align="center"><sub>Half a minute, with sound. Click the picture to open the film.</sub></p>
+<p align="center"><sub>Half a minute, with sound. Click the picture to open the film. There's more on <a href="https://www.youtube.com/@mindfernapp">YouTube</a>.</sub></p>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-1-dark.svg"><img src="docs/gorseller/filiz-1-light.svg" alt="" width="48"></picture>
 
