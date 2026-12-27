@@ -464,13 +464,15 @@ interface EditorProps {
   field: Field;
   value: Value | undefined;
   onChange: (value: Value | undefined) => void;
+  /** Kaydı olan satırda; formda satır daha yoktur. */
+  row?: string;
   onClose: () => void;
 }
 
 /** Seçim, tarih ve dosya alanlarının açılan kutusunun içi. */
-export function ValueEditor({ database, field, value, onChange: set, onClose }: EditorProps) {
-  const { language } = useDatabase();
-  if (field.type === "date") return <DatePicker repeats value={value as DateValue | undefined} language={language} onChange={set} />;
+export function ValueEditor({ database, field, value, onChange: set, row, onClose }: EditorProps) {
+  const { language, toCalendar } = useDatabase();
+  if (field.type === "date") return <DatePicker repeats value={value as DateValue | undefined} language={language} onChange={set} onCalendar={row === undefined ? undefined : () => toCalendar(row, field.id)} />;
   if (field.type === "files") {
     return <FilesEditor value={(value as FileValue[] | undefined) ?? []} onChange={(files) => set(files.length ? files : undefined)} />;
   }
@@ -501,6 +503,7 @@ export function ValuePopover({ row, field, anchor, onClose }: { row: Page; field
           field={field}
           value={valueOf(row, field)}
           onChange={(value) => commands.setValue(row.id, field.id, value)}
+          row={row.id}
           onClose={onClose}
         />
       </div>

@@ -1,5 +1,5 @@
 import { useDevice } from "../shell/device";
-import { ArrowsClockwise, Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, Plant, PlayCircle, PlugsConnected, User, X } from "@phosphor-icons/react";
+import { ArrowsClockwise, Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, PaperPlaneTilt, Plant, PlayCircle, PlugsConnected, User, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useEffect, useRef, useState, Fragment } from "react";
 import packageInfo from "../../package.json";
@@ -8,6 +8,7 @@ import { type MessageKey, useTranslate } from "../i18n";
 import { Layer } from "../ui/Layer";
 import { fold } from "../ui/Menu";
 import { Section } from "../ui/Section";
+import { Contact } from "./Contact";
 import { Appearance, APPEARANCE_KEYS, type AppearanceProps } from "./Appearance";
 import { Backup, BACKUP_KEYS, type BackupProps } from "./Backup";
 import { CALENDAR_KEYS, CalendarList } from "./CalendarList";
@@ -65,17 +66,20 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   assistant: AssistantSettingsProps;
   mcp: ConnectedAppsProps;
   updates: UpdateSettingsProps;
-  profile: ComponentProps<typeof ProfileSettings>;
+  profile: Omit<ComponentProps<typeof ProfileSettings>, "onContact">;
+  /** "Bize yaz": yeni iletiyi posta uygulamasında açar. */
+  onWrite: (href: string) => void;
   /** "Mindfern'i tanı" sahnelerini açar. */
   onMeet: () => void;
   onClose: () => void;
 }
 
-export function Settings({ first = "appearance", spaces, appearance, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, updates, profile, onMeet, onClose, ...shortcutProps }: Props) {
+export function Settings({ first = "appearance", spaces, appearance, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, updates, profile, onWrite, onMeet, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>(first);
   const [query, setQuery] = useState("");
   const [licenses, setLicenses] = useState(false);
+  const [writing, setWriting] = useState(false);
   /** Aramadan seçilen ayar; sekmesi açılınca satırına gidilir. */
   const [wanted, setWanted] = useState<{ label: string }>();
   const body = useRef<HTMLElement>(null);
@@ -159,6 +163,10 @@ export function Settings({ first = "appearance", spaces, appearance, pages, back
           <PlayCircle aria-hidden />
           {t("meet.label")}
         </button>
+        <button type="button" className="row icon-row settings-contact" onClick={() => setWriting(true)}>
+          <PaperPlaneTilt aria-hidden />
+          {t("contact.title")}
+        </button>
         <footer>
           {t("settings.version", { version: packageInfo.version })}
           <button type="button" onClick={() => setLicenses(true)}>
@@ -184,10 +192,11 @@ export function Settings({ first = "appearance", spaces, appearance, pages, back
           {shown === "mcp" && <ConnectedApps {...mcp} />}
           {shown === "updates" && <UpdateSettings {...updates} />}
           {shown === "backup" && <Backup {...backup} />}
-          {shown === "profile" && <ProfileSettings {...profile} />}
+          {shown === "profile" && <ProfileSettings {...profile} onContact={() => setWriting(true)} />}
           {shown === "shortcuts" && <ShortcutList {...shortcutProps} />}
         </Section>
       </section>
+      {writing && <Contact onWrite={onWrite} onClose={() => setWriting(false)} />}
       {licenses && <Licenses onClose={() => setLicenses(false)} />}
     </Layer>
   );

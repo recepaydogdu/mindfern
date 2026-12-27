@@ -1,7 +1,8 @@
-import { CaretLeft, CaretRight } from "@phosphor-icons/react";
+import { CalendarPlus, CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 import { addDays, dayDate, dayId, dayLabel } from "../editor/dates";
 import { type Translate, useTranslate } from "../i18n";
+import { ReminderNote } from "../reminders/ReminderNote";
 import { Switch } from "../ui/Controls";
 import { type DateValue, REMINDERS, type Repeat, REPEAT_UNITS } from "./model";
 import { monthName, moveMonth } from "./month";
@@ -28,10 +29,12 @@ interface Props {
   onChange: (value: DateValue | undefined) => void;
   /** Yalnız satırın tarihinde: hatırlatma ve tekrar. */
   repeats?: boolean;
+  /** Yalnız satırın tarihinde: tarihi takvim dosyası olarak verir. */
+  onCalendar?: () => void;
 }
 
 /** Başlangıç, bitiş ve saat seçilen takvim. */
-export function DatePicker({ value, language, onChange: save, repeats }: Props) {
+export function DatePicker({ value, language, onChange: save, repeats, onCalendar }: Props) {
   const repeat = value?.repeat;
   const remind = value?.remind;
   const onChange = (next: DateValue | undefined) => {
@@ -201,6 +204,11 @@ export function DatePicker({ value, language, onChange: save, repeats }: Props) 
               </select>
             </li>
           )}
+          {repeats && remind !== undefined && (
+            <li className="date-note">
+              <ReminderNote />
+            </li>
+          )}
           {repeats && (
             <li>
               <span id={`${ids}-repeat`}>{t("date.repeat")}</span>
@@ -233,6 +241,14 @@ export function DatePicker({ value, language, onChange: save, repeats }: Props) 
                   </option>
                 ))}
               </select>
+            </li>
+          )}
+          {onCalendar && (
+            <li>
+              <button type="button" className="menu-row" onClick={onCalendar}>
+                <CalendarPlus aria-hidden />
+                {t("date.toCalendar")}
+              </button>
             </li>
           )}
           <li>

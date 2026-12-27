@@ -11,6 +11,7 @@ import {
   Play,
   SpeakerHigh,
   Timer,
+  WifiSlash,
 } from "@phosphor-icons/react";
 import { type PointerEvent, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
@@ -110,12 +111,13 @@ function useArrival(file: string, run: () => void) {
   }, [file]);
 }
 
-export function Missing({ name }: { name: string }) {
+/** Gösterilemeyen dosyanın yerinde duran yazı. `offline`: dosya duruyor olabilir, yalnız sunucuya ulaşılamadı. */
+export function Missing({ name, offline }: { name: string; offline?: boolean }) {
   const t = useTranslate();
   return (
     <p className="unknown-block">
-      <FileX aria-hidden />
-      {t("file.missing", { name: name || t("file.unnamed") })}
+      {offline ? <WifiSlash aria-hidden /> : <FileX aria-hidden />}
+      {t(offline ? "file.offline" : "file.missing", { name: name || t("file.unnamed") })}
     </p>
   );
 }
@@ -217,10 +219,10 @@ export const imageBlock = createReactBlockSpec(
       const t = useTranslate();
       const host = use(HostContext);
       const { file, name, width, caption } = block.props;
-      const { key, lost, onError, retry } = useFile(file);
+      const { key, lost, offline, onError, retry } = useFile(file);
       const set = (props: { width?: number; caption?: string }) => editor.updateBlock(block, { props });
       useArrival(file, retry);
-      if (lost) return <Missing name={name} />;
+      if (lost) return <Missing name={name} offline={offline} />;
       return (
         <figure className="media" contentEditable={false}>
           <Sized width={width} editable={editor.isEditable} onResize={(next) => set({ width: next })}>
@@ -256,7 +258,7 @@ export const videoBlock = createReactBlockSpec(
       const t = useTranslate();
       const player = useRef<HTMLVideoElement>(null);
       const { file, name, caption } = block.props;
-      const { key, lost, onError, retry } = useFile(file);
+      const { key, lost, offline, onError, retry } = useFile(file);
       usePlayer(block.id, (seconds) => {
         if (!player.current) return;
         player.current.currentTime = seconds;
@@ -265,7 +267,7 @@ export const videoBlock = createReactBlockSpec(
         if (!(seconds >= Math.floor(player.current.duration))) void player.current.play();
       });
       useArrival(file, retry);
-      if (lost) return <Missing name={name} />;
+      if (lost) return <Missing name={name} offline={offline} />;
       return (
         <figure className="media" contentEditable={false}>
           <div className="media-frame">

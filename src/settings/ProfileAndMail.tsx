@@ -10,7 +10,7 @@ import { account, cloud, type Downloaded } from "../store/backend";
 import { AppAccount, Devices } from "./Connect";
 import { LeaveAccount } from "./LeaveAccount";
 
-export const PROFILE_KEYS: MessageKey[] = ["profile.name", "profile.photo", ...(abilities.account ? (["account.signedIn", "account.everywhere", "account.download", "account.delete"] as const) : []), ...(abilities.connect ? (["cloud.title"] as const) : [])];
+export const PROFILE_KEYS: MessageKey[] = ["profile.name", "profile.photo", "contact.title", ...(abilities.account ? (["account.signedIn", "account.everywhere", "account.download", "account.delete"] as const) : []), ...(abilities.connect ? (["cloud.title"] as const) : [])];
 export const MAIL_KEYS: MessageKey[] = ["mail.app", "mail.signature"];
 
 interface ProfileProps {
@@ -22,6 +22,8 @@ interface ProfileProps {
   onDownload?: () => Promise<Downloaded>;
   /** Bu tarayıcıda gönderilememiş yazısı olan alanların adları. */
   onWaiting?: () => Promise<string[]>;
+  /** "Bize yaz" kutusunu açar. */
+  onContact: () => void;
 }
 
 /** Giren hesap ve çıkış düğmeleri; yalnız web'de. */
@@ -65,7 +67,7 @@ function SignedIn({ onSave, onDownload, onWaiting }: Pick<ProfileProps, "onSave"
   );
 }
 
-export function ProfileSettings({ profile, onProfile, onSave, onDownload, onWaiting }: ProfileProps) {
+export function ProfileSettings({ profile, onProfile, onSave, onDownload, onWaiting, onContact }: ProfileProps) {
   const t = useTranslate();
   const [failed, setFailed] = useState(false);
   const choose = async () => {
@@ -104,6 +106,15 @@ export function ProfileSettings({ profile, onProfile, onSave, onDownload, onWait
       )}
       <SignedIn onSave={onSave} onDownload={onDownload} onWaiting={onWaiting} />
       {abilities.connect && cloud && <AppAccount cloud={cloud} />}
+      <ul className="settings-list">
+        <SettingRow label={t("contact.title")} help={t("contact.help")}>
+          {(id) => (
+            <button type="button" className="button" aria-describedby={id} onClick={onContact}>
+              {t("contact.write")}
+            </button>
+          )}
+        </SettingRow>
+      </ul>
     </>
   );
 }

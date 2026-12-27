@@ -446,7 +446,8 @@ export const backend: Backend = only<Backend>({
   backUp: async () => false,
   backups: async () => [],
   restoreFile,
-  exportText: async (name, text) => download(name, new Blob([text], { type: "text/plain" })),
+  // Telefon, takvim dosyasını türünden tanıyıp takvime vermeyi önerir.
+  exportText: async (name, text) => download(name, new Blob([text], { type: name.endsWith(".ics") ? "text/calendar;charset=utf-8" : "text/plain" })),
   exportZip,
   addImage: (image) => addImage(image),
   fetchImage: async (url) => {

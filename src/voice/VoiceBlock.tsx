@@ -100,7 +100,7 @@ function Player({ block, editor }: Props) {
   const voice = use(VoiceContext);
   const { file, name, seconds, peaks } = block.props;
   const player = useRef<HTMLAudioElement>(null);
-  const { key, lost, onError } = useFile(file);
+  const { key, lost, offline, onError } = useFile(file);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
   const [length, setLength] = useState(seconds);
@@ -135,7 +135,7 @@ function Player({ block, editor }: Props) {
     });
     return () => cancelAnimationFrame(frame);
   }, [playing]);
-  if (lost) return <Missing name={name} />;
+  if (lost) return <Missing name={name} offline={offline} />;
   const bars = readPeaks(peaks);
   const share = length ? Math.min(1, now / length) : 0;
   return (

@@ -1434,6 +1434,28 @@ dialog {
   justify-content: flex-end;
 }
 
+.contact-address {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.contact-address b {
+  user-select: text;
+}
+
+.contact p[role="status"] {
+  min-height: 1.5em;
+  margin: 4px 0;
+  font-size: var(--ui-size-small);
+}
+
+.contact .quiet {
+  font-size: var(--ui-size-small);
+}
+
 .leave-account {
   max-width: 460px;
 }

@@ -27,6 +27,8 @@ export interface DatabaseHost {
   notify: (text: string, undo?: () => void) => void;
   /** Dosyayı İndirilenler'e koyar. Parçalı içerik zip olarak paketlenir (.xlsx de bir zip'tir). */
   save: (name: string, content: string | TextFile[]) => void;
+  /** Satırın tarihini takvim dosyası olarak verir. */
+  toCalendar: (row: string, field: string) => void;
   rowMenu: (id: string, anchor: Anchor) => void;
 }
 export const DatabaseContext = createContext<DatabaseHost | null>(null);
