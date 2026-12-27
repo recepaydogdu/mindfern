@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BACKUP_AGE, BACKUP_LIMIT, KEPT } from "../server/src/backups";
 import { ACCOUNT_LIMIT, HELD_LIMIT, Ledger } from "../server/src/depot";
 import { LIMITS, UPLOADS } from "../server/src/limits";
-import type { Op } from "../src/store/types";
+import { restoreParts, wholeBackup } from "../src/store/backup-parts";
+import type { Json, Op } from "../src/store/types";
 import { Browser, cloud, type Cloud } from "./cloud";
 import { sqlOf } from "./sqlite";
 
@@ -300,6 +301,34 @@ it("sığmayacak yedek eldeki yedekleri silmez, günde bir denenir", async () =>
   expect(await list()).toHaveLength(3);
   expect(stored()).toHaveLength(3);
   expect(book().alarm).toBe(Date.now() + DAY);
+});
+
+it("çok dosyalı yedek parça parça geri yüklenir; hiçbir istek iç çağrı sınırına yaklaşmaz", async () => {
+  const count = 450;
+  for (let i = 0; i < count; i++) expect((await a.upload(new TextEncoder().encode(`resim ${i}`), "a.txt")).status).toBe(200);
+  const blocks = Array.from({ length: count }, (_, i) => ({ id: `b${i}`, type: "image", props: { file: id(`resim ${i}`), name: "r.png" } }));
+  await write([page("a"), { op: "content", id: "a", content: { v: 1, blocks }, text: "", links: [], tasks: [] } as unknown as Op]);
+  await ring();
+  const parts = await day((await list())[0]!.at);
+  await erase("a");
+  await a.post("clean", {}, { space: "ilk" });
+  vi.setSystemTime(Date.now() + DAY);
+  let calls = 0;
+  const depo = world.objects.get("Depot depo")!;
+  const ask = depo.fetch;
+  depo.fetch = (request) => (calls++, ask(request));
+  const most: number[] = [];
+  const backup = (await wholeBackup(async () => parts.shift())) as unknown as Json;
+  const done = await restoreParts(backup, async (part) => {
+    calls = 0;
+    const one = await json<{ pages: number; kept: number; missing_files: number }>(a.post("restore", { backup: part }, { space: "ilk" }));
+    most.push(calls);
+    return one;
+  });
+  expect(done).toMatchObject({ pages: 1, missing_files: 0 });
+  expect(depot("files")).toHaveLength(count);
+  // Her dosya bir depo sorusu ve iki R2 işidir.
+  expect(Math.max(...most) * 3).toBeLessThan(700);
 });
 
 it("sınırı aşan yedek hiç saklanmaz, eldekiler durur", async () => {
