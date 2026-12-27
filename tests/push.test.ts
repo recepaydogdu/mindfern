@@ -134,6 +134,7 @@ const alarms = () =>
     expect(alarm).toBeLessThanOrEqual(Math.min(...times));
     return [Math.min(...times)];
   });
+const object = (kind: string) => [...world.objects].find(([name]) => name.startsWith(kind))![1];
 const titles = (to: Phone) => to.got.map(({ title }) => title);
 
 describe("hatırlatma", () => {
@@ -237,6 +238,59 @@ describe("hatırlatma", () => {
     await a.post("restoreSpace", { id: "is" });
     await until(START + 10 * HOUR);
     expect(titles(mine)).toEqual(["İş rapor", "İş aksam"]);
+  });
+  it("okunamayan erteleme zamanı ve sürekli hata saati durmadan çaldırmaz", async () => {
+    const a = await enter();
+    const mine = phone();
+    await turnOn(a, mine);
+    await apply(a, [TASKS, job("x", wall(START + HOUR)), { op: "put", table: "settings", id: "snoozed", set: { value: { x: "9/99" } } }]);
+    const book = object("Notebook");
+    await until(START + 2 * HOUR);
+    expect(titles(mine)).toEqual(["İş x"]);
+    // Plan bozulmuş olsun: her bakışta hata verir.
+    const { value } = book.db.prepare("SELECT value FROM meta WHERE key = 'push'").get() as { value: string };
+    book.db.prepare("UPDATE meta SET value = ? WHERE key = 'push'").run(JSON.stringify({ ...JSON.parse(value), zone: "Ay/Krater", next: Date.now() }));
+    await book.ring();
+    expect(book.alarm).toBe(Date.now() + 15 * MINUTE);
+  });
+  it("her dakikaya kurulan hatırlatma, cihaz almasa da günde en çok 200 kez çaldırır; ertesi gün sürer", async () => {
+    const a = await enter();
+    const mine = phone();
+    await turnOn(a, mine);
+    await apply(a, [TASKS, ...Array.from({ length: 900 }, (_, i) => job(`d${i}`, wall(START + (i + 1) * MINUTE)))]);
+    await apply(a, [job("yarin", wall(START + 30 * HOUR)), { op: "put", table: "settings", id: "notices", set: { value: { off: true } } }]);
+    let rings = 0;
+    for (const [name, each] of world.objects) {
+      if (!name.startsWith("Notebook")) continue;
+      const ring = each.ring;
+      each.ring = () => (rings++, ring());
+    }
+    await until(START + 14 * HOUR);
+    expect(rings).toBeLessThan(PUSHES_A_DAY + 10);
+    await apply(a, [{ op: "put", table: "settings", id: "notices", set: { value: { off: false } } }]);
+    await until(START + 31 * HOUR);
+    expect(titles(mine)).toEqual(["İş yarin"]);
+  });
+  it("sunucunun günlük hakkı bitmeye yaklaşınca bildirim, notlardan önce durur", async () => {
+    const a = await enter();
+    const mine = phone();
+    await turnOn(a, mine);
+    await apply(a, [TASKS, job("x", wall(START + HOUR)), job("yarin", wall(START + 30 * HOUR))]);
+    world.objects.get("Depot depo")!.db.prepare("INSERT INTO days (day, asks) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET asks = ?2").run(Math.floor(START / 86_400_000), 40_000);
+    await until(START + 2 * HOUR);
+    expect(mine.got).toEqual([]);
+    expect((await a.post("open")).status).toBe(200);
+    await until(START + 31 * HOUR);
+    expect(titles(mine)).toEqual(["İş yarin"]);
+  });
+  it("bütün oturumların süresi dolunca cihaz adresleri silinir, defter saat kurmaz", async () => {
+    const a = await enter();
+    await apply(a, [TASKS, job("ilac", "2027-01-05T20:00", { repeat: { every: 1, unit: "day" } })]);
+    await turnOn(a, phone());
+    await until(START + 40 * 24 * HOUR);
+    const account = object("Account");
+    expect(account.db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'push'").all()).toEqual([]);
+    expect(alarms()).toEqual([]);
   });
   it("ayarlardan bütün bildirimler kapatılmışsa gelmez", async () => {
     const a = await enter();

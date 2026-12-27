@@ -339,17 +339,26 @@ export class Account {
   }
   /**
    * Defterin vakti gelmiş saydığı hatırlatmaları cihazlara gönderir. Hizmeti o an alamayan cihazları döner; defter yalnız
-   * onları yeniden dener. İşin adını kapatan cihaza ad hiç gönderilmez.
+   * onları yeniden dener. İşin adını kapatan cihaza ad hiç gönderilmez. `rest`: bugünkü hak doldu, defter o ana kadar
+   * hiç sormaz; yoksa her dakikaya hatırlatma kuran bir hesap, bir şey gönderilmese de herkesin hakkını bitirirdi.
    */
-  private async pushSend(owner: string, space: string, notices: Due[], only?: string[]): Promise<{ again: string[] }> {
+  private async pushSend(owner: string, space: string, notices: Due[], only?: string[]): Promise<{ again: string[]; rest?: number }> {
     const keys = keysOf(this.env.PUSH_PRIVATE_KEY);
     this.spaces ??= new Spaces(sqlOf(this.state, this.count));
     const { list } = this.spaces.list();
     const here = list.find(({ id }) => id === space);
     const place = this.pushes.place();
-    if (!keys || !here || !place || this.isBlocked() || (this.spaces.shared()?.notices as { off?: unknown } | null | undefined)?.off === true) return { again: [] };
+    if (!place) {
+      // Cihazların hepsinin oturumu bitmiş: adresleri silinir, defterler saat kurmayı bırakır.
+      this.pushes.off(null);
+      await this.tellPlace(owner, ...this.allSpaces());
+      return { again: [] };
+    }
+    const rest = { again: [], rest: nextDay(Date.now()) };
     const devices = this.pushes.list().filter(({ session }) => !only || only.includes(session));
-    if (!devices.length || !this.pushes.count(devices.length * notices.length)) return { again: [] };
+    // Gönderilmeyen de sayılır; onun için de saat çalmıştır.
+    if (!this.pushes.count(Math.max(1, devices.length * notices.length)) || !(await this.canSpare(owner, "push"))) return rest;
+    if (!devices.length || !keys || !here || this.isBlocked() || (this.spaces.shared()?.notices as { off?: unknown } | null | undefined)?.off === true) return { again: [] };
     const t = wordsIn(place.lang);
     const name = list.length > 1 ? here.name : "";
     const again = new Set<string>();
