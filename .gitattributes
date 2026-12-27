@@ -1,0 +1,3 @@
+# Sınamalar ve kabuk betikleri satır sonlarını olduğu gibi bekler.
+* text=auto eol=lf
+*.nsh text eol=crlf

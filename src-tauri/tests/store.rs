@@ -730,6 +730,17 @@ fn file_kinds_ranges_and_names_are_safe() {
     assert_eq!(safe_name(" .. "), "dosya");
     assert!(can_open("rapor.PDF") && can_open("a.docx"));
     assert!(!can_open("kur.command") && !can_open("a.App") && !can_open("uzantısız"));
+    for name in [
+        "a.img",
+        "a.rdp",
+        "a.pyz",
+        "a.pyzw",
+        "a.msu",
+        "a.themepack",
+        "a.deskthemepack",
+    ] {
+        assert_eq!(can_open(name), !cfg!(windows), "{name}");
+    }
 
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("kaynak");
@@ -740,6 +751,19 @@ fn file_kinds_ranges_and_names_are_safe() {
     let second = copy_to(&to, "not.txt", &source).unwrap();
     assert_eq!(second.file_name().unwrap(), "not 2.txt");
     assert_eq!(fs::read_to_string(first).unwrap(), "kullanıcı değiştirdi");
+}
+
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let to = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_folder(&entry.path(), &to);
+        } else {
+            fs::copy(entry.path(), to).unwrap();
+        }
+    }
 }
 
 #[test]
@@ -761,7 +785,11 @@ fn connected_apps_read_only_open_places() {
         put(path);
     }
     fs::write(dir.path().join("dışarı.md"), "veri").unwrap();
-    std::os::unix::fs::symlink(home.join(".ssh/not.md"), home.join("Belgeler/kısayol.md")).unwrap();
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_file as symlink;
+    symlink(home.join(".ssh/not.md"), home.join("Belgeler/kısayol.md")).unwrap();
 
     assert_eq!(
         read_shared(&home, &home.join("Belgeler/not.md")).unwrap(),
@@ -784,6 +812,26 @@ fn connected_apps_read_only_open_places() {
         assert!(read_shared(&home, &home.join(bad)).is_err(), "{bad}");
     }
     assert!(read_shared(&home, "Belgeler/not.md".as_ref()).is_err());
+    // Windows'ta ağ ve aygıt yollarına hiç bakılmaz; bakmak bile oturum bilgisini karşıya gönderir.
+    #[cfg(windows)]
+    {
+        let real = home.join("Belgeler/not.md");
+        let real = real.display();
+        for bad in [
+            r"\\127.0.0.1\yok\not.md".to_owned(),
+            "//127.0.0.1/yok/not.md".into(),
+            r"\\?\UNC\127.0.0.1\yok\not.md".into(),
+            format!(r"\\?\{real}"),
+            format!(r"\\.\{real}"),
+        ] {
+            let error = read_shared(&home, bad.as_ref()).unwrap_err();
+            assert!(
+                error.message.contains("not open"),
+                "{bad}: {}",
+                error.message
+            );
+        }
+    }
 }
 
 #[test]
@@ -993,11 +1041,13 @@ fn yedekten_bos_uygulamaya_donulur() {
             }],
         )
         .unwrap();
-    let listed = Command::new("/usr/bin/unzip")
-        .arg("-l")
-        .arg(&out)
-        .output()
-        .unwrap();
+    // Zip'i başka bir program da açabilmeli; Windows'takinin adı tar.
+    let (tool, list) = if cfg!(windows) {
+        (r"C:\Windows\System32\tar.exe", "-tf")
+    } else {
+        ("/usr/bin/unzip", "-l")
+    };
+    let listed = Command::new(tool).arg(list).arg(&out).output().unwrap();
     let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
     assert!(
         listed.contains("dosyalar/not.txt") && listed.contains("mindfern.json"),
@@ -1021,13 +1071,7 @@ fn yedekten_bos_uygulamaya_donulur() {
     assert!(!reader.back_up_today().unwrap());
     let day = days(one.path()).unwrap().remove(0).day;
     fs::create_dir_all(three.path()).unwrap();
-    let copied = Command::new("/bin/cp")
-        .arg("-R")
-        .arg(one.path().join("backups"))
-        .arg(three.path())
-        .status()
-        .unwrap();
-    assert!(copied.success());
+    copy_folder(&one.path().join("backups"), &three.path().join("backups"));
     let mut empty = Store::open(three.path()).unwrap();
     assert!(!Store::reader(three.path())
         .unwrap()
@@ -1361,9 +1405,20 @@ fn unsuitable_folders_are_refused() {
         fit("Library/Mobile Documents/com~apple~CloudDocs/Mindfern"),
         Fit::Cloud
     );
-    assert_eq!(fit("Dropbox (İş)/Mindfern"), Fit::Cloud);
+    for cloud in ["Dropbox (İş)", "iCloudDrive", "My Drive", "Drive'ım"] {
+        assert_eq!(fit(&format!("{cloud}/Mindfern")), Fit::Cloud, "{cloud}");
+    }
     assert_eq!(
-        place::fit(&base, &base, std::path::Path::new("/System/Mindfern")),
+        place::fit(
+            &base,
+            &base,
+            std::path::Path::new(if cfg!(windows) {
+                // Yönetici her yere yazabilir; olmayan bir diske kimse yazamaz.
+                r"Q:\Mindfern"
+            } else {
+                "/System/Mindfern"
+            })
+        ),
         Fit::Closed
     );
     assert_eq!(fit("yeni/Mindfern"), Fit::Good);
@@ -1409,6 +1464,8 @@ fn klasor_aynasi_yalniz_kendi_klasorunde_calisir() {
     std::fs::write(folder.join("Gu\u{308}n.md"), "x").unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink("/etc", folder.join("dis")).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(data.path(), folder.join("dis")).unwrap();
     let found = mirror::list(folder).unwrap();
     let paths: Vec<&str> = found.iter().map(|e| e.path.as_str()).collect();
     assert_eq!(paths, ["Gün.md", "Işık.md", "Işık/Alt.md"]);

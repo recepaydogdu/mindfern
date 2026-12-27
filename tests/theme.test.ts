@@ -86,7 +86,7 @@ describe("tema", () => {
 
   it("renk değerleri yalnız tema dosyasında durur", () => {
     const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter(
-      (f) => /\.(css|tsx?)$/.test(f) && f !== "theme/theme.css",
+      (f) => /\.(css|tsx?)$/.test(f) && f.replaceAll("\\", "/") !== "theme/theme.css",
     );
     for (const file of files) {
       expect(readFileSync(`src/${file}`, "utf8"), file).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);

@@ -8,6 +8,8 @@ import type { QuickEvents } from "../home/quickLink";
 import type { Answer, Call } from "../mcp/gate";
 import type { Allowed, Notice } from "../reminders/plan";
 import type { PlaceFit, PlaceInfo } from "../store/backend";
+import { WINDOWS } from "./abilities";
+import { onMenuKey, setMenuKeys } from "./menuKeys";
 
 /** Notlara bağlanabilen uygulama. */
 export interface AppLink {
@@ -27,8 +29,19 @@ export const system = {
   /** Asıl pencere `main`, hızlı not penceresi `quick`. */
   label: () => getCurrentWebviewWindow().label,
   keymap: () => invoke<Keymap>("keymap"),
-  setMenu: (menus: ReturnType<typeof menuSpec>) => invoke<void>("set_menu", { menus }),
-  onMenu: (run: (id: string) => void) => listen<string>("menu", (event) => run(event.payload)),
+  setMenu: (menus: ReturnType<typeof menuSpec>) => {
+    if (WINDOWS) setMenuKeys(menus);
+    return invoke<void>("set_menu", { menus });
+  },
+  onMenu: async (run: (id: string) => void) => {
+    const stop = await listen<string>("menu", (event) => run(event.payload));
+    if (!WINDOWS) return stop;
+    const stopKeys = onMenuKey(run);
+    return () => {
+      stop();
+      stopKeys();
+    };
+  },
   onCloseRequested: (run: () => void) => listen("tauri://close-requested", run),
   showWindow: () => invoke<void>("window_show"),
   hideWindow: () => invoke<void>("window_hide"),
@@ -37,7 +50,8 @@ export const system = {
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   /** Değer verilmezse yalnız şu anki hâli söyler. */
   fullscreen: (on?: boolean) => invoke<boolean>("window_fullscreen", { on: on ?? null }),
-  quit: () => invoke<void>("quit"),
+  /** `saved` yanlışsa kapanan Windows'a "kaydettim" denmez. */
+  quit: (saved: boolean) => invoke<void>("quit", { saved }),
   /** Kayıt yazılamadı: dışarıdan gelen çıkış isteği geri çevrilir. */
   stay: () => invoke<void>("quit_stay"),
   /** Yeni sürüm: sorma, indirme ve kurup yeniden açma ayrı adımlardır. */

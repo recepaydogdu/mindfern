@@ -3,7 +3,11 @@
 
 use serde::{Serialize, Serializer};
 use serde_json::Value;
-use std::{path::Path, process::Command, sync::Mutex, time::Duration};
+#[cfg(not(windows))]
+use std::process::Command;
+use std::{path::Path, sync::Mutex, time::Duration};
+#[cfg(windows)]
+use tauri::Manager;
 use tauri::{ipc::Channel, AppHandle, State};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
@@ -91,6 +95,13 @@ pub async fn update_check(
             .endpoints(vec![address.parse().map_err(Error::from)?])?,
         _ => builder,
     };
+    // Windows'ta kurulum programı başlayınca Mindfern çıkış olayı beklenmeden kapanır; arka süreçler,
+    // dosyaları tutmasınlar diye kurulumdan hemen önce kapatılır.
+    #[cfg(windows)]
+    let builder = {
+        let app = app.clone();
+        builder.on_before_exit(move || crate::finish(&app))
+    };
     let found = builder.build()?.check().await?;
     let fresh = found.as_ref().map(|update| Fresh {
         version: update.version.clone(),
@@ -144,19 +155,28 @@ pub async fn update_install(app: AppHandle, updates: State<'_, Updates>) -> Resu
     .map_err(|_| Problem::Other)?;
     if let (Err(error), update, bytes) = done {
         *updates.ready.lock().unwrap() = Some((update, bytes));
+        // Kurulum başlamadıysa Mindfern açık kalır; kapatılanlar istenince yeniden açılabilsin.
+        #[cfg(windows)]
+        app.state::<crate::meaning::Meaning>().resume();
         return Err(error.into());
     }
+    // Windows'ta buraya gelinmez: kurulum programı Mindfern'i kapatır, bitince kendisi açar.
+    #[cfg(not(windows))]
     reopen();
     app.exit(0);
     Ok(())
 }
 
 /// Diskteki kurulum penceresinden ya da macOS'in geçici, salt okunur kopyasından açılmamış mı?
+/// Windows'ta böyle bir yer yoktur; kurulum programı her zaman kendi yerine kurar.
 fn is_settled(program: &Path) -> bool {
-    !program.starts_with("/Volumes") && !program.to_string_lossy().contains("/AppTranslocation/")
+    cfg!(windows)
+        || !program.starts_with("/Volumes")
+            && !program.to_string_lossy().contains("/AppTranslocation/")
 }
 
 /// Bu süreç bitince yeni uygulama Finder'dan açılmış gibi başlar; böylece macOS izinleri ona yazılır.
+#[cfg(not(windows))]
 fn reopen() {
     let Some(bundle) = std::env::current_exe()
         .ok()
@@ -184,8 +204,10 @@ fn reopen() {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(not(windows))]
     use super::*;
 
+    #[cfg(not(windows))]
     #[test]
     fn yalniz_yerlesmis_uygulama_guncellenir() {
         let inside = "Mindfern.app/Contents/MacOS/mindfern";

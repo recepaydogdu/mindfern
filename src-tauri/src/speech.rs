@@ -441,5 +441,7 @@ pub fn voice_settings() -> Result<()> {
         None::<&str>,
     )
     .map_err(other)?;
+    #[cfg(windows)]
+    tauri_plugin_opener::open_url("ms-settings:privacy-microphone", None::<&str>).map_err(other)?;
     Ok(())
 }

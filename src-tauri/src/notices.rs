@@ -36,10 +36,11 @@ pub struct Answers(Mutex<Vec<Answer>>);
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 pub enum Allowed {
     Granted,
     Denied,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Undecided,
     /// Uygulama paketinden çalışmıyorsa (geliştirme penceresi) sistem bildirimi yoktur.
     Unsupported,
@@ -100,7 +101,10 @@ pub async fn notice_show(notice: Notice) -> Result<(), String> {
     work(move || system::add(&notice)).await
 }
 
-/// Mindfern'in bildirim izinlerini Sistem Ayarları'nda açar.
+#[cfg(windows)]
+pub use system::arrived;
+
+/// Mindfern'in bildirim izinlerini sistemin ayarlarında açar.
 #[tauri::command]
 pub fn notice_settings() -> Result<(), String> {
     system::settings()
@@ -110,7 +114,7 @@ pub fn listen(app: &AppHandle) {
     system::listen(app);
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 /// `2026-12-25T14:30` yazısının parçaları.
 fn moment(at: &str) -> Option<[isize; 5]> {
     let parts: Vec<isize> = at
@@ -390,7 +394,351 @@ mod system {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Windows bildirimleri. Zamanı gelince sistem gösterir; Mindfern kapalıyken de çıkarlar.
+#[cfg(windows)]
+mod system {
+    use super::{answered, moment, Allowed, Labels, Notice};
+    use crate::win::IDENTITY;
+    use crate::words::ADDRESS;
+    use sha2::{Digest, Sha256};
+    use std::{
+        collections::HashSet,
+        path::Path,
+        sync::{Mutex, OnceLock, PoisonError},
+    };
+    use tauri::AppHandle;
+    use windows::{
+        core::{Result as Found, HSTRING, PCWSTR},
+        Data::Xml::Dom::XmlDocument,
+        Foundation::DateTime,
+        Win32::{
+            Foundation::{ERROR_SUCCESS, FILETIME, SYSTEMTIME},
+            System::{
+                Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ},
+                SystemInformation::GetSystemTimeAsFileTime,
+                Time::{SystemTimeToFileTime, TzSpecificLocalTimeToSystemTime},
+            },
+        },
+        UI::Notifications::{
+            NotificationSetting, ScheduledToastNotification, ToastNotification,
+            ToastNotificationManager, ToastNotifier,
+        },
+    };
+
+    static LABELS: Mutex<Option<Labels>> = Mutex::new(None);
+    /// Bildirimlerin adreslerinde taşınır; başkasının (bir web sayfasının) açtığı adres işe yaramaz.
+    static WORD: OnceLock<String> = OnceLock::new();
+
+    fn say(error: impl std::fmt::Display) -> String {
+        error.to_string()
+    }
+
+    /// Kullanıcının kayıt defterine yazı yazar.
+    fn write(key: &str, name: Option<&str>, value: &str) -> bool {
+        let name = name.map(HSTRING::from);
+        let value = HSTRING::from(value);
+        // SAFETY: yazılar sıfırla biter ve çağrı boyunca yaşar; boy, sondaki sıfırla birliktedir.
+        let done = unsafe {
+            RegSetKeyValueW(
+                HKEY_CURRENT_USER,
+                &HSTRING::from(key),
+                name.as_ref()
+                    .map_or(PCWSTR::null(), |name| PCWSTR(name.as_ptr())),
+                REG_SZ.0,
+                Some(value.as_ptr().cast()),
+                (value.len() as u32 + 1) * 2,
+            )
+        };
+        done == ERROR_SUCCESS
+    }
+
+    fn word(base: &Path) -> std::io::Result<String> {
+        let file = base.join("bildirim.txt");
+        if let Ok(old) = std::fs::read_to_string(&file) {
+            if old.len() == 32 && old.bytes().all(|one| one.is_ascii_hexdigit()) {
+                return Ok(old);
+            }
+        }
+        let mut bytes = [0_u8; 16];
+        crate::chance::fill(&mut bytes)?;
+        let fresh: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        std::fs::create_dir_all(base)?;
+        std::fs::write(file, &fresh)?;
+        Ok(fresh)
+    }
+
+    /// Bildirimlerin üstündeki ad ve basılınca açılan adres. Kurulum kaldırılınca ikisi de silinir
+    /// (`windows/kurulum.nsh`).
+    pub fn listen(app: &AppHandle) {
+        // Kurulmadan çalışan geliştirme kopyası kendini sisteme yazmaz.
+        if cfg!(debug_assertions) {
+            return;
+        }
+        let (Some(base), Ok(program)) = (crate::mcp::base(), std::env::current_exe()) else {
+            return;
+        };
+        let icon = program.with_file_name("mindfern.png");
+        let program = program.display();
+        let named = write(
+            &format!("Software\\Classes\\AppUserModelId\\{IDENTITY}"),
+            Some("DisplayName"),
+            "Mindfern",
+        ) && write(
+            &format!("Software\\Classes\\AppUserModelId\\{IDENTITY}"),
+            Some("IconUri"),
+            &icon.to_string_lossy(),
+        );
+        let kind = ADDRESS.trim_end_matches(':');
+        let opens = write(&format!("Software\\Classes\\{kind}"), None, "Mindfern")
+            && write(
+                &format!("Software\\Classes\\{kind}"),
+                Some("URL Protocol"),
+                "",
+            )
+            && write(
+                &format!("Software\\Classes\\{kind}\\shell\\open\\command"),
+                None,
+                &format!("\"{program}\" \"%1\""),
+            );
+        match word(&base) {
+            Ok(word) if named && opens => {
+                let _ = WORD.set(word);
+            }
+            _ => eprintln!("Bildirimler kurulamadı"),
+        }
+        // Uygulamayı bir bildirim açtıysa yanıtı arayüz hazır olunca alır.
+        if let crate::words::Job::Notice(address) = crate::words::asked() {
+            arrived(app, &address);
+        }
+    }
+
+    fn hex(text: &str) -> String {
+        text.bytes().map(|byte| format!("{byte:02x}")).collect()
+    }
+    fn unhex(text: &str) -> Option<String> {
+        if text.len() % 2 != 0 || !text.is_ascii() {
+            return None;
+        }
+        let bytes = (0..text.len()).step_by(2);
+        let bytes: Option<Vec<u8>> = bytes
+            .map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok())
+            .collect();
+        String::from_utf8(bytes?).ok()
+    }
+    fn address(action: &str, page: &str) -> String {
+        let word = WORD.get().map_or("", String::as_str);
+        format!("{ADDRESS}{word}/{action}/{}", hex(page))
+    }
+    pub fn read(address: &str, word: &str) -> Option<(String, String)> {
+        let mut parts = address.strip_prefix(ADDRESS)?.split('/');
+        let (theirs, action, page) = (parts.next()?, parts.next()?, parts.next()?);
+        let known = matches!(action, "open" | "done" | "later");
+        (!word.is_empty() && theirs == word && known).then_some((action.into(), unhex(page)?))
+    }
+
+    /// Basılan bildirimin adresi geldi.
+    pub fn arrived(app: &AppHandle, address: &str) {
+        if let Some((action, page)) = WORD.get().and_then(|word| read(address, word)) {
+            answered(app, &page, &action);
+        }
+    }
+
+    fn notifier() -> Option<ToastNotifier> {
+        WORD.get()?;
+        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(IDENTITY)).ok()
+    }
+
+    pub fn allowed() -> Result<Allowed, String> {
+        let Some(notifier) = notifier() else {
+            return Ok(Allowed::Unsupported);
+        };
+        // Hiç bildirim göstermemiş uygulamanın ayarı henüz yoktur; Windows'ta önceden izin de istenmez.
+        Ok(match notifier.Setting() {
+            Ok(NotificationSetting::Enabled) | Err(_) => Allowed::Granted,
+            Ok(_) => Allowed::Denied,
+        })
+    }
+    pub fn ask() -> Result<Allowed, String> {
+        allowed()
+    }
+
+    fn escape(text: &str) -> String {
+        text.chars()
+            .filter(|c| !c.is_control() || *c == '\n')
+            .map(|c| match c {
+                '&' => "&amp;".into(),
+                '<' => "&lt;".into(),
+                '>' => "&gt;".into(),
+                '"' => "&quot;".into(),
+                c => c.to_string(),
+            })
+            .collect()
+    }
+
+    pub fn paper(notice: &Notice, labels: Option<&Labels>) -> String {
+        let page = notice.id.split('|').next().unwrap_or("");
+        let action = |name: &str, label: &str| {
+            format!(
+                r#"<action content="{}" activationType="protocol" arguments="{}"/>"#,
+                escape(label),
+                address(name, page)
+            )
+        };
+        let mut actions = String::new();
+        if let Some(labels) = labels {
+            if notice.kind == "task" {
+                actions += &action("done", &labels.done);
+            }
+            if matches!(notice.kind.as_str(), "task" | "event") {
+                actions += &action("later", &labels.later);
+            }
+        }
+        format!(
+            r#"<toast activationType="protocol" launch="{}"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual><actions>{actions}</actions></toast>"#,
+            address("open", page),
+            escape(&notice.title),
+            escape(&notice.body)
+        )
+    }
+
+    fn document(notice: &Notice) -> Found<XmlDocument> {
+        let labels = LABELS.lock().unwrap_or_else(PoisonError::into_inner);
+        let document = XmlDocument::new()?;
+        document.LoadXml(&HSTRING::from(paper(notice, labels.as_ref())))?;
+        Ok(document)
+    }
+
+    /// Windows'un etiketi en çok 64 harftir.
+    fn tag(id: &str) -> HSTRING {
+        let hash = Sha256::digest(id.as_bytes());
+        let hash: String = hash[..16]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        HSTRING::from(hash)
+    }
+
+    fn ticks(time: FILETIME) -> i64 {
+        (i64::from(time.dwHighDateTime) << 32) | i64::from(time.dwLowDateTime)
+    }
+    /// Yerel saatin evrensel karşılığı.
+    pub fn when(at: &str) -> Option<DateTime> {
+        let parts = moment(at)?;
+        let [year, month, day, hour, minute] = parts.map(|part| part as u16);
+        let local = SYSTEMTIME {
+            wYear: year,
+            wMonth: month,
+            wDay: day,
+            wHour: hour,
+            wMinute: minute,
+            ..Default::default()
+        };
+        let (mut world, mut file) = (SYSTEMTIME::default(), FILETIME::default());
+        // SAFETY: yalnız yerel yapılar okunur ve yazılır.
+        unsafe {
+            TzSpecificLocalTimeToSystemTime(None, &local, &mut world).ok()?;
+            SystemTimeToFileTime(&world, &mut file).ok()?;
+        }
+        Some(DateTime {
+            UniversalTime: ticks(file),
+        })
+    }
+    fn now() -> i64 {
+        // SAFETY: değer almaz.
+        ticks(unsafe { GetSystemTimeAsFileTime() })
+    }
+
+    pub fn plan(notices: &[Notice], labels: &Labels, _: &str, _: &str) -> Result<(), String> {
+        let Some(notifier) = notifier() else {
+            return Ok(());
+        };
+        *LABELS.lock().unwrap_or_else(PoisonError::into_inner) = Some(labels.clone());
+        let wanted: HashSet<HSTRING> = notices.iter().map(|each| tag(&each.id)).collect();
+        let mut known = HashSet::new();
+        // Zamanı gelmiş olan listede kalmaz; ekrandakine dokunulmuş olmaz.
+        let old: Vec<ScheduledToastNotification> = notifier
+            .GetScheduledToastNotifications()
+            .map_err(say)?
+            .into_iter()
+            .collect();
+        for one in old {
+            let tag = one.Tag().map_err(say)?;
+            if wanted.contains(&tag) {
+                known.insert(tag);
+            } else {
+                notifier.RemoveFromSchedule(&one).map_err(say)?;
+            }
+        }
+        for notice in notices
+            .iter()
+            .filter(|each| !known.contains(&tag(&each.id)))
+        {
+            add(notice)?;
+        }
+        Ok(())
+    }
+
+    pub fn add(notice: &Notice) -> Result<(), String> {
+        let notifier = notifier().ok_or("sistem bildirimi yok")?;
+        let document = document(notice).map_err(say)?;
+        let tag = tag(&notice.id);
+        let Some(at) = &notice.at else {
+            let toast = ToastNotification::CreateToastNotification(&document).map_err(say)?;
+            toast.SetTag(&tag).map_err(say)?;
+            return notifier.Show(&toast).map_err(say);
+        };
+        let at = when(at).ok_or("zaman okunamadı")?;
+        // Geçmişteki bir zaman kurulmaz.
+        if at.UniversalTime <= now() {
+            return Ok(());
+        }
+        let toast = ScheduledToastNotification::CreateScheduledToastNotification(&document, at)
+            .map_err(say)?;
+        toast.SetTag(&tag).map_err(say)?;
+        notifier.AddToSchedule(&toast).map_err(say)
+    }
+
+    pub fn settings() -> Result<(), String> {
+        tauri_plugin_opener::open_url("ms-settings:notifications", None::<&str>).map_err(say)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn only_our_own_addresses_are_heard() {
+            let good = format!("{ADDRESS}abc/done/{}", hex("sayfa-ı"));
+            assert_eq!(read(&good, "abc"), Some(("done".into(), "sayfa-ı".into())));
+            assert_eq!(read(&good, "abd"), None);
+            assert_eq!(read(&good, ""), None);
+            assert_eq!(read(&format!("{ADDRESS}abc/sil/00"), "abc"), None);
+            assert_eq!(read(&format!("{ADDRESS}abc/open/0"), "abc"), None);
+        }
+
+        #[test]
+        fn the_paper_is_valid_whatever_is_written() {
+            let notice = Notice {
+                id: "s|2030-01-01T09:00|x".into(),
+                at: None,
+                title: "<b> & \"tırnak\" \u{1}".into(),
+                body: "Çay ☕".into(),
+                kind: "task".into(),
+            };
+            let labels = Labels {
+                done: "Bitti".into(),
+                later: "1 saat & sonra".into(),
+            };
+            let document = XmlDocument::new().unwrap();
+            let text = paper(&notice, Some(&labels));
+            document.LoadXml(&HSTRING::from(text.as_str())).unwrap();
+            assert_eq!(text.matches("<action ").count(), 2);
+            assert!(when("2030-01-01T09:00").unwrap().UniversalTime > now());
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod system {
     use super::{Allowed, Labels, Notice};
 

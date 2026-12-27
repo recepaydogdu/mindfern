@@ -54,5 +54,5 @@ export default defineConfig(({ mode }) => ({
   publicDir: mode === "web" ? "server/public" : "public",
   server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
   build: mode === "web" ? { target: ["safari17", "chrome120", "firefox121"], outDir: "dist-web" } : { target: "safari17" },
-  test: { environment: "jsdom", include: ["tests/**/*.test.{ts,tsx}"] },
+  test: { environment: "jsdom", include: ["tests/**/*.test.{ts,tsx}"], testTimeout: process.platform === "win32" ? 20_000 : 5_000 },
 }));

@@ -128,6 +128,48 @@ describe("zihin haritasının ağacı", () => {
     expect(rename).toHaveBeenCalledWith("b", "yeni ad");
   });
 
+  it("Shift ve oklar maddeyi oynatır, sayfaya dokunmaz", async () => {
+    const place = vi.fn();
+    const { press, focus, kids } = show(KIDS, { place });
+    focus("a1");
+    await press("ArrowDown", { shiftKey: true });
+    const [layout, places, how] = place.mock.calls[0]!;
+    expect([layout, [...places.keys()], how]).toEqual([ROOT, ["a1"], "keys"]);
+    expect(places.get("a1").in).toBe("a");
+    expect(kids()).toEqual(KIDS);
+  });
+
+  it("fareyle boş yere sürüklenen orada kalır; Esc bırakır, bir sayfanın üstü taşır", async () => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    const [place, carry] = [vi.fn(), vi.fn()];
+    const { place: box } = show(KIDS, { place, carry });
+    const canvas = box.querySelector("canvas")!;
+    await act(async () => void (await new Promise((done) => setTimeout(done, 60))));
+    // Maddenin ekrandaki yeri, onunla birlikte giden ağaç öğesinden okunur.
+    const spot = async (name: string) => {
+      act(() => [...box.querySelectorAll<HTMLElement>("[role=treeitem]")].find(({ textContent }) => textContent === name)!.focus());
+      await act(async () => void (await new Promise((done) => setTimeout(done, 60))));
+      const [x, y] = box.querySelector<HTMLElement>("[role=tree]")!.style.transform.match(/-?[\d.]+/g)!.map(Number);
+      return { clientX: x! + 20, clientY: y! + 16 };
+    };
+    const drag = async (from: { clientX: number; clientY: number }, to: { clientX: number; clientY: number }, end = "pointerup") => {
+      const fire = (target: EventTarget, name: string, at: object) => act(() => void target.dispatchEvent(new MouseEvent(name, { bubbles: true, button: 0, buttons: 1, ...at })));
+      await fire(canvas, "pointerdown", from);
+      await fire(window, "pointermove", to);
+      if (end === "Escape") act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+      await fire(window, "pointerup", to);
+      await act(async () => void (await new Promise((done) => setTimeout(done, 60))));
+    };
+    const from = await spot("a1");
+    await drag(from, { clientX: from.clientX + 90, clientY: from.clientY - 150 }, "Escape");
+    expect(place).not.toHaveBeenCalled();
+    await drag(from, { clientX: from.clientX + 90, clientY: from.clientY - 150 });
+    expect(place.mock.calls[0]![2]).toBe("drag");
+    await drag(await spot("a1"), await spot("b"));
+    expect(carry).toHaveBeenCalledWith("a1", "b");
+    expect(place).toHaveBeenCalledTimes(1);
+  });
+
   it("sayfa adı HTML olarak basılmaz", () => {
     const { place, names } = show({ [ROOT]: ["<img src=x onerror=alert(1)>"] });
     expect(names()[1]).toBe("<img src=x onerror=alert(1)>");

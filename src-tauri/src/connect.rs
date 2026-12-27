@@ -96,7 +96,14 @@ pub const APPS: &[App] = &[
         format: Format::Json,
         keys: SERVERS,
         shape: Shape::Plain,
-        signs: &[],
+        signs: if cfg!(windows) {
+            &[
+                "AppData/Local/Packages/Claude_pzs8sxrjxfjjc",
+                "AppData/Local/AnthropicClaude",
+            ]
+        } else {
+            &[]
+        },
         bundles: &["Claude.app"],
         download: "https://claude.com/download",
     },
@@ -137,11 +144,19 @@ pub const APPS: &[App] = &[
     App {
         id: "vscode",
         name: "VS Code",
-        files: &["Library/Application Support/Code/User/mcp.json"],
+        files: if cfg!(windows) {
+            &["AppData/Roaming/Code/User/mcp.json"]
+        } else {
+            &["Library/Application Support/Code/User/mcp.json"]
+        },
         format: Format::Json,
         keys: &["servers"],
         shape: Shape::Stdio,
-        signs: &["Library/Application Support/Code/User"],
+        signs: if cfg!(windows) {
+            &["AppData/Roaming/Code/User"]
+        } else {
+            &["Library/Application Support/Code/User"]
+        },
         bundles: &["Visual Studio Code.app"],
         download: "https://code.visualstudio.com/download",
     },
@@ -160,14 +175,25 @@ pub const APPS: &[App] = &[
         // Uygulamanın yeni adı Devin; eski Windsurf öbür dosyayı kullanıyordu.
         id: "windsurf",
         name: "Windsurf (Devin)",
-        files: &[
-            ".config/devin/mcp_config.json",
-            ".codeium/windsurf/mcp_config.json",
-        ],
+        files: if cfg!(windows) {
+            &[
+                "AppData/Roaming/devin/mcp_config.json",
+                ".codeium/windsurf/mcp_config.json",
+            ]
+        } else {
+            &[
+                ".config/devin/mcp_config.json",
+                ".codeium/windsurf/mcp_config.json",
+            ]
+        },
         format: Format::Json,
         keys: SERVERS,
         shape: Shape::Plain,
-        signs: &[".config/devin", ".codeium/windsurf"],
+        signs: if cfg!(windows) {
+            &["AppData/Roaming/devin", ".codeium/windsurf"]
+        } else {
+            &[".config/devin", ".codeium/windsurf"]
+        },
         bundles: &["Devin.app", "Windsurf.app"],
         download: "https://devin.ai/download",
     },
@@ -196,11 +222,19 @@ pub const APPS: &[App] = &[
     App {
         id: "zed",
         name: "Zed",
-        files: &[".config/zed/settings.json"],
+        files: if cfg!(windows) {
+            &["AppData/Roaming/Zed/settings.json"]
+        } else {
+            &[".config/zed/settings.json"]
+        },
         format: Format::Json,
         keys: &["context_servers"],
         shape: Shape::Plain,
-        signs: &[".config/zed"],
+        signs: if cfg!(windows) {
+            &["AppData/Roaming/Zed"]
+        } else {
+            &[".config/zed"]
+        },
         bundles: &["Zed.app"],
         download: "https://zed.dev/download",
     },
@@ -233,11 +267,19 @@ pub const APPS: &[App] = &[
     App {
         id: "jan",
         name: "Jan",
-        files: &["Library/Application Support/Jan/data/mcp_config.json"],
+        files: if cfg!(windows) {
+            &["AppData/Roaming/Jan/data/mcp_config.json"]
+        } else {
+            &["Library/Application Support/Jan/data/mcp_config.json"]
+        },
         format: Format::Json,
         keys: SERVERS,
         shape: Shape::Jan,
-        signs: &["Library/Application Support/Jan/data"],
+        signs: if cfg!(windows) {
+            &["AppData/Roaming/Jan/data"]
+        } else {
+            &["Library/Application Support/Jan/data"]
+        },
         bundles: &["Jan.app"],
         download: "https://www.jan.ai/download",
     },
@@ -291,6 +333,11 @@ impl App {
     fn installed(&self, home: &Path, applications: &Path) -> bool {
         self.signs.iter().any(|sign| home.join(sign).exists())
             || self.bundles.iter().any(|bundle| {
+                // Windows'ta programın klasörü aynı adı uzantısız taşır.
+                let bundle = match bundle.strip_suffix(".app") {
+                    Some(name) if cfg!(windows) => name,
+                    _ => bundle,
+                };
                 applications.join(bundle).exists()
                     || home.join("Applications").join(bundle).exists()
             })
@@ -699,8 +746,19 @@ pub fn snippet(program: &str) -> String {
 
 /// Claude kurduğu uzantıyı kendi klasöründe tutar. Oraya yalnız bakılır; hiçbir şey değiştirilmez.
 fn extension_status(home: &Path, program: &str) -> Status {
-    let claude = home.join("Library/Application Support/Claude");
-    let Ok(all) = std::fs::read_dir(claude.join("Claude Extensions")) else {
+    let places: &[&str] = if cfg!(windows) {
+        &[
+            "AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude",
+            "AppData/Roaming/Claude",
+        ]
+    } else {
+        &["Library/Application Support/Claude"]
+    };
+    let Some((claude, all)) = places.iter().find_map(|place| {
+        let claude = home.join(place);
+        let all = std::fs::read_dir(claude.join("Claude Extensions")).ok()?;
+        Some((claude, all))
+    }) else {
         return Status::Off;
     };
     // Adı Claude verir: "local.mcpb.<yapan>.<paket>".
@@ -729,6 +787,10 @@ fn extension_status(home: &Path, program: &str) -> Status {
 const LAUNCHER: &str = "server/mindfern";
 
 fn launcher(program: &str) -> String {
+    // Windows'ta Claude programı doğrudan başlatır; bu dosya yalnız hangisi olduğunu söyler.
+    if cfg!(windows) {
+        return format!("{program}\n");
+    }
     let quoted = program.replace('\'', r"'\''");
     format!(
         "#!/bin/sh\nprogram='{quoted}'\nif [ ! -x \"$program\" ]; then\n  \
@@ -741,26 +803,39 @@ fn launcher(program: &str) -> String {
 /// Claude'un masaüstü uygulamasına kurulan `.mcpb` paketi.
 /// İçinde yalnız kurulu Mindfern'i başlatan küçük bir betik var.
 pub fn extension(program: &str) -> Vec<u8> {
+    let (start, computer, platform) = if cfg!(windows) {
+        (
+            json!({ "command": program, "args": args(CLAUDE), "env": {} }),
+            "computer",
+            "win32",
+        )
+    } else {
+        // Paket açılırken çalıştırma izni kaybolsa da kabuk betiği okuyabilir.
+        (
+            json!({
+                "command": "/bin/sh",
+                "args": [format!("${{__dirname}}/{LAUNCHER}")],
+                "env": {},
+            }),
+            "Mac",
+            "darwin",
+        )
+    };
     let manifest = json!({
         "manifest_version": "0.3",
         "name": NAME,
         "display_name": "Mindfern",
         "version": env!("CARGO_PKG_VERSION"),
-        "description": "Search, read and write your Mindfern notes on this Mac.",
+        "description": format!("Search, read and write your Mindfern notes on this {computer}."),
         "author": { "name": "Mindfern" },
         "icon": "icon.png",
         "server": {
             "type": "binary",
             "entry_point": LAUNCHER,
-            // Paket açılırken çalıştırma izni kaybolsa da kabuk betiği okuyabilir.
-            "mcp_config": {
-                "command": "/bin/sh",
-                "args": [format!("${{__dirname}}/{LAUNCHER}")],
-                "env": {},
-            },
+            "mcp_config": start,
         },
         "tools_generated": true,
-        "compatibility": { "platforms": ["darwin"] },
+        "compatibility": { "platforms": [platform] },
     });
     let launcher = launcher(program);
     let files: [(&str, u32, &[u8]); 3] = [

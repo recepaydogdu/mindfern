@@ -1,3 +1,5 @@
+import { WINDOWS } from "../shell/abilities";
+import { printInFrame } from "./paper";
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type CloudNews, CloudSync, type Fresh, type Links, type LinkStatus } from "./cloud";
@@ -154,7 +156,7 @@ export const backend = {
     return invoke<FileInfo>("file_add", new Uint8Array(await file.arrayBuffer()), { headers });
   },
   /** Bağlı uygulamanın verdiği yoldaki dosya. */
-  readPath: async (path: string) => new File([await invoke<ArrayBuffer>("path_read", { path })], path.split("/").at(-1)!),
+  readPath: async (path: string) => new File([await invoke<ArrayBuffer>("path_read", { path })], path.split(WINDOWS ? /[\\/]/ : "/").at(-1)!),
   fileExists: (id: string) => invoke<boolean>("file_exists", { id }),
   openFile: (id: string, name: string) => invoke<void>("file_open", { id, name }),
   /** Dosyayı İndirilenler'e kopyalar; yeni yerini döndürür. */
@@ -201,7 +203,8 @@ export const backend = {
     invoke<string>("export_zip", { name, texts, attachments, all }),
   /** Hazır HTML'i yazdırır. Ad verilirse yazdırma penceresi açılmadan İndirilenler'e PDF olarak kaydeder. */
   print: (html: string, name?: string) =>
-    invoke<string | null>("paper_print", new TextEncoder().encode(html), { headers: name ? { "x-name": encodeURIComponent(name) } : {} }),
+    // Windows'ta yazdırma penceresi yalnız açık sayfadan çıkar.
+    WINDOWS && !name ? printInFrame(html) : invoke<string | null>("paper_print", new TextEncoder().encode(html), { headers: name ? { "x-name": encodeURIComponent(name) } : {} }),
   /** Klasör aynasının diskteki işleri. */
   mirror: {
     load: () => invoke<Json>("mirror_load"),

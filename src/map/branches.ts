@@ -128,7 +128,29 @@ export interface Room {
   narrow: boolean;
   /** Ana dalların yanı; dal açılınca karşıya geçmesinler diye saklanır. */
   sides: Map<string, 1 | -1>;
+  /** Elle oynatılmış maddeler. */
+  places?: Places;
+  /** Dar ekranda sağa çekilen dal bu enden dışarı çıkmaz. */
+  width?: number;
 }
+
+/**
+ * Elle oynatılmış maddenin, üst dalına göre yeri. Üst dal nereye giderse madde de onunla gider;
+ * araya sayfa eklenmesi ya da adın uzaması yerini değiştirmez.
+ */
+export interface Place {
+  /** Yerin ölçüldüğü üst dal. Sayfa başka yere taşınınca bu yer geçmez olur, taşıma geri alınınca döner. */
+  in: string;
+  /** Ana dalda kökün sağı ya da solu; ötekilerde 1, üst dalın baktığı yön. */
+  side: 1 | -1;
+  /** Üst dalın kenarından uzaklığı; dar ekranda her zamanki girintiye eklenen. */
+  x: number;
+  /** Üst dalın orta çizgisinden uzaklığı. */
+  y: number;
+  /** Bırakılırken üstüne geldiği maddeler; yalnız onlarla üst üste durabilir. */
+  over?: string[];
+}
+export type Places = ReadonlyMap<string, Place>;
 
 export const INDENT = 26;
 /** Dar ekranda ana dalların, soldaki saptan uzaklığı. */
@@ -166,24 +188,178 @@ function chooseSides(mains: readonly Branch[], heights: ReadonlyMap<Branch, numb
   }
 }
 
+const isNumber = (value: unknown): value is number => typeof value === "number" && Math.abs(value) < 1e5;
+/** Kayıttaki yerler; anlaşılmayan satır atlanır. */
+export function readPlaces(saved: unknown): Map<string, Place> {
+  const places = new Map<string, Place>();
+  for (const [id, each] of Object.entries((saved ?? {}) as Record<string, Partial<Place> | null>)) {
+    if (!each || typeof each.in !== "string" || !isNumber(each.x) || !isNumber(each.y)) continue;
+    const over = Array.isArray(each.over) ? each.over.filter((one) => typeof one === "string") : [];
+    places.set(id, { in: each.in, side: each.side === -1 ? -1 : 1, x: each.x, y: each.y, ...(over.length && { over }) });
+  }
+  return places;
+}
+
+export const placeFor = (places: Places | undefined, { id, kind, parent }: Branch) => {
+  const place = kind === "page" ? places?.get(id) : undefined;
+  return place && place.in === parent?.id ? place : undefined;
+};
+
+/** Dal ve altındaki her şey; `list` yukarıdan aşağıya sıralıdır. */
+export function blockOf(list: readonly Branch[], branch: Branch): Branch[] {
+  const from = list.indexOf(branch);
+  let to = from + 1;
+  while (to < list.length && list[to]!.depth > branch.depth) to++;
+  return list.slice(from, to);
+}
+
+export interface Spot {
+  branch: Branch;
+  x: number;
+  y: number;
+  side: 1 | -1;
+}
+/** Dalı altındakilerle birlikte yeni yerine götürür; yanı değişirse alt dallar da öbür yana açılır. */
+export function shifted(block: readonly Spot[], x: number, y: number, side: 1 | -1): Spot[] {
+  const head = block[0]!;
+  const turned = side !== head.side;
+  return block.map((each) => ({
+    branch: each.branch,
+    x: each === head ? x : turned ? x + head.branch.w - (each.x - head.x) - each.branch.w : each.x + x - head.x,
+    y: each.y + y - head.y,
+    side: turned ? (each.side === 1 ? -1 : 1) : each.side,
+  }));
+}
+const spotOf = (branch: Branch): Spot => ({ branch, x: branch.x, y: branch.y, side: branch.side });
+/** Oynatılan maddenin yanı: üst dalının ortasını geçince değişir. */
+export const sideAt = (branch: Branch, x: number, parent: { x: number; w: number }, side: 1 | -1): 1 | -1 => {
+  const off = x + branch.w / 2 - parent.x - parent.w / 2;
+  return Math.abs(off) < 12 ? side : off > 0 ? 1 : -1;
+};
+
+type Box = { branch: Branch; left: number; right: number; top: number; bottom: number };
+/** Kapalı dalın ucundaki filiz ve sayı da yer tutar. */
+const CURL = 54;
+const boxOf = ({ branch, x, y, side }: Spot): Box => {
+  const curl = branch.depth && branch.inside && !branch.open ? CURL : 0;
+  return { branch, left: x - (side < 0 ? curl : 0), right: x + branch.w + (side > 0 ? curl : 0), top: y - branch.h / 2, bottom: y + branch.h / 2 };
+};
+const meet = (a: Box, b: Box, x = 0, y = 0) => a.left + x < b.right - 0.5 && b.left < a.right + x - 0.5 && a.top + y < b.bottom - 0.5 && b.top < a.bottom + y - 0.5;
+
+/** Maddenin `spots` ile gösterilen yerde bırakılınca saklanacak yeri. */
+export function placeAt(list: readonly Branch[], spots: readonly Spot[], narrow: boolean): Place {
+  const { branch, x, y, side } = spots[0]!;
+  const parent = branch.parent!;
+  const round = (value: number) => Math.round(value * 10) / 10;
+  if (narrow) return { in: parent.id, side: 1, x: round(Math.max(0, x - indentOf(branch))), y: round(y - parent.y) };
+  const own = new Set(spots.map((each) => each.branch));
+  const boxes = spots.map(boxOf);
+  const over = list.filter((each) => !own.has(each) && boxes.some((box) => meet(box, boxOf(spotOf(each))))).map(({ id }) => id);
+  return {
+    in: parent.id,
+    side: branch.depth === 1 || parent.side === 1 ? side : side === 1 ? -1 : 1,
+    x: round(side > 0 ? x - parent.x - parent.w : parent.x - x - branch.w),
+    y: round(y - parent.y),
+    ...(over.length && { over }),
+  };
+}
+
+/** Klavyeyle bir adım oynatılan maddenin yeni yeri. */
+export function nudge(list: readonly Branch[], branch: Branch, by: { x: number; y: number }, narrow: boolean): Place {
+  const x = branch.x + by.x;
+  return placeAt(list, shifted(blockOf(list, branch).map(spotOf), x, branch.y + by.y, narrow ? 1 : sideAt(branch, x, branch.parent!, branch.side)), narrow);
+}
+
+/**
+ * Oynatılmış maddeleri yerlerine koyar. Öbürleri kımıldamaz, eski yer boş kalır. Sonradan açılan ya da
+ * eklenen dallar maddenin üstüne gelirse madde en yakın boş yere çekilir; yer açılınca geri döner.
+ */
+function putPlaces(list: readonly Branch[], places: Places) {
+  const above = new Map<Branch, Set<string>[]>();
+  const heads: Branch[] = [];
+  const owner = new Map<Branch, Branch | undefined>();
+  for (const branch of list) {
+    const place = placeFor(places, branch);
+    const parents = branch.parent ? above.get(branch.parent)! : [];
+    above.set(branch, place ? [...parents, new Set(place.over)] : parents);
+    owner.set(branch, place ? branch : branch.parent && owner.get(branch.parent));
+    if (place) heads.push(branch);
+  }
+  if (!heads.length) return;
+  const loose = (a: Branch, b: Branch) => above.get(a)!.some((each) => each.has(b.id)) || above.get(b)!.some((each) => each.has(a.id));
+  const settled = new Set<Branch | undefined>([undefined]);
+  const write = (spots: readonly Spot[]) => spots.forEach(({ branch, ...at }) => Object.assign(branch, at));
+  for (const head of heads) {
+    const place = placeFor(places, head)!;
+    const parent = head.parent!;
+    const side = head.depth === 1 || parent.side === 1 ? place.side : place.side === 1 ? -1 : 1;
+    const block = blockOf(list, head);
+    write(shifted(block.map(spotOf), side > 0 ? parent.x + parent.w + place.x : parent.x - place.x - head.w, parent.y + place.y, side));
+    const own = block.filter((each) => owner.get(each) === head).map((each) => boxOf(spotOf(each)));
+    const others = list.filter((each) => settled.has(owner.get(each))).map((each) => boxOf(spotOf(each)));
+    settled.add(head);
+    let best = { far: Infinity, x: 0, y: 0 };
+    for (const [x, y] of [[0, 1], [0, -1], [side, 0]] as const) {
+      let far = 0;
+      while (far < best.far) {
+        let more = 0;
+        for (const box of own)
+          for (const other of others)
+            if (meet(box, other, x * far, y * far) && !loose(box.branch, other.branch))
+              more = Math.max(more, y > 0 ? other.bottom - box.top - far : y < 0 ? box.bottom - far - other.top : x > 0 ? other.right - box.left - far : box.right - far - other.left);
+        if (!more) break;
+        far += more;
+      }
+      if (far < best.far) best = { far, x: x * far, y: y * far };
+    }
+    if (best.far) for (const each of block) Object.assign(each, { x: each.x + best.x, y: each.y + best.y });
+  }
+}
+
+const indentOf = ({ depth, parent }: Branch) => (depth < 2 ? depth * NARROW_START : parent!.x + INDENT);
+/** Bundan küçük boşluklar kapanır; satırlar hizada kalır. */
+const LEAST_GAP = 12;
+
+/** Dar ekran: satırlar alt alta iner. Oynatılan madde üst dalının içinde istenen yere girer, öbürleri ona yer açar. */
+function placeRows(list: readonly Branch[], places: Places | undefined, width: number) {
+  const heights = new Map<Branch, number>();
+  for (const branch of list.toReversed()) heights.set(branch, branch.h + (branch.depth === 1 ? 8 : 0) + branch.kids.reduce((sum, kid) => sum + heights.get(kid)!, 0));
+  const lay = (branch: Branch, top: number): number => {
+    const at = top + (branch.depth === 1 ? 8 : 0);
+    branch.x = indentOf(branch);
+    branch.y = at + branch.h / 2;
+    const own = placeFor(places, branch);
+    if (own) {
+      const right = Math.max(...blockOf(list, branch).map((each) => (each.depth - branch.depth) * INDENT + each.w + (each.inside && !each.open ? CURL : 0)));
+      branch.x += Math.max(0, Math.min(own.x, width - 40 - branch.x - right));
+    }
+    let next = at + branch.h;
+    const wanted = (kid: Branch) => branch.y + placeFor(places, kid)!.y - kid.h / 2 - (kid.depth === 1 ? 8 : 0);
+    const moved = branch.kids.filter((kid) => placeFor(places, kid)).sort((a, b) => wanted(a) - wanted(b));
+    const still = branch.kids.filter((kid) => !moved.includes(kid));
+    const drop = (kid: Branch) => {
+      const top = wanted(kid);
+      next = lay(kid, top - next < LEAST_GAP ? next : top);
+    };
+    for (const kid of still) {
+      while (moved[0] && wanted(moved[0]) < next + heights.get(kid)! / 2) drop(moved.shift()!);
+      next = lay(kid, next);
+    }
+    // Sırada olmayan son madde, altındakileri de aşağı iter.
+    for (const kid of moved) drop(kid);
+    return next;
+  };
+  lay(list[0]!, 0);
+}
+
 /**
  * Dalların yeri. Her dalın kapladığı şerit komşusununkinden ayrıdır, alt dallar da üstlerinin
  * adından sonra başlar; bu yüzden iki ad hiçbir zaman üst üste gelmez.
  */
-export function placeTree(list: readonly Branch[], size: Size, { narrow, sides }: Room) {
+export function placeTree(list: readonly Branch[], size: Size, { narrow, sides, places, width = Infinity }: Room) {
   const root = list[0]!;
-  if (narrow) {
-    let y = 0;
-    for (const branch of list) {
-      Object.assign(branch, size(branch));
-      if (branch.depth === 1) y += 8;
-      branch.x = branch.depth && NARROW_START + (branch.depth - 1) * INDENT;
-      branch.y = y + branch.h / 2;
-      y += branch.h;
-    }
-    return;
-  }
   for (const branch of list) Object.assign(branch, size(branch));
+  if (narrow) return placeRows(list, places, width);
   const heights = blockHeights(list);
   chooseSides(root.kids, heights, sides);
   root.x = -root.w / 2;
@@ -202,10 +378,11 @@ export function placeTree(list: readonly Branch[], size: Size, { narrow, sides }
     });
   };
   for (const side of [1, -1] as const) lay(root.kids.filter(({ id }) => sides.get(id) === side), 0, (side * root.w) / 2, side);
+  if (places?.size) putPlaces(list, places);
 }
 
 /** Bütün adları, kapalı dalların kıvrımlarıyla birlikte saran alan. */
-export function boundsOf(list: readonly Branch[], curl = 54) {
+export function boundsOf(list: readonly Branch[], curl = CURL) {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { x, y, w, h, side, inside, open, depth } of list) {
     const extra = depth && inside && !open ? curl : 0;
@@ -221,7 +398,9 @@ export type Step = { to: string } | { open: string } | { close: string } | undef
 const go = (branch: Branch | undefined): Step => branch && { to: branch.id };
 
 /** Ok tuşuyla gidilecek yer. Kapalı dala girilmek istenirse önce o dal açılır. */
-export function arrowStep(list: readonly Branch[], id: string, key: string, narrow: boolean): Step {
+export function arrowStep(tree: readonly Branch[], id: string, key: string, narrow: boolean): Step {
+  // Dar ekranda oynatılmış madde sırasından başka bir satırda durabilir; oklar görünen sırayı izler.
+  const list = narrow ? tree.toSorted((a, b) => a.y - b.y) : tree;
   const at = list.findIndex((branch) => branch.id === id);
   const here = list[at];
   if (!here) return go(list[0]);
@@ -238,12 +417,15 @@ export function arrowStep(list: readonly Branch[], id: string, key: string, narr
     const way = key === "ArrowRight" ? 1 : -1;
     if (here.depth && way !== here.side) return go(here.parent);
     if (closed) return { open: id };
-    const kids = here.kids.filter((kid) => kid.side === way);
+    const ahead = here.kids.filter((kid) => kid.side === way);
+    const kids = ahead.length || !here.depth ? ahead : here.kids;
     // Uzaktaki uca değil, tam karşıda duran dala gidilir.
     return go(kids.toSorted((a, b) => Math.abs(a.y - here.y) - Math.abs(b.y - here.y))[0]);
   }
   const way = key === "ArrowDown" ? 1 : -1;
   const beside = here.parent?.kids.filter((kid) => kid.side === here.side && (kid.y - here.y) * way > 0) ?? [];
+  // Üst dalının öbür yanına alınmış kardeşe de gidilebilsin.
+  if (!beside.length && here.depth > 1) beside.push(...here.parent!.kids.filter((kid) => (kid.y - here.y) * way > 0));
   const others = beside.length ? beside : list.filter((each) => each.depth === here.depth && each.side === here.side && (each.y - here.y) * way > 0);
   return go(others.toSorted((a, b) => Math.abs(a.y - here.y) - Math.abs(b.y - here.y))[0]);
 }

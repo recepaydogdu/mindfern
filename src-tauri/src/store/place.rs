@@ -90,6 +90,11 @@ fn is_cloud(path: &Path) -> bool {
             "dropbox",
             "google drive",
             "onedrive",
+            "iclouddrive",
+            "icloud drive",
+            "my drive",
+            "drive'ım",
+            "drive’ım",
         ]
         .iter()
         .any(|cloud| name.starts_with(cloud))
@@ -333,7 +338,7 @@ fn copy(from: &Path, to: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<()
             fs::create_dir_all(parent)?;
         }
         fs::copy(&path, &new)?;
-        fs::File::open(&new)?.sync_all()?;
+        super::settle(&new)?;
         if digest_file(&path)? != digest_file(&new)? {
             return Err(StoreError {
                 kind: ErrorKind::Other,

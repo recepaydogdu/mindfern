@@ -46,6 +46,13 @@ fn until(what: &str, done: impl Fn() -> bool) {
 
 // ---- Komut ----
 
+/// Windows'ta yolun üstündeki Python kullanılır.
+const PYTHON: &str = if cfg!(windows) {
+    "python"
+} else {
+    "/usr/bin/python3"
+};
+
 const FAKE: &str = r#"
 import json, os, subprocess, sys, time
 mode, place = sys.argv[1], sys.argv[2]
@@ -99,18 +106,30 @@ while True:
 fn fake(mode: &str, more: &[&str]) -> (Server, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("fake.py");
-    std::fs::write(&script, FAKE).unwrap();
-    let mut args = vec![
+    let text = if cfg!(windows) {
+        let sleep = "[sys.executable, '-c', 'import time; time.sleep(600)']";
+        FAKE.replace("['/bin/sleep', '600']", sleep)
+    } else {
+        FAKE.to_owned()
+    };
+    std::fs::write(&script, text).unwrap();
+    // Windows'ta Python'un öntanımlı yazısı UTF-8 değildir.
+    let mut args = if cfg!(windows) {
+        vec!["-X".to_owned(), "utf8".to_owned()]
+    } else {
+        Vec::new()
+    };
+    args.extend([
         "-I".to_owned(),
         script.display().to_string(),
         mode.to_owned(),
         dir.path().display().to_string(),
-    ];
+    ]);
     args.extend(more.iter().map(|one| (*one).to_owned()));
     let server = Server {
         id: format!("c-{mode}"),
         kind: Kind::Command,
-        command: "/usr/bin/python3".into(),
+        command: PYTHON.into(),
         args,
         url: String::new(),
     };
@@ -132,6 +151,15 @@ fn number(path: &Path) -> i32 {
         .and_then(|line| line.parse().ok())
         .unwrap_or_default()
 }
+#[cfg(windows)]
+fn runs(pid: i32) -> bool {
+    let said = std::process::Command::new("tasklist")
+        .args(["/NH", "/FO", "CSV", "/FI", &format!("PID eq {pid}")])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&said.stdout).contains(&format!("\"{pid}\""))
+}
+#[cfg(unix)]
 fn runs(pid: i32) -> bool {
     std::process::Command::new("/bin/kill")
         .args(["-0", &pid.to_string()])
@@ -352,7 +380,7 @@ fn command_dies_when_the_owner_is_killed() {
     // Mindfern'in yerine geçen süreç öldürülür; ara süreç bunu fark etmelidir.
     let (server, dir) = fake("child", &[]);
     let script = "import subprocess,sys,time\np=subprocess.Popen(sys.argv[1:],stdin=subprocess.PIPE,start_new_session=True)\ntime.sleep(600)";
-    let mut owner = std::process::Command::new("/usr/bin/python3")
+    let mut owner = std::process::Command::new(PYTHON)
         .args([
             "-I",
             "-c",

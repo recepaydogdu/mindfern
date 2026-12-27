@@ -845,10 +845,11 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   /** Hücreye yazılmakta olan, uygulama kapanırken kaybolmasın. */
   const settleSheets = () => [page, side].forEach((each) => each && books.now(each.id)?.settle?.());
   const warned = useRef(false);
-  const leave = async (then: () => Promise<void>) => {
+  const leave = async (then: (saved: boolean) => Promise<void>) => {
     settleSheets();
     // Kayıt olmuyorsa ilk istekte uyarı görünsün; ikinci istek kullanıcının kararıdır.
-    if ((await space.saver.flush()) || warned.current) return then();
+    const saved = await space.saver.flush();
+    if (saved || warned.current) return then(saved);
     warned.current = true;
     await system.stay();
     return system.showWindow();
@@ -968,7 +969,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       setFocused(!focused);
     },
     search: () => setOverlay((open) => (open?.name === "search" ? undefined : { name: "search" })),
-    closeWindow: () => void leave(system.hideWindow),
+    closeWindow: () => void leave(() => system.hideWindow()),
     undo: () => replay("undo"),
     redo: () => replay("redo"),
     find: () => {

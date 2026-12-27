@@ -1,31 +1,10 @@
 import { US_KEYMAP } from "../actions/keys";
-import { mainKey, otherKey } from "../actions/modifier";
 import { never, only } from "../store/absent";
 import { leave, wouldLose } from "../store/backend.web";
+import { onMenuKey, setMenuKeys } from "./menuKeys";
 import type { system as desktop } from "./system";
 
 type System = typeof desktop;
-type Command = { id: string; enabled: boolean; shortcut: { key: string; code: string; cmd: boolean; ctrl: boolean; alt: boolean; shift: boolean } | null };
-
-/** Tarayıcıda uygulamanın menüsü yoktur; menüdeki kısayollar burada dinlenir. */
-let commands: Command[] = [];
-const listeners = new Set<(id: string) => void>();
-
-function pressed(event: KeyboardEvent) {
-  if (event.isComposing) return;
-  const [cmd, ctrl, key] = [mainKey(event), otherKey(event), event.key.toLowerCase()];
-  if (!cmd && !ctrl) return;
-  const held = commands.filter(({ shortcut: each }) => each && each.cmd === cmd && each.ctrl === ctrl && each.alt === event.altKey && each.shift === event.shiftKey);
-  // Önce harfe bakılır. Safari ve Firefox klavye düzenini söylemez; harf tutmazsa tuşun yerine bakılır.
-  const found = held.find(({ shortcut }) => shortcut!.key === key) ?? held.find(({ shortcut }) => shortcut!.code === event.code);
-  if (!found) return;
-  event.preventDefault();
-  event.stopPropagation();
-  if (found.enabled) for (const run of [...listeners]) run(found.id);
-}
-
-const listenKeys = () => addEventListener("keydown", pressed, true);
-
 /** Web sürümünün penceresi: `system.ts` ile aynı işler, tarayıcının verdiği kadar. */
 export const system: System = only<System>({
   label: () => "main",
@@ -34,17 +13,8 @@ export const system: System = only<System>({
     const layout = await keyboard?.getLayoutMap().catch(() => undefined);
     return layout ? Object.fromEntries(layout) : US_KEYMAP;
   },
-  setMenu: async (menus) => {
-    commands = menus.flatMap(({ items }) => items.filter(({ type }) => type === "command")) as Command[];
-  },
-  onMenu: async (run) => {
-    if (!listeners.size) listenKeys();
-    listeners.add(run);
-    return () => {
-      listeners.delete(run);
-      if (!listeners.size) removeEventListener("keydown", pressed, true);
-    };
-  },
+  setMenu: async (menus) => setMenuKeys(menus),
+  onMenu: async (run) => onMenuKey(run),
   onCloseRequested: async (save) => {
     // Önce ekrandaki yazılar sıraya girer, sonra bekleyenlerin hepsi saklanır ve gönderilir.
     const away = () => {

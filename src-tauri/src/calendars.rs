@@ -228,6 +228,8 @@ mod tests {
         assert!(!closed.message.contains("gizli"));
     }
 
+    // Windows'ta dosya, yalnız kullanıcıya açık olan klasörünün izinlerini alır.
+    #[cfg(unix)]
     #[test]
     fn files_are_private() {
         use std::os::unix::fs::PermissionsExt;

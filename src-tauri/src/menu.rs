@@ -1,12 +1,18 @@
 //! Yerel menü çubuğu. Komutları, adlarını ve tuşlarını arayüz bildirir; burada yalnız çizilir.
 
 use serde::Deserialize;
+#[cfg(not(windows))]
 use tauri::{
-    menu::{AboutMetadata, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
-    AppHandle, Emitter, Manager, Wry,
+    menu::{AboutMetadata, IsMenuItem, Submenu},
+    Wry,
+};
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    AppHandle, Emitter, Manager,
 };
 
 #[derive(Deserialize)]
+#[cfg_attr(windows, allow(dead_code))]
 pub struct MenuSpec {
     title: String,
     items: Vec<ItemSpec>,
@@ -14,6 +20,7 @@ pub struct MenuSpec {
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
+#[cfg_attr(windows, allow(dead_code))]
 enum ItemSpec {
     Separator,
     Command {
@@ -30,6 +37,7 @@ enum ItemSpec {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(windows, allow(dead_code))]
 struct Shortcut {
     key: String,
     cmd: bool,
@@ -40,6 +48,7 @@ struct Shortcut {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(windows, allow(dead_code))]
 enum Native {
     About,
     Hide,
@@ -54,6 +63,7 @@ enum Native {
     Fullscreen,
 }
 
+#[cfg(not(windows))]
 fn native(app: &AppHandle, name: &Native, label: &str) -> tauri::Result<PredefinedMenuItem<Wry>> {
     let text = Some(label);
     match name {
@@ -96,8 +106,44 @@ pub fn edit_action(action: String) {
             unsafe { app.sendAction_to_from(selector, None, None) };
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    press(match action.as_str() {
+        "cut" => 'X',
+        "copy" => 'C',
+        "paste" => 'V',
+        _ => return,
+    });
+    #[cfg(not(any(target_os = "macos", windows)))]
     let _ = action;
+}
+
+/// Klavyeden Ctrl ile o harfe basılmış gibi yapar; iş, odaktaki yazının kendi yolundan geçer.
+#[cfg(windows)]
+fn press(letter: char) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
+        VIRTUAL_KEY, VK_CONTROL,
+    };
+    let letter = VIRTUAL_KEY(letter as u16);
+    let down = KEYBD_EVENT_FLAGS(0);
+    let keys = [
+        (VK_CONTROL, down),
+        (letter, down),
+        (letter, KEYEVENTF_KEYUP),
+        (VK_CONTROL, KEYEVENTF_KEYUP),
+    ]
+    .map(|(key, flags)| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: key,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    });
+    // SAFETY: dizi çağrı boyunca yaşar, öğenin boyu doğrudur.
+    unsafe { SendInput(&keys, size_of::<INPUT>() as i32) };
 }
 
 #[tauri::command]
@@ -105,6 +151,68 @@ pub fn set_menu(app: AppHandle, menus: Vec<MenuSpec>) -> Result<(), String> {
     build(&app, &menus).map_err(|e| e.to_string())
 }
 
+/// Windows'ta menü çubuğu yoktur; komutlar uygulamanın içinde ve tuşlardadır. Adları dile göre
+/// değiştiği için saatin yanındaki simgenin menüsü de buradan kurulur.
+#[cfg(windows)]
+fn build(app: &AppHandle, menus: &[MenuSpec]) -> tauri::Result<()> {
+    let Some(tray) = app.tray_by_id(TRAY) else {
+        return Ok(());
+    };
+    let menu = Menu::new(app)?;
+    menu.append(&MenuItem::with_id(
+        app,
+        OPEN,
+        "Mindfern",
+        true,
+        None::<&str>,
+    )?)?;
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    let known = menus.iter().flat_map(|menu| &menu.items);
+    for wanted in ["newPage", "quickNote", "today", "quit"] {
+        let Some(label) = known.clone().find_map(|item| match item {
+            ItemSpec::Command { id, label, .. } if id == wanted => Some(label),
+            _ => None,
+        }) else {
+            continue;
+        };
+        if wanted == "quit" {
+            menu.append(&PredefinedMenuItem::separator(app)?)?;
+        }
+        menu.append(&MenuItem::with_id(app, wanted, label, true, None::<&str>)?)?;
+    }
+    tray.set_menu(Some(menu))
+}
+
+#[cfg(windows)]
+const TRAY: &str = "mindfern";
+#[cfg(windows)]
+const OPEN: &str = "open";
+
+/// Saatin yanındaki simge: pencere kapanınca uygulama buradan geri açılır.
+#[cfg(windows)]
+pub fn tray(app: &AppHandle) -> tauri::Result<()> {
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let mut tray = TrayIconBuilder::with_id(TRAY)
+        .tooltip("Mindfern")
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
 fn build(app: &AppHandle, menus: &[MenuSpec]) -> tauri::Result<()> {
     let bar = Menu::new(app)?;
     for spec in menus {
@@ -175,6 +283,16 @@ fn set_keys(menus: &[MenuSpec]) {
 }
 
 pub fn on_event(app: &AppHandle, id: &str) {
+    #[cfg(windows)]
+    match id {
+        OPEN => return show_window(app),
+        // Küçük pencere açılırken asıl pencere öne gelmesin.
+        "quickNote" => {
+            let _ = crate::quick::switch(app);
+            return;
+        }
+        _ => {}
+    }
     // Pencere gizliyken seçilen komutun sonucu görünsün.
     if !matches!(id, "quit" | "closeWindow") {
         show_window(app);
@@ -184,8 +302,15 @@ pub fn on_event(app: &AppHandle, id: &str) {
 
 pub fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        if !window.is_visible().unwrap_or(false) {
+        let shown = window.is_visible().unwrap_or(false);
+        if !shown {
             let _ = window.show();
+        }
+        // Mac'te açık pencereyi sistem öne getirir; Windows'ta küçültülmüş ya da arkada kalmış olabilir.
+        if cfg!(windows) && window.is_minimized().unwrap_or(false) {
+            let _ = window.unminimize();
+        }
+        if !shown || cfg!(windows) {
             let _ = window.set_focus();
         }
     }

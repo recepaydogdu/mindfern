@@ -18,7 +18,7 @@ import worker from "./worker/index";
  * bu bilgisayardaki `wrangler dev` kullanılır (`tests/worker/wrangler.jsonc`).
  */
 
-export const BINARY = join(import.meta.dirname, "../src-tauri/target/debug/examples/sync");
+export const BINARY = join(import.meta.dirname, `../src-tauri/target/debug/examples/sync${process.platform === "win32" ? ".exe" : ""}`);
 const REMOTE = process.env.MINDFERN_SERVER;
 if (REMOTE && !/^http:\/\/127\.0\.0\.1:\d+$/.test(REMOTE)) throw new Error("yalnız bu bilgisayardaki sunucu");
 

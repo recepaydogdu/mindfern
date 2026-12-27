@@ -510,7 +510,7 @@ describe("kabuk", () => {
     expect(fake.showWindow).toHaveBeenCalled();
     expect(box.textContent).toContain("Diskte yer kalmadığı için");
     await choose("quit");
-    expect(fake.quit).toHaveBeenCalledOnce();
+    expect(fake.quit).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   it("sayfa menüsünden taşır ve geri alır", async () => {

@@ -3,16 +3,31 @@
 
 use mindfern_lib::connect::{self, Problem, Status, APPS};
 use serde_json::{json, Value};
+#[cfg(unix)]
+use std::io::Read;
+#[cfg(unix)]
+use std::os::unix::fs::{symlink, PermissionsExt};
+#[cfg(windows)]
+use std::os::windows::fs::symlink_file as symlink;
 use std::{
     fs,
-    io::{Cursor, Read},
-    os::unix::fs::{symlink, PermissionsExt},
+    io::Cursor,
     path::{Path, PathBuf},
 };
 use tempfile::TempDir;
 
 const PROGRAM: &str = "/Applications/Mindfern.app/Contents/MacOS/mindfern";
 const MOVED: &str = "/Users/ornek/Uygulamalar \"yeni\"/Mindfern.app/Contents/MacOS/mindfern";
+
+/// Windows'ta dosya, kullanıcının klasöründeki izinleri alır; ayrı bir kip yoktur.
+#[cfg(unix)]
+fn mode(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+#[cfg(unix)]
+fn set_mode(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
 
 struct Room {
     dir: TempDir,
@@ -249,8 +264,8 @@ fn connect_missing(room: &Room, id: &str) -> Option<Problem> {
     };
     assert!(added.changed && added.backup.is_none());
     assert!(added.file.starts_with("~/"));
-    let mode = fs::metadata(room.file(id)).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o600);
+    #[cfg(unix)]
+    assert_eq!(mode(&room.file(id)), 0o600);
     room.remove(id).err()
 }
 
@@ -264,7 +279,8 @@ fn kurulu_olmayan_uygulamaya_klasor_acilmaz() {
         room.remove(app.id).unwrap();
     }
     let room = Room::new();
-    fs::create_dir(room.apps().join("Zed.app")).unwrap();
+    let zed = if cfg!(windows) { "Zed" } else { "Zed.app" };
+    fs::create_dir(room.apps().join(zed)).unwrap();
     assert!(room.state("zed", PROGRAM).installed);
     assert!(room.add("zed", PROGRAM).unwrap().changed);
 }
@@ -272,7 +288,12 @@ fn kurulu_olmayan_uygulamaya_klasor_acilmaz() {
 #[test]
 fn claude_dosyayla_baglanmaz() {
     let room = Room::new();
-    fs::create_dir(room.apps().join("Claude.app")).unwrap();
+    if cfg!(windows) {
+        let store = "AppData/Local/Packages/Claude_pzs8sxrjxfjjc";
+        fs::create_dir_all(room.home().join(store)).unwrap();
+    } else {
+        fs::create_dir(room.apps().join("Claude.app")).unwrap();
+    }
     let state = room.state("claude", PROGRAM);
     assert!(state.installed && state.file.is_none());
     assert_eq!(state.status, Status::Off);
@@ -546,14 +567,17 @@ fn yedek_eski_dosyanin_aynisidir_ve_gizlidir() {
     let room = Room::new();
     let original = "{\"gizli\":\"anahtar\"}";
     let file = room.put("cursor", original);
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    #[cfg(unix)]
+    set_mode(&file, 0o644);
     let backup = room.add("cursor", PROGRAM).unwrap().backup.unwrap();
     assert_eq!(text(&backup), original);
     assert_eq!(backup.extension().unwrap(), "json");
-    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode(&backup), 0o600);
-    assert_eq!(mode(&room.backups()), 0o700);
-    assert_eq!(mode(&file), 0o644);
+    #[cfg(unix)]
+    {
+        assert_eq!(mode(&backup), 0o600);
+        assert_eq!(mode(&room.backups()), 0o700);
+        assert_eq!(mode(&file), 0o644);
+    }
     // Geride geçici dosya kalmaz.
     assert_eq!(fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
 }
@@ -588,14 +612,15 @@ fn izinler_ve_baglanti_korunur() {
     let real = room.home().join("ayarlar").join("claude.json");
     fs::create_dir(real.parent().unwrap()).unwrap();
     fs::write(&real, "{\"a\":1}").unwrap();
-    fs::set_permissions(&real, fs::Permissions::from_mode(0o640)).unwrap();
-    symlink("ayarlar/claude.json", &link).unwrap();
+    #[cfg(unix)]
+    set_mode(&real, 0o640);
+    symlink(Path::new("ayarlar").join("claude.json"), &link).unwrap();
 
     room.add("claude-code", PROGRAM).unwrap();
     assert!(link.is_symlink());
     assert!(text(&real).contains("mindfern"));
-    let mode = fs::metadata(&real).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o640);
+    #[cfg(unix)]
+    assert_eq!(mode(&real), 0o640);
     room.remove("claude-code").unwrap();
     assert!(link.is_symlink());
     assert_eq!(text(&real), "{\"a\":1}");
@@ -613,14 +638,21 @@ fn izinler_ve_baglanti_korunur() {
 fn yazma_izni_yoksa_dokunulmaz() {
     let room = Room::new();
     let file = room.put("cursor", "{}");
-    let folder = file.parent().unwrap();
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap();
+    let before = fs::metadata(&file).unwrap().permissions();
+    let mut locked = before.clone();
+    locked.set_readonly(true);
+    fs::set_permissions(&file, locked).unwrap();
     assert_eq!(room.add("cursor", PROGRAM).unwrap_err(), Problem::Denied);
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
-    fs::set_permissions(folder, fs::Permissions::from_mode(0o555)).unwrap();
-    let denied = room.add("cursor", PROGRAM);
-    fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(denied.unwrap_err(), Problem::Denied);
+    fs::set_permissions(&file, before).unwrap();
+    // Windows'ta klasörün salt okunur işareti yazmayı engellemez.
+    #[cfg(unix)]
+    {
+        let folder = file.parent().unwrap();
+        set_mode(folder, 0o555);
+        let denied = room.add("cursor", PROGRAM);
+        set_mode(folder, 0o755);
+        assert_eq!(denied.unwrap_err(), Problem::Denied);
+    }
     assert_eq!(text(&file), "{}");
 }
 
@@ -645,15 +677,21 @@ fn arada_degisen_dosyanin_ustune_yazilmaz() {
 #[test]
 fn kullanilan_dosya_secilir() {
     let room = Room::new();
-    assert!(room
-        .file("windsurf")
-        .ends_with(".config/devin/mcp_config.json"));
+    let devin = if cfg!(windows) {
+        "AppData/Roaming/devin"
+    } else {
+        ".config/devin"
+    };
+    assert_eq!(
+        room.file("windsurf"),
+        room.home().join(devin).join("mcp_config.json")
+    );
     let old = room.home().join(".codeium/windsurf");
     fs::create_dir_all(&old).unwrap();
     assert_eq!(room.file("windsurf"), old.join("mcp_config.json"));
     // Eski yere eklenen kayıt, uygulama yenilendikten sonra da çıkarılabilir.
     room.add("windsurf", PROGRAM).unwrap();
-    fs::create_dir_all(room.home().join(".config/devin")).unwrap();
+    fs::create_dir_all(room.home().join(devin)).unwrap();
     assert_eq!(room.state("windsurf", PROGRAM).status, Status::Off);
     room.remove("windsurf").unwrap();
     assert!(!old.join("mcp_config.json").exists());
@@ -712,9 +750,30 @@ fn sorunlar_kisa_adla_gider() {
     );
     let state = json!(Room::new().state("zed", PROGRAM));
     assert_eq!(state["status"], "off");
-    assert_eq!(state["file"], "~/.config/zed/settings.json");
+    let zed = if cfg!(windows) {
+        "~/AppData/Roaming/Zed/settings.json"
+    } else {
+        "~/.config/zed/settings.json"
+    };
+    assert_eq!(state["file"], zed);
 }
 
+#[cfg(windows)]
+#[test]
+fn claude_paketi_windowsta_programi_dogrudan_baslatir() {
+    let program = r"C:\Users\Emre'nin yeri\Mindfern\mindfern.exe";
+    let mut zip = zip::ZipArchive::new(Cursor::new(connect::extension(program))).unwrap();
+    let manifest: Value = serde_json::from_reader(zip.by_name("manifest.json").unwrap()).unwrap();
+    assert_eq!(
+        manifest["server"]["mcp_config"],
+        json!({ "command": program, "args": ["--mcp", "--for", "claude"], "env": {} })
+    );
+    assert_eq!(manifest["compatibility"]["platforms"], json!(["win32"]));
+    let entry = manifest["server"]["entry_point"].as_str().unwrap();
+    assert!(zip.by_name(entry).is_ok());
+}
+
+#[cfg(unix)]
 #[test]
 fn claude_paketi_kurulu_programi_baslatir() {
     let room = Room::new();
@@ -765,7 +824,11 @@ fn claude_paketi_kurulu_programi_baslatir() {
 #[test]
 fn claude_uzantisinin_durumu_gorunur() {
     let room = Room::new();
-    let claude = room.home().join("Library/Application Support/Claude");
+    let claude = room.home().join(if cfg!(windows) {
+        "AppData/Roaming/Claude"
+    } else {
+        "Library/Application Support/Claude"
+    });
     let status = |program: &str| json!(room.state("claude", program))["status"].clone();
     assert_eq!(status(PROGRAM), "off");
 

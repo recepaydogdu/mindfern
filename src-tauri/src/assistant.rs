@@ -285,7 +285,20 @@ fn memory() -> (u64, u64) {
         (total, pages * libc::sysconf(libc::_SC_PAGESIZE) as u64)
     }
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn memory() -> (u64, u64) {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut about = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: yapının boyu içinde yazılıdır.
+    match unsafe { GlobalMemoryStatusEx(&mut about) } {
+        Ok(()) => (about.ullTotalPhys, about.ullAvailPhys),
+        Err(_) => (u64::MAX, u64::MAX),
+    }
+}
+#[cfg(not(any(target_os = "macos", windows)))]
 fn memory() -> (u64, u64) {
     (u64::MAX, u64::MAX)
 }
@@ -295,7 +308,11 @@ fn total_memory() -> u64 {
 
 /// Çalıştırıcı, uygulamanın yanında gelir (`scripts/llama.sh` ile derlenir).
 fn runner() -> Result<PathBuf> {
-    let path = std::env::current_exe()?.with_file_name("mindfern-llama");
+    let path = std::env::current_exe()?.with_file_name(if cfg!(windows) {
+        "mindfern-llama.exe"
+    } else {
+        "mindfern-llama"
+    });
     if path.is_file() {
         Ok(path)
     } else {
@@ -305,15 +322,21 @@ fn runner() -> Result<PathBuf> {
 
 pub(crate) fn secret() -> Result<String> {
     let mut bytes = [0_u8; 24];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    crate::chance::fill(&mut bytes)?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// Aynı Mindfern dosyasının ara süreç hâli: modeli başlatır, giriş borusu kapanınca kapatır.
 pub fn tend() {
-    let mut words = std::env::args_os().skip_while(|word| word != TEND).skip(1);
+    let mut words = std::env::args_os().skip(2);
     let Some(path) = words.next() else { return };
-    let Ok(mut child) = Command::new(path).args(words).stdin(Stdio::null()).spawn() else {
+    let mut command = Command::new(path);
+    #[cfg(windows)]
+    {
+        crate::win::die_together();
+        crate::win::quiet(&mut command);
+    }
+    let Ok(mut child) = command.args(words).stdin(Stdio::null()).spawn() else {
         std::process::exit(1);
     };
     std::thread::spawn(|| {

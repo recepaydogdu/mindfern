@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Commands } from "../src/commands";
-import { arrowStep, type Branch, canCarry, carryTo, DRAFT, FIRST, firstOpen, growTree, pageLinks, pathTo, placeTree, ROOT, type Shape, type Source, SPROUT } from "../src/map/branches";
+import { arrowStep, blockOf, type Branch, canCarry, carryTo, DRAFT, FIRST, firstOpen, growTree, nudge, pageLinks, pathTo, type Place, placeAt, placeTree, readPlaces, ROOT, shifted, sideAt, type Shape, type Source, SPROUT } from "../src/map/branches";
 import { pickColors } from "../src/map/paint";
 import type { Page } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
@@ -15,10 +15,21 @@ const grow = (source: Source, shape: Partial<Shape> = {}, narrow = false, sides 
   placeTree(list, size, { narrow, sides });
   return list;
 };
+const laid = (tree: Tree, places: Map<string, Place>, narrow = false, shape: Partial<Shape> = {}) => {
+  const list = growTree(from(tree), { root: ROOT, open: all(tree), shown: new Map(), ...shape });
+  placeTree(list, size, { narrow, sides: new Map(), places, width: 390 });
+  return { list, at: (id: string) => list.find((each) => each.id === id)! };
+};
+/** Maddeyi verilen yere bırakır ve saklanan yerini döndürür. */
+const dropAt = (list: Branch[], id: string, x: number, y: number, narrow = false): Place => {
+  const head = list.find((each) => each.id === id)!;
+  return placeAt(list, shifted(blockOf(list, head).map((branch) => ({ branch, x: branch.x, y: branch.y, side: branch.side })), x, y, narrow ? 1 : sideAt(head, x, head.parent!, head.side)), narrow);
+};
 const overlaps = (list: readonly Branch[]) => {
   const found: string[] = [];
   list.forEach((a, i) => {
-    for (const b of list.slice(i + 1)) if (a.x < b.x + b.w && b.x < a.x + a.w && a.y - a.h / 2 < b.y + b.h / 2 - 0.01 && b.y - b.h / 2 < a.y + a.h / 2 - 0.01) found.push(`${a.id}/${b.id}`);
+    // Yarım noktalık değme gözle görülmez; saklanan yerler yuvarlanır.
+    for (const b of list.slice(i + 1)) if (a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y - a.h / 2 < b.y + b.h / 2 - 0.5 && b.y - b.h / 2 < a.y + a.h / 2 - 0.5) found.push(`${a.id}/${b.id}`);
   });
   return found;
 };
@@ -88,7 +99,8 @@ describe("dalların yeri", () => {
 
 describe("klavye", () => {
   const list = grow(from(SMALL), { open: new Set(["a"]) }, false, new Map([["a", 1], ["b", 1], ["c", -1], ["d", -1]]));
-  const step = (id: string, key: string, narrow = false) => arrowStep(list, id, key, narrow);
+  const rows = grow(from(SMALL), { open: new Set(["a"]) }, true);
+  const step = (id: string, key: string, narrow = false) => arrowStep(narrow ? rows : list, id, key, narrow);
   it("oklar baktığı yöne gider; kapalı dalı önce açar", () => {
     expect(step(ROOT, "ArrowLeft")).toMatchObject({ to: expect.stringMatching(/[cd]/) });
     expect([step("a", "ArrowRight"), step("a", "ArrowLeft"), step("a1", "ArrowLeft")]).toEqual([{ to: "a2" }, { to: ROOT }, { to: "a" }]);
@@ -139,5 +151,116 @@ describe("bağlantılar ve renkler", () => {
     const before = [...known];
     pickColors([{ id: "yeni" }, { id: "a" }, { id: "b" }], known);
     expect([...known].slice(0, 8)).toEqual(before);
+  });
+});
+
+describe("elle oynatılan maddeler", () => {
+  const spots = (list: readonly Branch[], but: string[] = []) => Object.fromEntries(list.filter(({ id }) => !but.includes(id)).map(({ id, x, y }) => [id, [x, y]]));
+
+  it("altındakilerle birlikte bırakıldığı yerde kalır, öbürleri kımıldamaz", () => {
+    const { list, at } = laid(SMALL, new Map());
+    const [a, a2] = [at("a"), at("a2")];
+    const gap = [a2.x - a.x, a2.y - a.y];
+    const place = dropAt(list, "a", a.x + 700, a.y - 400);
+    const after = laid(SMALL, new Map([["a", place]]));
+    expect(Math.hypot(after.at("a").x - a.x - 700, after.at("a").y - a.y + 400)).toBeLessThan(0.1);
+    expect([after.at("a2").x - after.at("a").x, after.at("a2").y - after.at("a").y].map(Math.round)).toEqual(gap.map(Math.round));
+    const block = ["a", "a1", "a2", "a21", "a3"];
+    expect(spots(after.list, block)).toEqual(spots(list, block));
+  });
+
+  it("kökün öbür yanına geçen dal o yana açılır", () => {
+    const { list, at } = laid(SMALL, new Map());
+    const a = at("a");
+    const after = laid(SMALL, new Map([["a", dropAt(list, "a", -a.x - a.w - 600, 500)]]));
+    for (const id of ["a", "a1", "a2", "a21"]) expect(after.at(id).side).toBe(-a.side);
+    expect((after.at("a1").x - after.at("a").x) * after.at("a").side).toBeGreaterThan(0);
+    expect(overlaps(after.list)).toEqual([]);
+  });
+
+  it("araya sayfa eklenince üst dalına göre yerini korur", () => {
+    const { list, at } = laid(SMALL, new Map());
+    const place = dropAt(list, "a3", at("a3").x + 60, at("a3").y + 300);
+    const more = { ...SMALL, a: ["a0", "a1", "a2", "a3", "a4", "a5"] };
+    const [one, two] = [laid(SMALL, new Map([["a3", place]])), laid(more, new Map([["a3", place]]))];
+    expect(two.at("a3").y - two.at("a").y).toBeCloseTo(one.at("a3").y - one.at("a").y);
+    expect(overlaps(two.list)).toEqual([]);
+  });
+
+  it("sonradan açılan dal maddenin üstüne gelirse madde boş yere çekilir; kapanınca geri döner", () => {
+    const tree: Tree = { [ROOT]: ["a", "b"], a: Array.from({ length: 10 }, (_, i) => `a${i}`), b: ["b1"] };
+    const closed = { open: new Set<string>() };
+    const { list, at } = laid(tree, new Map(), false, closed);
+    const a = at("a");
+    const places = new Map([["b", dropAt(list, "b", a.x + a.side * 180, a.y + 60)]]);
+    const before = laid(tree, places, false, closed);
+    expect(overlaps(before.list)).toEqual([]);
+    const opened = laid(tree, places, false, { open: new Set(["a"]) });
+    expect(overlaps(opened.list)).toEqual([]);
+    expect([opened.at("b").x, opened.at("b").y]).not.toEqual([before.at("b").x, before.at("b").y]);
+    expect(spots(laid(tree, places, false, closed).list)).toEqual(spots(before.list));
+  });
+
+  it("elle üst üste bırakılan orada kalır, başkasıyla üst üste gelmez", () => {
+    const { list, at } = laid(SMALL, new Map());
+    const place = dropAt(list, "a3", at("a1").x + 5, at("a1").y + 9);
+    expect(place.over).toEqual(["a1"]);
+    const after = laid(SMALL, new Map([["a3", place]]));
+    expect(overlaps(after.list)).toEqual(["a1/a3"]);
+    expect(after.at("a3").y).toBeCloseTo(at("a1").y + 9);
+  });
+
+  it.each([60, 300])("%i sayfada rastgele oynatmalar üst üste getirmez", (count) => {
+    const tree = big(count, 12);
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const narrow of [false, true]) {
+      const { list } = laid(tree, new Map(), narrow);
+      const places = new Map<string, Place>();
+      for (let i = 0; i < 25; i++) {
+        const branch = list[1 + Math.floor(random() * (list.length - 1))]!;
+        if (branch.kind !== "page") continue;
+        const { over: _, ...place } = dropAt(list, branch.id, (random() - 0.5) * 1600, (random() - 0.5) * 1600, narrow);
+        places.set(branch.id, place);
+      }
+      expect(overlaps(laid(tree, places, narrow).list)).toEqual([]);
+    }
+  });
+
+  it("dar ekranda satırlar oynatılana yer açar; oklar görünen sırayı izler", () => {
+    const { list, at } = laid(SMALL, new Map(), true);
+    const after = laid(SMALL, new Map([["a3", nudge(list, at("a3"), { x: 20, y: -3 * 33 }, true)]]), true);
+    expect(after.list.toSorted((a, b) => a.y - b.y).map(({ id }) => id).slice(0, 6)).toEqual([ROOT, "a", "a3", "a1", "a2", "a21"]);
+    expect(after.at("a3").x).toBeGreaterThanOrEqual(at("a3").x);
+    expect(overlaps(after.list)).toEqual([]);
+    expect(arrowStep(after.list, "a", "ArrowDown", true)).toEqual({ to: "a3" });
+  });
+
+  it("başka dala taşınan sayfanın eski yeri geçmez; bozuk kayıt atlanır", () => {
+    const { list, at } = laid(SMALL, new Map());
+    const places = new Map([["a3", dropAt(list, "a3", at("a3").x, at("a3").y + 500)]]);
+    const other = { ...SMALL, a: ["a1", "a2"], c: ["c1", "c2", "a3"] };
+    expect(spots(laid(other, places).list)).toEqual(spots(laid(other, new Map()).list));
+    expect([...readPlaces({ a: { in: ROOT, side: -1, x: 3, y: 4, over: ["b", 5] }, b: { in: ROOT, x: "3", y: 1 }, c: null, d: { in: ROOT, x: 1e9, y: 0 } })]).toEqual([["a", { in: ROOT, side: -1, x: 3, y: 4, over: ["b"] }]]);
+    expect(readPlaces(undefined).size).toBe(0);
+  });
+
+  it("⌘Z oynatmayı, sayfa işleriyle aynı sırada geri alır", () => {
+    let place = 0;
+    const commands = new Commands(new Workspace({ pages: [], settings: {} } as never, { apply: async () => {} } as never));
+    const to = (next: number, key?: string) => {
+      const was = place;
+      return commands.aside({ undo: () => (place = was), redo: () => (place = next) }, key);
+    };
+    to(1);
+    to(2, "a");
+    to(3, "a");
+    expect([commands.undo(), place]).toEqual([true, 1]);
+    expect([commands.redo(), place]).toEqual([true, 3]);
+    commands.undo();
+    const revert = to(5);
+    to(6);
+    expect([revert(), place]).toEqual([true, 1]);
+    expect([commands.undo(), place]).toEqual([true, 5]);
   });
 });

@@ -1,5 +1,6 @@
 pub mod assistant;
 mod calendars;
+mod chance;
 pub mod cloud;
 mod commands;
 pub mod connect;
@@ -26,12 +27,20 @@ pub mod speech;
 pub mod store;
 
 mod updates;
+#[cfg(windows)]
+mod win;
+pub mod words;
 
 use commands::Data;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Windows'ta her tıklama yeni bir kopya başlatır; açık olan varsa iş ona geçer.
+    #[cfg(windows)]
+    if win::hand_over() {
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -47,6 +56,8 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(files::SCHEME, files::serve)
         .register_uri_scheme_protocol(print::SCHEME, print::serve)
         .setup(|app| {
+            #[cfg(windows)]
+            menu::tray(app.handle())?;
             notices::listen(app.handle());
             leaving::listen(app.handle());
             // Denemelerde asıl notlardan ayrı bir klasör kullanılabilir.
@@ -62,8 +73,10 @@ pub fn run() {
             app.manage(cloud::account::Cloud::for_app(app.handle(), &dir));
             app.manage(Data::new(dir));
             cloud::host::start(app.handle());
+            #[cfg(windows)]
+            win::fit(app.handle());
             // Pencere ayar dosyasında gizli kurulur; istekle açılan Mindfern öne çıkmaz.
-            if !std::env::args().any(|arg| arg == mcp::QUIET) {
+            if words::asked() != words::Job::Quiet {
                 menu::show_window(app.handle());
             }
             Ok(())
@@ -234,14 +247,19 @@ pub fn run() {
                 menu::show_window(app);
             }
             if let RunEvent::Exit = event {
-                app.state::<cloud::host::Sync>().stop();
-                app.state::<speech::Speech>().finish();
-                app.state::<assistant::Assistant>().finish();
-                app.state::<meaning::Meaning>().finish();
-                app.state::<plugs::Plugs>().finish();
-                app.state::<cloud::account::Cloud>().stop();
+                finish(app);
             }
         });
+}
+
+/// Çıkarken arkada çalışan süreçler kapatılır.
+fn finish(app: &tauri::AppHandle) {
+    app.state::<cloud::host::Sync>().stop();
+    app.state::<speech::Speech>().finish();
+    app.state::<assistant::Assistant>().finish();
+    app.state::<meaning::Meaning>().finish();
+    app.state::<plugs::Plugs>().finish();
+    app.state::<cloud::account::Cloud>().stop();
 }
 
 fn hide(window: &tauri::Window) {

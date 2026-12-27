@@ -5,12 +5,17 @@
  * Sürüm adı package.json'dan, yenilikler src/updates/news.json'dan okunur. MINDFERN_KEYS bir klasördür:
  *   guncelleme.key                 güncellemelerin imzası (tauri signer generate)
  *   sertifika.key, sertifika.crt   uygulamanın imzası; aynı kaldıkça macOS verilen izinleri unutmaz
+ *
+ * Windows'un kurulum dosyasını GitHub'daki "Windows" iş akışı yapar. İndirilip MINDFERN_WINDOWS ile yolu verilirse
+ * o da imzalanır ve güncelleme bilgisine girer; verilmezse yayın yalnız Mac içindir. Yanında aynı iş akışının
+ * bıraktığı SHA256.txt durmalı; dosya ona uymuyorsa imzalanmaz.
  */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { checkedSum, sumOf } from "./sum.mjs";
 
 const REPO = "https://github.com/recepaydogdu/mindfern";
 const keys = process.env.MINDFERN_KEYS ?? join(homedir(), "Developer/mindfern-anahtar");
@@ -23,6 +28,11 @@ const cargo = /^version = "(.+)"/m.exec(readFileSync("src-tauri/Cargo.toml", "ut
 if (!news) throw new Error(`src/updates/news.json içinde ${version} yok`);
 if (cargo !== version) throw new Error(`Cargo.toml ${cargo}, package.json ${version}`);
 for (const name of ["guncelleme.key", "sertifika.key", "sertifika.crt"]) readFileSync(join(keys, name));
+
+// Uzun derlemeden önce bakılır: yanlış ya da yarım inmiş dosyayla yola çıkılmasın.
+const setup = `Mindfern_${version}_x64-setup.exe`;
+const windows = process.env.MINDFERN_WINDOWS;
+const sum = windows && checkedSum(windows, setup);
 
 // Derleyici, hata satırları için bu bilgisayardaki klasör yollarını programın içine yazar; yayında kullanıcı adı görünmesin.
 const hidden = [[homedir(), "/ev"], [process.cwd(), "/mindfern"]];
@@ -67,20 +77,29 @@ for (const name of ["mindfern", "mindfern-llama"])
 const archive = `Mindfern_${version}_aarch64.app.tar.gz`;
 const image = `Mindfern_${version}_aarch64.dmg`;
 run("tar", ["-czf", join(out, archive), "-C", join(out, "kutu"), "Mindfern.app"], { COPYFILE_DISABLE: "1" });
-run("npx", ["tauri", "signer", "sign", "--app-version", version, join(out, archive)], { TAURI_SIGNING_PRIVATE_KEY_PATH: join(keys, "guncelleme.key"), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "" });
+/** Güncelleme anahtarıyla imzalar ve güncelleme bilgisindeki satırı verir. */
+function signed(file) {
+  run("npx", ["tauri", "signer", "sign", "--app-version", version, join(out, file)], { TAURI_SIGNING_PRIVATE_KEY_PATH: join(keys, "guncelleme.key"), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "" });
+  return { url: `${REPO}/releases/download/v${version}/${file}`, signature: readFileSync(join(out, `${file}.sig`), "utf8").trim() };
+}
+const platforms = { "darwin-aarch64": signed(archive) };
+if (windows) {
+  copyFileSync(windows, join(out, setup));
+  if (sumOf(join(out, setup)) !== sum) throw new Error(`${setup} derleme sürerken değişmiş`);
+  platforms["windows-x86_64"] = signed(setup);
+}
 symlinkSync("/Applications", join(out, "kutu/Applications"));
 run("hdiutil", ["create", "-quiet", "-volname", "Mindfern", "-srcfolder", join(out, "kutu"), "-format", "UDZO", join(out, image)]);
 // Aynı dosyanın sürümsüz adı: sitedeki indirme düğmesi her sürümde aynı adresi kullanır.
 copyFileSync(join(out, image), join(out, "Mindfern.dmg"));
 
-const signature = readFileSync(join(out, `${archive}.sig`), "utf8").trim();
 const release = {
   version,
   pub_date: new Date().toISOString(),
   changes: { tr: news.tr, en: news.en },
-  platforms: { "darwin-aarch64": { url: `${REPO}/releases/download/v${version}/${archive}`, signature } },
+  platforms,
 };
 writeFileSync(join(out, "latest.json"), `${JSON.stringify(release, null, 2)}\n`);
 const lines = (list) => list.map((line) => `- ${line}`).join("\n");
 writeFileSync(join(out, "aciklama.md"), `${lines(news.tr)}\n\n---\n\n${lines(news.en)}\n`);
-console.log(`\nHazır: ${out}\nYayımlamak için bu klasörde:\n  gh release create v${version} ${archive} ${image} Mindfern.dmg latest.json --title "Mindfern ${version}" --notes-file aciklama.md`);
+console.log(`\nHazır: ${out}\nYayımlamak için bu klasörde:\n  gh release create v${version} ${archive} ${image} Mindfern.dmg ${platforms["windows-x86_64"] ? `${setup} ` : ""}latest.json --title "Mindfern ${version}" --notes-file aciklama.md`);
