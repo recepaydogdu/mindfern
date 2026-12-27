@@ -14,6 +14,9 @@
 /tema.js
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
+/yukari.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 /canli.js
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate

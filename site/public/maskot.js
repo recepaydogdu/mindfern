@@ -21,16 +21,16 @@ export function at(keys, t) {
 export const spring = (t, from, size, speed = 17, fade = 3.2) => (t < from ? 0 : size * Math.exp(-fade * (t - from)) * sin(speed * (t - from)));
 
 /** Ucuna doğru esneyen sap: noktalar ve yönleri. */
-function stalk(x, y, heading, length, n, turn, bend) {
+export function stalk(x, y, heading, length, n, turn, bend) {
   const out = [[x, y, heading]], d = length / n; let h = heading;
   for (let i = 1; i <= n; i++) { const u = i / n; h += turn(u) / n + bend * 2 * u / n; x += cos(h * RAD) * d; y += sin(h * RAD) * d; out.push([x, y, h]); }
   return out;
 }
-function ribbon(p, a, b) {
+export function ribbon(p, a, b) {
   const side = (s) => p.map(([x, y, h], i) => { const w = mix(a, b, i / (p.length - 1)) / 2 * s; return `${f(x - sin(h * RAD) * w)} ${f(y + cos(h * RAD) * w)}`; });
   return `M${side(1).join("L")}A${f(b / 2)} ${f(b / 2)} 0 0 0 ${side(-1).reverse().join("L")}Z`;
 }
-function leaf(x, y, angle, long, wide) {
+export function leaf(x, y, angle, long, wide) {
   const c = cos(angle * RAD), s = sin(angle * RAD), q = (a, b) => `${f(x + a * long * c - b * wide * s)} ${f(y + a * long * s + b * wide * c)}`;
   return `M${q(0, 0)}C${q(.18, -.62)} ${q(.68, -.62)} ${q(1, 0)}C${q(.68, .5)} ${q(.18, .5)} ${q(0, 0)}Z`;
 }
