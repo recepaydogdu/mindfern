@@ -1616,7 +1616,7 @@
   "assistant.problem.other": "Beklenmeyen bir sorun oldu.",
   "assistant.about": "Asistan notlarını okuyup soru yanıtlar, yazını düzeltir ve istediğin değişiklikleri yapar. Sen izinlerini genişletmedikçe değiştirmeden önce sorar.",
   "assistant.where": "Nerede çalışsın?",
-  "assistant.where.local": "Soruların ve notların bu bilgisayardan çıkmaz.",
+  "assistant.where.local": "Asistan bu bilgisayarda çalışır; soruların hiçbir hizmete gönderilmez.",
   "assistant.where.cloud": "Soruların ve asistanın okuduğu notlar bu hizmete gönderilir. Ücretli kullanımın faturasını hizmet keser.",
   "assistant.where.address": "Soruların ve asistanın okuduğu notlar bu adrese gönderilir.",
   "assistant.choose": "Seç…",

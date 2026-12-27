@@ -44,8 +44,9 @@
 
 ; Mindfern kaydettirilir, kapatılır ve dosyasının boşa çıkması beklenir. Tauri'nin kendi adımı dosyayı kullanan
 ; herkesi kapatmaya çalışır, biri kapanmazsa kurulumu bırakır. ARM işlemcili Windows'ta programı çeviren sistem
-; hizmeti (XtaCache) de dosyayı tutar ve o adım hep hata verir (351); oysa Mindfern kapanınca hizmet dosyayı
-; kendiliğinden bırakır. Buradan sonra o adım kimseyi bulmaz; bulursa eskisi gibi kendisi sorar.
+; hizmeti (XtaCache) de dosyayı tutar; onu kapatmaya izin yoktur, Windows o yüzden Mindfern'i de kapatmaz (350)
+; ya da kapatıp hata verir (351). Oysa Mindfern kapanınca hizmet dosyayı bir saniyede kendisi bırakır. Buradan
+; sonra o adım kimseyi bulmaz; bulursa eskisi gibi kendisi sorar.
 !macro MindfernClosed
   !insertmacro MindfernUsers
   ${If} $0 = 234
@@ -62,7 +63,8 @@
     ${EndIf}
     ; Pencere sorusu beklerken de yazılabilir; o yüzden kayıt Tamam'dan sonra sorulur.
     !insertmacro MindfernSaved
-    ; Sonuca bakılmaz: önemli olan dosyanın boşa çıkmasıdır.
+    ; RmNoShutdown: hizmete dokunulmaz. Sonuca bakılmaz, önemli olan dosyanın boşa çıkmasıdır.
+    System::Call 'RSTRTMGR::RmAddFilter(p r4, p 0, p 0, w "XtaCache", i 2)'
     System::Call 'RSTRTMGR::RmShutdown(p r4, i ${RmForceShutdown}, p 0) i .r0'
     !insertmacro RestartManager_EndSession $4
     ${For} $6 1 20

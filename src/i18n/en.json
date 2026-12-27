@@ -1616,7 +1616,7 @@
   "assistant.problem.other": "Something unexpected happened.",
   "assistant.about": "The assistant reads your notes to answer questions, improves your writing and makes the changes you ask for. Unless you widen its permissions, it asks before changing anything.",
   "assistant.where": "Where should it run?",
-  "assistant.where.local": "Your questions and notes do not leave this computer.",
+  "assistant.where.local": "The assistant runs on this computer; your questions aren't sent to any service.",
   "assistant.where.cloud": "Your questions and the notes the assistant reads are sent to this service. The service bills any paid use.",
   "assistant.where.address": "Your questions and the notes the assistant reads are sent to this address.",
   "assistant.choose": "Choose…",
