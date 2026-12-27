@@ -55,6 +55,8 @@ export function SignIn({ language }: { language: Language }) {
   const [said] = useState(() => SAID[new URLSearchParams(location.search).get("giris") as keyof typeof SAID]);
   // Yenileyince eski uyarı yeniden çıkmasın.
   useEffect(() => window.history.replaceState(window.history.state, "", location.pathname), []);
+  // Koşullar kabul edilir; gizlilik metni yalnız bilgi verir, onun için kabul istenmez.
+  const [before, after] = translate(language, "signIn.terms").split("{terms}");
   return (
     <main className="recovery">
       <div className="recovery-card sign-in">
@@ -70,8 +72,15 @@ export function SignIn({ language }: { language: Language }) {
           <img src="/google.svg" width="18" height="18" alt="" />
           {translate(language, "signIn.google")}
         </a>
+        <small>{translate(language, "signIn.about")}</small>
         <small>
-          {translate(language, "signIn.about")}{" "}
+          {before}
+          <a href={translate(language, "signIn.terms.url")} target="_blank" rel="noreferrer">
+            {translate(language, "signIn.terms.name")}
+          </a>
+          {after}
+        </small>
+        <small>
           <a href={translate(language, "signIn.privacy.url")} target="_blank" rel="noreferrer">
             {translate(language, "signIn.privacy")}
           </a>

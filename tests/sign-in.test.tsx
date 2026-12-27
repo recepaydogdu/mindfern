@@ -46,3 +46,11 @@ it("kalan yazı yoksa bir şey söylemez; sonradan kalırsa sekmeye dönünce s�
   expect(box.textContent).toContain("gönderilememiş yazılar var");
   expect(account.discard).not.toHaveBeenCalled();
 });
+
+it("koşulların kabul edildiğini söyler; gizlilik ayrı bir bağlantıdır", async () => {
+  await show();
+  expect(box.textContent).toContain("e-posta adresin ve hesap numaran istenir");
+  const small = [...box.querySelectorAll("small")].map((each) => [each.textContent, each.querySelector("a")?.getAttribute("href")]);
+  expect(small).toContainEqual(["Giriş yaparak Kullanım koşullarını kabul edersin.", "https://mindfern.app/tr/kosullar/"]);
+  expect(small).toContainEqual(["Gizlilik", "https://mindfern.app/tr/gizlilik/"]);
+});
