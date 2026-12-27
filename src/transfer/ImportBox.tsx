@@ -146,7 +146,7 @@ export function ImportBox({ language, onBring, onAddress, onOpen, onClose }: Pro
           </p>
           {!brought.saved && <p role="alert" className="problem">{t("import.unsaved")}</p>}
           {/* Bağlantı yoksa getirilenlerin beklediği söylenir; o uyarı daha önce kapatılmış olsa da. */}
-          {brought.saved && (unsent || sync?.away) && <p role="status" className="transfer-unsent">{sync?.away ? t("save.waiting") : unsent!.text}</p>}
+          {brought.saved && brought.pages > 0 && (unsent || sync?.away) && <p role="status" className="transfer-unsent">{sync?.away ? t("save.waiting") : unsent!.text}</p>}
           {brought.noReminders && <p className="hint">{t("import.noReminders")}</p>}
           {brought.uncounted && <p className="hint">{t("import.uncounted")}</p>}
           {LEFT.map((what) => {

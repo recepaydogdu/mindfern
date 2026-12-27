@@ -61,12 +61,12 @@ const tab = crypto.randomUUID();
 /** Notların bu cihazda, internet yokken okunan kopyası. */
 const copy = new Copy();
 /** Tarayıcıda yer kalmadıysa önce kopya küçülür: gönderilmemiş yazı ondan önemlidir. */
-function roomy<T, S extends { put(what: T): Promise<void> }>(shelf: S & { put(what: T): Promise<void> }): S {
-  const put = shelf.put.bind(shelf);
-  shelf.put = (what: T) =>
-    put(what)
-      .catch(() => copy.makeRoom().then(() => put(what)))
-      .catch(() => copy.erase().then(() => put(what)));
+function roomy<S extends { put(...what: never[]): Promise<void> }>(shelf: S): S {
+  const put = shelf.put.bind(shelf) as (...what: never[]) => Promise<void>;
+  shelf.put = (...what: never[]) =>
+    put(...what)
+      .catch(() => copy.makeRoom().then(() => put(...what)))
+      .catch(() => copy.erase().then(() => put(...what)));
   return shelf;
 }
 const uploads = new Uploads(

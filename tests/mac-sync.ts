@@ -146,7 +146,7 @@ export class Web {
   async open(space: string) {
     this.space = space;
     const kept = new Map<string, Parcel>();
-    const shelf: Shelf = { put: async (all) => all.forEach((each) => kept.set(each.id, each)), putNow: () => true, drop: (ids) => ids.forEach((id) => kept.delete(id)), left: async () => [] };
+    const shelf: Shelf = { put: async (all, gone = []) => (all.forEach((each) => kept.set(each.id, each)), gone.forEach((id) => kept.delete(id))), putNow: () => true, drop: (ids) => ids.forEach((id) => kept.delete(id)), left: async () => [] };
     const outbox = new Outbox(
       crypto.randomUUID(),
       {

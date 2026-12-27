@@ -179,6 +179,8 @@ export class Uploads {
     return (this.pushing ??= this.pour().finally(() => {
       this.pushing = undefined;
       this.onChange();
+      // Yükleme sürerken sırasına yeniden girenler, saat kurulmamışsa beklemede unutulmasın.
+      if (this.waiting.size && !this.failures && !this.limit) void this.push();
     }));
   }
   private async pour() {

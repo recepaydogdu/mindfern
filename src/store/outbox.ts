@@ -28,9 +28,10 @@ const LAST_BREATH = 60_000;
 
 /** Bekleyenlerin tarayıcıda saklandığı yer. */
 export interface Shelf {
-  put(parcels: Parcel[]): Promise<void>;
-  /** Sayfa kapanırken beklemeden saklar; saklayamadıysa `false`. */
-  putNow(parcels: Parcel[]): boolean;
+  /** `gone`: yerlerine bunlar geçtiği için aynı anda silinenler. */
+  put(parcels: Parcel[], gone?: string[]): Promise<void>;
+  /** Sayfa kapanırken beklemeden saklar; saklayamadıysa `false`. `gone` sonraki açılışta okunmaz. */
+  putNow(parcels: Parcel[], gone?: string[]): boolean;
   drop(ids: string[]): void;
   /** Kapanmış sekmelerin bekleyenleri, sırasıyla. `all`: açık sekmelerinkiler de. */
   left(all?: boolean): Promise<Parcel[]>;
@@ -107,6 +108,8 @@ export class Outbox implements Sync {
   private mine = new Map<string, { was: Fields; now: Fields }>();
   private readonly written = new Set<string>();
   private readonly stored = new Map<string, number>();
+  /** Parçaları saklanınca silinecekler. */
+  private stale = new Set<string>();
   private storing: Promise<void> | undefined;
   private broken = false;
   private lane: Promise<unknown> = Promise.resolve();
@@ -351,7 +354,9 @@ export class Outbox implements Sync {
     this.places.clear();
     return (this.open = this.wrap([]));
   }
-  private wrap = (ops: SentOp[], pages: Record<string, Page> = {}): Parcel => ({ id: newId(), who: this.who, tab: this.tab, space: this.space, at: this.now() * 1000 + (this.count++ % 1000), v: 1, ops, pages });
+  /** Saklananların sırası. */
+  private stamp = () => this.now() * 1000 + (this.count++ % 1000);
+  private wrap = (ops: SentOp[], pages: Record<string, Page> = {}): Parcel => ({ id: newId(), who: this.who, tab: this.tab, space: this.space, at: this.stamp(), v: 1, ops, pages });
 
   private value(table: string, id: string, name: string): unknown {
     const key = keyOf(table, id);
@@ -387,9 +392,11 @@ export class Outbox implements Sync {
   private store() {
     this.storing ??= (async () => {
       try {
-        for (let left = this.unstored; left.length; left = this.unstored) {
+        for (let left = this.unstored; left.length || this.stale.size; left = this.unstored) {
           const versions = left.map(({ id, v }) => [id, v] as const);
-          await this.shelf.put(left);
+          const gone = [...this.stale];
+          await this.shelf.put(left, gone);
+          for (const id of gone) this.stale.delete(id), this.stored.delete(id);
           for (const [id, v] of versions) this.stored.set(id, v);
           // Saklanırken gönderilmiş olanlar geride kalmasın.
           const here = new Set(this.pending.map(({ id }) => id));
@@ -413,7 +420,7 @@ export class Outbox implements Sync {
   /** Sayfa kapanıyor ya da arkaya geçiyor: kalanlar beklemeden saklanır, sığıyorsa gönderilir. */
   leave() {
     if (!this.pending.length) return;
-    if (this.unstored.length) this.shelf.putNow(this.unstored);
+    if (this.unstored.length) this.shelf.putNow(this.unstored, [...this.stale]);
     if (this.closed || this.isResting) return;
     // Gönderilen kayda sonradan bir şey eklenmesin; sunucu aynı kimliği ikinci kez yazmaz.
     if (this.open) this.close();
@@ -426,7 +433,7 @@ export class Outbox implements Sync {
     this.schedule(true, 1000);
   }
   /** Sayfa şimdi kapanırsa yazılan bir şey kaybolur mu? */
-  wouldLose = (): boolean => this.unstored.length > 0 && !this.shelf.putNow(this.unstored);
+  wouldLose = (): boolean => this.unstored.length > 0 && !this.shelf.putNow(this.unstored, [...this.stale]);
 
   // ——— Gönderme ———
 
@@ -577,10 +584,10 @@ export class Outbox implements Sync {
     this.frozen.push(...made);
     if (made.length > 1) this.replaced(id);
   }
-  /** Yenileri saklandıktan sonra eskisi atılır; arada kapanırsa ikisi de gider, sonuç değişmez. */
+  /** Yenileri saklanırken eskisi silinir; sekme arada kapanırsa yalnız biri kalır, aynı yazı iki kez hak yemez. */
   private replaced(id: string) {
+    this.stale.add(id);
     this.store();
-    void this.storing?.then(() => this.unstore([id]));
   }
 
   /** Kurala uymayan tek işlem, yanındaki sağlam işlemleri durdurmasın. */
@@ -721,7 +728,13 @@ export class Outbox implements Sync {
   /** Kapanan sekmelerde gönderilememiş yazıları gönderir. Bir şey gittiyse `true`. */
   async sweep(): Promise<boolean> {
     let sent = false;
-    const left = (await this.shelf.left()).filter(({ who = NOBODY }) => who === this.who);
+    let left = (await this.shelf.left()).filter(({ who = NOBODY }) => who === this.who);
+    // Sekme bölünmeden kapandıysa kayıt tek istekte günlük hakka da sığmayabilir; öyle kalsaydı hiçbir gün gidemezdi.
+    const large = new Set(left.flatMap(({ id, ops }) => (partsOf(ops).length > 1 ? [id] : [])));
+    if (large.size) {
+      left = left.flatMap((parcel) => (large.has(parcel.id) ? partsOf(parcel.ops).map((ops) => ({ ...parcel, id: newId(), v: 1, ops })) : [{ ...parcel, v: parcel.v + 1 }])).map((parcel) => ({ ...parcel, at: this.stamp() }));
+      await this.shelf.put(left, [...large]);
+    }
     const blocked = new Set<string>();
     while (left.length) {
       const parcel = left[0]!;

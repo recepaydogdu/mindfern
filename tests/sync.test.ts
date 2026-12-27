@@ -43,7 +43,10 @@ class World {
     const said: [string, string[]][] = [];
     const seen: Record<string, Json> = {};
     const shelfOf: Shelf = {
-      put: async (parcels) => parcels.forEach((parcel) => shelf.set(parcel.id, structuredClone(parcel))),
+      put: async (parcels, gone = []) => {
+        parcels.forEach((parcel) => shelf.set(parcel.id, structuredClone(parcel)));
+        gone.forEach((id) => shelf.delete(id));
+      },
       putNow: (parcels) => (parcels.forEach((parcel) => shelf.set(parcel.id, structuredClone(parcel))), true),
       drop: (ids) => ids.forEach((id) => shelf.delete(id)),
       left: async () => [...shelf.values()].filter(({ tab }) => !alive.has(tab)).sort((a, b) => a.at - b.at),
@@ -839,6 +842,37 @@ describe("gönderme", () => {
     await one.outbox.send();
     expect([world.store.snapshot().pages.map(({ id }) => id).sort(), one.outbox.state, world.shelf.size]).toEqual([["a", ids.at(-1)], "ok", 0]);
     expect(largest()).toBeLessThan(MOST_STEPS / 3);
+  });
+
+  it("bölünmeden kapanan sekmenin büyük aktarması parça parça gider; hak yarıda dolarsa kalanı bekler, sonra yazılan ezilmez", async () => {
+    world.online = false;
+    const one = await world.tab("1");
+    const ids = Array.from({ length: 2500 }, (_, i) => `not${i}`);
+    one.outbox.add(ids.flatMap((id): Op[] => [{ op: "put", table: "pages", id, set: { title: id } }, { op: "content", id, content: written(id), text: id, links: [], tasks: [] }]));
+    await settle();
+    expect(world.shelf.size).toBe(1);
+    one.kill();
+    const [whole] = world.shelf.values();
+    // Arkasından yazılmış bir düzeltme.
+    world.shelf.set("sonra", { ...whole!, id: "sonra", at: whole!.at + 1, ops: [{ op: "content", id: "not0", content: written("düzeltildi"), text: "düzeltildi", links: [], tasks: [], base: 0 }] });
+    world.online = true;
+    // Sunucu, günün hakkına sığmayan isteği hiç başlatmadan geri çevirir.
+    let room = 3000;
+    const receive = world.store.receive.bind(world.store);
+    vi.spyOn(world.store, "receive").mockImplementation((body, ...more) => {
+      const steps = body.batches.reduce((sum, { ops }) => sum + stepsOf(ops), 0);
+      if (steps > room) throw { kind: "dayLimit", message: "", until: Date.now() + 60_000 };
+      room -= steps;
+      return receive(body, ...more);
+    });
+    const two = await world.tab("2");
+    const half = world.store.snapshot().pages.length;
+    expect(half).toBeGreaterThan(1000);
+    expect(half).toBeLessThan(2000);
+    expect([two.outbox.state, two.space.livePages().length]).toEqual(["limited", 2501]);
+    room = 10_000;
+    await vi.advanceTimersByTimeAsync(40 * 60_000);
+    expect([world.store.snapshot().pages.length, two.outbox.state, world.shelf.size, world.text("not0"), world.text("not2499")]).toEqual([2501, "ok", 0, "düzeltildi", "not2499"]);
   });
 
   it("sınırdan önce saklanmış çok büyük silme de sonraki açılışta gider", async () => {

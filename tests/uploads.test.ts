@@ -65,6 +65,23 @@ const file = () => new Blob([PNG]);
 const settled = () => new Promise((done) => setTimeout(done, 5));
 
 describe("eklenen dosya", () => {
+  it("başkası yüklenirken sırasına yeniden giren dosya beklemede unutulmaz", async () => {
+    world.online = false;
+    const tab = await world.tab("1");
+    const other = new Uint8Array([...PNG, 2]);
+    await tab.add(file(), "bir.png");
+    await tab.add(new Blob([other]), "iki.png");
+    world.online = true;
+    const keep = world.server.set.bind(world.server);
+    vi.spyOn(world.server, "set").mockImplementation((key, bytes) => {
+      // İlk dosyanın yazısı, dosya daha varmadan yazılmıştı; sunucu onu eksik sayar.
+      if (world.server.size === 1) tab.delivered("ilk", [ID, idOf(other)], [ID]);
+      return keep(key, bytes);
+    });
+    await tab.push();
+    await settled();
+    expect([world.server.size, world.shelf.size, tab.unsent()]).toEqual([2, 0, []]);
+  });
   it("bağlantı varken yüklenir; yazısı da ulaşınca tarayıcıdaki kopyası silinir", async () => {
     const tab = await world.tab("1");
     expect(await tab.add(file(), "r.png")).toEqual({ id: ID, name: "r.png", mime: "image/png", size: PNG.length });

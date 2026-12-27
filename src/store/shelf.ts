@@ -6,6 +6,8 @@ const NAME = "mindfern";
 const STORE = "parcels";
 /** Sayfa kapanırken IndexedDB'ye yetişmeyenlerin bir sonraki açılışa kadar durduğu yer. */
 const LAST = "mindfern-last-";
+/** Kapanırken parçalara bölünmüş kaydın eskisi; silinmeye yetişilmediyse okunmaz. İçinde yalnız kaydın kimliği vardır. */
+const GONE = "mindfern-gone-";
 const LOCK = "mindfern-tab-";
 /** Yenilenen sayfanın eskisi bu süre içinde kilidini bırakır. */
 const HANDOVER = 1500;
@@ -86,14 +88,17 @@ export function tabShelf(tab: string): Shelf {
   let waited = false;
 
   return {
-    async put(parcels) {
+    async put(parcels, gone = []) {
       const work = (await open()).transaction(STORE, "readwrite", { durability: "strict" });
       for (const parcel of parcels) work.objectStore(STORE).put(parcel);
+      for (const id of gone) work.objectStore(STORE).delete(id);
       await finished(work);
+      for (const id of gone) localStorage.removeItem(LAST + id), localStorage.removeItem(GONE + id);
     },
-    putNow(parcels) {
+    putNow(parcels, gone = []) {
       try {
         for (const parcel of parcels) localStorage.setItem(LAST + parcel.id, JSON.stringify(parcel));
+        for (const id of gone) localStorage.setItem(GONE + id, "");
         return true;
       } catch {
         return false;
@@ -122,6 +127,9 @@ export function tabShelf(tab: string): Shelf {
       await finished(asked.transaction!);
       const last = Object.keys(localStorage).filter((key) => key.startsWith(LAST));
       for (const parcel of [...asked.result, ...last.map((key) => JSON.parse(localStorage.getItem(key)!) as Parcel)]) if (parcel.v >= (found.get(parcel.id)?.v ?? 0)) found.set(parcel.id, parcel);
+      const gone = Object.keys(localStorage).flatMap((key) => (key.startsWith(GONE) ? [key.slice(GONE.length)] : []));
+      for (const id of gone) found.delete(id);
+      if (gone.length) await this.put([], gone).catch(() => {});
       const alive = all ? new Set<string>() : await aliveTabs();
       return [...found.values()].filter((parcel) => !alive.has(parcel.tab)).sort((a, b) => a.at - b.at);
     },
