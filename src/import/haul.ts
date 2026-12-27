@@ -9,7 +9,7 @@ import type { Target } from "./html";
 import type { Source } from "./zip";
 
 /** Dosyanın alınmama nedeni. */
-export type Reason = "type" | "empty" | "broken" | "tooBig" | "tooMuch" | "pdf" | "old" | "locked" | "missing" | "hidden" | "unused" | "backup" | "part" | "trashed" | "settings" | "routine" | "repeat" | "form" | "filter" | "version" | "accountFull" | "serverFull" | "product";
+export type Reason = "type" | "empty" | "broken" | "tooBig" | "tooMuch" | "pdf" | "old" | "locked" | "missing" | "hidden" | "unused" | "backup" | "part" | "trashed" | "settings" | "routine" | "repeat" | "form" | "filter" | "version" | "accountFull" | "serverFull" | "product" | "encrypted";
 /**
  * Özetteki öbek. `note`: gelmeyen not. `trash`: kaynakta çöpte olan not. `file`: gelmeyen ek. `source`: hiç okunamayan
  * zip ya da dışa aktarma dosyası. `part`: not geldi, bir bölümü gelmedi. `other`: not olmayan dosyalar ve ayarlar.
@@ -40,6 +40,9 @@ export interface Attached {
   path: string;
   read: () => Promise<Uint8Array<ArrayBuffer>>;
 }
+
+/** Toplayan sayfada bağlantısı gösterilen en çok not; binlercesi sayfayı ağırlaştırırdı. */
+const LISTED = 200;
 
 type NewPage = Partial<Omit<SeedPage, "content">> & { title: string; blocks?: StoredBlock[]; content?: Json };
 
@@ -87,6 +90,13 @@ export class Haul {
     const made = this.page(page);
     this.frames.add(made.id);
     return made;
+  }
+
+  /** Toplayan sayfa boş açılıp notlar gelmemiş gibi durmasın: altındakilerin bağlantıları konur. */
+  list(frame: SeedPage | undefined, more: string) {
+    if (!frame) return;
+    const under = this.pages.filter(({ parent }) => parent === frame.id);
+    setBlocks(frame, [...under.slice(0, LISTED).map(({ id }) => block("page", undefined, { page: id })), ...(under.length > LISTED ? [block("text", more.replace("{count}", String(under.length - LISTED)))] : [])]);
   }
 
   /** Notun eki: alınır ya da neden alınmadığı söylenir. */

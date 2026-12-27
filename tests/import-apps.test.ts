@@ -8,7 +8,7 @@ import type { Source } from "../src/import/zip";
 import { BEAR, bearBackup, enex, keepNote, LINKED, noteLink, png, takeout } from "./samples-import";
 import { source, zip } from "./zips";
 
-const read = (...sources: Source[]) => bring(sources, { language: "tr", words: { tags: "Etiketler", from: "Kaynak", untitled: "Adsız", archive: "Arşiv" } });
+const read = (...sources: Source[]) => bring(sources, { language: "tr", words: { tags: "Etiketler", from: "Kaynak", untitled: "Adsız", archive: "Arşiv", more: "{count} not daha" } });
 const pages = (haul: Haul, title: string) => haul.pages.filter((each) => each.title === title);
 const page = (haul: Haul, title: string) => pages(haul, title)[0]!;
 const blocksOf = (one: Haul["pages"][number]) => (one.content as unknown as { blocks: StoredBlock[] } | null)?.blocks ?? [];
@@ -82,6 +82,9 @@ describe("Google Keep", () => {
     const from = performance.now();
     const haul = await read(source("t.zip", zip({ ...notes, ...media })));
     expect(written(haul)).toBe(2498);
+    // Toplayan sayfa boş açılmaz, ama binlerce bağlantı da taşımaz.
+    expect(blocks(haul, "Google Keep")).toHaveLength(201);
+    expect(plain(blocks(haul, "Google Keep").at(-1)!.content)).toBe("2298 not daha");
     expect(performance.now() - from).toBeLessThan(20_000);
   }, 40_000);
 });
@@ -105,7 +108,7 @@ describe("Bear", () => {
     expect(blocks(haul, "Bavul").at(-1)!.content).toEqual([{ page: plan.id }]);
     expect(page(haul, "Eski").parent).toBe(page(haul, "Arşiv").id);
     expect(plain(blocks(haul, "Yalnız bir satır")[0]!.content)).toBe("Yalnız bir satır\n#1234 dosyası");
-    expect([left(haul, "trash"), left(haul, "note"), haul.traits.get("noteLinks")]).toEqual([["Çöp: trashed"], ["Kilitli: locked"], ["Gezi planı: Yok böyle", "Gezi planı: İkiz"]]);
+    expect([left(haul, "trash"), left(haul, "note"), haul.traits.get("noteLinks")]).toEqual([["Çöp: trashed"], ["Kilitli: encrypted"], ["Gezi planı: Yok böyle", "Gezi planı: İkiz"]]);
   });
   it("seçilen .textbundle klasörü, .textpack ve bozuk info.json", async () => {
     const folder = await read(...Object.entries(BEAR).filter(([path]) => path.includes("/Bavul.")).map(([path, data]) => source(path.split("/").slice(1).join("/"), data)));

@@ -6,7 +6,7 @@ import { type Haul, plain } from "../src/import/haul";
 import { BadZip, Budget, decodeText, readZip, type Source, TooMuch } from "../src/import/zip";
 import { source, zip } from "./zips";
 
-const read = (...sources: Source[]) => bring(sources, { language: "tr", words: { tags: "Etiketler", from: "Kaynak", untitled: "Adsız", archive: "Arşiv" } });
+const read = (...sources: Source[]) => bring(sources, { language: "tr", words: { tags: "Etiketler", from: "Kaynak", untitled: "Adsız", archive: "Arşiv", more: "{count} not daha" } });
 /** Sayfaların ağacı: ad ve altındakiler. */
 const tree = (haul: Haul, parent: string | null = null): unknown[] =>
   haul.pages.filter((page) => page.parent === parent).sort((a, b) => (a.position < b.position ? -1 : 1)).map((page) => {

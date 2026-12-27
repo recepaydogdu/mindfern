@@ -91,7 +91,7 @@ interface Note {
   folder: string;
 }
 
-export async function readKeep(boxes: KeepBox[], haul: Haul, { language, words }: { language: string; words: { tags: string; archive: string } }, tick: () => void): Promise<void> {
+export async function readKeep(boxes: KeepBox[], haul: Haul, { language, words }: { language: string; words: { tags: string; archive: string; more: string } }, tick: () => void): Promise<void> {
   if (!boxes.length) return;
   const notes: Note[] = [];
   const files = new Map<string, Source[]>();
@@ -140,8 +140,8 @@ export async function readKeep(boxes: KeepBox[], haul: Haul, { language, words }
     }
   }
 
-  // Keep'teki sıra: sabitlenenler önde, sonra en yeni.
-  notes.sort((a, b) => Number(b.data.isPinned === true) - Number(a.data.isPinned === true) || (b.created ?? 0) - (a.created ?? 0));
+  // Keep'teki sıra: sabitlenenler önde, sonra en yeni; arşiv en sonda.
+  notes.sort((a, b) => Number(a.data.isArchived === true) - Number(b.data.isArchived === true) || Number(b.data.isPinned === true) - Number(a.data.isPinned === true) || (b.created ?? 0) - (a.created ?? 0));
   const kept = notes.filter(({ data, name }) => {
     if (data.isTrashed !== true) return true;
     haul.skip(name, "trashed");
@@ -198,7 +198,12 @@ export async function readKeep(boxes: KeepBox[], haul: Haul, { language, words }
       haul.skip(name, "broken", "note");
     }
   }
-  if (archive && !made.some(({ parent }) => parent === archive!.id)) haul.pages.splice(haul.pages.indexOf(archive), 1);
+  if (archive && !made.some(({ parent }) => parent === archive!.id)) {
+    haul.pages.splice(haul.pages.indexOf(archive), 1);
+    archive = undefined;
+  }
+  haul.list(archive, words.more);
+  haul.list(holder, words.more);
   // Çöpteki notun eki de notuyla birlikte sayılmıştır.
   const thrown = new Set(notes.filter(({ data }) => data.isTrashed === true).flatMap(({ data, folder }) => bags(data.attachments).flatMap((each) => find(text(each.filePath), folder) ?? [])));
   for (const source of media) if (!used.has(source) && !thrown.has(source)) haul.skip(source.path, "unused");

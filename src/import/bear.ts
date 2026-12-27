@@ -119,7 +119,7 @@ const readable = (href: string) => {
   }
 };
 
-export async function readBundles(boxes: { name?: string; sources: Source[] }[], haul: Haul, words: { tags: string; archive: string }, tick: () => void): Promise<void> {
+export async function readBundles(boxes: { name?: string; sources: Source[] }[], haul: Haul, words: { tags: string; archive: string; more: string }, tick: () => void): Promise<void> {
   const notes: Note[] = [];
   let fromBear = false;
   for (const { name, sources } of boxes) {
@@ -154,7 +154,7 @@ export async function readBundles(boxes: { name?: string; sources: Source[] }[],
         }
         fromBear ||= bear;
         if (yes(about.trashed)) haul.skip(shown, "trashed");
-        else if (yes(about.encrypted) || yes(about.locked)) haul.skip(shown, "locked", "note");
+        else if (yes(about.encrypted) || yes(about.locked)) haul.skip(shown, "encrypted", "note");
         else if (!body) haul.skip(shown, "broken", "note");
         else if (body.size > LARGEST) haul.skip(shown, "tooBig", "note");
         else {
@@ -170,7 +170,7 @@ export async function readBundles(boxes: { name?: string; sources: Source[] }[],
   }
   if (!notes.length) return;
 
-  notes.sort((a, b) => Number(yes(b.about.pinned)) - Number(yes(a.about.pinned)) || (when(b.about.creationDate) ?? 0) - (when(a.about.creationDate) ?? 0));
+  notes.sort((a, b) => Number(yes(a.about.archived)) - Number(yes(b.about.archived)) || Number(yes(b.about.pinned)) - Number(yes(a.about.pinned)) || (when(b.about.creationDate) ?? 0) - (when(a.about.creationDate) ?? 0));
   const holder = notes.length > 1 ? haul.frame({ title: fromBear ? "Bear" : "TextBundle" }) : undefined;
   let archive: SeedPage | undefined;
   const titles = new Map<string, Note[]>();
@@ -243,4 +243,6 @@ export async function readBundles(boxes: { name?: string; sources: Source[] }[],
       setBlocks(page, [block("text", note.text)]);
     }
   }
+  haul.list(archive, words.more);
+  haul.list(holder, words.more);
 }

@@ -104,7 +104,7 @@ const bytes = (value: unknown) => new TextEncoder().encode(typeof value === "str
 const source = (path: string, content: unknown): Source => ({ path, size: bytes(content).length, read: async () => bytes(content) });
 const LIST = [{ id: "ses1", path: "files/ses.webm", name: "Ses.webm" }, { id: "res1", path: "files/r.png", name: "r.png" }, { id: "bos1", path: "files/bos.png", name: "bos.png" }];
 const folder = (more?: Raw) => [source("Yedek/notlar/backup.json", backup(more)), source("Yedek/notlar/files.json", LIST), source("Yedek/files/ses.webm", "ses"), source("Yedek/files/r.png", "resim"), source("Yedek/files/bos.png", "x"), source("Yedek/Ev.md", "# Ev")];
-const read = (sources: Source[]) => bring(sources, { language: "tr", words: { tags: "E", from: "K", untitled: "A", archive: "Ar" } });
+const read = (sources: Source[]) => bring(sources, { language: "tr", words: { tags: "E", from: "K", untitled: "A", archive: "Ar", more: "{count} not daha" } });
 const titled = (haul: Haul, title: string) => haul.pages.find((each) => each.title === title)!;
 const blocksOf = (value: unknown) => (value as { blocks: StoredBlock[] }).blocks;
 const skipped = (haul: Haul) => haul.skipped.map(({ path, reason }) => `${path}: ${reason}`).sort();

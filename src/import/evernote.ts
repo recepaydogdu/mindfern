@@ -105,7 +105,7 @@ export class NoteLinks {
 }
 
 /** Evernote'un .enex dosyası: her not bir sayfa olur; ekleri notun içindedir. */
-export async function readEvernote(source: Source, haul: Haul, words: { tags: string; from: string }, noteLinks: NoteLinks): Promise<void> {
+export async function readEvernote(source: Source, haul: Haul, words: { tags: string; from: string; more: string }, noteLinks: NoteLinks): Promise<void> {
   source.budget?.text(source.size);
   const text = decodeText(await source.read());
   // Büyük dosyada bütün notlar birden ağaca çevrilmez.
@@ -116,7 +116,7 @@ export async function readEvernote(source: Source, haul: Haul, words: { tags: st
     return;
   }
   const parser = new DOMParser();
-  const parent = notes.length > 1 ? haul.frame({ title: titleFrom(source.path) }).id : undefined;
+  const parent = notes.length > 1 ? haul.frame({ title: titleFrom(source.path) }) : undefined;
   const readNote = (raw: string) => {
     const note = parser.parseFromString(raw, "text/xml");
     const child = (name: string) => [...note.documentElement.children].find((each) => each.nodeName === name);
@@ -173,7 +173,7 @@ export async function readEvernote(source: Source, haul: Haul, words: { tags: st
       ...(address && /^https?:/i.test(address) ? [block("text", [{ text: `${words.from}: `, bold: true }, { text: address, link: address }])] : []),
     ];
     const created = moment(child("created")?.textContent);
-    const page = haul.page({ title, parent, ...(created && { created_at: created, edited_at: moment(child("updated")?.textContent) ?? created }) });
+    const page = haul.page({ title, parent: parent?.id, ...(created && { created_at: created, edited_at: moment(child("updated")?.textContent) ?? created }) });
     setBlocks(page, [...about, ...blocks]);
     noteLinks.note(page, child("guid")?.textContent?.trim());
     noteLinks.wrote(page);
@@ -189,6 +189,7 @@ export async function readEvernote(source: Source, haul: Haul, words: { tags: st
       haul.skip(`${source.path}: ${/<title>([^<]*)/.exec(raw)?.[1] ?? "?"}`, "broken", "note");
     }
   }
+  haul.list(parent, words.more);
   // Yarım inmiş dosyanın sonundaki not.
   const cut = text.lastIndexOf("<note>");
   if (cut > text.lastIndexOf("</note>")) haul.skip(`${source.path}: ${/<title>([^<]*)/.exec(text.slice(cut))?.[1] ?? "?"}`, "broken", "note");

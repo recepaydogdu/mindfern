@@ -43,7 +43,7 @@ const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: "base
 
 export interface BringOptions {
   language: string;
-  words: { tags: string; from: string; untitled: string; archive: string };
+  words: { tags: string; from: string; untitled: string; archive: string; more: string };
   /** Okunan ve toplam dosya sayısı. */
   onProgress?: (done: number, all: number) => void;
 }
