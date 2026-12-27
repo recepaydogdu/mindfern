@@ -100,7 +100,7 @@ const outbox = new Outbox(
   tab,
   {
     send: async (space, body, last) => {
-      const answer = await post<Received>("apply", body, { space, last, wait: hurry || (last ? 0 : LONG_WAIT + JSON.stringify(body).length / 20) });
+      const answer = await post<Received>("apply", body, { space, last, wait: hurry || (last ? 0 : LONG_WAIT + Math.round(JSON.stringify(body).length / 20)) });
       const problems = new Set(answer.results.flatMap(({ id, problem }) => (problem ? [id] : [])));
       const done = new Set(answer.results.map(({ id }) => id));
       const ids = body.batches.flatMap(({ id, ops }) => (done.has(id) && !problems.has(id) ? fileIdsIn(JSON.stringify(ops)) : []));

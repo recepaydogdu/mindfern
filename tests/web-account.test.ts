@@ -228,3 +228,24 @@ it("kapatılmış ve hiç açılmamış hesapta indirme boş olduğunu söyler, 
   expect(await account.download(about)).toMatchObject({ empty: true });
   expect(saved).toEqual([]);
 });
+
+it("yanıt vermeyen ağda gönderme de okuma da süresiz beklemez", async () => {
+  const { backend, account } = await filled(["ilk"]);
+  const real = globalThis.fetch;
+  const waits: number[] = [];
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    waits.push(ms);
+    const ending = new AbortController();
+    setTimeout(() => ending.abort(), 5);
+    return ending.signal;
+  });
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) =>
+    /\/(apply|list|content)\b/.test(path) ? new Promise((_, fail) => init?.signal?.addEventListener("abort", () => fail(new DOMException("", "TimeoutError")))) : real(path, init));
+  await backend.apply([page("yeni", "Yeni") as Op]);
+  expect(await account.signOut(false)).toBe(false);
+  await expect(backend.spaces.list()).rejects.toMatchObject({ kind: "offline" });
+  await expect(backend.content("s0")).rejects.toMatchObject({ kind: "offline" });
+  expect(waits.length).toBeGreaterThanOrEqual(3);
+  // Tarayıcıların bir kısmı kesirli süreyi kabul etmez.
+  expect(waits.every((ms) => Number.isInteger(ms) && ms >= 12_000)).toBe(true);
+});
