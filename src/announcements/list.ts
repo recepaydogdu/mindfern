@@ -22,4 +22,12 @@ export interface Announcement {
  *     link: { tr: "https://mindfern.app/tr/kosullar/", en: "https://mindfern.app/terms/" },
  *   },
  */
-export const ANNOUNCEMENTS: readonly Announcement[] = [];
+export const ANNOUNCEMENTS: readonly Announcement[] = [
+  {
+    id: "yenilik-0-4-0",
+    from: "2026-12-28",
+    until: "2027-01-18",
+    text: { tr: "Yeni: notlarını Google Keep ve Bear'dan getirebilirsin. Mindfern artık internetsiz de açılıyor; istersen hatırlatmalar bildirim olarak gelir.", en: "New: you can bring your notes from Google Keep and Bear. Mindfern now opens without internet too, and reminders can arrive as notifications." },
+    link: { tr: "https://mindfern.app/tr/rehber/#telefon", en: "https://mindfern.app/guide/#phone" },
+  },
+];

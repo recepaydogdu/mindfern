@@ -63,6 +63,8 @@
           <li><a href="#cards">Study cards</a></li>
           <li><a href="#ai">AI apps</a></li>
           <li><a href="#backup">Backup</a></li>
+          <li><a href="#move">Moving in</a></li>
+          <li><a href="#phone">Phone</a></li>
         </ol>
       </nav>
       <div>
@@ -201,6 +203,7 @@
               <li data-t="4.71">Click a result to open the page.</li>
             </ol>
             <p class="quiet">The start of a word is enough: “ten” finds “tent” too.</p>
+            <p class="quiet">If nothing turns up, Potto or Ferni steps in, asks when you wrote it and what it was, and narrows the list. If there are results but not the one you want, click <b>Can’t find it?</b></p>
           </div>
         </div>
       </section>
@@ -356,6 +359,7 @@
               <li data-t="9.28">Under <b>Which workspace can they see?</b>, check that your other workspaces are off.</li>
               <li data-t="13.23">Ask the app to do something with your notes. Before it adds or changes anything, Mindfern asks you: <b>Approve</b> or <b>Decline</b>.</li>
             </ol>
+            <p class="quiet">When it wants to change the text on a page, you see the old and the new together. If there are several changes, most of the time you can click <b>Leave out</b> next to one you don’t want and approve the rest.</p>
             <p class="quiet">A connected app sends the notes it reads to its own AI service. You can keep personal notes in a separate workspace and not allow that one.</p>
             <p class="quiet">If you have only one workspace, you’ll see an <b>Access to notes</b> switch instead of the list.</p>
           </div>
@@ -388,8 +392,63 @@
               <li data-t="6.12">Click <b>Restore</b> next to the page. It goes back to where it was.</li>
             </ol>
             <p class="quiet">If the page is there but its contents went wrong: three dots &gt; <b>Page history</b>. Pick an earlier version and click <b>Restore this version</b>.</p>
+            <p class="quiet">Backups are in <b>Settings &gt; Backup and export</b>. The web version also makes one by itself on days you change something, and keeps the last 7 for up to 30 days.</p>
           </div>
         </div>
+      </section>
+      <section class="topic" id="move">
+        <h2>Bring your notes with you</h2>
+        <p class="lead">If your notes are in another app, you don’t have to type them again. The file you choose and the notes in the other app don’t change.</p>
+        <div class="both pair">
+          <div class="how">
+            <h3>From Google Keep</h3>
+            <ol class="steps">
+              <li>Open <a href="https://takeout.google.com/">takeout.google.com</a>. Clear every selection, tick only <b>Keep</b> and ask for a <b>.zip</b>.</li>
+              <li>Google tells you when it’s ready. Download the zip, but don’t unpack it.</li>
+              <li>In Mindfern, go to <b>Settings &gt; Backup and export</b>, click <b>Import notes</b>, then <b>Choose files</b>, and pick the zip. If it came in several parts, pick them all together.</li>
+              <li>At the end you see how many notes came in, and the name of anything that didn’t.</li>
+            </ol>
+            <p class="quiet">Google’s file doesn’t include the date and time of reminders, so you’ll need to set those again. Notes in the trash are left out. Archived notes go under a page called “Archive”.</p>
+          </div>
+          <div class="how">
+            <h3>From Bear</h3>
+            <ol class="steps">
+              <li>On a Mac, choose <b>File &gt; Backup Notes…</b> in Bear. On a phone, choose <b>Backup all notes</b> from the menu at the top of the sidebar.</li>
+              <li>Save the <b>.bear2bk</b> file somewhere you can find it.</li>
+              <li>In Mindfern, go to <b>Settings &gt; Backup and export</b>, click <b>Import notes</b>, then <b>Choose files</b>, and pick the file.</li>
+              <li>At the end you see how many notes came in, and the name of anything that didn’t.</li>
+            </ol>
+            <p class="quiet">Encrypted notes are left out. Remove their lock in Bear first, then make a new backup.</p>
+          </div>
+        </div>
+        <p class="quiet after-pair">The same window tells you what to choose for Evernote, Notion, Obsidian, Word and Excel. If you import the same file twice, you get a second copy of the notes.</p>
+      </section>
+      <section class="topic b-peach" id="phone">
+        <h2>Mindfern on your phone</h2>
+        <p class="lead">There is no separate app to install; Mindfern opens in the browser. Add it to your home screen and it opens from its own icon, without the browser’s bars.</p>
+        <div class="both pair">
+          <div class="how">
+            <h3>iPhone and iPad</h3>
+            <ol class="steps">
+              <li>Open <a href="https://app.mindfern.app/">app.mindfern.app</a> in Safari and sign in with Google.</li>
+              <li>Tap the share button and choose <b>Add to Home Screen</b>.</li>
+              <li>Open Mindfern from the home screen. If it asks you to sign in again, use the same Google account.</li>
+              <li>In Mindfern, go to <b>Settings &gt; Notifications</b>, turn on <b>Notify this device</b> and allow it.</li>
+            </ol>
+          </div>
+          <div class="how">
+            <h3>Android</h3>
+            <ol class="steps">
+              <li>Open <a href="https://app.mindfern.app/">app.mindfern.app</a> in Chrome and sign in with Google.</li>
+              <li>Tap the three dots at the top right and choose <b>Add to Home screen</b>.</li>
+              <li>Open Mindfern from the home screen.</li>
+              <li>In Mindfern, go to <b>Settings &gt; Notifications</b>, turn on <b>Notify this device</b> and allow it.</li>
+            </ol>
+          </div>
+        </div>
+        <p class="quiet after-pair">On iPhone and iPad, notifications only work after you add Mindfern to the Home Screen and open it from there; this needs iOS 16.4 or later. They can’t be turned on in a Safari tab.</p>
+        <p class="quiet after-pair">When you set a reminder on a date, you’ll be told even when Mindfern is closed. This is new and hasn’t been tried on real phones yet. To see that it reaches you, press <b>Send a test notification</b> in the same place.</p>
+        <p class="quiet after-pair">It opens without internet too: the pages changed most recently and the ones you opened before stay on this device, and you can keep writing. What you write is sent when you’re back online. Pages and files that aren’t on this device open once you’re back online.</p>
       </section>
       </div>
     </div>
