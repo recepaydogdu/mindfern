@@ -152,7 +152,7 @@ describe("onay", () => {
     const args = { title: "Geç" };
     const first = call("create_page", args);
     await vi.advanceTimersByTimeAsync(45_000);
-    expect(textOf(await first)).toContain("NOT been done yet");
+    expect(textOf(await first)).toContain("nothing has been changed so far");
     gate.decide(gate.asked[0]!.id, true);
     await vi.advanceTimersByTimeAsync(10);
     expect(textOf(await call("create_page", args))).toContain('Created "Geç"');

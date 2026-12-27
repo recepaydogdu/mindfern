@@ -54,7 +54,7 @@ interface Pending {
 
 const say = (text: string, isError = false): Answer => ({ content: [{ type: "text", text }], ...(isError && { isError }) });
 const DECLINED = "The user declined this in Mindfern. Do not try it again unless they ask.";
-const WAITING = "Waiting for the user to approve this in Mindfern. It has NOT been done yet. Tell the user to look at the Mindfern window, then call this tool again with exactly the same arguments to get the result.";
+const WAITING = "On hold: Mindfern is showing the user an approval card for this change, and nothing has been changed so far. Let them know the card is waiting in the Mindfern window. To learn what they decided, repeat this call later and leave every argument as it was; a changed argument counts as a new request.";
 
 /** Bağlı uygulamaların isteklerini izinlere göre yapar, sorar ya da geri çevirir. */
 /** İzinsiz alanın adı söylenmez. */
