@@ -7,6 +7,8 @@ const papers = [...css.matchAll(/\[data-mode="(\w+)"\]\[data-paper="(\w+)"\] \{(
   name: `${m[2]} ${m[1]}`,
   colors: Object.fromEntries([...m[3]!.matchAll(/--([\w-]+): (#\w{6});/g)].map((c) => [c[1], c[2]!])),
 }));
+/** Yıkamaların payı theme.css'ten okunur. */
+const SHARE = (name: string) => Number(css.match(new RegExp(`--${name}: color-mix\\(in srgb, var\\(--\\w+\\) (\\d+)%`))![1]) / 100;
 
 describe("tema", () => {
   it("her renk takımının açığı ve koyusu vardır; tahtalar hep koyudur", () => expect(papers.map((p) => p.name).sort()).toEqual(PAPERS.flatMap((id) => (isBoard(id) ? [`${id} dark`] : [`${id} dark`, `${id} light`])).sort()));
@@ -25,12 +27,19 @@ describe("tema", () => {
   it.each(papers)("$name: Gölgelik'in kenar çubuğu okunur", ({ colors }) => {
     const text = css.match(/--on-side: (#\w{6});/)![1]!;
     // Kenar çubuğundaki soluk yazı ve üstüne gelinen satır theme.css'teki karışımlardır.
-    expect(contrast(over(text, colors.side!, 0.8), over(text, colors.side!, 0.09))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(over(text, colors.side!, 0.8), over(text, colors.side!, SHARE("wash-strong")))).toBeGreaterThanOrEqual(4.5);
   });
 
   const tagsOf = (mode: string) => {
     const block = css.match(new RegExp(`\\n\\[data-mode="${mode}"\\] \\{([^}]*)\\}`))![1]!;
     return Object.fromEntries([...block.matchAll(/--(tag-\w+(?:-fill)?): (#\w{6});/g)].map((m) => [m[1]!, m[2]!]));
+  };
+  /** Aranan sözün ve o an bulunanın rengi ile payı. */
+  const marksOf = (mode: string) => {
+    const block = css.match(new RegExp(`\\n\\[data-mode="${mode}"\\] \\{([^}]*)\\}`))![1]!;
+    const marks = [...block.matchAll(/--marker(?:-now)?: (#\w{6})(\w\w);/g)].map((m) => [m[1]!, Number.parseInt(m[2]!, 16) / 255] as const);
+    expect(marks).toHaveLength(2);
+    return marks;
   };
   /** `top` renginin `by` kadarı `under` üstüne sürülür. */
   const over = (top: string, under: string, by: number) => {
@@ -51,16 +60,19 @@ describe("tema", () => {
       for (const ground of ["paper", "raised"]) {
         const back = colors[ground]!;
         for (const text of ["text", "text-2", "text-3", "ink"]) check(`${name} ${text} / ${ground}`, colors[text]!, back);
-        for (const text of ["text", "text-2", "text-3"]) check(`${name} ${text} / ${ground} yıkama`, colors[text]!, over(colors.text!, back, 0.09));
+        for (const text of ["text", "text-2", "text-3"]) check(`${name} ${text} / ${ground} yıkama`, colors[text]!, over(colors.text!, back, SHARE("wash-strong")));
         for (const tag of names) {
           check(`${name} ${tag} / ${ground}`, tags[tag]!, back);
           // Etiketin yazısı ve zemini database.css'teki karışımlardır; renkli satırın zemini editor.css'teki.
           check(`${name} ${tag} etiketi / ${ground}`, over(tags[tag]!, colors.text!, 0.45), over(tags[tag]!, back, 0.17));
+          check(`${name} ${tag} kendi zemininde / ${ground}`, tags[tag]!, over(tags[`${tag}-fill`]!, back, 0.24));
           check(`${name} ${tag} zemini / ${ground}`, colors.text!, over(tags[`${tag}-fill`]!, back, 0.24));
         }
         check(`${name} vurgu / ${ground}`, colors.text!, over(tags["tag-amber-fill"]!, back, 0.38));
       }
-      for (const text of ["text", "text-2", "text-3"]) check(`${name} ${text} / masa yıkama`, colors[text]!, over(colors.text!, colors.desk!, 0.09));
+      for (const tag of names) check(`${name} ${tag} düğmesi`, colors["on-ink"]!, tags[tag]!);
+      for (const [mark, by] of marksOf(name.split(" ")[1]!)) for (const ground of ["paper", "raised"]) check(`${name} işaretleme / ${ground}`, colors.text!, over(mark, colors[ground]!, by));
+      for (const text of ["text", "text-2", "text-3"]) check(`${name} ${text} / masa yıkama`, colors[text]!, over(colors.text!, colors.desk!, SHARE("wash-strong")));
     }
     expect(low).toEqual([]);
   });
@@ -75,13 +87,21 @@ describe("tema", () => {
       const ground = over(soft, colors.desk!, part("ground"));
       const pairs: [string, string[], string][] = [
         ["zemin", [colors["text-2"]!, colors["text-3"]!, colors.ink!, ...chosen], ground],
-        ["arama kutusu", [colors["text-2"]!, colors["text-3"]!], over(colors.text!, ground, 0.05)],
+        ["arama kutusu", [colors["text-2"]!, colors["text-3"]!], over(colors.text!, ground, SHARE("wash"))],
         ["açık satır", [colors.ink!, ...chosen], over(soft, colors.desk!, part("here-side"))],
         ["yumuşak yüzey", [colors.text!, colors["text-2"]!, colors.ink!, ...chosen], over(soft, colors.paper!, part("here"))],
       ];
       for (const [where, fronts, back] of pairs) for (const front of fronts) if (contrast(front, back) < 4.5) low.push(`${name} ${where} ${front} ${contrast(front, back).toFixed(2)}`);
     }
     expect(low).toEqual([]);
+  });
+
+  it("stil dosyalarında tanımsız değişken kullanılmaz", () => {
+    const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => /\.(css|tsx?)$/.test(f));
+    const all = files.map((f) => readFileSync(`src/${f}`, "utf8")).join("\n");
+    const known = new Set([...all.matchAll(/["'\s;{(](--[\w-]+)["']?\]?\s*:/g), ...all.matchAll(/["'`](--[\w-]+)["'`]/g)].map((m) => m[1]!));
+    const missing = [...all.matchAll(/var\((--[a-z][\w-]*)\)/g)].map((m) => m[1]!).filter((name) => !known.has(name));
+    expect([...new Set(missing)]).toEqual([]);
   });
 
   it("renk değerleri yalnız tema dosyasında durur", () => {

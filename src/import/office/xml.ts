@@ -1,3 +1,4 @@
+import { ownColor } from "../../export/office/parts";
 import { TAG_COLORS, type TagColor } from "../../store/look";
 import { BadZip, Budget, decodeText, readZip, type Source } from "../zip";
 
@@ -142,9 +143,11 @@ export const safeLink = (href: string | undefined) => (href && /^(https?:\/\/|ma
 /** Renk çemberindeki yerleri, derece. */
 const HUES: Partial<Record<TagColor, number>> = { red: 0, orange: 25, amber: 43, green: 130, teal: 175, blue: 216, purple: 260, pink: 325 };
 
-/** Belgedeki rengin etiket renklerinden en yakını. Siyah ve beyaz yazı, beyaz zemin renk sayılmaz. */
+/** Belgedeki rengin etiket renklerinden en yakını; bu uygulamanın kendi rengi doğrudan tanınır. Siyah ve beyaz yazı, beyaz zemin renk sayılmaz. */
 export function nearestColor(hex: string | undefined, use: "text" | "fill", tint = 0): TagColor | undefined {
   if (!hex || !/^[0-9a-f]{6}$/i.test(hex)) return undefined;
+  const own = tint === 0 ? ownColor(hex, use) : undefined;
+  if (own) return own;
   const [r, g, b] = [0, 2, 4].map((at) => {
     const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
     return tint > 0 ? value + (1 - value) * tint : value * (1 + tint);

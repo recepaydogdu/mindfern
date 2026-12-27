@@ -1,8 +1,9 @@
 import type { Json } from "../store/types";
 import type { Point, Rect } from "./model";
 
-export const ZOOM_LEAST = 0.12;
+export const ZOOM_LEAST = 0.1;
 export const ZOOM_MOST = 3;
+export const ZOOM_STEP = 1.2;
 export const GRID = 24;
 
 /** Dünyadaki bir nokta ekranda `nokta × z + (x, y)` olur. */

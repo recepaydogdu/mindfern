@@ -1945,7 +1945,7 @@ kbd {
   background-size: auto;
 }
 
-/* Küçük kâğıtta çizgiler de küçülür; delikler sığmaz. */
+/* Küçük kâğıtta çizgiler de küçülür. */
 .paper-sheet[data-lines="ruled"] {
   --lines: linear-gradient(90deg, transparent 6px, var(--margin-line) 6px 7px, transparent 7px),
     linear-gradient(transparent 9px, var(--line) 9px) 0 0 / 100% 10px;

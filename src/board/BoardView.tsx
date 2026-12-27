@@ -74,7 +74,7 @@ import { type Align, ALIGNS, align, type Direction, DIRECTIONS, flow, outward, g
 import type { Board } from "./board";
 import { DATABASE } from "../database/model";
 import { rowsOf } from "../database/compute";
-import { type Camera, fit, GRID, readCamera, toScreen, toWorld, zoomAt } from "./camera";
+import { type Camera, fit, GRID, readCamera, toScreen, toWorld, ZOOM_STEP, zoomAt } from "./camera";
 import { ArrowView, BoxView, curve } from "./ItemView";
 import {
   type Arrow,
@@ -304,7 +304,7 @@ export function BoardView({ page, board, space, host }: Props) {
 
   // Tahta odaktayken menüdeki yakınlaştırma uygulamayı değil tahtayı büyütür.
   const zooms = useRef<(way: string) => void>(undefined);
-  zooms.current = (way) => (way === "actualSize" ? showAll() : zoomBy(way === "zoomIn" ? 1.25 : 0.8));
+  zooms.current = (way) => (way === "actualSize" ? showAll() : zoomBy(way === "zoomIn" ? ZOOM_STEP : 1 / ZOOM_STEP));
   useEffect(() => {
     const box = view.current!;
     const zoom = (event: Event) => (event.preventDefault(), zooms.current!((event as CustomEvent<string>).detail));
@@ -1053,11 +1053,11 @@ export function BoardView({ page, board, space, host }: Props) {
               <hr />
             </>
           )}
-          <BarButton label={t("action.zoomOut")} icon={<Minus />} onClick={() => zoomBy(0.8)} />
+          <BarButton label={t("action.zoomOut")} icon={<Minus />} onClick={() => zoomBy(1 / ZOOM_STEP)} />
           <button type="button" className="board-zoom" title={t("board.actual")} onClick={() => zoomBy(1 / camera!.z)}>
             {Math.round((camera?.z ?? 1) * 100)}%
           </button>
-          <BarButton label={t("action.zoomIn")} icon={<Plus />} onClick={() => zoomBy(1.25)} />
+          <BarButton label={t("action.zoomIn")} icon={<Plus />} onClick={() => zoomBy(ZOOM_STEP)} />
           <BarButton label={t("board.fit")} icon={<CornersOut />} disabled={!items.length} onClick={() => showAll()} />
           <BarButton label={t("board.png")} icon={<DownloadSimple />} disabled={!items.length} onClick={() => void exportImage().catch(() => host.notify(t("export.failed")))} />
         </div>

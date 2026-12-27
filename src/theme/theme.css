@@ -12,16 +12,13 @@
   --font-page-title: var(--font-display);
   --font-page-scale: 1;
   --rule: 32px;
-  --margin-line: #a3473640;
-  --marker: #e0b23a61;
-  --marker-now: #e0a02ab3;
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.3 9.4 7.6 12.8 14 5.2' fill='none' stroke='%23000' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 58 9'%3E%3Cpath d='M2 5.2C7 .6 11.500.6 15.500 4.500S24 8.400 29 4.500 38 .6 42.500 4.500 51 8.400 56 4' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E");
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --time-check: 0.24s;
-  --time-strike: 0.28s;
-  --time-flash: 1.6s;
-  --warm-light: #ffbd732b;
+  --time-check: 0.2s;
+  --time-strike: 0.35s;
+  --time-flash: 2s;
+  --warm-light: #fbe2a74c;
 
   --text-size: 16px;
   --text-line: 1.66;
@@ -37,26 +34,26 @@
   --page-side: 76px;
   --page-top: 44px;
   --page-bottom: 150px;
-  --panel-width: 372px;
+  --panel-width: 392px;
   --note-width: 190px;
   --tabs-height: 42px;
   --focus-width: 880px;
-  --peek-width: clamp(380px, 46vw, 660px);
+  --peek-width: clamp(400px, 42vw, 720px);
   --cell: 38px;
   --card-cover: 118px;
-  --board-column: 214px;
+  --board-column: 240px;
   --board-gap: 18px;
-  --filter-width: 430px;
+  --filter-width: 456px;
   --formula-width: 440px;
   --form-width: 620px;
   --day-height: 118px;
   --page-small: 0.89;
-  --cover-height: 236px;
-  --cover-overlap: 52px;
+  --cover-height: 208px;
+  --cover-overlap: 40px;
 
   --shadow: #00000059;
 
-  --shadow-menu: 0 0 0 0.5px var(--line-strong), 0 3px 8px -3px var(--shadow-soft), 0 24px 46px -18px var(--shadow);
+  --shadow-menu: 0 0 0 1px var(--line-strong), 0 10px 30px -6px var(--shadow-soft);
   --shadow-soft: #0000002e;
   --backdrop: #00000047;
   --viewer: #141613f2;
@@ -69,28 +66,29 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --spring: cubic-bezier(0.34, 1.45, 0.64, 1);
-  --time-ribbon: 0.62s;
-  --time-cover: 0.85s;
+  --time-ribbon: 0.5s;
+  --time-cover: 0.7s;
   --time-theme: 0.45s;
   --time-press: 0.14s;
   --time-fast: 0.18s;
   --time-menu: 0.2s;
-  --time-panel: 0.26s;
+  --time-panel: 0.3s;
 }
 
 /* Türetilen renkler, ayarlardaki küçük kâğıtlarda da kendi kâğıdından hesaplanır. */
 :root,
 [data-paper],
 :root[data-style="canopy"] .sidebar {
-  --line: color-mix(in srgb, var(--text) 11%, transparent);
-  --line-strong: color-mix(in srgb, var(--text) 21%, transparent);
+  --line: color-mix(in srgb, var(--text) 14%, transparent);
+  --line-strong: color-mix(in srgb, var(--text) 28%, transparent);
   --line-faint: color-mix(in srgb, var(--text) 6%, transparent);
   --note-wash: color-mix(in srgb, var(--tag-amber-fill) 16%, transparent);
   --note-strong: color-mix(in srgb, var(--tag-amber-fill) 38%, transparent);
   --note-line: color-mix(in srgb, var(--tag-amber-fill) 70%, transparent);
-  --wash: color-mix(in srgb, var(--text) 5%, transparent);
-  --wash-strong: color-mix(in srgb, var(--text) 9%, transparent);
-  --ink-wash: color-mix(in srgb, var(--ink) 9%, transparent);
+  --wash: color-mix(in srgb, var(--text) 4%, transparent);
+  --wash-strong: color-mix(in srgb, var(--text) 7%, transparent);
+  --ink-wash: color-mix(in srgb, var(--ink) 7%, transparent);
+  --margin-line: color-mix(in srgb, var(--ink) 34%, transparent);
   /* Fosforlu kalem; saydam sürüldüğü için canlı renkler */
   --marker-gray: #9aa19d;
   --marker-red: #ff6b5e;
@@ -184,6 +182,7 @@
   --tick-radius: 7px;
   --home-side: 48px;
   --shadow-small: none;
+  --shadow-menu: 0 0 0 1px var(--line), 0 18px 44px -8px var(--shadow);
   --ground: var(--desk);
 }
 
@@ -213,6 +212,7 @@
   --paper-radius: 18px;
   --shadow-small: 0 0 0 1px var(--line-faint), 0 8px 22px -16px var(--shadow);
   --shadow-paper: 0 0 0 1px var(--line-faint), 0 14px 34px -26px var(--shadow);
+  --shadow-menu: 0 0 0 1px var(--line-faint), 0 22px 54px -20px var(--shadow);
   --ground: color-mix(in srgb, var(--soft) 14%, var(--desk));
   --sprout: color-mix(in srgb, var(--ink) 62%, var(--field));
 }
@@ -486,32 +486,34 @@
   --chart-5: #ee7fac;
   --chart-6: #008a17;
   --chart-other: var(--tag-gray-fill);
-  --tag-gray: #5a6165;
-  --tag-gray-fill: #6f7672;
-  --tag-red: #a03a36;
-  --tag-red-fill: #a9574c;
-  --tag-orange: #96480f;
-  --tag-orange-fill: #b0683a;
-  --tag-amber: #7b5800;
-  --tag-amber-fill: #a0702a;
-  --tag-green: #34703b;
-  --tag-green-fill: #5b8257;
-  --tag-teal: #17686f;
-  --tag-teal-fill: #3f7f82;
-  --tag-blue: #2f5b9c;
-  --tag-blue-fill: #4c72a3;
-  --tag-purple: #63489f;
-  --tag-purple-fill: #75639f;
-  --tag-pink: #96386f;
-  --tag-pink-fill: #a65a80;
+  --tag-gray: #48432d;
+  --tag-gray-fill: #6d664c;
+  --tag-red: #871e00;
+  --tag-red-fill: #cb4a2a;
+  --tag-orange: #7b3c00;
+  --tag-orange-fill: #ce6a00;
+  --tag-amber: #614900;
+  --tag-amber-fill: #a17c00;
+  --tag-green: #004b23;
+  --tag-green-fill: #006a35;
+  --tag-teal: #004c53;
+  --tag-teal-fill: #00747d;
+  --tag-blue: #004394;
+  --tag-blue-fill: #2770d5;
+  --tag-purple: #43248c;
+  --tag-purple-fill: #6145b6;
+  --tag-pink: #790a5b;
+  --tag-pink-fill: #ab3987;
   --danger: var(--tag-red);
-  --ink-petrol: #2b646a;
-  --ink-navy: #3d4fa6;
-  --ink-forest: #30643f;
-  --ink-wine: #91323f;
-  --ink-plum: #74427f;
-  --ink-tobacco: #7e4a17;
-  --ink-graphite: #3a3e40;
+  --ink-petrol: #003e43;
+  --ink-navy: #363887;
+  --ink-forest: #114e00;
+  --ink-wine: #6e1036;
+  --ink-plum: #4d1d6a;
+  --ink-tobacco: #6f3600;
+  --ink-graphite: #4b452c;
+  --marker: #bad74570;
+  --marker-now: #afce01c7;
 }
 
 [data-mode="dark"] {
@@ -522,32 +524,34 @@
   --chart-5: #e24d8b;
   --chart-6: #0aac23;
   --chart-other: var(--tag-gray-fill);
-  --tag-gray: #aab0b2;
-  --tag-gray-fill: #7d8481;
-  --tag-red: #eb9a96;
-  --tag-red-fill: #b8655a;
-  --tag-orange: #e8a87f;
-  --tag-orange-fill: #bd7646;
-  --tag-amber: #d9b566;
-  --tag-amber-fill: #ad7d37;
-  --tag-green: #93c795;
-  --tag-green-fill: #678f63;
-  --tag-teal: #7cc4c8;
-  --tag-teal-fill: #4a8c8f;
-  --tag-blue: #98b8ea;
-  --tag-blue-fill: #5a80b1;
-  --tag-purple: #bdabe8;
-  --tag-purple-fill: #8371ad;
-  --tag-pink: #e6a0c6;
-  --tag-pink-fill: #b3688d;
+  --tag-gray: #bed2c3;
+  --tag-gray-fill: #a7a28d;
+  --tag-red: #ffb8a5;
+  --tag-red-fill: #f37e61;
+  --tag-orange: #ffaf78;
+  --tag-orange-fill: #dd7b2b;
+  --tag-amber: #f6bf00;
+  --tag-amber-fill: #c49701;
+  --tag-green: #79fea6;
+  --tag-green-fill: #6ee094;
+  --tag-teal: #54efff;
+  --tag-teal-fill: #02cfe0;
+  --tag-blue: #b2d1ff;
+  --tag-blue-fill: #73acff;
+  --tag-purple: #d9d5ff;
+  --tag-purple-fill: #bcb2ff;
+  --tag-pink: #ffbbe4;
+  --tag-pink-fill: #f188cb;
   --danger: var(--tag-red);
-  --ink-petrol: #8fc3c2;
-  --ink-navy: #a9b5f3;
-  --ink-forest: #8fcb9f;
-  --ink-wine: #eda0a5;
-  --ink-plum: #d0a4dc;
-  --ink-tobacco: #e0b077;
-  --ink-graphite: #cfd2d2;
+  --ink-petrol: #82f2ff;
+  --ink-navy: #bcc5ff;
+  --ink-forest: #a4e297;
+  --ink-wine: #ffc0cf;
+  --ink-plum: #e8cbff;
+  --ink-tobacco: #ffaf78;
+  --ink-graphite: #d8f3df;
+  --marker: #5b6c0073;
+  --marker-now: #5b6c00f2;
 }
 
 /* Ayarlardan seçilen yazı ve yerleşim ölçüleri. */
@@ -604,14 +608,13 @@
   --lines: radial-gradient(circle at 12px 12px, var(--line-strong) 1.2px, transparent 1.7px) 0 0 / 24px 24px;
 }
 [data-lines="graph"] {
-  --lines: linear-gradient(var(--line-strong) 1px, transparent 1px) 0 0 / 100px 100px,
-    linear-gradient(90deg, var(--line-strong) 1px, transparent 1px) 0 0 / 100px 100px,
-    linear-gradient(var(--line-faint) 1px, transparent 1px) 0 0 / 20px 20px,
-    linear-gradient(90deg, var(--line-faint) 1px, transparent 1px) 0 0 / 20px 20px;
+  --lines: linear-gradient(var(--line-strong) 1px, transparent 1px) 0 0 / 64px 64px,
+    linear-gradient(90deg, var(--line-strong) 1px, transparent 1px) 0 0 / 64px 64px,
+    linear-gradient(var(--line-faint) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, var(--line-faint) 1px, transparent 1px) 0 0 / 16px 16px;
 }
 [data-lines="ruled"] {
-  --lines: radial-gradient(circle 6.5px at 26px 50%, var(--desk) 92%, transparent) 0 0 / 100% 74px,
-    linear-gradient(90deg, transparent 53px, var(--margin-line) 53px 54px, transparent 54px),
+  --lines: linear-gradient(90deg, transparent 44px, var(--margin-line) 44px 45px, transparent 45px),
     linear-gradient(transparent calc(100% - 1px), var(--line) calc(100% - 1px)) 0 0 / 100% var(--rule);
 }
 

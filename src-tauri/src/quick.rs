@@ -7,8 +7,8 @@ use tauri::{
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 pub const LABEL: &str = "quick";
-const WIDTH: f64 = 580.0;
-const HEIGHT: f64 = 212.0;
+const WIDTH: f64 = 640.0;
+const HEIGHT: f64 = 240.0;
 
 /// Pencere açılmadan önce öndeki uygulama; kapanınca ona dönülür.
 #[derive(Default)]

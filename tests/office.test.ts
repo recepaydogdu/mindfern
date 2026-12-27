@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { StoredBlock } from "../src/editor/format";
 import type { Paper } from "../src/export/gather";
 import { toDocx } from "../src/export/office/docx";
-import { textColor } from "../src/export/office/parts";
+import { textColor, wash } from "../src/export/office/parts";
 import { toPptx } from "../src/export/office/pptx";
 import { sheetsToXlsx, sheetToCsv } from "../src/export/office/xlsx";
 import type { Package, Pictures } from "../src/export/pictures";
@@ -360,6 +360,9 @@ it("bozuk dosya geri çevrilir", async () => {
 
 it("etiket renkleri kendilerine döner; siyah ve beyaz renk sayılmaz", () => {
   for (const color of TAG_COLORS) expect(nearestColor(textColor(color), "text")).toBe(color);
+  for (const color of TAG_COLORS) for (const by of [0.22, 0.3]) expect(nearestColor(wash(color, by), "fill")).toBe(color);
+  // Önceki sürümün yazdığı dosyalardaki kırmızı ve gri
+  expect([nearestColor("A03A36", "text"), nearestColor("5A6165", "text")]).toEqual(["red", "gray"]);
   expect(["000000", "FFFFFF", "333333", "auto", undefined].map((hex) => nearestColor(hex, "text"))).toEqual(Array(5).fill(undefined));
   expect(["FFFF00", "FFFFFF", "D9D9D9", "4472C4"].map((hex) => nearestColor(hex, "fill"))).toEqual(["amber", undefined, "gray", "blue"]);
 });

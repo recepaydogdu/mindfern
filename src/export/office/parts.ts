@@ -12,10 +12,17 @@ export const PIXEL = 9525;
 const light = /\n\[data-mode="light"\] \{([^}]*)\}/.exec(css)?.[1] ?? "";
 const palette = Object.fromEntries([...light.matchAll(/--tag-([\w-]+): #(\w{6});/g)].map(([, name, hex]) => [name!, hex!.toUpperCase()]));
 export const textColor = (color: unknown): string | undefined => palette[String(color)];
+/** Zeminlerin beyaz üstüne sürülme payları. */
+const WASHES = [0.22, 0.3, 0.12, 0.16];
 /** Rengin beyaz üstüne sürülmüş hâli. */
 export function wash(color: unknown, by = 0.22): string | undefined {
   const fill = palette[`${String(color)}-fill`];
   return fill && [0, 2, 4].map((at) => Math.round(255 - (255 - Number.parseInt(fill.slice(at, at + 2), 16)) * by).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+/** Bu uygulamanın yazdığı rengin adı. */
+export function ownColor(hex: string, use: "text" | "fill"): TagColor | undefined {
+  const same = hex.toUpperCase();
+  return TAG_COLORS.find((color) => (use === "text" ? textColor(color) === same : WASHES.some((by) => wash(color, by) === same)));
 }
 export const isColor = (value: unknown): value is TagColor => TAG_COLORS.includes(value as TagColor);
 

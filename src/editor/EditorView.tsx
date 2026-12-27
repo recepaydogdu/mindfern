@@ -109,7 +109,7 @@ function OpenEditor({ editor, page, editable, host, target, find, onFindClose, n
     if (!block) return;
     block.scrollIntoView({ block: "center" });
     block.classList.add("flash");
-    const timer = setTimeout(() => block.classList.remove("flash"), 1600);
+    const timer = setTimeout(() => block.classList.remove("flash"), 2000);
     return () => clearTimeout(timer);
   }, [editor, target]);
 
