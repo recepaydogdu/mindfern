@@ -254,10 +254,11 @@ describe("tek kullanımlık kod", () => {
   });
 
   it("en çok beş kod bekler", async () => {
+    // Sunucu saati kurulurken alır; sahte saat ondan önce başlamazsa aynı milisaniyede verilen kodların sırası belirsiz kalır.
+    vi.useFakeTimers({ toFake: ["Date"] });
     const a = await signedIn("a");
     const mac = new Mac(world);
     const codes: string[] = [];
-    vi.useFakeTimers({ toFake: ["Date"] });
     for (let i = 0; i < 6; i++) {
       vi.setSystemTime(Date.now() + 10);
       codes.push((await approve(a, mac)).code!);
