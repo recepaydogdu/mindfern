@@ -2512,7 +2512,7 @@
   "link.problem.other": "That didn't work. Your notes weren't touched. Try again.",
   "link.restored": "Syncing stopped because this workspace was deleted and restored. Your notes are still on this Mac.",
   "link.resume": "Resume",
-  "link.ask.again": "Your copy on the web is still there, and syncing continues with it. Changes on both sides are combined; no new workspace is made.",
+  "link.ask.again": "Your web copy is still there, so syncing continues with it and no new workspace is made. If a page changed in both places, the version on this Mac stays and the other is kept in the page's history.",
   "link.ask.days": "There's a daily limit on the web. Uploading this workspace will take about {count} days. It continues on its own, and you can keep writing.",
   "link.ask.tight": "Each account has 50 MB for writing on the web, so some of yours may not fit. What doesn't fit isn't deleted; it stays on this Mac.",
   "link.fault.dayLimit": "You've reached today's limit on the web. What you write stays on this Mac and will be sent on its own when the limit resets: {time}.",

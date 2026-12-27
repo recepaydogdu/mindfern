@@ -304,6 +304,8 @@ describe("kabuk", () => {
     const [base] = space.children(null);
     expect(space.children(base!.id)).toHaveLength(6);
     expect(document.body.querySelector(".sample-bar")?.textContent).toContain("Bu bir örnek");
+    // Hemen yazılan başlığa gitsin; düğmede kalırsa Enter bir örnek daha açar.
+    expect((document.activeElement as HTMLTextAreaElement).value).toBe(base!.title);
     await click("Temizle");
     await settle();
     expect(space.children(base!.id)).toHaveLength(0);

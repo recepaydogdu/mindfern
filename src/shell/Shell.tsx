@@ -644,7 +644,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     else if (kind === "database") open(createDatabase(null), true);
     else goTo(kind === "board" ? createBoard(null) : createSheet(null));
   };
-  const createSample = (kind: SampleKind) => open(commands.plant(buildSample(kind, { turkish: language === "tr", t, sheetName: books.firstName, look: newPageLook() })));
+  const createSample = (kind: SampleKind) => open(commands.plant(buildSample(kind, { turkish: language === "tr", t, sheetName: books.firstName, look: newPageLook() })), true);
   /** Yeni sayfalar için kendi şablonu seçiliyse örnek sorulmaz. */
   const addNew = (kind: SampleKind) => {
     if (space.setting(SAMPLES) === false || (kind === "page" && ownTemplate(space, PAGE_TEMPLATE))) createBlank(kind);
@@ -1865,7 +1865,11 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             <Sidebar
               key="sidebar"
               here={spaces?.open}
-              onSpaces={(anchor) => setOverlay({ name: "spaces", anchor })}
+              onSpaces={(anchor) => {
+                setOverlay({ name: "spaces", anchor });
+                // Web'de alan başka bir cihazdan da açılmış olabilir; Mac'te liste zaten burada tutulur.
+                if (!links) void spaces?.refresh().catch(() => {});
+              }}
               space={space}
               openId={page ? shownInTree(space, page.id) : null}
               onOpen={open}
