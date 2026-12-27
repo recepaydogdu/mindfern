@@ -255,7 +255,7 @@ impl Cloud {
     }
 
     fn exchange(&self, code: &str, verifier: &str) -> Result<(Person, String)> {
-        let body = json!({ "code": code, "verifier": verifier, "name": "Mac" });
+        let body = json!({ "code": code, "verifier": verifier, "name": if cfg!(windows) { "Windows" } else { "Mac" } });
         let (status, said) = self.post("/auth/token", None, &body)?;
         if said["kind"] == json!("oldApp") {
             return Err(Problem("oldApp"));

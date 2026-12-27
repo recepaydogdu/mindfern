@@ -1,7 +1,7 @@
-import { WEB } from "../shell/abilities";
+import { WEB, WINDOWS } from "../shell/abilities";
 
-/** Kurulan uygulama bugün yalnız Mac'te; tarayıcı her bilgisayarda açılabilir. */
-export const MAC = !WEB || /Mac|iPhone|iPad/.test(navigator.platform);
+/** Kurulan uygulama Mac'te ve Windows'ta; tarayıcı her bilgisayarda açılabilir. */
+export const MAC = (!WEB && !WINDOWS) || (WEB && /Mac|iPhone|iPad/.test(navigator.platform));
 
 type Held = { metaKey: boolean; ctrlKey: boolean; getModifierState?: (key: never) => boolean };
 /** Windows'ta AltGr, Ctrl basılıymış gibi görünür; Türkçe klavyede @ ve # böyle yazılır. */

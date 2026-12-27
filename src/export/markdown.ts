@@ -1,3 +1,4 @@
+import { WINDOWS } from "../shell/abilities";
 import type { StoredBlock, StoredContent, StoredInline } from "../editor/format";
 import { isArrow, isBoard, isBox, type Item, readItems } from "../board/model";
 import { toSvg } from "../ink/draw";
@@ -193,7 +194,10 @@ export function fileName(name: string, fallback: string): string {
     .replace(/[/\\:*?"<>|\p{C}]/gu, " ")
     .replace(/\s+/g, " ")
     .replace(/^[. ]+|[. ]+$/g, "");
-  return [...clean].slice(0, 80).join("").trim() || fallback;
+  const short = [...clean].slice(0, 80).join("").trim() || fallback;
+  if (!WINDOWS) return short;
+  // Windows'ta bu adlar aygıtlarındır; klasör adının sonundaki nokta da düşer.
+  return short.replace(/[. ]+$/, "").replace(/^(con|prn|aux|nul|com[\d¹²³]|lpt[\d¹²³])(?=$|\.)/i, "_$1");
 }
 
 /** Aynı klasörde ikinci kez geçen ada sayı ekler; büyük küçük harf ayrımına güvenilmez. */

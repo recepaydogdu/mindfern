@@ -1,3 +1,5 @@
+import { WINDOWS } from "../shell/abilities";
+import { printInFrame } from "./paper";
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Sync } from "./sync";
@@ -155,7 +157,8 @@ export const backend = {
     invoke<string>("export_zip", { name, texts, attachments, all }),
   /** Hazır HTML'i yazdırır. Ad verilirse yazdırma penceresi açılmadan İndirilenler'e PDF olarak kaydeder. */
   print: (html: string, name?: string) =>
-    invoke<string | null>("paper_print", new TextEncoder().encode(html), { headers: name ? { "x-name": encodeURIComponent(name) } : {} }),
+    // Windows'ta yazdırma penceresi yalnız açık sayfadan çıkar.
+    WINDOWS && !name ? printInFrame(html) : invoke<string | null>("paper_print", new TextEncoder().encode(html), { headers: name ? { "x-name": encodeURIComponent(name) } : {} }),
   /** Klasör aynasının diskteki işleri. */
   mirror: {
     load: () => invoke<Json>("mirror_load"),

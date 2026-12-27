@@ -1,3 +1,4 @@
+import { printInFrame } from "./paper";
 import { readZip, type Source } from "../import/zip";
 import { readAddress } from "../shell/address";
 import { never, only } from "./absent";
@@ -327,31 +328,6 @@ async function saveFile(id: string, name: string): Promise<string> {
   return download(name || "dosya", plain(blob));
 }
 
-/** Sayfayı görünmeyen bir çerçevede açıp tarayıcının yazdırma penceresini gösterir. */
-function print(html: string): Promise<null> {
-  const frame = document.createElement("iframe");
-  frame.style.cssText = "position:fixed;inset-inline-start:-9999px;width:210mm;height:297mm;border:0";
-  frame.setAttribute("aria-hidden", "true");
-  // Yazdırılan sayfada kod çalışmaz.
-  frame.setAttribute("sandbox", "allow-same-origin allow-modals");
-  frame.srcdoc = html;
-  return new Promise((done, reject) => {
-    frame.onload = () => {
-      const paper = frame.contentWindow!;
-      paper.addEventListener("afterprint", () => setTimeout(() => frame.remove(), 1000));
-      try {
-        paper.focus();
-        paper.print();
-        done(null);
-      } catch (error) {
-        frame.remove();
-        reject(error);
-      }
-    };
-    document.body.append(frame);
-  });
-}
-
 /** Web sürümünün deposu: `backend.ts` ile aynı işler, sunucuya sorularak. `npm run web:build` onun yerine bunu koyar. */
 export const backend: Backend = only<Backend>({
   open,
@@ -403,7 +379,7 @@ export const backend: Backend = only<Backend>({
   saveFile,
   savePicture: async (picture, name) => download(name, plain(picture)),
   readSite: (url) => outside(url, "page"),
-  print,
+  print: printInFrame,
   spaces: {
     list: () => ofAccount("list"),
     add: (id, name, icon) => ofAccount("add", { id, name, icon }),

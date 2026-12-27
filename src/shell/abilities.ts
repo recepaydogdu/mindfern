@@ -1,6 +1,8 @@
 /** Tarayıcıda çalışan sürüm mü? `npm run web:build` bu kipte derler. */
 export const WEB = import.meta.env.MODE === "web";
 const desktop = !WEB;
+/** Windows'a kurulan uygulama mı? Yalnız yazılar ve tuşlar için sorulur. */
+export const WINDOWS = desktop && /Windows NT/.test(globalThis.navigator?.userAgent ?? "");
 
 /*
  * Bu sürümde neyin olduğunu söyleyen tek liste. Olmayan özelliğin düğmesi, menüsü ve ayarı gösterilmez.

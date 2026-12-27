@@ -8,6 +8,8 @@ import type { QuickEvents } from "../home/quickLink";
 import type { Answer, Call } from "../mcp/gate";
 import type { Allowed, Notice } from "../reminders/plan";
 import type { PlaceFit, PlaceInfo } from "../store/backend";
+import { WINDOWS } from "./abilities";
+import { onMenuKey, setMenuKeys } from "./menuKeys";
 
 /** Notlara bağlanabilen uygulama. */
 export interface AppLink {
@@ -27,8 +29,19 @@ export const system = {
   /** Asıl pencere `main`, hızlı not penceresi `quick`. */
   label: () => getCurrentWebviewWindow().label,
   keymap: () => invoke<Keymap>("keymap"),
-  setMenu: (menus: ReturnType<typeof menuSpec>) => invoke<void>("set_menu", { menus }),
-  onMenu: (run: (id: string) => void) => listen<string>("menu", (event) => run(event.payload)),
+  setMenu: (menus: ReturnType<typeof menuSpec>) => {
+    if (WINDOWS) setMenuKeys(menus);
+    return invoke<void>("set_menu", { menus });
+  },
+  onMenu: async (run: (id: string) => void) => {
+    const stop = await listen<string>("menu", (event) => run(event.payload));
+    if (!WINDOWS) return stop;
+    const stopKeys = onMenuKey(run);
+    return () => {
+      stop();
+      stopKeys();
+    };
+  },
   onCloseRequested: (run: () => void) => listen("tauri://close-requested", run),
   showWindow: () => invoke<void>("window_show"),
   hideWindow: () => invoke<void>("window_hide"),

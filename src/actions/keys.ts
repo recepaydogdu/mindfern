@@ -1,4 +1,4 @@
-import { abilities } from "../shell/abilities";
+import { abilities, WINDOWS } from "../shell/abilities";
 import { keyText } from "./modifier";
 
 /** Tuşun yeri (`code`) ve yanında basılanlar. Harf, klavye düzeninden bulunur. */
@@ -58,6 +58,8 @@ export function isReserved(combo: Combo, keymap: Keymap): boolean {
   const { cmd, ctrl, alt, shift } = combo;
   if (!abilities.window && (!key || taken(combo, key))) return true;
   if (!cmd) return !ctrl;
+  // Windows'ta AltGr ile yazılan işaretler Ctrl+Alt gibi gelir; kısayol onların yerini alamaz.
+  if (WINDOWS && alt) return true;
   if (ctrl) return !alt && !shift && "fq".includes(key);
   if (alt) return !shift && "hd".includes(key);
   if (shift) return "345zq/".includes(key);

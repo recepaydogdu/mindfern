@@ -1,5 +1,5 @@
 import type { MessageKey } from "../i18n";
-import { abilities } from "../shell/abilities";
+import { abilities, WINDOWS } from "../shell/abilities";
 import { type Combo, codeOf, isCombo, isReserved, type Keymap, sameCombo } from "./keys";
 
 export type ActionId =
@@ -52,20 +52,23 @@ interface Action {
   fixed?: boolean;
 }
 
+/** Sekme değiştirme Mac'te ⌃, Windows'ta Ctrl iledir. */
+const OTHER = WINDOWS ? {} : { cmd: false, ctrl: true };
+
 export const ACTIONS: Record<ActionId, Action> = {
   settings: { label: "action.settings", keys: [{ char: "," }] },
   updates: { label: "action.updates", keys: [] },
   quit: { label: "action.quit", keys: [{ char: "q" }], fixed: true },
   newPage: { label: "action.newPage", keys: [{ char: "n" }] },
   // Başka uygulamadayken de çalışır.
-  quickNote: { label: "action.quickNote", keys: [{ char: "n", alt: true }] },
+  quickNote: { label: "action.quickNote", keys: [WINDOWS ? { char: "n", cmd: false, ctrl: true, shift: true } : { char: "n", alt: true }] },
   today: { label: "action.today", keys: [{ char: "d" }] },
   newBoard: { label: "action.newBoard", keys: [{ char: "b", shift: true }] },
   newSheet: { label: "action.newSheet", keys: [{ char: "e", shift: true }] },
   newTab: { label: "action.newTab", keys: [{ char: "t" }] },
   closeTab: { label: "action.closeTab", keys: [{ char: "w" }] },
-  nextTab: { label: "action.nextTab", keys: [{ code: "Tab", cmd: false, ctrl: true }] },
-  previousTab: { label: "action.previousTab", keys: [{ code: "Tab", cmd: false, ctrl: true, shift: true }] },
+  nextTab: { label: "action.nextTab", keys: [{ code: "Tab", ...OTHER }] },
+  previousTab: { label: "action.previousTab", keys: [{ code: "Tab", ...OTHER, shift: true }] },
   openBeside: { label: "action.openBeside", keys: [{ char: "\\", shift: true }, { code: "Backslash", shift: true }] },
   map: { label: "action.map", keys: [{ char: "g", shift: true }] },
   assistant: { label: "action.assistant", keys: [{ char: "j" }] },
@@ -87,7 +90,7 @@ export const ACTIONS: Record<ActionId, Action> = {
   redo: { label: "action.redo", keys: [{ char: "z", shift: true }], fixed: true },
   find: { label: "action.find", keys: [{ char: "f" }] },
   // Türkçe klavyede \ tuşunun yerinde virgül var; o da ayarların tuşu.
-  toggleSidebar: { label: "action.toggleSidebar", keys: [{ char: "\\" }, { code: "Backslash" }, { char: "s", ctrl: true }] },
+  toggleSidebar: { label: "action.toggleSidebar", keys: [{ char: "\\" }, { code: "Backslash" }, WINDOWS ? { char: "s", shift: true } : { char: "s", ctrl: true }] },
   toggleMode: { label: "action.toggleMode", keys: [{ char: "l", shift: true }] },
   back: { label: "action.back", keys: [{ char: "[" }, { code: "BracketLeft" }] },
   forward: { label: "action.forward", keys: [{ char: "]" }, { code: "BracketRight" }] },
