@@ -148,6 +148,29 @@ describe("onay kartı", () => {
     ]);
   });
 
+  it("yazısı aynı kalan her değişikliğin bir nedeni yazar", () => {
+    const cells = (color?: string) => ({ columns: [null], rows: [[{ content: [{ text: "Ad" }] }], [{ content: [{ text: "Biber" }], ...(color && { props: { background: color } }) }]] });
+    const card = show(
+      page({ id: "a", type: "text", content: [{ text: "bir ", bold: true }, { text: "iki" }] }, { id: "b", type: "table", table: cells() }, { id: "c", type: "text", content: [{ page: "Taşınma" }] }, { id: "d", type: "button", props: { label: "Aç", action: "page", page: "p1" } }, { id: "e", type: "image", props: { file: "1", name: "a.png", caption: "Balkon" } }),
+      page({ id: "a", type: "text", content: [{ text: "bir " }, { text: "iki", bold: true }] }, { id: "b", type: "table", table: cells("red") }, { id: "c", type: "text", content: [{ text: "Taşınma" }] }, { id: "d", type: "button", props: { label: "Aç", action: "page", page: "p2" } }, { id: "e", type: "image", props: { file: "1", name: "b.png", caption: "Balkon" } }),
+    );
+    expect([...card.querySelectorAll(".diff li")].map((row) => row.querySelectorAll("small").length)).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it("silinen bloğun içindeki yazısız parçalar da söylenir", () => {
+    const image = { id: "r", type: "image", props: { file: "1" } };
+    const card = show(page(...still, text("a", "Ek", { children: [{ id: "t", type: "database", props: { page: "Taşınma" } }, { id: "z", type: "divider" }] })), page(...still));
+    expect(card.querySelector(".diff-removed del")!.textContent).toBe("silinen: Ek\nTaşınma\nAyraç");
+    // Boş satırın altındaki resim, boş satır sayılıp gizlenmez.
+    const before = page(...still, { id: "b", type: "text", children: [image] });
+    expect(kinds(before, page(...still))).toEqual([6, "removed b"]);
+    expect(leaveOut(change(before, page(text("s0", "x"), ...still.slice(1))), ["b"], title).after.blocks.at(-1)).toEqual(before.blocks.at(-1));
+  });
+
+  it("hiçbir şey değişmeyecekse öyle yazar", () => {
+    expect(show(page(...still), page(...still)).querySelector(".diff-sum")!.textContent).toBe("Sayfa zaten böyle, bir şey değişmeyecek.");
+  });
+
   it("satır çıkarılınca düğme kaçının yapılacağını söyler, hep izin ver kalkar", () => {
     const card = show(page(text("a", "bir"), text("b", "iki")), page(text("a", "BİR"), text("b", "İKİ"), text("c", "üç", { children: [text("d", "dört")] })));
     expect(card.textContent).toContain("Hep izin ver");

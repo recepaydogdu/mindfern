@@ -61,7 +61,8 @@ export function index(blocks: StoredBlock[], map = new Map<string, StoredBlock>(
   return map;
 }
 
-const isEmpty = (block: StoredBlock, title: Title) => block.type === "text" && !deepText(block, title);
+/** İçinde yazısız resim, veritabanı gibi bir şey duran satır boş değildir. */
+const isEmpty = (block: StoredBlock, title: Title): boolean => block.type === "text" && !textOf(block, title) && (block.children ?? []).every((child) => isEmpty(child, title));
 
 /** `old` ile `now` arasındaki farklar, sayfadaki sırasıyla. */
 export function compare(old: StoredContent, now: StoredContent, title: Title): Change[] {

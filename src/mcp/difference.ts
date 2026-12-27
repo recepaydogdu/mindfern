@@ -175,6 +175,6 @@ const SAID = ["done", "url", "level", "file", "name", "caption", "title", "tex",
 /** Yazı dışında bir şey değişti mi: kalınlık, renk, boyut gibi. Tür, işaret, dosya ve adresler ayrıca söylenir. */
 export function formatDiffers(before: StoredBlock, after: StoredBlock): boolean {
   const marks = (block: StoredBlock) => [...new Set(inlines(block).map((item) => own({ id: "", type: "", content: ["text" in item ? { ...item, text: "", link: undefined } : { text: "" }] })))].sort().join();
-  const rest = ({ props = {}, table }: StoredBlock) => own({ id: "", type: "", props: Object.fromEntries(Object.entries(props).filter(([name]) => !SAID.includes(name))), ...(table && { table: { ...table, rows: table.rows.map((row) => row.map((cell) => ({ ...cell, content: [] }))).slice(0, 1) } }) });
+  const rest = ({ props = {}, table }: StoredBlock) => own({ id: "", type: "", props: Object.fromEntries(Object.entries(props).filter(([name]) => !SAID.includes(name))), ...(table && { table: { ...table, rows: [[...new Set(table.rows.flat().map(({ props = {} }) => own({ id: "", type: "", props })))].sort().map((text) => ({ content: [{ text }] }))] } }) });
   return marks(before) !== marks(after) || rest(before) !== rest(after);
 }

@@ -2076,6 +2076,7 @@
   "diff.done": "Will be marked done",
   "diff.open": "Will be marked not done",
   "diff.format": "Formatting will change",
+  "diff.detail": "A detail that isn't in the text will change",
   "diff.leave": "Leave out",
   "diff.take": "Put back",
   "diff.left": "Left out",

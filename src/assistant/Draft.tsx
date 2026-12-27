@@ -14,6 +14,7 @@ import { asProblem, AssistantError, type Problem, Stopper } from "./chat";
 import { align } from "../mcp/align";
 import { Comparison } from "../mcp/Comparison";
 import { rowsOf } from "../mcp/difference";
+import { same } from "../store/merge";
 import { Formatted } from "./Formatted";
 import type { AssistantHost } from "./host";
 import { clean, composePrompt, continuePrompt, isPlain, LANGUAGE_CODES, LANGUAGES, RECORDING_TASK, replaced, type Rewrite, REWRITE_SYSTEM, rewriteAsk, rewriteLabel, rewritePrompt, REWRITES, sliceInline, SUMMARY_TASK, translateAsk, WRITE_SYSTEM } from "./rewrite";
@@ -207,10 +208,10 @@ function DraftText({ assistant, label, text, writing, selected }: { assistant: A
   const t = useTranslate();
   const box = useRef<HTMLDivElement>(null);
   const blocks = useMemo(() => assistant.blocks(clean(text)), [assistant, text]);
-  const rows = useMemo(() => {
+  const difference = useMemo(() => {
     if (!selected) return undefined;
     const after = align(selected.blocks, replaced(selected.blocks, blocks, selected.part));
-    return rowsOf({ before: { v: 1, blocks: selected.blocks }, after: { v: 1, blocks: after } }, () => t("editor.insideLink"));
+    return { rows: rowsOf({ before: { v: 1, blocks: selected.blocks }, after: { v: 1, blocks: after } }, () => t("editor.insideLink")), untouched: same(selected.blocks, after) };
   }, [selected, blocks, t]);
   useEffect(() => {
     if (writing && box.current) box.current.scrollTop = box.current.scrollHeight;
@@ -221,8 +222,8 @@ function DraftText({ assistant, label, text, writing, selected }: { assistant: A
         <MagicWand weight="fill" aria-hidden />
         {label}
       </h2>
-      <div ref={box} className={rows ? "draft-text" : "draft-text formatted"} tabIndex={0} role="group" aria-label={t("draft.text")}>
-        {rows ? <Comparison rows={rows} title={() => t("editor.insideLink")} /> : <Formatted blocks={blocks} titleOf={() => t("editor.insideLink")} onPage={() => {}} onUrl={() => {}} />}
+      <div ref={box} className={difference ? "draft-text" : "draft-text formatted"} tabIndex={0} role="group" aria-label={t("draft.text")}>
+        {difference ? <Comparison {...difference} title={() => t("editor.insideLink")} /> : <Formatted blocks={blocks} titleOf={() => t("editor.insideLink")} onPage={() => {}} onUrl={() => {}} />}
         {writing && <span className="chat-wave" role="img" aria-label={t("assistant.working")} />}
       </div>
     </div>

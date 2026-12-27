@@ -3,6 +3,7 @@ import { PlugsConnected } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslate } from "../i18n";
+import { same } from "../store/merge";
 import { Comparison } from "./Comparison";
 import { canSplit, rowsOf, withInside } from "./difference";
 import type { Gate } from "./gate";
@@ -56,7 +57,7 @@ function Card({ gate }: { gate: Gate }) {
       )}
       {rows && (
         <div className="approval-diff" tabIndex={0} role="group" aria-label={t("mcp.detail")}>
-          <Comparison rows={rows} title={titleOf} {...(split && { left, onLeft: setLeft })} />
+          <Comparison rows={rows} title={titleOf} untouched={same(change!.before, change!.after)} {...(split && { left, onLeft: setLeft })} />
         </div>
       )}
       {!rows && about.detail && (

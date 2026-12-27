@@ -2076,6 +2076,7 @@
   "diff.done": "Yapıldı olarak işaretlenecek",
   "diff.open": "Yapıldı işareti kalkacak",
   "diff.format": "Biçimi değişecek",
+  "diff.detail": "Yazıda görünmeyen bir ayrıntısı değişecek",
   "diff.leave": "Olmasın",
   "diff.take": "Olsun",
   "diff.left": "Olmayacak",
