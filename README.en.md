@@ -126,7 +126,7 @@ The fern on the Herbarium and Airy home pages grows through the year: each leaf 
 
 ## Privacy
 
-Mindfern has no server, no accounts and no usage tracking. Your notes are kept on your Mac, in this folder:
+Mindfern doesn't track how you use it and doesn't ask for an account. Your notes are kept on your Mac, in this folder:
 
 ```
 ~/Library/Application Support/app.mindfern.desktop
@@ -136,6 +136,8 @@ Mindfern has no server, no accounts and no usage tracking. Your notes are kept o
 - Mindfern does not encrypt your notes itself; FileVault in macOS can protect your disk.
 - It makes a backup once a day and keeps the last 14. They are on the same disk, so use **Export everything** now and then to keep a copy somewhere else.
 - Voice recordings and transcription stay on your computer. API keys are kept in the macOS Keychain.
+
+**Do your notes go to a server?** Only if you want them to. If you turn on **Show on the web too** for a workspace, its pages and files are also copied to Mindfern's server under your Google account and kept in sync both ways. It is off by default and set for each workspace; the copy there is not end-to-end encrypted. Version 0.2.0, the one you can download now, does not have this yet; it will come with the next version. Details are on the [privacy page](https://mindfern.app/privacy/).
 
 **When does it go online?** By itself, it only asks GitHub whether there is a new version, and you can turn that off in **Settings > Updates**. Every other connection is something you set up or start; calendars and scheduled assistant tasks then run on their own.
 
@@ -152,6 +154,7 @@ Mindfern has no server, no accounts and no usage tracking. Your notes are kept o
 | Adding a bookmark, or a cover image from an address | The site you enter and the address of its preview image | Only a request for the page or image |
 | Embedded video, music, map or document: when you press **Load** | YouTube, Vimeo, Spotify, Figma or Google | The player runs under that site's rules |
 | If you choose an online assistant service with your own key | The service you choose | **Your questions and the notes the assistant reads.** If you set up scheduled tasks or Second brain, these are also sent on their own |
+| If you turn on **Show on the web too** for a workspace (not in 0.2.0) | Mindfern's server, app.mindfern.app | **That workspace's pages, comments and files.** After that, changes go both ways on their own |
 | If you add a plugin to the assistant | The service you add | **What the assistant writes to that tool** |
 
 If you connect an app such as Claude or ChatGPT, that app sends the notes it reads to its own service. This access is off by default. Once you turn it on, the app can read your notes but has to ask before each change; you can adjust the permissions.

@@ -126,7 +126,7 @@ Herbaryum ve Ferah'ın ana sayfasındaki eğrelti yıl boyunca uzar: her yaprak 
 
 ## Gizlilik
 
-Mindfern'in bir sunucusu, hesabı ya da kullanım ölçümü yoktur. Notların Mac'inde, şu klasörde durur:
+Mindfern nasıl kullandığını izlemez ve hesap istemez. Notların Mac'inde, şu klasörde durur:
 
 ```
 ~/Library/Application Support/app.mindfern.desktop
@@ -136,6 +136,8 @@ Mindfern'in bir sunucusu, hesabı ya da kullanım ölçümü yoktur. Notların M
 - Mindfern notlarını ayrıca şifrelemez; diskini macOS'in FileVault özelliğiyle koruyabilirsin.
 - Günde bir kez yedek alır, son 14 yedeği saklar. Yedekler aynı diskte olduğu için ara sıra **Her şeyi dışa aktar** ile başka bir yere de kopya al.
 - Ses kayıtların ve yazıya çevirme bilgisayarında kalır. API anahtarların macOS Anahtar Zinciri'nde saklanır.
+
+**Notların sunucuya gider mi?** Yalnız sen istersen. Bir çalışma alanında **Web'de de görünsün**'ü açarsan o alanın sayfaları ve dosyaları Google hesabınla Mindfern'in sunucusuna da kopyalanır ve iki yönde eşitlenir. Baştan kapalıdır, her alan için ayrı açılır; oradaki kopya uçtan uca şifreli değildir. İndirebildiğin 0.2.0 sürümünde bu daha yok, sonraki sürümle gelecek. Ayrıntısı [gizlilik sayfasında](https://mindfern.app/tr/gizlilik/).
 
 **İnternete ne zaman bağlanır?** Kendiliğinden yalnız yeni sürüm var mı diye GitHub'a sorar; bunu **Ayarlar > Güncellemeler** bölümünden kapatabilirsin. Kalan bağlantıların hepsi senin kurduğun ya da başlattığın şeylerdir; takvimler ve zamanlanmış asistan işleri, sen kurduktan sonra kendiliğinden çalışır.
 
@@ -152,6 +154,7 @@ Mindfern'in bir sunucusu, hesabı ya da kullanım ölçümü yoktur. Notların M
 | Yer imi ya da adresten kapak resmi eklerken | Yazdığın site ve önizleme resminin adresi | Yalnız sayfa ya da resim isteği |
 | Gömülü video, müzik, harita ya da belge: **Yükle**'ye basınca | YouTube, Vimeo, Spotify, Figma ya da Google | Oynatıcı o sitenin kurallarıyla çalışır |
 | İnternetteki bir asistan hizmetini kendi anahtarınla seçersen | Seçtiğin hizmet | **Soruların ve asistanın okuduğu notlar.** Zamanlanmış iş ya da İkinci beyin kurduysan bunlar kendiliğinden de gider |
+| Bir alanda **Web'de de görünsün**'ü açarsan (0.2.0'da yok) | Mindfern'in sunucusu, app.mindfern.app | **O alanın sayfaları, kenar notları ve dosyaları.** Sonra değişiklikler kendiliğinden gider ve gelir |
 | Asistana eklenti bağlarsan | Eklediğin hizmet | **Asistanın o araca yazdıkları** |
 
 Claude ya da ChatGPT gibi bir uygulamayı bağlarsan, o uygulama okuduğu notları kendi hizmetine gönderir. Bu erişim baştan kapalıdır. Açtığında uygulama notlarını okuyabilir ama her değişiklik için sana sorar; izinleri değiştirebilirsin.
