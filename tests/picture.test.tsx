@@ -68,3 +68,39 @@ it("olmayan dosya hemen söylenir, bozuk olan iki kez daha denenir, sınır sür
   await fail();
   expect(box.textContent).toBe("yok");
 });
+
+it("bağlantı yokken dosya silinmiş sayılmaz; bağlantı gelince bütün resimler tek yoklamayla geri gelir", async () => {
+  fileExists.mockRejectedValue(new TypeError("Failed to fetch"));
+  act(() => root.render(<><Picture file="a" alt="" lost="yok" away="bağlantı yok" /><Picture file="b" alt="" lost="yok" away="bağlantı yok" /></>));
+  await act(async () => box.querySelectorAll("img").forEach((each) => each.dispatchEvent(new Event("error"))));
+  await pass(0);
+  expect(box.textContent).toBe("bağlantı yokbağlantı yok");
+  fileExists.mockClear();
+  // Haber geldi ama sunucuya daha ulaşılamıyor.
+  await act(async () => void dispatchEvent(new Event("online")));
+  await pass(3000);
+  expect(fileExists).toHaveBeenCalledTimes(1);
+  expect(box.textContent).toBe("bağlantı yokbağlantı yok");
+  fileExists.mockResolvedValue(true);
+  // Haber hiç gelmese de kendisi bakar.
+  await pass(15_000);
+  expect(fileExists).toHaveBeenCalledTimes(2);
+  await pass(3000);
+  expect(box.querySelectorAll("img")).toHaveLength(2);
+  expect(box.textContent).toBe("");
+  // Artık bekleyen yok; yoklama durur.
+  await pass(60_000);
+  expect(fileExists).toHaveBeenCalledTimes(2);
+});
+
+it("bağlantı gelince silindiği anlaşılan dosya için bu söylenir", async () => {
+  fileExists.mockRejectedValue(new TypeError("Load failed"));
+  act(() => root.render(<Picture file="a" alt="" lost="yok" away="bağlantı yok" />));
+  await fail();
+  expect(box.textContent).toBe("bağlantı yok");
+  fileExists.mockResolvedValue(false);
+  await act(async () => void dispatchEvent(new Event("online")));
+  await pass(3000);
+  await fail();
+  expect(box.textContent).toBe("yok");
+});
