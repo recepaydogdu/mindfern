@@ -21,3 +21,18 @@ for (const a of document.querySelectorAll("a.get-app")) {
   });
   a.replaceWith(b); b.parentElement.after(note);
 }
+
+// Tanıtım filmi: bağlantı düğmeye döner. Basılınca video o an kurulur ve sesli oynar; önceden hiç video inmez. Betik yoksa bağlantı filmi açar.
+{
+  const a = document.querySelector(".movie .play");
+  if (a) {
+    const b = document.createElement("button"); b.type = "button"; b.className = a.className; b.append(...a.childNodes);
+    b.addEventListener("click", () => {
+      const v = document.createElement("video"), tall = matchMedia(b.querySelector("source").media).matches;
+      v.controls = v.playsInline = true; [v.width, v.height] = tall ? [1080, 1920] : [1920, 1080]; v.classList.toggle("tall", tall);
+      v.setAttribute("aria-label", a.dataset.name); v.poster = b.querySelector("img").currentSrc; v.src = tall ? a.dataset.tall : a.getAttribute("href");
+      b.replaceWith(v); v.focus({ preventScroll: true }); v.play().catch(() => {}); // Tarayıcı izin vermezse kendi oynat düğmesi görünür.
+    });
+    a.replaceWith(b);
+  }
+}

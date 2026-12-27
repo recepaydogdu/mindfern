@@ -8,7 +8,7 @@ export default {
     const headers = new Headers(file.headers), since = request.headers.get("if-range"); headers.set("accept-ranges", "bytes");
     const whole = request.method !== "GET" || file.status !== 200 || !range || !(range[1] || range[2]) || (since && since !== file.headers.get("etag"));
     if (whole) return new Response(file.body, { status: file.status, headers });
-    // En büyük video 350 KB kadar: bütünü belleğe almak sorun değil.
+    // En büyük video (tanıtım filmi) 3,2 MB: bütünü belleğe almak sorun değil.
     const all = await file.arrayBuffer(), size = all.byteLength, from = range[1] ? +range[1] : Math.max(0, size - +range[2]), to = Math.min(size - 1, range[1] && range[2] ? +range[2] : size - 1);
     headers.delete("content-length");
     if (from > to) { headers.set("content-range", `bytes */${size}`); return new Response(null, { status: 416, headers }); }
