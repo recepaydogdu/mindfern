@@ -15,7 +15,7 @@ export function buildStart(turkish: boolean, search: string | undefined, now = n
     todo(say("Bir sözcüğü seç; üstünde çıkan araçlarla kalın yap ya da boya", "Select a word, then make it bold or colour it with the tools above it")),
     todo(say("Satırın solundaki tutamağı sürükleyip yerini değiştir", "Drag the handle on the left of a line to move it")),
     ...(search ? [todo(say(`**${search}** ile ara: sayfa adı ya da içindeki bir sözcük yeter`, `Search with **${search}**: a page name or any word inside it will do`))] : []),
-    todo(say("Ana sayfadaki kutuya “yarın 15.00 dişçi” yaz; takvimine düşsün", "Type “dentist tomorrow 3pm” in the box on the home page and see it land in your calendar")),
+    todo(say("Ana sayfadaki kutuya “yarın 20.00 berber” yaz; takvimine düşsün", "Type “barber tomorrow 8pm” in the box on the home page and see it land in your calendar")),
     h(say("Bilmek isteyebileceklerin", "Good to know")),
     li(abilities.dailyBackups ? say("Yazdıkların kendiliğinden kaydedilir, her gün bir yedek alınır.", "What you write is saved by itself, and a backup is made every day.") : say("Yazdıkların kendiliğinden kaydedilir.", "What you write is saved by itself.")),
     li(say("Sildiğin sayfa önce çöpe gider; oradan geri alabilirsin.", "A page you delete goes to the trash first, and you can bring it back.")),
