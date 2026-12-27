@@ -84,7 +84,7 @@ class World {
         const waiting = outbox.contentOf(id);
         if (waiting) return waiting.content;
         const { content, rev } = structuredClone((kept && copies.get(id)) || store.contentAt(id));
-        outbox.readContent(id, rev);
+        outbox.readContent(id, rev, !!kept && copies.has(id));
         return content;
       },
     });
@@ -955,5 +955,170 @@ describe("aynı tarayıcıda başka hesap", () => {
     expect(world.shelf.size).toBe(1);
     await world.tab("üç");
     expect([world.text("a"), world.shelf.size]).toEqual(["deneme defteri", 0]);
+  });
+});
+
+describe("yanıtı kaybolan, geciken ve üst üste binen kayıtlar", () => {
+  const others = (tab: string, ...ops: object[]) => world.store.receive({ since: null, batches: [{ id: crypto.randomUUID(), tab, ops }] } as never, false);
+  const content = (text: string) => ({ op: "content", id: "a", content: written(text), text, links: [], tasks: [], base: world.store.contentAt("a")!.rev });
+  const catchUp = async (tab: Awaited<ReturnType<World["tab"]>>) => {
+    tab.outbox.hear({ rev: world.store.rev() });
+    await vi.advanceTimersByTimeAsync(20_000);
+  };
+
+  it("yanıtı kaybolan kayıt, arada yüzlerce başka kayıt yazılsa da ikinci kez uygulanmaz", async () => {
+    const one = await world.tab("telefon");
+    world.deaf = true;
+    await one.write("a", "telefondan");
+    await one.send();
+    one.kill();
+    world.deaf = false;
+    others("mac", content("sonra mac'ten"));
+    for (let i = 0; i < 300; i++) others("mac", { op: "put", table: "pages", id: "a", set: { title: `Ad ${i}` } });
+    const rev = world.store.rev();
+    await world.tab("telefon 2");
+    expect([world.text("a"), world.store.rev(), world.shelf.size]).toEqual(["sonra mac'ten", rev, 0]);
+  });
+
+  it("yanıtı kaybolan kayıt tanınınca arada başka yerde yazılan ekrana gelir", async () => {
+    const one = await world.tab("1");
+    world.deaf = true;
+    await one.write("a", "bir");
+    await one.send();
+    world.deaf = false;
+    others("mac", content("mac"), { op: "put", table: "pages", id: "a", set: { title: "Mac adı" } });
+    // Haberi yazısı beklerken duyar; o yüzden ekrana almaz.
+    one.outbox.hear(structuredClone(world.store.changes(one.outbox.base().rev)) as Changes);
+    await one.send();
+    await settle();
+    expect([wordsOf(one.seen.a!), one.space.page("a")?.title]).toEqual(["mac", "Mac adı"]);
+  });
+
+  it("eski kopyadan okunan sayfa, haberi olmasa da bağlantı gelince yenilenir", async () => {
+    const one = await world.tab("1");
+    world.copies.set("a", structuredClone(world.store.contentAt("a")) as { content: Json; rev: number });
+    others("mac", content("yeni hâli"));
+    await catchUp(one);
+    // Liste yeni, sayfanın yazısı eski kopyalanmış.
+    const kept = structuredClone(one.outbox.base());
+    one.kill();
+    const two = await world.tab("2", "yerel", kept);
+    expect(wordsOf(await two.space.content("a"))).toBe("ilk");
+    two.outbox.wake(world.store.rev());
+    await settle();
+    expect(wordsOf(two.seen.a!)).toBe("yeni hâli");
+  });
+
+  it("bekleyen yazının altında kalan, görülmemiş yazı kalıcı silmeyle yok olmaz", async () => {
+    const one = await world.tab("1");
+    one.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+    await one.send();
+    world.online = false;
+    await one.write("a", "benim");
+    await one.space.saver.flush();
+    others("mac", content("görülmeyen"));
+    one.outbox.hear(structuredClone(world.store.changes(one.outbox.base().rev)) as Changes);
+    await settle();
+    one.space.erasePages(["a"]);
+    world.online = true;
+    await one.send();
+    await settle();
+    expect([world.text("a"), ...world.history("a")]).toContain("görülmeyen");
+  });
+
+  it("sunucunun almadığı taşıma ekranda da geri döner", async () => {
+    const one = await world.tab("1");
+    one.space.putPages([{ id: "b", set: { title: "B", position: "a1" } }]);
+    await one.send();
+    world.online = false;
+    one.space.putPages([{ id: "a", set: { parent: "b" } }]);
+    await one.space.saver.flush();
+    others("mac", { op: "put", table: "pages", id: "b", set: { parent: "a" } });
+    world.online = true;
+    await one.send();
+    await catchUp(one);
+    expect([one.space.page("a")?.parent ?? null, one.space.page("b")?.parent, one.outbox.state]).toEqual([null, "a", "rejected"]);
+  });
+
+  it("aynı tarayıcıda iki sekmenin bağlantısız yazdıklarının ikisi de kurtarılabilir", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    world.online = false;
+    await one.write("a", "birinci sekme");
+    await one.space.saver.flush();
+    await vi.advanceTimersByTimeAsync(1000);
+    await two.write("a", "ikinci sekme");
+    await two.space.saver.flush();
+    const kept = structuredClone(two.outbox.base());
+    one.kill();
+    two.kill();
+    const three = await world.tab("3", "yerel", kept);
+    world.online = true;
+    await three.send();
+    expect(world.text("a")).toBe("ikinci sekme");
+    expect(world.history("a")).toContain("birinci sekme");
+    expect(three.said).toContainEqual(["clash", ["a"]]);
+  });
+
+  it("aynı tarayıcıda bir sekmenin yazdığı, onu görmeyen öbür sekmenin kalıcı silmesiyle gitmez", async () => {
+    const [one, two] = [await world.tab("1"), await world.tab("2")];
+    world.online = false;
+    await one.write("a", "birinci sekme");
+    await one.space.saver.flush();
+    await vi.advanceTimersByTimeAsync(1000);
+    two.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+    two.space.erasePages(["a"]);
+    await two.space.saver.flush();
+    const kept = structuredClone(two.outbox.base());
+    one.kill();
+    two.kill();
+    const three = await world.tab("3", "yerel", kept);
+    world.online = true;
+    await three.send();
+    expect([world.text("a"), three.space.page("a")?.trashed_at]).toEqual(["birinci sekme", 5]);
+  });
+
+  it("çöpe atılıp geri alınan sayfa, o sırada başka yerde de çöpe atıldıysa ekranda sunucudaki gibidir", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    for (const trashed_at of [5, null]) {
+      one.space.putPages([{ id: "a", set: { trashed_at } }]);
+      await one.send();
+    }
+    others("mac", { op: "put", table: "pages", id: "a", set: { trashed_at: 9 } });
+    one.outbox.hear(structuredClone(world.store.changes(one.outbox.base().rev)) as Changes);
+    await settle();
+    world.online = true;
+    await one.send();
+    await settle();
+    expect(one.space.page("a")?.trashed_at).toBe(world.store.snapshot().pages[0]!.trashed_at);
+  });
+
+  it("cihazın saati geri alınsa da sonra yazılan önce yazılanın arkasından gider", async () => {
+    vi.setSystemTime(2_000_000_000_000);
+    const one = await world.tab("1");
+    world.online = false;
+    await one.write("a", "önce");
+    await one.send();
+    const kept = structuredClone(one.outbox.base());
+    one.kill();
+    vi.setSystemTime(1_900_000_000_000);
+    const two = await world.tab("2", "yerel", kept);
+    await two.write("a", "sonra");
+    await two.send();
+    two.kill();
+    world.online = true;
+    await world.tab("3");
+    expect([world.text("a"), world.shelf.size]).toEqual(["sonra", 0]);
+  });
+
+  it("değişiklik isteği bir kez boşa gidince yeniden sorulur", async () => {
+    const one = await world.tab("1");
+    others("mac", { op: "put", table: "pages", id: "a", set: { title: "Yeni ad" } });
+    world.online = false;
+    one.outbox.hear({ rev: world.store.rev() });
+    await settle();
+    world.online = true;
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(one.space.page("a")?.title).toBe("Yeni ad");
   });
 });

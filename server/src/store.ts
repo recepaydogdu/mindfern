@@ -26,8 +26,22 @@ const VERSION_GAP = 10 * 60 * 1000;
 const VERSIONS_KEPT = 40;
 /** Bir günden kısa süredir boşta olan eşzamanlı içerik ve dosya silinmez: geri alınabilir ya da yazısı daha yolda olabilir. */
 const LOOSE_AGE = 24 * 60 * 60 * 1000;
-/** Yanıtı yolda kaybolan kayıt ikinci kez gelirse tanınsın diye son kayıtların kimlikleri tutulur. */
+/**
+ * Yanıtı yolda kaybolan kayıt ikinci kez gelirse tanınsın diye son kayıtların kimlikleri tutulur. Kapanan telefon aynı kaydı
+ * günler sonra, öbür cihaz yüzlerce kayıt yazdıktan sonra yineleyebilir; yeniden yazılsa aradaki yazıların önüne geçerdi.
+ * Bu yüzden her sekmenin son isteğindekiler de, kısaltılmış olarak (`sekme:kayıt`), uzun süre durur: sekme yanıtını
+ * almadığı kaydı her isteğinde yineler, yani yeni isteğinde olmayan eskisi artık gelmez.
+ */
 const BATCHES_KEPT = 40;
+const TABS_KEPT = 1500;
+const shortOf = (id: string) => `:${id.slice(0, 12)}`;
+const isKnown = (kept: string[], id: string) => kept.includes(id) || kept.some((each) => each.endsWith(shortOf(id)));
+function remember(kept: string[], { id, tab }: Batch, request: ReadonlySet<string>): string[] {
+  const mine = tab.slice(0, 8).replaceAll(/[ :]/g, "-");
+  const recent = kept.filter((each) => !each.includes(":"));
+  const lasting = kept.filter((each) => each.includes(":") && (!each.startsWith(`${mine}:`) || request.has(each.slice(mine.length))));
+  return [...[id, ...recent].slice(0, BATCHES_KEPT), ...[mine + shortOf(id), ...lasting].slice(0, TABS_KEPT)];
+}
 /** İçerikler bir istekte en çok bu kadar sayfa ve yaklaşık bu kadar yazı olarak verilir. */
 const PAGES_AT_ONCE = 50;
 const CONTENTS_AT_ONCE = 4_000_000;
@@ -225,13 +239,13 @@ export class Store {
   }
 
   /** İşi tek seferde yapar: ya bütünüyle yazılır ya da hiç. */
-  writing<T>(work: (writer: Writer) => T, batch?: Batch, viewer?: string): T {
+  writing<T>(work: (writer: Writer) => T, batch?: Batch, viewer?: string, request: ReadonlySet<string> = new Set()): T {
     try {
       return this.sql.whole(() => {
         const { device, rev, batches } = this.meta();
         const writer = new Writer(this.sql, device, rev, this.now, batch?.tab, viewer);
         const done = work(writer);
-        const kept = batch ? [batch.id, ...batches].slice(0, BATCHES_KEPT) : batches;
+        const kept = batch ? remember(batches, batch, request) : batches;
         this.sql.run("UPDATE meta SET value = ? WHERE key = 'rev'", [writer.rev, ...kept].join(" "));
         return done;
       });
@@ -261,27 +275,32 @@ export class Store {
     // Tek istek günlük satır hakkını bitirmesin. Tarayıcı bunun çok altında böler.
     if (batches.reduce((sum, batch) => sum + stepsOf(batch?.ops), 0) > MOST_STEPS) throw invalid("bir istekte çok fazla işlem var");
     const all: Touched = { pages: new Set(), settings: new Set(), comments: new Set(), contents: new Set(), erased: [] };
+    const again: Touched = { pages: new Set(), settings: new Set(), comments: new Set(), contents: new Set(), erased: [] };
     const conflicts = new Set<string>();
     let settled = true;
     const [freed, lacking] = [new Set<string>(), new Set<string>()];
     const results: Received["results"] = [];
     const kept: Kept[] = [];
+    const request = new Set(batches.map((batch) => (isText(batch?.id) ? shortOf(batch.id) : "")));
     for (const batch of batches) {
       const id = named(batch?.id);
-      if (this.meta().batches.includes(id)) {
+      if (isKnown(this.meta().batches, id)) {
         // Yanıtı kaybolan kayıtta eksik dosya söylenmişti; yeniden söylenir.
         for (const file of fileIdsIn(JSON.stringify(batch.ops) ?? "")) if (!this.file(file)) lacking.add(file);
         if (keep && since !== null) kept.push(...this.keptSince(since, batch.ops));
+        if (!app && since !== null) this.recall(batch, again, all.contents);
         results.push({ id });
         continue;
       }
       try {
         if (!isText(batch.tab) || !batch.tab || batch.tab.length > 60 || id.includes(" ") || !Array.isArray(batch.ops)) throw invalid("kayıt okunamadı");
         if (app && !batch.ops.every(isForApp)) throw invalid("bu kayıt uygulamadan yazılamaz");
-        const writer = this.writing((writer) => (batch.ops.forEach((op) => writer.write(op)), writer), batch, viewer);
+        const writer = this.writing((writer) => (batch.ops.forEach((op) => writer.write(op)), writer), batch, viewer, request);
         for (const page of writer.conflicts) conflicts.add(page);
         if (writer.adjusted) settled = false;
+        if (!app && since !== null) again.erased.push(...writer.dropped);
         for (const name of ["pages", "settings", "comments", "contents"] as const) for (const each of writer.touched[name]) all[name].add(each);
+        for (const page of writer.touched.contents) again.contents.delete(page);
         all.erased.push(...writer.touched.erased);
         for (const file of writer.freed) freed.add(file);
         for (const file of writer.lacking) lacking.add(file);
@@ -298,10 +317,43 @@ export class Store {
     const { rev } = this.meta();
     const wrote = rev !== before.rev;
     const own = !wrote || (settled && !tell) ? undefined : this.collect(before.rev, rev, all, [...conflicts]);
-    const written = [...all.contents].flatMap((page) => this.sql.run("SELECT page, rev FROM contents WHERE page = ?", page).map((row): [string, number] => [row.page as string, row.rev as number]));
+    // Tanınan kaydın yazısı kayıttakinden başkaysa gönderen onu yazılmış sanmasın.
+    const written = [...all.contents].filter((page) => !again.contents.has(page)).flatMap((page) => this.sql.run("SELECT page, rev FROM contents WHERE page = ?", page).map((row): [string, number] => [row.page as string, row.rev as number]));
     // Sekme geride kalmışsa aradakilerin hepsi, kalmamışsa yalnız sunucunun değiştirdikleri gider.
-    const news = since === null ? undefined : since !== before.rev ? this.changes(since) : settled ? undefined : own;
+    let news = since === null ? undefined : since !== before.rev ? this.changes(since) : settled ? undefined : own;
+    if ([again.pages, again.settings, again.comments, again.contents].some(({ size }) => size) || again.erased.length) {
+      const now = this.collect(since!, rev, again, [...conflicts]);
+      // Aynı istekteki başka kaydı yazmış olabilir; kendi yazısı sanıp geçmesin diye yazanı söylenmez.
+      now.contents = now.contents.map(([page, at]) => [page, at, ""]);
+      news = news ? { ...news, pages: [...now.pages, ...news.pages], settings: { ...now.settings, ...news.settings }, comments: [...now.comments, ...news.comments], contents: [...now.contents, ...news.contents], erased: [...now.erased, ...news.erased] } : now;
+    }
     return { answer: { rev, results, written, conflicts: [...conflicts], ...(news && { news }), ...(lacking.size && { lacking: [...lacking] }), ...(keep && { kept, born: before.device }) }, ...(tell && wrote && { others: own }) };
+  }
+
+  /**
+   * Tanınan kaydın yanıtı kaybolmuştu. Gönderen arada başka yerde değişeni duymuş, ama kendi bekleyen yazısını onun üstünde
+   * göstermiştir; yazısı artık beklemediğine göre kayıttaki son hâl yeniden söylenir, yoksa ekranda eskisi kalırdı.
+   */
+  private recall({ ops, tab }: Batch, again: Touched, written: Set<string>) {
+    const [ids, isThere] = [new Set<string>(), (table: string, id: string) => this.sql.run(`SELECT 1 FROM ${table} WHERE id = ?`, id).length > 0];
+    for (const op of Array.isArray(ops) ? ops : []) {
+      if (op?.op === "content" && isText(op.id)) {
+        ids.add(`pages ${op.id}`);
+        const now = this.sql.run("SELECT content FROM contents WHERE page = ?", op.id)[0];
+        if (now && now.content !== JSON.stringify(op.content)) again.contents.add(op.id);
+        else if (now && isText(tab)) {
+          // Yazı duruyor; sekme kapanıp başka adla açıldıysa bundan sonra yazdığı kendi yazısıyla çakışmasın.
+          this.sql.run("UPDATE contents SET tab = ? WHERE page = ? AND tab <> ?", tab, op.id, tab);
+          written.add(op.id);
+          again.contents.delete(op.id);
+        }
+      } else if ((op?.op === "put" || op?.op === "erase") && (op.table === "pages" || op.table === "settings" || op.table === "comments")) for (const id of op.op === "put" ? [op.id] : op.ids) if (isText(id)) ids.add(`${op.table} ${id}`);
+    }
+    for (const each of ids) {
+      const [table, id] = [each.slice(0, each.indexOf(" ")) as "pages" | "settings" | "comments", each.slice(each.indexOf(" ") + 1)];
+      if (isThere(table, id)) again[table].add(id);
+      else again.erased.push([table, id]);
+    }
   }
 
   /** Tanınan kaydın yanıtı kaybolmuştu; o sırada geçmişe girenler yeniden söylenir. Gönderen elindekileri ayıklar. */
@@ -419,6 +471,8 @@ export class Writer {
   readonly lacking = new Set<string>();
   /** Çakışmada üstüne yazılan hâller. */
   readonly kept: Kept[] = [];
+  /** Çoktan silinmiş olduğu için yazılmayanlar; gönderen silindiğini önceden duymuş olabilir, yine de söylenir. */
+  readonly dropped: [string, string][] = [];
   /** Yazılan, gönderilenden başka mı? */
   adjusted = false;
 
@@ -509,6 +563,7 @@ export class Writer {
       // Sayfa başka yerde kalıcı silinmiş. Yazı taşıyan değişiklik sayfayı geri ister, öbürleri düşer.
       if (["title", "props", "fields"].some((name) => name in set)) throw new StoreError("missing", "sayfa silinmiş", id);
       this.touched.erased.push(["pages", id]);
+      this.dropped.push(["pages", id]);
       this.adjusted = true;
       return undefined;
     }
