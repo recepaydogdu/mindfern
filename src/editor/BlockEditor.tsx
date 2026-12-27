@@ -3,6 +3,7 @@ import { useExtension } from "@blocknote/react";
 import { type FormEvent, use, useState } from "react";
 import { type MessageKey, useTranslate } from "../i18n";
 import { backend } from "../store/backend";
+import { limitOf } from "../store/sync";
 import { IconPicker } from "../ui/IconPicker";
 import { Menu } from "../ui/Menu";
 import { PLAIN_TYPING } from "../ui/plain";
@@ -104,7 +105,7 @@ function AddressEditor({ editor, kind, block, anchor, onClose }: AddressProps) {
     if (!url || !/^https?:/i.test(url)) return setProblem("address.wrong");
     if (kind === "embed" && !readEmbed(url)) return setProblem("address.unsupported");
     const { id } = putBlock(editor, { type: kind, props: { url } }, editor.getBlock(block) as EditorBlockOf);
-    if (kind === "bookmark") fillBookmark(editor, id, url).catch(() => host?.notify(t("bookmark.unreachable")));
+    if (kind === "bookmark") fillBookmark(editor, id, url).catch((error) => host?.notify(t(limitOf(error) ? "bookmark.limit" : "bookmark.unreachable")));
     onClose();
   };
   const label = t(kind === "embed" ? "address.embed" : "address.bookmark");

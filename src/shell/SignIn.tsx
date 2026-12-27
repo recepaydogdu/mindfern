@@ -3,7 +3,7 @@ import { type Language, translate } from "../i18n";
 import { account } from "../store/backend";
 import { Mark } from "../ui/Mark";
 
-const SAID = { izinsiz: "signIn.denied", olmadi: "signIn.failed" } as const;
+const SAID = { izinsiz: "signIn.denied", olmadi: "signIn.failed", dolu: "signIn.full", silindi: "signIn.deleted" } as const;
 
 /** Oturum başka yerden kapandıysa gönderilemeyen yazılar tarayıcıda kalır. Kendiliğinden silinmez; ortak bilgisayarda kişi silebilir. */
 function Leftovers({ language }: { language: Language }) {
@@ -62,7 +62,7 @@ export function SignIn({ language }: { language: Language }) {
         <h1>{translate(language, "signIn.title")}</h1>
         <p>{translate(language, "signIn.body")}</p>
         {said && (
-          <p role="alert" className="problem">
+          <p role={said === "signIn.deleted" ? "status" : "alert"} className={said === "signIn.deleted" ? undefined : "problem"}>
             {translate(language, said)}
           </p>
         )}

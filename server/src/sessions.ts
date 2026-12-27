@@ -21,7 +21,7 @@ export class Sessions {
   ) {}
 
   /** Uydurma bir hesapla gelen istek, boş hesap kurmasın diye tablo yalnız girişte açılır. */
-  private get ready() {
+  get ready() {
     return this.sql.run("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'sessions'").length > 0;
   }
 

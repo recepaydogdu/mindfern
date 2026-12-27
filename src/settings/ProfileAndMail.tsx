@@ -8,8 +8,9 @@ import { type Profile, smallPhoto } from "./profile";
 import { abilities } from "../shell/abilities";
 import { account, cloud } from "../store/backend";
 import { AppAccount, Devices } from "./Connect";
+import { LeaveAccount } from "./LeaveAccount";
 
-export const PROFILE_KEYS: MessageKey[] = ["profile.name", "profile.photo", ...(abilities.account ? (["account.signedIn", "account.everywhere"] as const) : []), ...(abilities.connect ? (["cloud.title"] as const) : [])];
+export const PROFILE_KEYS: MessageKey[] = ["profile.name", "profile.photo", ...(abilities.account ? (["account.signedIn", "account.everywhere", "account.download", "account.delete"] as const) : []), ...(abilities.connect ? (["cloud.title"] as const) : [])];
 export const MAIL_KEYS: MessageKey[] = ["mail.app", "mail.signature"];
 
 interface ProfileProps {
@@ -17,10 +18,12 @@ interface ProfileProps {
   onProfile: (change: Partial<Profile>) => void;
   /** Ekrandaki yazıları sıraya sokar. */
   onSave: () => Promise<unknown>;
+  /** Bütün alanları indirir; yalnız web'de. */
+  onDownload?: () => Promise<boolean>;
 }
 
 /** Giren hesap ve çıkış düğmeleri; yalnız web'de. */
-function SignedIn({ onSave }: Pick<ProfileProps, "onSave">) {
+function SignedIn({ onSave, onDownload }: Pick<ProfileProps, "onSave" | "onDownload">) {
   const t = useTranslate();
   const [state, setState] = useState<"busy" | "account.unsent" | "account.failed">();
   if (!account?.email) return null;
@@ -55,11 +58,12 @@ function SignedIn({ onSave }: Pick<ProfileProps, "onSave">) {
           {t(state)}
         </p>
       )}
+      {onDownload && <LeaveAccount account={account} onDownload={onDownload} />}
     </>
   );
 }
 
-export function ProfileSettings({ profile, onProfile, onSave }: ProfileProps) {
+export function ProfileSettings({ profile, onProfile, onSave, onDownload }: ProfileProps) {
   const t = useTranslate();
   const [failed, setFailed] = useState(false);
   const choose = async () => {
@@ -96,7 +100,7 @@ export function ProfileSettings({ profile, onProfile, onSave }: ProfileProps) {
           {t("profile.failed")}
         </p>
       )}
-      <SignedIn onSave={onSave} />
+      <SignedIn onSave={onSave} onDownload={onDownload} />
       {abilities.connect && cloud && <AppAccount cloud={cloud} />}
     </>
   );

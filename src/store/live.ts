@@ -1,4 +1,5 @@
 import type { Outbox } from "./outbox";
+import { waitFor } from "./sync";
 
 const ASK = 30_000;
 const PATIENCE = 10_000;
@@ -25,7 +26,9 @@ export function listen(address: string, outbox: Outbox, check: () => Promise<unk
       if (socket !== here) return;
       socket = undefined;
       if (failures === DOUBT) void check().catch(() => {});
-      if (!over()) again = setTimeout(connect, Math.min(RETRY.most, RETRY.first * 2 ** failures++));
+      // Hak dolduysa her deneme aynı yanıtı alırdı.
+      const { limit } = outbox;
+      if (!over()) again = setTimeout(connect, limit && failures > DOUBT ? waitFor(limit, Date.now()) : Math.min(RETRY.most, RETRY.first * 2 ** failures++));
     };
     here.onopen = () => {
       // Kopan bağlantı her zaman haber vermez; ara sıra sorulur. Sunucu bunu uyanmadan yanıtlar.

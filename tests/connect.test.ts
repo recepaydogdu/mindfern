@@ -157,7 +157,8 @@ describe("onay sayfası", () => {
     expect(answer.headers.get("location")).toBe("/auth/app");
     expect((await a.fetch("/auth/app")).status).toBe(200);
     expect(dump()).not.toContain("challenge");
-    expect(world.objects.size).toBe(1);
+    // Hesaplar listesi, eski kimliğiyle bakılan boş hesap ve yeni hesap.
+    expect([...world.objects.keys()].map((name) => name.split(" ")[0]).sort()).toEqual(["Account", "Account", "Depot"]);
   });
 
   it("vazgeçince, izinsiz hesapta ve Google hatasında uygulamaya nedeni söylenir", async () => {
@@ -227,11 +228,10 @@ describe("tek kullanımlık kod", () => {
     const { code } = await approve(a, mac);
     const secret = code!.split(".")[1]!;
     const made = world.objects.size;
-    expect((await mac.exchange(`${b.who}.${secret}`)).status).toBe(401);
-    expect((await mac.exchange(`${"0".repeat(64)}.${secret}`)).status).toBe(401);
-    // Uydurma hesabın veritabanı boş kalır.
-    expect(world.objects.size).toBe(made + 1);
-    expect([...world.objects.values()].at(-1)!.db.prepare("SELECT count(*) AS n FROM sqlite_schema").get()!.n).toBe(0);
+    expect((await mac.exchange(`${b.who}.${secret}`)).status).toBe(400);
+    expect((await mac.exchange(`${"0".repeat(64)}.${secret}`)).status).toBe(400);
+    // Mührü tutmayan kod hiçbir hesaba sorulmaz.
+    expect(world.objects.size).toBe(made);
     for (const bad of ["", "x", secret, `${code}x`, null]) expect((await mac.exchange(bad as string)).status).toBe(400);
     world.env.ALLOWED_EMAILS = "bora@ornek.test";
     expect((await mac.exchange(code!)).status).toBe(401);

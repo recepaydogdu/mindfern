@@ -13,8 +13,8 @@ export interface Batch {
   tab: string;
   ops: SentOp[];
 }
-/** Sunucunun bir istekte aldığı en çok adım. */
-export const MOST_STEPS = 10_000;
+/** Sunucunun bir istekte aldığı en çok adım. Yazanlar en çok 1000 gönderir; tek bir sayfada bundan çok bağlantı ve iş olabilir. */
+export const MOST_STEPS = 4000;
 /** İşlemlerin kaç ayrı kayda dokunabileceği: silmede her kimlik, içerikte her bağlantı ve iş de sayılır. Boş kayıt da bir adımdır. */
 export function stepsOf(ops: unknown): number {
   if (!Array.isArray(ops)) return 1;
@@ -109,11 +109,28 @@ export interface News {
   contents: string[];
 }
 
+/** Günlük hak: `dayLimit` bu hesabın, `dayFull` bütün hesapların ortak hakkı. Bu ana kadar sunucuya gidilmez. */
+export interface Limit {
+  kind: "dayLimit" | "dayFull";
+  until: number;
+  /** Yalnız dosya yüklemenin hakkı dolmuş. */
+  files?: boolean;
+}
+/** Hata günlük hakkın dolmasıysa ne zaman yenileneceği. */
+export function limitOf(error: unknown): Limit | undefined {
+  const { kind, until } = (error ?? {}) as Record<string, unknown>;
+  return (kind === "dayLimit" || kind === "dayFull") && typeof until === "number" ? { kind, until } : undefined;
+}
+/** Bekleyenler hakkın yenilendiği anda hep birden yüklenmesin diye biraz dağıtılır. */
+export const waitFor = ({ until }: Limit, now: number) => Math.max(0, until - now) + 1000 + Math.random() * 5 * 60_000;
+
 /** Yazılanların sunucuya gidişi. Mac uygulamasında yoktur: orada kayıt doğrudan diske yazılır. */
 export interface Sync {
   subscribe(listener: () => void): () => void;
-  /** `waiting`: gönderilemeyen yazılar tarayıcıda bekliyor. `losing`: tarayıcı saklayamadı. `gone`: alan silindi. `signedOut`: oturum kapandı ya da başka hesap açıldı. `files…`: eklenen dosya daha yüklenmedi ya da sunucu almadı. */
-  readonly state: "ok" | "waiting" | "losing" | "gone" | "signedOut" | "rejected" | "uploading" | "filesWaiting" | "filesFull" | "filesRefused";
+  /** `waiting`: gönderilemeyen yazılar tarayıcıda bekliyor. `losing`: tarayıcı saklayamadı. `gone`: alan silindi. `signedOut`: oturum kapandı ya da başka hesap açıldı. `files…`: eklenen dosya daha yüklenmedi ya da sunucu almadı. `limited`: günlük hak doldu (`limit`). `notesFull`: notlara ayrılan yer doldu. */
+  readonly state: "ok" | "waiting" | "losing" | "gone" | "signedOut" | "rejected" | "uploading" | "filesWaiting" | "filesFull" | "filesRefused" | "limited" | "notesFull";
+  /** Hak dolduysa hangisi ve ne zaman yenileneceği. */
+  readonly limit?: Limit;
   /** Şimdi gönderir ya da reddedilme uyarısını kapatır. */
   retry(): void;
   /** Başka yerden gelen değişiklikleri ekrandaki notlara bağlar. */

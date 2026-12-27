@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Store } from "../server/src/store";
 import { merge } from "../src/store/merge";
 import { Outbox, SENDING, type Shelf } from "../src/store/outbox";
-import { type Changes, MOST_STEPS, type Parcel, stepsOf } from "../src/store/sync";
+import { type Changes, type Limit, MOST_STEPS, type Parcel, stepsOf } from "../src/store/sync";
 import type { Json, Op } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 import { sqlOf } from "./sqlite";
@@ -24,6 +24,10 @@ class World {
   /** Yazar ama yanıtı yolda kaybolur. */
   deaf = false;
   requests = 0;
+  /** Sunucunun günlük hakkı dolu. */
+  limit: Limit | undefined;
+  /** Yer dolu: bundan uzun yazı sığmaz. */
+  most = Number.POSITIVE_INFINITY;
 
   async tab(name: string, who = "yerel") {
     const { store, shelf, alive, tabs } = this;
@@ -44,7 +48,11 @@ class World {
       {
         send: async (_, body) => {
           reach();
-          const { answer, others } = structuredClone(store.receive(structuredClone(body), true));
+          if (this.limit) throw { ...this.limit, message: "" };
+          const at = body.batches.findIndex(({ ops }) => ops.some((op) => op.op === "content" && op.text.length > this.most));
+          const fits = at < 0 ? body : { ...body, batches: body.batches.slice(0, at) };
+          const { answer, others } = structuredClone(store.receive(structuredClone(fits), true));
+          if (at >= 0) answer.results.push({ id: body.batches[at]!.id, problem: { kind: "notesFull", message: "" } });
           if (others) for (const [other, box] of tabs) if (other !== name) box.hear(others as Changes);
           if (this.deaf) throw new TypeError("yanıt gelmedi");
           return answer;
@@ -58,10 +66,13 @@ class World {
     outbox.enter(who);
     await outbox.sweep().catch(() => {});
     outbox.start({ ...structuredClone(store.snapshot()), space: "ilk" });
+    const snapshot = await outbox.adopt(structuredClone(store.snapshot()));
     tabs.set(name, outbox);
-    const space = new Workspace(structuredClone(store.snapshot()), {
+    const space = new Workspace(snapshot, {
       apply: async (ops: Op[]) => outbox.add(ops),
       content: async (id) => {
+        const waiting = outbox.contentOf(id);
+        if (waiting) return waiting.content;
         const { content, rev } = structuredClone(store.contentAt(id));
         outbox.readContent(id, rev);
         return content;
@@ -339,6 +350,136 @@ describe("bağlantı yokken", () => {
   });
 });
 
+describe("sınıra takılınca", () => {
+  const until = () => Date.now() + 5 * 60 * 60_000;
+  it("günlük hak dolunca yazılan bekler, yenilenene kadar sunucuya gidilmez, yenilenince kendiliğinden gider", async () => {
+    const one = await world.tab("1");
+    world.limit = { kind: "dayLimit", until: until() };
+    await one.write("a", "bekleyen");
+    expect(await one.send()).toBe(false);
+    expect([one.outbox.state, one.outbox.limit, world.text("a")]).toEqual(["limited", world.limit, "ilk"]);
+    const { requests } = world;
+    await one.write("a", "bekleyen, sürüyor");
+    one.outbox.leave();
+    await vi.advanceTimersByTimeAsync(4 * 60 * 60_000);
+    expect([world.requests, one.outbox.state, one.outbox.wouldLose()]).toEqual([requests, "limited", false]);
+    expect(JSON.stringify([...world.shelf.values()])).toContain("bekleyen, sürüyor");
+    world.limit = undefined;
+    await vi.advanceTimersByTimeAsync(70 * 60_000);
+    expect([world.text("a"), one.outbox.state, one.outbox.limit, world.shelf.size]).toEqual(["bekleyen, sürüyor", "ok", undefined, 0]);
+  });
+
+  it("sekme kapanırsa bekleyen, sonraki açılışta gider; hak hâlâ doluysa durur", async () => {
+    const one = await world.tab("1");
+    world.limit = { kind: "dayFull", until: until() };
+    await one.write("a", "kapanan sekmenin yazısı");
+    await one.send();
+    one.kill();
+    const two = await world.tab("2");
+    expect([world.text("a"), world.shelf.size, two.outbox.state]).toEqual(["ilk", 1, "limited"]);
+    // Yenileyen kişi yazdığını görür, üstüne yazmayı sürdürür.
+    expect(wordsOf(await two.space.content("a"))).toBe("kapanan sekmenin yazısı");
+    two.outbox.add([{ op: "put", table: "pages", id: "yeni", set: { title: "yeni sayfa" } }]);
+    await two.send();
+    two.kill();
+    const three = await world.tab("3");
+    expect(three.space.page("yeni")?.title).toBe("yeni sayfa");
+    three.kill();
+    world.limit = undefined;
+    await world.tab("4");
+    expect([world.text("a"), world.shelf.size]).toEqual(["kapanan sekmenin yazısı", 0]);
+  });
+
+  it("“Yeniden dene” beklemeden sorar", async () => {
+    const one = await world.tab("1");
+    world.limit = { kind: "dayLimit", until: until() };
+    await one.write("a", "x");
+    await one.send();
+    one.outbox.retry();
+    await settle();
+    expect(one.outbox.state).toBe("limited");
+    world.limit = undefined;
+    one.outbox.retry();
+    await settle();
+    expect([one.outbox.state, world.text("a")]).toEqual(["ok", "x"]);
+  });
+
+  it("yer doluyken sığmayan yazı bekler, öbürleri gider; kısaltınca ya da yer açılınca o da gider", async () => {
+    const one = await world.tab("1");
+    world.store.apply([{ op: "put", table: "pages", id: "b", set: { title: "b" } }]);
+    one.outbox.wake(world.store.rev());
+    await settle();
+    world.most = 20;
+    const long = "çok uzun bir yazı, sığmaz";
+    await one.write("a", long);
+    one.outbox.add([{ op: "put", table: "pages", id: "a", set: { title: "yeni ad" } }]);
+    await one.send();
+    await one.write("b", "kısa");
+    await one.send();
+    expect([world.text("a"), world.text("b"), one.outbox.state]).toEqual(["ilk", "kısa", "notesFull"]);
+    expect(world.shelf.size).toBeGreaterThan(0);
+    await one.write("a", "kısaldı");
+    await one.send();
+    expect([world.text("a"), one.outbox.state, world.shelf.size]).toEqual(["kısaldı", "ok", 0]);
+    await one.write("a", long);
+    await one.send();
+    world.most = Number.POSITIVE_INFINITY;
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    expect([world.text("a"), one.outbox.state, world.shelf.size]).toEqual([long, "ok", 0]);
+  });
+
+  it("yer doluyken kalıcı silme bekleyen yazının arkasında kalmaz; silinen sayfanın bekleyeni de düşer", async () => {
+    const one = await world.tab("1");
+    world.store.apply([{ op: "put", table: "pages", id: "b", set: { title: "b" } }]);
+    one.outbox.wake(world.store.rev());
+    await settle();
+    world.most = 5;
+    await one.write("a", "sığmayan bir");
+    await one.write("b", "sığmayan iki");
+    await one.send();
+    expect(one.outbox.state).toBe("notesFull");
+    one.outbox.add([{ op: "put", table: "pages", id: "b", set: { trashed_at: 1 } }]);
+    await one.send();
+    one.outbox.add([{ op: "erase", table: "pages", ids: ["b"] }]);
+    world.most = 12;
+    await one.send();
+    expect([world.store.snapshot().pages.map(({ id }) => id), world.text("a"), one.outbox.state, world.shelf.size]).toEqual([["a"], "sığmayan bir", "ok", 0]);
+  });
+
+  it("kapanmış sekmenin sığmayan yazısı atılmaz", async () => {
+    const one = await world.tab("1");
+    world.most = 5;
+    await one.write("a", "sığmayan");
+    await one.send();
+    one.kill();
+    const two = await world.tab("2");
+    expect([world.shelf.size > 0, wordsOf(await two.space.content("a"))]).toEqual([true, "sığmayan"]);
+    await two.send();
+    expect(two.outbox.state).toBe("notesFull");
+    two.kill();
+    world.most = 100;
+    await world.tab("3");
+    expect([world.text("a"), world.shelf.size]).toEqual(["sığmayan", 0]);
+  });
+
+  it("hesap silinince bekleyenler gönderilmez, sonra yazılan saklanmaz", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    await one.write("a", "bekleyen");
+    await one.send();
+    world.shelf.clear();
+    let told = 0;
+    one.outbox.onErased = () => void told++;
+    one.outbox.hear({ accountGone: true });
+    one.outbox.abandon();
+    world.online = true;
+    await one.write("a", "sonradan");
+    one.outbox.leave();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect([told, world.text("a"), world.shelf.size]).toEqual([1, "ilk", 0]);
+  });
+});
+
 describe("gönderme", () => {
   it("yazmaya ara verilince 3 saniyede, durulmazsa 20 saniyede gider", async () => {
     const one = await world.tab("1");
@@ -404,7 +545,7 @@ describe("gönderme", () => {
     one.outbox.add([{ op: "erase", table: "pages", ids }]);
     await one.outbox.send();
     expect([world.store.snapshot().pages.map(({ id }) => id).sort(), one.outbox.state, world.shelf.size]).toEqual([["a", ids.at(-1)], "ok", 0]);
-    expect(largest()).toBeLessThan(MOST_STEPS / 5);
+    expect(largest()).toBeLessThan(MOST_STEPS / 3);
   });
 
   it("sınırdan önce saklanmış çok büyük silme de sonraki açılışta gider", async () => {

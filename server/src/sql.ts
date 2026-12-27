@@ -17,6 +17,8 @@ export class StoreError extends Error {
     message: string,
     /** Hatanın olduğu sayfa. */
     readonly page?: string,
+    /** Günlük hak dolduysa yenileneceği an. */
+    readonly until?: number,
   ) {
     super(message);
   }

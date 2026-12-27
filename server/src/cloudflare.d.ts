@@ -9,6 +9,9 @@ interface DurableObjectState {
     sql: { exec(sql: string, ...values: (string | number | null)[]): SqlCursor; readonly databaseSize: number };
     transactionSync<T>(work: () => T): T;
     deleteAll(): Promise<void>;
+    /** Nesneyi o anda `alarm()` ile uyandırır; yenisi eskisinin yerine geçer. */
+    setAlarm(time: number): Promise<void>;
+    deleteAlarm(): Promise<void>;
   };
   /** Uyuyabilen bağlantı: haber beklerken nesne bellekte durmaz. */
   acceptWebSocket(socket: WebSocket, tags: string[]): void;

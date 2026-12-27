@@ -1409,6 +1409,33 @@ dialog {
   justify-content: flex-end;
 }
 
+.leave-account {
+  max-width: 460px;
+}
+
+.leave-account ul {
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
+
+.leave-account-save {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-bottom: 20px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.leave-account-save p {
+  margin: 0;
+}
+
+.leave-account .problem {
+  color: var(--danger, inherit);
+}
+
 .icon-picker {
   width: 336px;
   padding: 14px;

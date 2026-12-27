@@ -10,7 +10,7 @@ export const NOTEBOOK_WORKS = [
 /** Defter açmayan işler: dosyayı verme ve dışarıdaki bir siteyi okuma. */
 export const FILE_WORKS = ["file", "outside"] as const;
 /** Oturumun kendisiyle ilgili işler. */
-export const SESSION_WORKS = ["me", "signOut", "devices", "leaveDevice"] as const;
+export const SESSION_WORKS = ["me", "signOut", "devices", "leaveDevice", "deleteAccount"] as const;
 
 export type NotebookWork = (typeof NOTEBOOK_WORKS)[number];
 export type AccountWork = (typeof ACCOUNT_WORKS)[number];

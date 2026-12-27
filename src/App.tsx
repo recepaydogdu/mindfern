@@ -6,6 +6,7 @@ import { Shell } from "./shell/Shell";
 import { SignIn } from "./shell/SignIn";
 import { Skeleton } from "./shell/Skeleton";
 import { backend } from "./store/backend";
+import { limitOf } from "./store/sync";
 import { type ErrorKind, errorKind, type Snapshot } from "./store/types";
 import { Workspace } from "./store/workspace";
 import { system } from "./shell/system";
@@ -15,7 +16,7 @@ import { Section } from "./ui/Section";
 type State =
   | { name: "opening" }
   | { name: "open"; space: Workspace; commands: Commands; spaces?: Spaces }
-  | { name: "failed"; kind: ErrorKind };
+  | { name: "failed"; kind: ErrorKind; until?: number };
 
 export function App({ language }: { language: Language }) {
   const [state, setState] = useState<State>({ name: "opening" });
@@ -27,7 +28,7 @@ export function App({ language }: { language: Language }) {
       const list = await backend.spaces.list().catch((error) => console.error("Alan listesi okunamadı", error));
       setState({ name: "open", space, commands: new Commands(space), ...(list && { spaces: new Spaces(list) }) });
     } catch (error) {
-      setState({ name: "failed", kind: errorKind(error) });
+      setState({ name: "failed", kind: errorKind(error), until: limitOf(error)?.until });
     }
   }, []);
 
@@ -54,6 +55,7 @@ export function App({ language }: { language: Language }) {
       <Recovery
         language={language}
         kind={state.kind}
+        until={state.until}
         onRetry={() => load(backend.open)}
         onStartFresh={() => load(backend.startFresh)}
       />

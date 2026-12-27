@@ -1,13 +1,14 @@
-import type { Json } from "../../src/store/types";
-import type { Changes, Sent } from "../../src/store/sync";
+import type { ErrorKind, Json } from "../../src/store/types";
+import { type Changes, type Sent, stepsOf } from "../../src/store/sync";
 import { accountOf } from "./account";
-import { collect, restore } from "./backup";
+import { collect, recordsOf, restore, ROWS_PER_RECORD } from "./backup";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
 import { Files } from "./files";
+import { BURST, chance, type Counts, LIMITS, ROWS_PER_STEP, SIZE_STEP, SLACK } from "./limits";
 import * as find from "./search";
 import { FIRST, gone, sharedOf, withShared } from "./spaces";
-import { StoreError } from "./sql";
+import { type Sql, StoreError } from "./sql";
 import { forApp, named, Store } from "./store";
 import type { NotebookWork } from "./works";
 
@@ -31,6 +32,13 @@ export class Notebook {
   private closing = false;
   /** Yazılan satırlar; toplu yükleme günlük hakka göre yavaşlar. */
   private readonly count = { read: 0, written: 0 };
+  private told = { read: 0, written: 0 };
+  /** Hesaptan ayrılmış, daha kullanılmamış hak. */
+  private readonly credit = { rows: 0, reads: 0 };
+  /** Uyandığından beri önceden ayırmadan kullandığı. */
+  private readonly loose = { rows: 0, reads: 0 };
+  /** Bu alanın en çok ne kadar büyüyebileceği. Sınır yalnız kapıdan geçen isteklerde bilinir; yerel denemede yoktur. */
+  private most = Number.POSITIVE_INFINITY;
 
   constructor(
     private readonly state: DurableObjectState,
@@ -49,22 +57,85 @@ export class Notebook {
       if (side === "inside") return this.inside(work!, (await request.json()) as { session?: string | null });
       if (this.closing) throw gone();
       if (!this.store) {
-        const sql = sqlOf(this.state, this.count);
+        const sql = this.sql();
         // Yalnız ilk alan kendiliğinden kurulur; öbürlerini hesap kurar. Silinen alanın yerine boşu açılmaz.
         if (!(space === FIRST && work === "open") && !Store.exists(sql)) throw gone();
+        // Yeni sürümün tabloları, yeri dolmuş alanda da kurulur; yoksa defter açılamazdı.
+        this.most = Number.POSITIVE_INFINITY;
         this.store = new Store(sql);
       }
+      const [here, most] = (request.headers.get("x-room") ?? "").split(",").map(Number);
+      this.most = most ?? Number.POSITIVE_INFINITY;
       if (work === "live") return this.listen(searchParams.get("tab"), request.headers.get("x-session")!, Number(request.headers.get("x-until")), request.headers.has("x-app"));
-      if (work === "addFile") return this.files.add(request);
-      const body = ((await request.json()) ?? {}) as Record<string, unknown>;
-      return this.answer(work as NotebookWork, body, owner, space, request.headers.has("x-app"));
+      try {
+        if (work === "addFile") return await this.files.add(request);
+        const body = ((await request.json()) ?? {}) as Record<string, unknown>;
+        if (most !== undefined) await this.afford(owner, work!, body);
+        return await this.answer(work as NotebookWork, body, owner, space, request.headers);
+      } finally {
+        if (most !== undefined) await this.report(owner, space, here ?? 0).catch((error) => console.error("kullanım bildirilemedi", (error as Error).name));
+      }
     });
+  }
+
+  private size = () => this.state.storage.sql.databaseSize;
+  /** Yeri dolmuş alanda defteri büyüten kayıt geri alınır; küçülten ve aynı bırakan geçer, silerek yer açılabilir. */
+  private sql(): Sql {
+    const sql = sqlOf(this.state, this.count);
+    return {
+      ...sql,
+      whole: (work) =>
+        sql.whole(() => {
+          const before = this.size();
+          const done = work();
+          const after = this.size();
+          if (after > before && after > this.most + (after - before <= SLACK.grow ? SLACK.most : 0)) throw new StoreError("notesFull", "hesabın not yeri doldu");
+          return done;
+        }),
+    };
+  }
+  private ask = (owner: string, work: string, body: object) => accountOf(this.env, owner).fetch(new Request(`https://hesap/session/${work}`, { method: "POST", headers: { "x-owner": owner }, body: JSON.stringify(body) }));
+  /** Büyük ya da art arda gelen işin hakkını önceden ayırır. Yetmiyorsa iş hiç başlamaz: yarısı yüklenmiş yedek olmaz. */
+  private async afford(owner: string, work: string, body: Record<string, unknown>) {
+    const batches = work === "apply" && Array.isArray(body.batches) ? body.batches : [];
+    const rows = work === "restore" ? recordsOf(body.backup) * ROWS_PER_RECORD : batches.reduce<number>((sum, batch) => sum + stepsOf(batch?.ops), 0) * ROWS_PER_STEP;
+    if (work === "restore" && rows > LIMITS.rows.own) throw new StoreError("full", "yedek çok büyük");
+    const need: Partial<Counts> = {};
+    if (rows > this.credit.rows && this.loose.rows + rows > BURST.rows) need.rows = Math.max(rows, BURST.rows);
+    if (this.credit.reads <= 0 && this.loose.reads > BURST.reads) need.reads = BURST.reads;
+    if (!need.rows && !need.reads) return;
+    const answer = await this.ask(owner, "reserve", { counts: need });
+    if (!answer.ok) {
+      const { kind, message, until } = (await answer.json()) as { kind: ErrorKind; message: string; until?: number };
+      throw new StoreError(kind, message, undefined, until);
+    }
+    this.credit.rows += need.rows ?? 0;
+    this.credit.reads += need.reads ?? 0;
+  }
+  /** Kullanılanı önce ayrılmış haktan düşer. Kalanı hesaba bildirir; çoğu istekte bildirecek bir şey çıkmaz. */
+  private async report(owner: string, space: string, known: number) {
+    const { read, written } = this.count;
+    const used = { rows: written - this.told.written, reads: read - this.told.read };
+    this.told = { read, written };
+    for (const each of ["rows", "reads"] as const) {
+      const paid = Math.min(this.credit[each], used[each]);
+      this.credit[each] -= paid;
+      used[each] -= paid;
+      this.loose[each] += used[each];
+    }
+    const counts = { rows: chance(used.rows, LIMITS.rows.step), reads: chance(used.reads, LIMITS.reads.step) };
+    const bytes = this.size();
+    const size = Math.abs(bytes - known) >= SIZE_STEP ? { space, bytes } : undefined;
+    if (!counts.rows && !counts.reads && !size) return;
+    await this.ask(owner, "spent", { counts, size });
   }
 
   /** Hesabın istediği işler; dışarıdan çağrılamaz. */
   private async inside(work: string, { session }: { session?: string | null }) {
     if (work === "signOut") return this.tell({ signedOut: true }, this.state.getWebSockets().filter((socket) => session === null || seenBy(socket).session === session));
-    if (work === "create") this.store = new Store(sqlOf(this.state, this.count));
+    if (work === "erased") return this.tell({ accountGone: true });
+    this.most = Number.POSITIVE_INFINITY;
+    if (work === "create") this.store = new Store(this.sql());
     else if (work === "wipe") {
       this.store = undefined;
       // Önce dosyalar: yarıda kalırsa alan listede durur, yeniden denenir.
@@ -79,7 +150,8 @@ export class Notebook {
     if (work !== "create") this.tell({ gone: true });
   }
 
-  private async answer(work: NotebookWork, body: Record<string, unknown>, owner: string, space: string, app: boolean): Promise<unknown> {
+  private async answer(work: NotebookWork, body: Record<string, unknown>, owner: string, space: string, headers: Headers): Promise<unknown> {
+    const app = headers.has("x-app");
     const store = this.store!;
     const { sql } = store;
     const { id } = body;
@@ -176,21 +248,24 @@ export class Notebook {
     pair[1].send(JSON.stringify({ rev: this.store!.rev() }));
     return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
   }
-  private tell(news: Changes | { rev: number } | { gone: true } | { signedOut: true }, sockets = this.state.getWebSockets()) {
+  private tell(news: Changes | { rev: number } | { gone: true } | { signedOut: true } | { accountGone: true }, sockets = this.state.getWebSockets()) {
     let text = JSON.stringify(news);
     if (text.length > LONGEST_NEWS && "rev" in news) text = JSON.stringify({ rev: news.rev });
     for (const socket of sockets) {
       try {
         // Süresi dolan bağlantı haber almaz; sekme yeniden bağlanırken oturumuna yine bakılır.
         if (seenBy(socket).until > Date.now()) socket.send(seenBy(socket).app && "rev" in news ? JSON.stringify({ rev: news.rev }) : text);
-        if ("signedOut" in news || "gone" in news || seenBy(socket).until <= Date.now()) socket.close(1000);
+        if ("signedOut" in news || "gone" in news || "accountGone" in news || seenBy(socket).until <= Date.now()) socket.close(1000);
       } catch {
         // Kopmuş sekme yeniden bağlanınca aradakileri kendisi ister.
       }
     }
   }
 
-  webSocketMessage() {}
+  /** Sekme "orada mısın" dışında bir şey söylemez; onu da Cloudflare yanıtlar. Başka her ileti haktan yer. */
+  webSocketMessage(socket: WebSocket) {
+    socket.close(1008);
+  }
   webSocketClose(socket: WebSocket, code: number) {
     socket.close(code === 1005 || code === 1006 ? 1000 : code);
   }

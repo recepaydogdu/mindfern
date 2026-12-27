@@ -67,6 +67,7 @@ import type { ButtonProps } from "../editor/host";
 import { databaseOf, RowFields } from "../database/Row";
 import { addFiles, followTimeLink, formatSize } from "../editor/media";
 import { type ExportKind, exportPage, kindsFor, mailFor, pageText } from "../export/save";
+import { readable } from "../export/everything";
 import { fileName, toMarkdown } from "../export/markdown";
 import { bring } from "../import/bring";
 import { saveHaul, sourceOf } from "../import/save";
@@ -82,7 +83,7 @@ import { useReminders } from "../reminders/useReminders";
 import { HistoryPanel } from "../history/HistoryPanel";
 import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
-import { backend, fileUrl, type Restored, sync, type TextFile } from "../store/backend";
+import { account, backend, fileUrl, type Restored, sync, type TextFile } from "../store/backend";
 import type { Followed } from "../store/sync";
 import { errorKind } from "../store/types";
 import { dayId } from "../editor/dates";
@@ -1317,6 +1318,16 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     const day = new Date().toLocaleDateString("sv");
     saved(await backend.exportZip(`Mindfern ${spaces?.many ? `${fileName(spaceName(spaces.open, t), "")} ` : ""}${day}.zip`, texts, attachments, true));
   };
+  /** Bütün alanlar, hesapla birlikte; `exportAll` yalnız açık olanı verir. */
+  const downloadAll = async () => {
+    await space.saver.flush();
+    return account!.download({
+      name: `Mindfern ${new Date().toLocaleDateString("sv")}`,
+      nameOf: (each) => fileName(spaceName(each, t), t("spaces.first")),
+      readable: readable(exportNames),
+      note: { path: `${t("account.download.noteName")}.txt`, text: t("account.download.note") },
+    });
+  };
   const restoreBackup = async (restore: () => Promise<Restored>) => {
     if (!(await space.saver.flush())) throw new Error("Bekleyen kayıt yazılamadı");
     sessionStorage.setItem(RESTORED, JSON.stringify(await restore()));
@@ -2372,6 +2383,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           mail={{ mail: readMail(space.setting(MAIL)), onMail: (change) => space.putSetting(MAIL, { ...readMail(space.setting(MAIL)), ...change }) }}
           profile={{
             onSave: () => space.saver.flush(),
+            onDownload: account && downloadAll,
             profile: readProfile(space.setting(PROFILE)),
             onProfile: (change) => space.putSetting(PROFILE, JSON.parse(JSON.stringify({ ...readProfile(space.setting(PROFILE)), ...change })) as NonNullable<Json>),
           }}

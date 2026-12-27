@@ -1,13 +1,14 @@
 import { Account, accountOf, notebookOf } from "./account";
 import { Depot } from "./depot";
-import { APP_VERSION, devicesOf, type Door, FORGET, fromBrowser, googleDoor, leaveDevice, signOut, signOutApp } from "./door";
-import { answerOf } from "./durable";
+import { APP_VERSION, deleteAccount, devicesOf, type Door, FORGET, fromBrowser, googleDoor, leaveDevice, Resting, signOut, signOutApp } from "./door";
+import { answerOf, tired } from "./durable";
 import { MAX_FILE, serveFile } from "./files";
 import { GOOGLE } from "./google";
+import type { Stop } from "./limits";
 import { Notebook } from "./notebook";
 import { readOutside } from "./outside";
 import { isSpaceId } from "./spaces";
-import { isAccountWork, isAppWork, isFileWork, isNotebookWork, isSessionWork } from "./works";
+import { isAccountWork, isAppWork, isFileWork, isNotebookWork, isSessionWork, type Work } from "./works";
 
 export { Account, Depot, Notebook };
 
@@ -23,6 +24,8 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   /** Girebilecek hesaplar, virgülle ayrılmış. */
   ALLOWED_EMAILS?: string;
+  /** Herkese açma anahtarı: yalnız `acik` yazınca izin listesinde olmayan da girebilir (`wrangler.jsonc`). */
+  OPEN_TO_ALL?: string;
 }
 
 /** Satır sınırı 8 MB; bir istekte birkaç küçük değişiklik de gelebilir. */
@@ -31,9 +34,22 @@ const MAX_BODY = 16_000_000;
 const MAX_RESTORE = 32_000_000;
 /** Açık sekmenin haber bağlantısı bundan uzun sürmez; yeniden bağlanırken oturuma yine bakılır. */
 const LONGEST_LIVE = 24 * 60 * 60 * 1000;
+/** Yazma hakkı bitince duran işler. Okumak, silmek ve alan değiştirmek sürer. */
+const STOPPABLE = new Set<string>(["apply", "restore", "add", "change", "addFile"] satisfies Work[]);
+/** Hakkı biten de çıkabilir ve hesabını silebilir. */
+const ALWAYS = new Set<string>(["signOut", "deleteAccount"] satisfies Work[]);
+const isStopped = ({ what }: Stop, work: string) => !ALWAYS.has(work) && (what === "write" ? STOPPABLE.has(work) || work === "clean" : what === "all" || work === "outside");
 /** Resim, ses ve video etiketleri ile `fetch`. Adres çubuğundan, çerçeveden ya da başka siteden istenen dosya verilmez. */
 const shownInPage = (headers: Headers) => (headers.get("sec-fetch-site") ?? "same-origin") === "same-origin" && ["image", "video", "audio", "empty"].includes(headers.get("sec-fetch-dest") ?? "empty");
 const no = (status: number, message: string, kind = "other") => Response.json({ kind, message }, { status, headers: { "cache-control": "no-store" } });
+
+/** Hak doldu. */
+async function refuse(request: Request, { kind, until }: Stop, work: string): Promise<Response> {
+  // Okunmadan bırakılan gövde, tarayıcıda bağlantı kopmuş gibi görünür; neden durulduğu anlaşılmazdı.
+  if (request.body && !request.bodyUsed) await request.body.pipeTo(new WritableStream()).catch(() => {});
+  // Temizlik kendiliğinden istenir, kişiye söylenecek bir şey yoktur.
+  return work === "clean" ? Response.json(null) : tired(kind, until);
+}
 
 /** Sunucu. Kimin geldiğini `door` söyler; canlıda bu yalnız Google girişidir (`server/local` depoda ama canlı derlemede yoktur). */
 export const serve = (door: Door) => ({
@@ -58,7 +74,12 @@ export const serve = (door: Door) => ({
     const adding = work === "addFile";
     if (!file && (live ? request.headers.get("upgrade") !== "websocket" : request.headers.get("content-type") !== (adding ? "application/octet-stream" : "application/json"))) return no(403, "istek reddedildi");
 
-    const person = await (app ? door.app(request, env) : door.who(request, env));
+    const about = { work, space: searchParams.get("space") };
+    const person = await (app ? door.app(request, env, about) : door.who(request, env, about)).catch((error) => {
+      if (error instanceof Resting) return error.stop;
+      throw error;
+    });
+    if (person && "what" in person) return refuse(request, person, work);
     if (!person) return no(401, "giriş yapılmamış", "signedOut");
     const { owner, email, session, until } = person;
     // Sekme hangi hesapla açıldıysa onu söyler. O sırada bu tarayıcıda başka hesaba geçildiyse yazdığı oraya gitmez.
@@ -68,6 +89,9 @@ export const serve = (door: Door) => ({
       const size = Number(request.headers.get("content-length") ?? Number.NaN);
       if (!(size <= (work === "restore" ? MAX_RESTORE : adding ? MAX_FILE : MAX_BODY))) return no(413, "istek çok büyük", "invalid");
     }
+
+    const stop = person.allowance?.stop;
+    if (stop && isStopped(stop, work)) return refuse(request, stop, work);
 
     const answered = (answer: Response, cookie = person.cookie) => {
       if (!cookie || answer.status === 101) return answer;
@@ -92,6 +116,15 @@ export const serve = (door: Door) => ({
       return answered(Response.json(null), FORGET);
     }
 
+    if (work === "deleteAccount") {
+      const { sure } = ((await request.json().catch(() => null)) ?? {}) as { sure?: unknown };
+      if (sure !== true) return no(400, "onay yok", "invalid");
+      const answer = answered(Response.json({ done: await deleteAccount(env, owner) }, { headers: { "cache-control": "no-store" } }), FORGET);
+      // Tarayıcının sakladığı resim ve dosya kopyaları da silinir.
+      answer.headers.set("clear-site-data", '"cache"');
+      return answer;
+    }
+
     if (work === "outside") {
       return answered(
         await answerOf(async () => {
@@ -105,6 +138,7 @@ export const serve = (door: Door) => ({
     const headers = new Headers({ "x-owner": owner, "x-session": session, "x-until": String(Math.min(until, Date.now() + LONGEST_LIVE)) });
     // Defter, uygulamadan gelen kaydı daha dar bir listeyle alır.
     if (app) headers.set("x-app", APP_VERSION);
+    if (person.allowance) headers.set("x-room", `${person.allowance.room.here},${person.allowance.room.most}`);
     for (const name of ["content-type", "content-length"]) if (request.headers.has(name)) headers.set(name, request.headers.get(name)!);
     if (adding) for (const name of ["x-digest", "x-name"]) headers.set(name, request.headers.get(name) ?? "");
     if (live) for (const [name, value] of request.headers) if (name === "upgrade" || name === "connection" || name.startsWith("sec-websocket-")) headers.set(name, value);

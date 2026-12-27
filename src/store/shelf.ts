@@ -33,6 +33,22 @@ async function aliveTabs(): Promise<Set<string>> {
   return new Set(held.flatMap(({ name }) => (name?.startsWith(LOCK) ? [name.slice(LOCK.length)] : [])));
 }
 
+/** Silinen hesabın bu tarayıcıda bekleyen yazılarını ve dosyalarını siler. Başka hesabınkine dokunmaz. */
+export async function forget(who: string) {
+  for (const key of Object.keys(localStorage)) if (key.startsWith(LAST) && (JSON.parse(localStorage.getItem(key)!) as Parcel).who === who) localStorage.removeItem(key);
+  for (const [name, store, key] of [[NAME, STORE, "id"], [FILES, FILES, "key"]] as const) {
+    const all = await base(name, store, key);
+    const work = all.transaction(store, "readwrite");
+    const place = work.objectStore(store);
+    const asked = place.getAll() as IDBRequest<{ who?: string; id: string; key: string }[]>;
+    asked.onsuccess = () => {
+      for (const each of asked.result) if (each.who === who) place.delete(each[key]);
+    };
+    await finished(work);
+    all.close();
+  }
+}
+
 /** Eklenen dosyaların, sunucuya ulaşana kadar durduğu yer. */
 export function fileShelf(): FileShelf {
   let opening: Promise<IDBDatabase> | undefined;

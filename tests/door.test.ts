@@ -74,6 +74,8 @@ const TRIES: Record<Exclude<Work, "live" | "file" | "addFile">, object[]> = {
   leaveDevice: [{ id: "b-cihaz" }],
   // Dışarıya gitmeden reddedilir; siteyi okuması `files.test.ts`te denenir.
   outside: [{ url: "http://127.0.0.1/", kind: "page" }],
+  // Onaysız istek reddedilir; silmenin kendisi `leave-account.test.ts`te denenir.
+  deleteAccount: [{}],
   list: [{}],
   add: [{ id: "a-yeni", name: "A", icon: null }],
   change: [{ id: "b-alan", name: "ele geçti" }],
@@ -277,7 +279,9 @@ describe("Google ile giriş", () => {
     for (const part of ["Secure", "HttpOnly", "SameSite=Lax", "Path=/"]) expect(line).toContain(part);
     expect(line).not.toContain("Domain");
     const me = (await (await a.post("me")).json()) as { who: string; email: string };
-    expect(me).toEqual({ who: await hashOf("google:1001"), email: "Ayse@ornek.test" });
+    expect(me).toEqual({ who: expect.stringMatching(/^[0-9a-f]{64}$/), email: "Ayse@ornek.test" });
+    // Kimlik kişiden türemez: hesabını silip yeniden giren, eskisiyle ilgisi olmayan bir hesap açar.
+    expect(me.who).not.toBe(await hashOf("google:1001"));
     // Sunucuda belirtecin kendisi durmaz.
     expect(dump(me.who)).not.toContain(a.cookies.get(COOKIE)!.split(".")[1]);
   });
@@ -489,6 +493,7 @@ describe("canlıya çıkan sunucu", () => {
     expect(readFileSync("server/public/_headers", "utf8")).toMatch(/X-Robots-Tag: noindex/);
     const { secrets, vars, workers_dev, preview_urls } = settings("server/wrangler.jsonc") as { secrets: { required: string[] }; vars?: unknown; workers_dev: boolean; preview_urls: boolean };
     expect(secrets.required.sort()).toEqual(["ALLOWED_EMAILS", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]);
-    expect([vars, workers_dev, preview_urls]).toEqual([undefined, false, false]);
+    // Herkese açma anahtarı depoda kapalı durur.
+    expect([vars, workers_dev, preview_urls]).toEqual([{ OPEN_TO_ALL: "kapali" }, false, false]);
   });
 });

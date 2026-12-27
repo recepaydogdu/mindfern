@@ -1,8 +1,11 @@
-import { accountOf } from "./account";
+import { accountOf, type Allowance } from "./account";
 import type { Device } from "./apps";
 import { askPage, type Asked, backTo, isSealed, lostPage, packAsked, readAsked, unpackAsked } from "./connect";
+import { askDepot } from "./depot";
 import { askGoogle, base64url, challengeOf, hashOf, type Provider, random, whoIs } from "./google";
 import type { Env } from "./index";
+import type { Stop } from "./limits";
+import { makeToken, isOurs, type Purpose } from "./seal";
 import { SESSION_AGE, type Session } from "./sessions";
 
 /* Kapı: kimin geldiğini söyler. Buradan geçmeyen istek hiçbir deftere ulaşmaz. */
@@ -17,12 +20,19 @@ export interface Person {
   until: number;
   /** Süresi uzadıysa yanıta konacak çerez. */
   cookie?: string;
+  /** Kullanım; yalnız bu bilgisayardaki deneme defterinde yoktur. */
+  allowance?: Allowance;
+}
+/** İstenen iş ve alan; kullanım buna göre sayılır. */
+export interface About {
+  work: string;
+  space: string | null;
 }
 export interface Door {
   /** Tarayıcı: yalnız çereze bakar. */
-  who(request: Request, env: Env): Promise<Person | null>;
+  who(request: Request, env: Env, about?: About): Promise<Person | null>;
   /** Bağlanmış uygulama: yalnız `Authorization` başlığına bakar. */
-  app(request: Request, env: Env): Promise<Person | null>;
+  app(request: Request, env: Env, about?: About): Promise<Person | null>;
   /** `/auth/...` adresleri. */
   answer(request: Request, env: Env): Promise<Response>;
 }
@@ -46,11 +56,15 @@ function cookieOf(request: Request, name: string): string | undefined {
   return undefined;
 }
 
-/** Listede kimse yoksa kimse giremez. */
-export function allowed({ ALLOWED_EMAILS }: Env, email: string): boolean {
+/** İzin listesinde adı geçen kişi mi? */
+function isListed({ ALLOWED_EMAILS }: Env, email: string): boolean {
   const list = (ALLOWED_EMAILS ?? "").toLowerCase().split(/[\s,;]+/).filter(Boolean);
   return list.includes(email.toLowerCase());
 }
+/** Herkese açık mı? Yalnız tam bu sözle açılır; boş, eksik ya da yanlış yazılmış ayar kapalı demektir. */
+export const isOpen = ({ OPEN_TO_ALL }: Env) => OPEN_TO_ALL === "acik";
+/** Kapalıyken yalnız listedekiler girer; listede de kimse yoksa kimse giremez. */
+export const allowed = (env: Env, email: string) => isOpen(env) || isListed(env, email);
 
 /** Hesap ve belirteç: çerezde, uygulamanın başlığında ve kodunda aynı biçimdedir ama hiçbiri öbürünün yerine geçmez. */
 const TOKEN = /^([0-9a-f]{64})\.([\w-]{43})$/;
@@ -59,14 +73,39 @@ export const APP_VERSION = "1";
 /** Tarayıcının kendi koyduğu başlıklar; uygulamadan gelen istekte hiçbiri olmaz. */
 export const fromBrowser = (headers: Headers) => [...headers.keys()].some((name) => name === "cookie" || name === "origin" || name.startsWith("sec-fetch-"));
 
-async function readSession(request: Request): Promise<{ owner: string; token: string; hash: string } | undefined> {
-  const [, owner, token] = TOKEN.exec(cookieOf(request, SESSION) ?? "") ?? [];
-  return owner && token ? { owner, token, hash: await hashOf(token) } : undefined;
+/** Belirteci okur. Mührü tutmayan, hiçbir nesneye sorulmadan reddedilir. */
+async function readToken(text: string, { GOOGLE_CLIENT_SECRET }: Env, purpose: Purpose): Promise<{ owner: string; token: string; hash: string } | undefined> {
+  const [, owner, token] = TOKEN.exec(text) ?? [];
+  return owner && token && (await isOurs(GOOGLE_CLIENT_SECRET, purpose, owner, token)) ? { owner, token, hash: await hashOf(token) } : undefined;
 }
+const readSession = (request: Request, env: Env) => readToken(cookieOf(request, SESSION) ?? "", env, "oturum");
 async function askAccount<T>(env: Env, owner: string, work: string, body: object): Promise<T> {
   const answer = await accountOf(env, owner).fetch(new Request(`https://hesap/session/${work}`, { method: "POST", headers: { "x-owner": owner }, body: JSON.stringify(body) }));
   if (!answer.ok) throw new Error("hesap yanıt vermedi");
   return (await answer.json()) as T;
+}
+/*
+ * Bütün hakkı bitmiş hesapların istekleri, gün dönene kadar nesnelere sorulmadan geri çevrilir. Yalnız bu Worker
+ * kopyasının belleğindedir; unutulursa hesap nesnesi yine aynı yanıtı verir.
+ */
+const resting = new Map<string, Stop>();
+const MOST_RESTING = 1000;
+async function check<T extends { email: string; until: number }>(env: Env, owner: string, work: "check" | "checkApp", hash: string, about?: About): Promise<(T & Allowance) | null> {
+  const stop = resting.get(owner);
+  // Çıkmak ve hesabı silmek her zaman hesaba sorulur.
+  if (stop && stop.until > Date.now() && about && about.work !== "signOut" && about.work !== "deleteAccount") throw new Resting(stop);
+  const session = await askAccount<(T & Allowance) | null>(env, owner, work, { hash, ...about });
+  if (session?.stop?.what === "all") {
+    if (resting.size >= MOST_RESTING) resting.clear();
+    resting.set(owner, session.stop);
+  }
+  return session;
+}
+/** Hakkı bitmiş hesabın isteği; oturumuna bakılmadan geri çevrildi. */
+export class Resting extends Error {
+  constructor(readonly stop: Stop) {
+    super("bugünkü hak doldu");
+  }
 }
 /** `null` bütün cihazlardır. */
 export const signOut = (env: Env, owner: string, hash: string | null) => askAccount(env, owner, "leave", { hash });
@@ -104,7 +143,7 @@ async function approve(door: Door, request: Request, env: Env): Promise<Response
   const asked = unpackAsked(cookieOf(request, LINKING));
   if (!asked) return lostPage(request);
   const person = await door.who(request, env);
-  const token = (await readSession(request))?.token;
+  const token = (await readSession(request, env))?.token;
   // Formdan sonra Google'a geçilmez: sayfanın `form-action` kuralı onu keser. Kişi uygulamadan yeniden başlar.
   if (!person?.email || !token) return request.method === "GET" ? go(`/auth/google?next=${APPROVE}`) : lostPage(request);
   if (request.method === "GET") {
@@ -116,7 +155,7 @@ async function approve(door: Door, request: Request, env: Env): Promise<Response
   // Bu arada başka hesap açıldıysa ya da başka bir istek geldiyse kişi yenisini görmeden onaylamış olmaz.
   if (!(await isSealed(form.get("key"), token, asked))) return send(303, APPROVE);
   if (form.get("answer") !== "yes") return back(asked, { error: "access_denied" });
-  const code = random();
+  const code = await makeToken(env.GOOGLE_CLIENT_SECRET!, "kod", person.owner);
   await askAccount(env, person.owner, "grant", { hash: await hashOf(code), challenge: asked.challenge, email: person.email });
   return back(asked, { code: `${person.owner}.${code}` });
 }
@@ -130,34 +169,51 @@ async function exchange(request: Request, env: Env): Promise<Response> {
   if (request.headers.get("x-app") !== APP_VERSION) return no(400, "oldApp");
   if (!(Number(request.headers.get("content-length") ?? Number.NaN) <= 2000)) return no(413, "invalid");
   const { code, verifier, name } = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
-  const [, owner, secret] = (typeof code === "string" && TOKEN.exec(code)) || [];
-  if (!owner || !secret || typeof verifier !== "string" || !/^[\w-]{43}$/.test(verifier)) return no(400, "invalid");
-  const granted = await askAccount<{ email: string } | null>(env, owner, "redeem", { hash: await hashOf(secret), challenge: await challengeOf(verifier) });
+  const asked = typeof code === "string" ? await readToken(code, env, "kod") : undefined;
+  if (!asked || typeof verifier !== "string" || !/^[\w-]{43}$/.test(verifier)) return no(400, "invalid");
+  const { owner } = asked;
+  const granted = await askAccount<{ email: string } | null>(env, owner, "redeem", { hash: asked.hash, challenge: await challengeOf(verifier) });
   // Onaydan sonra izin listesinden çıkarılan da giremez.
   if (!granted || !allowed(env, granted.email)) return no(401, "signedOut");
-  const token = random();
+  const token = await makeToken(env.GOOGLE_CLIENT_SECRET!, "uygulama", owner);
   const called = typeof name === "string" ? name.replace(/[\p{C}\s]+/gu, " ").trim().slice(0, 60) : "";
   await askAccount(env, owner, "enterApp", { hash: await hashOf(token), id: crypto.randomUUID(), email: granted.email, name: called || "Mac" });
   return say(200, { who: owner, email: granted.email, token: `${owner}.${token}` });
 }
 
+/**
+ * Kişinin hesabı. Yeni gelene rastgele bir kimlik verilir: hesabını silen kişi yeniden girince eskisiyle hiç ilgisi
+ * olmayan boş bir hesap açılır, eskisinin silinmesi arkada sürebilir. İlk hesapların kimliği kişiden türemişti; onlar
+ * tanınır ve olduğu gibi kalır. Yeni hesaba yer yoksa `null`.
+ */
+async function findOwner(env: Env, { sub, email }: { sub: string; email: string }): Promise<string | null> {
+  const person = await hashOf(`google:${sub}`);
+  const known = await askDepot<string | null>(env, "ownerOf", { person });
+  if (known) return known;
+  const old = await askAccount<boolean>(env, person, "lives", {});
+  const fresh = [...crypto.getRandomValues(new Uint8Array(32))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return askDepot<string | null>(env, "join", { person, owner: old ? person : fresh, free: old || isListed(env, email) });
+}
+
+export const deleteAccount = (env: Env, owner: string) => askAccount<boolean>(env, owner, "deleteAccount", {});
+
 export const googleDoor = (google: Provider): Door => ({
-  async who(request, env) {
-    const found = await readSession(request);
+  async who(request, env, about) {
+    const found = await readSession(request, env);
     if (!found) return null;
     const { owner, token, hash } = found;
-    const session = await askAccount<Session | null>(env, owner, "check", { hash });
+    const session = await check<Session>(env, owner, "check", hash, about);
     // İzin listesinden çıkarılan, açık oturumuyla da giremez.
     if (!session || !allowed(env, session.email)) return null;
-    return { owner, email: session.email, session: hash, until: session.until, ...(session.renewed && { cookie: cookie(SESSION, `${owner}.${token}`, SESSION_AGE / 1000) }) };
+    return { owner, email: session.email, session: hash, until: session.until, allowance: session, ...(session.renewed && { cookie: cookie(SESSION, `${owner}.${token}`, SESSION_AGE / 1000) }) };
   },
 
-  async app(request, env) {
-    const [, owner, token] = TOKEN.exec(/^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "") ?? [];
-    if (!owner || !token) return null;
-    const hash = await hashOf(token);
-    const session = await askAccount<{ email: string; until: number } | null>(env, owner, "checkApp", { hash });
-    return session && allowed(env, session.email) ? { owner, email: session.email, session: hash, until: session.until } : null;
+  async app(request, env, about) {
+    const found = await readToken(/^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "", env, "uygulama");
+    if (!found) return null;
+    const { owner, hash } = found;
+    const session = await check<{ email: string; until: number }>(env, owner, "checkApp", hash, about);
+    return session && allowed(env, session.email) ? { owner, email: session.email, session: hash, until: session.until, allowance: session } : null;
   },
 
   async answer(request, env) {
@@ -177,10 +233,10 @@ export const googleDoor = (google: Provider): Door => ({
 
     const done = cookie(ASKED, "", 0);
     /** Girilemedi. Uygulama bekliyorsa neden ona da söylenir. */
-    const fail = (why: "olmadi" | "izinsiz", place?: string) => {
+    const fail = (why: "olmadi" | "izinsiz" | "dolu", place?: string) => {
       const asked = place === APPROVE ? unpackAsked(cookieOf(request, LINKING)) : undefined;
       if (!asked) return go(`/?giris=${why}`, done);
-      const answer = back(asked, { error: why === "izinsiz" ? "not_allowed" : "failed" });
+      const answer = back(asked, { error: why === "olmadi" ? "failed" : "not_allowed" });
       answer.headers.append("set-cookie", done);
       return answer;
     };
@@ -200,12 +256,23 @@ export const googleDoor = (google: Provider): Door => ({
       return fail("olmadi", next);
     }
     if (!allowed(env, someone.email)) return fail("izinsiz", next);
-    const owner = await hashOf(`google:${someone.sub}`);
-    const token = random();
+    let owner = await findOwner(env, someone);
+    if (!owner) return fail("dolu", next);
     // Bu tarayıcıdaki eski oturum açık kalmaz; onun sekmeleri de kapanır.
-    const old = await readSession(request);
+    const old = await readSession(request, env);
     if (old) await signOut(env, old.owner, old.hash).catch(() => {});
-    await askAccount(env, owner, "enter", { hash: await hashOf(token), email: someone.email });
+    const enter = async (owner: string) => {
+      const token = await makeToken(client.secret, "oturum", owner);
+      return (await askAccount<boolean | null>(env, owner, "enter", { hash: await hashOf(token), email: someone.email })) ? token : undefined;
+    };
+    let token = await enter(owner);
+    if (!token) {
+      // Hesap tam o sırada siliniyordu ve listeden daha düşmemişti; yerine yenisi açılır.
+      await askDepot(env, "leave", { owner });
+      owner = await findOwner(env, someone);
+      token = owner ? await enter(owner) : undefined;
+      if (!token) return fail("olmadi", next);
+    }
     return go(next, done, cookie(SESSION, `${owner}.${token}`, SESSION_AGE / 1000));
   },
 });

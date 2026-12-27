@@ -2,13 +2,13 @@ import { printInFrame } from "./paper";
 import { readZip, type Source } from "../import/zip";
 import { readAddress } from "../shell/address";
 import { never, only } from "./absent";
-import type { Account, Attachment, backend as desktop, Cloud, Restored } from "./backend";
+import type { Account, Attachment, backend as desktop, Cloud, Everything, Restored } from "./backend";
 import { digestOf, fileIdsIn, HEAD, imageMime, isFileId, PLAIN } from "./kinds";
 import { linesFrom } from "./lines";
 import { listen } from "./live";
 import { Outbox, partsOf } from "./outbox";
-import { fileShelf, tabShelf } from "./shelf";
-import type { Received, Sync } from "./sync";
+import { fileShelf, forget, tabShelf } from "./shelf";
+import { limitOf, type Received, type Sync } from "./sync";
 import { errorKind, type FileInfo, type Hit, type Json, type Mention, type Note, type Op, type OpenTask, type RecentNote, type Snapshot, type SpaceList, type Task, type Version } from "./types";
 import { Uploads } from "./uploads";
 import { zipOf } from "./zip";
@@ -27,7 +27,11 @@ async function post<T>(work: string, body: object = {}, { space = shown, last = 
   // Sunucu yerine başka bir şey yanıt verdiyse gövde okunamaz; o da kayıt hatasıdır.
   const said = (await answer.json()) as T;
   if ((said as { kind?: unknown } | null)?.kind === "signedOut" && answer.status === 401) outbox.signOut();
-  if (!answer.ok) throw said;
+  if (!answer.ok) {
+    const limit = limitOf(said);
+    if (limit) outbox.rest(limit);
+    throw said;
+  }
   return said;
 }
 
@@ -50,7 +54,9 @@ const uploads = new Uploads(
       if (!answer.ok) throw said;
     },
     exists: async (space, id) => {
-      const { ok, status } = await fetch(remoteUrl(space, id), { method: "HEAD" });
+      const { ok, status, headers } = await fetch(remoteUrl(space, id), { method: "HEAD" });
+      // Yalnız başlıkları gelen yanıtta nedeni yazmaz.
+      if (status === 429) throw { kind: "dayLimit", message: "", until: Date.now() + Number(headers.get("retry-after")) * 1000 };
       if (!ok && status !== 404) throw { kind: "other", message: "dosyaya bakılamadı" };
       return ok;
     },
@@ -78,6 +84,15 @@ const outbox = new Outbox(
   tabShelf(tab),
 );
 outbox.attach(uploads);
+/** Hesap silindi; burada ya da başka bir cihazda. Bu tarayıcıda bekleyenleri de silip giriş ekranına döner. */
+async function goodbye() {
+  outbox.abandon();
+  uploads.abandon();
+  await forget(person!.who).catch((error) => console.error("Tarayıcıdaki kopya silinemedi", (error as Error).name));
+  sessionStorage.clear();
+  location.replace("/?giris=silindi");
+}
+outbox.onErased = () => void goodbye();
 export const sync: Sync = outbox;
 /** Sayfa kapanıyor ya da arkaya geçiyor. */
 export const leave = () => outbox.leave();
@@ -91,9 +106,10 @@ async function open(): Promise<Snapshot> {
   await uploads.enter(person.who).catch((error) => console.error("Bekleyen dosyalar okunamadı", (error as Error).name));
   // Kapanan sekmede kalan yazılar, notlar okunmadan önce yerine ulaşsın.
   await outbox.sweep().catch((error) => console.error("Bekleyen yazılar gönderilemedi", (error as Error).name));
-  const snapshot = await post<Snapshot & { rev: number }>("open", {}, { space: readAddress(location.pathname).space ?? "" });
+  let snapshot = await post<Snapshot & { rev: number }>("open", {}, { space: readAddress(location.pathname).space ?? "" });
   shown = snapshot.space!;
   outbox.start(snapshot);
+  snapshot = await outbox.adopt(snapshot).catch(() => snapshot);
   uploads.start(shown);
   void uploads.push();
   if (!listening) {
@@ -126,6 +142,11 @@ export const account: Account = {
   },
   devices: () => post("devices"),
   leaveDevice: (id) => post("leaveDevice", { id }),
+  download: (about) => downloadAll(about),
+  remove: async () => {
+    await post("deleteAccount", { sure: true });
+    await goodbye();
+  },
 };
 export const cloud: Cloud | undefined = undefined;
 // Çıktıktan sonra "geri" tuşu eski ekranı bellekten getirmesin.
@@ -205,10 +226,10 @@ const MAX_BACKUP = 32_000_000;
 const bad = (message: string) => ({ kind: "invalid", message });
 
 /** Saklanan dosyanın kendisi. Sunucuda da yoksa `undefined`; ulaşılamıyorsa hata verir. */
-async function blobOf(id: string): Promise<Blob | undefined> {
-  const here = uploads.blob(id);
+async function blobOf(id: string, space = shown): Promise<Blob | undefined> {
+  const here = uploads.blob(id, space);
   if (here) return here;
-  const answer = await fetch(remoteUrl(shown, id));
+  const answer = await fetch(remoteUrl(space, id));
   if (answer.status === 404) return undefined;
   if (!answer.ok) throw { kind: "other", message: "dosya okunamadı" };
   return answer.blob();
@@ -287,28 +308,51 @@ async function restoreFile(file: Blob): Promise<Restored> {
   return { ...restored, ...(full && { full }) };
 }
 
-/** Her şeyin yedeğinde dosyalar da vardır; `src-tauri/src/store/backup.rs`teki `export_all` ile aynı düzen. */
-async function exportZip(name: string, texts: { path: string; text: string; base64?: boolean }[], attachments: Attachment[], all: boolean): Promise<string> {
+type Texts = { path: string; text: string; base64?: boolean }[];
+/** Alanın yazıları, ekleri ve istenirse yedeği. Yedekte bütün dosyalar da vardır; `src-tauri/src/store/backup.rs`teki `export_all` ile aynı düzen. */
+async function pack(space: string, texts: Texts, attachments: Attachment[], backup?: { files: BackupFile[] }) {
   const encode = new TextEncoder();
   const files = texts.map(({ path, text, base64 }) => ({ path, bytes: base64 ? Uint8Array.from(atob(text), (char) => char.charCodeAt(0)) : encode.encode(text) }));
   const places = new Map(attachments.map(({ id, path }) => [id, path]));
   const put = async (id: string, path: string) => {
-    const blob = await blobOf(id);
+    const blob = await blobOf(id, space);
     if (blob) files.push({ path, bytes: new Uint8Array(await blob.arrayBuffer()) });
     return !!blob;
   };
-  if (!all) for (const [id, path] of places) await put(id, path);
+  if (!backup) for (const [id, path] of places) await put(id, path);
   else {
-    const backup = await settled<{ files: BackupFile[] }>("backup");
     const known = new Set(backup.files.map(({ id }) => id));
-    backup.files.push(...uploads.unsent().filter(({ id }) => !known.has(id)));
+    backup.files.push(...uploads.unsent(space).filter(({ id }) => !known.has(id)));
     for (const file of backup.files) {
       const path = places.get(file.id) ?? `mindfern-files/${file.id}`;
       if (await put(file.id, path)) file.path = path;
     }
     files.push({ path: BACKUP_FILE, bytes: encode.encode(JSON.stringify(backup)) });
   }
-  return download(name, zipOf(files));
+  return files;
+}
+const exportZip = async (name: string, texts: Texts, attachments: Attachment[], all: boolean) => download(name, zipOf(await pack(shown, texts, attachments, all ? await settled("backup") : undefined)));
+
+/** Bütün alanlar. Tek alan varsa bildiğimiz yedeğin kendisi; çoksa her alanın yedeği, ayrı ayrı geri yüklenebilsin diye kendi zip'inde. */
+async function downloadAll({ name, nameOf, readable, note }: Everything): Promise<boolean> {
+  const sent = await outbox.send();
+  const { list } = await ofAccount("list");
+  const all: Parameters<typeof zipOf>[0] = [];
+  for (const space of list) {
+    const backup = await post<{ files: BackupFile[] } & Json>("backup", {}, { space: space.id });
+    const { texts, attachments } = await readable(backup);
+    const files = await pack(space.id, texts, attachments, backup);
+    if (list.length === 1) {
+      download(`${name}.zip`, zipOf(files));
+      return sent;
+    }
+    let path = `${nameOf(space)}.zip`;
+    for (let n = 2; all.some((each) => each.path.toLowerCase() === path.toLowerCase()); n++) path = `${nameOf(space)} ${n}.zip`;
+    all.push({ path, bytes: new Uint8Array(await zipOf(files).arrayBuffer()) });
+  }
+  all.push({ path: note.path, bytes: new TextEncoder().encode(note.text) });
+  download(`${name}.zip`, zipOf(all));
+  return sent;
 }
 
 /** Dosyayı tarayıcının indirme yoluyla verir. */
@@ -337,6 +381,9 @@ export const backend: Backend = only<Backend>({
     outbox.add(ops);
   },
   content: async (id) => {
+    // Önceki sekmeden kalan, daha gönderilememiş yazı sunucudakinden yenidir.
+    const waiting = outbox.contentOf(id);
+    if (waiting) return waiting.content;
     const { content, rev } = await post<{ content: Json; rev: number }>("content", { id });
     outbox.readContent(id, rev);
     return content;
@@ -355,7 +402,14 @@ export const backend: Backend = only<Backend>({
   graph: () => settled("graph"),
   openTasks,
   recentNotes,
-  notes: (id) => settled<Note[]>("notes", { id }),
+  notes: async (id) => {
+    const found = new Map((await settled<Note[]>("notes", { id })).map((note) => [note.id, note]));
+    for (const [each, note] of outbox.notesNow()) {
+      if (!note) found.delete(each);
+      else if (found.has(each) || note.page === id) found.set(each, { ...found.get(each), ...note });
+    }
+    return [...found.values()].sort((a, b) => a.created_at - b.created_at);
+  },
   versions: (id) => settled<Version[]>("versions", { id }),
   clean: () => post("clean"),
   backUp: async () => false,

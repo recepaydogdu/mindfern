@@ -1,4 +1,5 @@
 import { digestOf, HEAD, isFileId, mimeOf, PLAIN, SHOWN } from "./kinds";
+import { type Limit, limitOf, waitFor } from "./sync";
 import { type ErrorKind, errorKind, type FileInfo } from "./types";
 
 /*
@@ -59,6 +60,7 @@ export class Uploads {
   private pushing: Promise<void> | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private failures = 0;
+  private resting: Limit | undefined;
   private slow = 0;
   private quiet = false;
   onChange: () => void = () => {};
@@ -74,6 +76,16 @@ export class Uploads {
     if (this.refused.size && !this.quiet) return [...this.refused.values()].includes("accountFull") ? "filesFull" : "filesRefused";
     if (this.slow) return "uploading";
     return this.waiting.size && this.failures ? "filesWaiting" : undefined;
+  }
+
+  /** Yükleme hakkı dolduysa ne zaman yenileneceği. */
+  get limit(): Limit | undefined {
+    return this.resting && this.resting.until > this.now() && this.waiting.size ? this.resting : undefined;
+  }
+  /** Hesap silindi: bekleyenler gönderilmez. */
+  abandon() {
+    clearTimeout(this.timer);
+    for (const each of [this.held, this.waiting, this.refused, this.named, this.loaded]) each.clear();
   }
 
   /** Notlar okunmadan önce: önceki açılıştan kalanlar alınır. Yüklenmeleri `push` ile başlar. */
@@ -99,11 +111,11 @@ export class Uploads {
   }
   /** Yüklenmemiş dosyanın adresi. */
   address = (id: string) => this.addresses.get(id);
-  blob = (id: string) => this.held.get(keyOf(this.who, this.space, id))?.blob;
+  blob = (id: string, space = this.space) => this.held.get(keyOf(this.who, space, id))?.blob;
   /** Bu alanda sunucuya daha ulaşmamış dosyalar. */
-  unsent = (): FileInfo[] => [...this.waiting, ...this.refused.keys()].flatMap((key) => {
+  unsent = (here = this.space): FileInfo[] => [...this.waiting, ...this.refused.keys()].flatMap((key) => {
     const { space, id, name, mime, blob } = this.held.get(key)!;
-    return space === this.space ? [{ id, name, mime, size: blob.size }] : [];
+    return space === here ? [{ id, name, mime, size: blob.size }] : [];
   });
 
   /** Dosyayı ekler. Sunucu almazsa hata verir; ulaşılamıyorsa dosya tarayıcıda bekler ve eklenmiş sayılır. */
@@ -129,7 +141,7 @@ export class Uploads {
       }
       this.waiting.add(key);
       this.show(held);
-      this.fail();
+      this.fail(error);
     }
     this.onChange();
     return { id, name, mime, size: bytes.length };
@@ -152,6 +164,8 @@ export class Uploads {
 
   /** Bekleyenleri yükler. */
   push(): Promise<void> {
+    // Hak dolduysa saat çoktan kurulmuştur.
+    if (this.limit) return Promise.resolve();
     clearTimeout(this.timer);
     return (this.pushing ??= this.pour().finally(() => {
       this.pushing = undefined;
@@ -171,20 +185,23 @@ export class Uploads {
         if (this.named.has(key) || (there && this.now() - file.at > DAY)) this.forget(key);
       } catch (error) {
         const kind = errorKind(error);
-        if (!FINAL.has(kind)) return this.fail();
+        if (!FINAL.has(kind)) return this.fail(error);
         this.waiting.delete(key);
         this.refused.set(key, kind);
         this.quiet = false;
       }
     }
   }
-  private fail() {
+  private fail(error: unknown) {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.push(), Math.min(RETRY.most, RETRY.first * 2 ** this.failures++));
+    const limit = limitOf(error);
+    this.resting = limit && { ...limit, files: true };
+    this.timer = setTimeout(() => void this.push(), limit ? waitFor(limit, this.now()) : Math.min(RETRY.most, RETRY.first * 2 ** this.failures++));
   }
   retry() {
     // Reddedileni şimdi yeniden denemek aynı yanıtı alırdı; sonraki açılışta denenir.
     if (this.refused.size) this.quiet = true;
+    this.resting = undefined;
     this.onChange();
     void this.push();
   }

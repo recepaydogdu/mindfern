@@ -3,7 +3,7 @@ import { printInFrame } from "./paper";
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Sync } from "./sync";
-import type { ChatRecord, FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, SpaceList, Version } from "./types";
+import type { ChatRecord, FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, Space, SpaceList, Version } from "./types";
 
 /** `base64` verilirse parça yazı değil, onun açılmış hâlidir. */
 export type TextFile = { path: string; text: string; base64?: boolean };
@@ -41,6 +41,20 @@ export interface Account {
   devices(): Promise<Device[]>;
   /** Birini çıkarır; kalanları verir. */
   leaveDevice(id: string): Promise<Device[]>;
+  /** Bütün alanları dosyalarıyla indirir. Son yazılanlar daha sunucuya gitmediği için eksikse `false`. */
+  download(about: Everything): Promise<boolean>;
+  /** Hesabı ve içindeki her şeyi kalıcı siler, sonra giriş ekranına döner. */
+  remove(): Promise<void>;
+}
+/** İndirilen dosyanın adları ve okunur yazıları. */
+export interface Everything {
+  /** Uzantısız adı. */
+  name: string;
+  nameOf(space: Pick<Space, "id" | "name">): string;
+  /** Yedekteki sayfaların Markdown'ı ve eklerin yeri. */
+  readable(backup: Json): Promise<{ texts: { path: string; text: string; base64?: boolean }[]; attachments: Attachment[] }>;
+  /** Birden çok alan varsa yanlarına konan açıklama. */
+  note: { path: string; text: string };
 }
 export interface Device {
   id: string;

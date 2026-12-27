@@ -1,5 +1,5 @@
 import { merge, same } from "./merge";
-import { type Changes, type Followed, type News, type Parcel, type Received, type Sent, type SentOp, stepsOf, type Sync } from "./sync";
+import { type Changes, type Followed, type Limit, limitOf, type News, type Parcel, type Received, type Sent, type SentOp, stepsOf, type Sync, waitFor } from "./sync";
 import type { Uploads } from "./uploads";
 import { type Json, type Note, type Op, type Page, type Snapshot, type Task, errorKind } from "./types";
 
@@ -15,9 +15,13 @@ const LAZY = new Set(["recent", "expanded"]);
 /** Kimliği yazılmamış eski kayıtlar giriş gelmeden önceki, yalnız bu bilgisayardaki deneme defterinindir. */
 const NOBODY = "yerel";
 const RETRY = { first: 2000, most: 30_000 };
+/** Not yeri doluysa bu arayla yeniden denenir. */
+const FULL_RETRY = 10 * 60_000;
+/** Yeri dolmuş alanda bu kadar kayıt sığmayınca kalanı denenmez; her deneme günlük istek hakkından yer. */
+const MOST_HEAVY = 20;
 /** Bir istekte gönderilen en çok yazı; sunucu 16 MB'a kadar alır. */
 const LOAD = 4_000_000;
-/** Bir istekteki en çok adım; sunucu on katına kadar alır. */
+/** Bir istekteki en çok adım; sunucu dört katına kadar alır. */
 const STEPS = 1000;
 /** Tarayıcı, sayfa kapanırken süren isteklerin toplam 64 KB'ını tamamlar. */
 const LAST_BREATH = 60_000;
@@ -64,6 +68,8 @@ function smallest(op: SentOp): SentOp[] {
     { op: "put", table: "pages", id: op.id, set: { parent }, ...(from !== undefined && { was: { parent: from } }) },
   ];
 }
+/** İşlemin dayandığı kayıtlar: kendisi, sayfası ve üst sayfası. */
+const touched = (op: SentOp): string[] => (op.op === "erase" ? [] : [op.id, ...(op.op === "put" ? [op.set.page, op.set.parent].filter((id) => typeof id === "string") : [])]);
 /** İşlemleri, sırası bozulmadan, birer isteğe sığacak parçalara ayırır. */
 export function partsOf(ops: readonly SentOp[]): SentOp[][] {
   const parts: SentOp[][] = [[]];
@@ -109,9 +115,16 @@ export class Outbox implements Sync {
   private gone = false;
   private signedOut = false;
   private rejected = false;
+  /** Günlük hak doldu; bu ana kadar sunucuya gidilmez. */
+  private resting: Limit | undefined;
+  /** Yer olmadığı için sunucunun almadığı kayıtlar. Yeni yazılanlar bunların yanından geçer; yer açılınca yeniden denenirler. */
+  private readonly heavy = new Set<string>();
+  private abandoned = false;
   private notes: Followed | undefined;
   /** Başka yerde bir şey değişti. */
   onNews: () => void = () => {};
+  /** Hesap silindi. */
+  onErased: () => void = () => {};
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -139,8 +152,28 @@ export class Outbox implements Sync {
   get state(): Sync["state"] {
     if (this.signedOut) return "signedOut";
     if (this.gone) return "gone";
+    if (this.isResting && !(this.broken && this.pending.length)) return "limited";
+    if (this.heavy.size) return this.broken ? "losing" : "notesFull";
     if (this.failures && this.pending.length) return this.broken ? "losing" : "waiting";
-    return this.rejected ? "rejected" : (this.files?.state ?? "ok");
+    return this.rejected ? "rejected" : this.files?.limit ? "limited" : (this.files?.state ?? "ok");
+  }
+  get limit(): Limit | undefined {
+    return this.isResting ? this.resting : this.files?.limit;
+  }
+  /** Sunucu hakkın dolduğunu söyledi. */
+  rest(limit: Limit) {
+    this.resting = limit;
+    clearTimeout(this.timer);
+    if (!this.closed) this.timer = setTimeout(() => void this.send(), waitFor(limit, this.now()));
+    this.changed();
+  }
+  /** Hesap silindi: burada bekleyen hiçbir şey gönderilmez ve saklanmaz. */
+  abandon() {
+    this.signOut();
+    this.abandoned = true;
+    this.frozen = [];
+    this.open = undefined;
+    this.recount();
   }
   private get pending(): Parcel[] {
     return this.open ? [...this.frozen, this.open] : this.frozen;
@@ -172,6 +205,29 @@ export class Outbox implements Sync {
     for (const [id, value] of Object.entries(settings)) this.known.set(keyOf("settings", id), { value });
     this.gone = false;
   }
+  /**
+   * Önceki sekmeden kalıp sunucuya gidemeyenleri (hak ya da yer dolu) bu sekme üstlenir. Dönen defterde onlar da vardır;
+   * yoksa sayfayı yenileyen kişi yazdıklarını kaybolmuş sanırdı.
+   */
+  async adopt<T extends Snapshot>(snapshot: T): Promise<T> {
+    const left = (await this.shelf.left()).filter(({ who = NOBODY, space }) => who === this.who && space === this.space);
+    if (!left.length) return snapshot;
+    this.frozen.push(...left.map((parcel) => ({ ...parcel, tab: this.tab, v: parcel.v + 1 })));
+    this.recount();
+    this.store();
+    const pages = new Map(snapshot.pages.map((page) => [page.id, page]));
+    const settings = { ...snapshot.settings };
+    for (const op of this.waiting()) {
+      if (op.op === "content" && op.base !== undefined && !this.revs.has(op.id)) this.revs.set(op.id, op.base);
+      if (op.op === "erase") for (const id of op.ids) op.table === "pages" ? pages.delete(id) : op.table === "settings" && delete settings[id];
+      if (op.op !== "put") continue;
+      if (op.table === "pages") pages.set(op.id, { id: op.id, parent: null, position: "", kind: "page", title: "", icon: null, cover: null, props: {}, fields: null, views: null, style: null, pinned: false, locked: false, template: false, created_at: 0, edited_at: 0, trashed_at: null, ...pages.get(op.id), ...op.set } as Page);
+      if (op.table === "settings") settings[op.id] = op.set.value as Json;
+    }
+    if (this.isResting) this.changed();
+    else this.schedule(true);
+    return { ...snapshot, pages: [...pages.values()], settings };
+  }
   readContent(id: string, rev: number) {
     this.revs.set(id, rev);
   }
@@ -186,6 +242,7 @@ export class Outbox implements Sync {
   // ——— Yazılanlar ———
 
   add(ops: Op[]) {
+    if (this.abandoned) return;
     let urgent = false;
     for (const op of ops) urgent = this.join(op) || urgent;
     if (!this.open) return;
@@ -314,7 +371,7 @@ export class Outbox implements Sync {
   leave() {
     if (!this.pending.length) return;
     if (this.unstored.length) this.shelf.putNow(this.unstored);
-    if (this.closed) return;
+    if (this.closed || this.isResting) return;
     // Gönderilen kayda sonradan bir şey eklenmesin; sunucu aynı kimliği ikinci kez yazmaz.
     if (this.open) this.close();
     const batches = this.pending;
@@ -330,8 +387,12 @@ export class Outbox implements Sync {
 
   // ——— Gönderme ———
 
+  private get isResting() {
+    return !!this.resting && this.resting.until > this.now();
+  }
   private schedule(urgent: boolean, delay?: number) {
-    if (this.closed) return;
+    // Hak dolduysa saat çoktan kurulmuştur.
+    if (this.closed || this.isResting) return;
     clearTimeout(this.timer);
     const late = this.began + (urgent || this.hurried ? SENDING.limit : SENDING.lazy) - this.now();
     this.hurried ||= urgent;
@@ -349,7 +410,10 @@ export class Outbox implements Sync {
     return next;
   }
   retry() {
-    if (this.rejected) {
+    // Yanıt aynıysa sunucu yeniden söyler.
+    if (this.isResting) this.resting = undefined;
+    else if (this.heavy.size) this.heavy.clear();
+    else if (this.rejected) {
       this.rejected = false;
       this.changed();
     } else if (!this.failures) return this.files?.retry();
@@ -360,12 +424,19 @@ export class Outbox implements Sync {
 
   private async deliver(): Promise<boolean> {
     clearTimeout(this.timer);
-    if (this.closed) return !this.pending.length;
+    if (this.closed || this.isResting) return !this.pending.length;
+    this.resting = undefined;
     while (this.pending.length) {
       if (this.open) this.close();
       const batches: Parcel[] = [];
       let [size, steps] = [0, 0];
-      for (const parcel of this.frozen) {
+      const ready = this.ready();
+      if (!ready.length || this.heavy.size > MOST_HEAVY) {
+        this.timer = setTimeout(() => (this.heavy.clear(), void this.send()), FULL_RETRY);
+        this.changed();
+        return false;
+      }
+      for (const parcel of ready) {
         size += weigh(parcel.ops);
         steps += stepsOf(parcel.ops);
         if (batches.length && (size > LOAD || steps > STEPS + 2)) break;
@@ -378,7 +449,10 @@ export class Outbox implements Sync {
         const kind = errorKind(error);
         // İstek bütünüyle geri çevrildiyse sorun içindeki tek bir işlemdedir.
         if (kind === "invalid") this.refuse(batches[0]!);
-        else {
+        else if (limitOf(error)) {
+          this.rest(limitOf(error)!);
+          return false;
+        } else {
           if (kind === "missing") this.gone = true;
           if (kind === "signedOut") this.signedOut = true;
           this.fail();
@@ -392,6 +466,50 @@ export class Outbox implements Sync {
     this.hurried = false;
     this.changed();
     return true;
+  }
+  /** Şimdi gönderilebilecekler. Yer olmadığı için bekleyenler ve aynı kayda sonradan yazılanlar kalır. */
+  private ready(): Parcel[] {
+    if (!this.heavy.size) return this.frozen;
+    // Sayfa bu arada kısaltıldıysa eski, uzun hâli göndermeye gerek yok.
+    const old = this.frozen.filter(({ id, ops: [op] }, at) => this.heavy.has(id) && op?.op === "content" && this.frozen.slice(at + 1).some(({ ops }) => ops.some((next) => next.op === "content" && next.id === op.id)));
+    if (old.length) this.let(old);
+    // Bekleyen içeriğin sayfası yine adlandırılır, taşınır ve silinir; kendisi bekleyen sayfaya ise hiçbir şey yazılamaz.
+    const [records, contents] = [new Set<string>(), new Set<string>()];
+    const inside = (op: SentOp) => op.op === "content" || op.op === "keep";
+    const waits = (op: SentOp) => touched(op).some((id) => records.has(id) || (inside(op) && contents.has(id)));
+    const ready: Parcel[] = [];
+    const parted: Parcel[] = [];
+    const split = this.frozen.flatMap((parcel) => {
+      const { ops, id, pages } = parcel;
+      const stops = this.heavy.has(id) || ops.some(waits);
+      const each = stops && ops.length > 1 ? ops.flatMap(smallest).map((op) => this.wrap([op], pages)) : [parcel];
+      if (each.length > 1) parted.push(parcel);
+      for (const one of each) {
+        if (!this.heavy.has(one.id) && !one.ops.some(waits)) ready.push(one);
+        else for (const op of one.ops) if (op.op !== "erase") (inside(op) ? contents : records).add(op.id);
+      }
+      return each;
+    });
+    if (parted.length) {
+      this.frozen = split;
+      for (const { id } of parted) this.replaced(id);
+    }
+    return ready;
+  }
+  /** Bekleyen kayıtları bırakır. */
+  private let(parcels: Parcel[]) {
+    const ids = new Set(parcels.map(({ id }) => id));
+    this.frozen = this.frozen.filter(({ id }) => !ids.has(id));
+    for (const id of ids) this.heavy.delete(id);
+    this.store();
+    void this.storing?.then(() => this.unstore([...ids]));
+  }
+  /** Sunucuda yer yok. Yazılan silinmez; hangi işlemin sığmadığı bulunur, öbürleri gider. */
+  private postpone(parcel: Parcel) {
+    const ops = parcel.ops.flatMap(smallest);
+    if (ops.length < 2) return void this.heavy.add(parcel.id);
+    this.frozen.splice(this.frozen.indexOf(parcel), 1, ...ops.map((op) => this.wrap([op], parcel.pages)));
+    this.replaced(parcel.id);
   }
   private fail() {
     const wait = Math.min(RETRY.most, RETRY.first * 2 ** this.failures++);
@@ -434,9 +552,19 @@ export class Outbox implements Sync {
     for (const { id, problem } of results) {
       const parcel = this.frozen.find((each) => each.id === id)!;
       if (!problem) {
-        this.frozen.splice(this.frozen.indexOf(parcel), 1);
+        const at = this.frozen.indexOf(parcel);
+        const passed = this.heavy.size ? this.frozen.slice(0, at) : [];
+        this.frozen.splice(at, 1);
         this.learn(parcel.ops);
         this.unstore([id]);
+        const erased = new Set(parcel.ops.flatMap((op) => (op.op === "erase" ? op.ids : [])));
+        if (erased.size && this.heavy.size) {
+          // Yer açıldı. Kalıcı silinen sayfanın bekleyen yazısı onu geri getirmesin.
+          this.let(passed.filter(({ ops }) => ops.every((op) => touched(op).some((id) => erased.has(id)))));
+          this.heavy.clear();
+        }
+      } else if (problem.kind === "notesFull") {
+        this.postpone(parcel);
       } else if (problem.kind === "missing" && problem.page && !this.isRevived(parcel, problem.page)) {
         // Sayfa başka yerde kalıcı silinmiş; burada yazılan kaybolmasın diye geri gelir.
         const { id: page, ...set } = parcel.pages[problem.page] ?? { id: problem.page, title: "" };
@@ -474,7 +602,8 @@ export class Outbox implements Sync {
   }
 
   /** Bağlantıdan gelen haber. */
-  hear(news: Changes | { rev: number } | { gone: true } | { signedOut: true }) {
+  hear(news: Changes | { rev: number } | { gone: true } | { signedOut: true } | { accountGone: true }) {
+    if ("accountGone" in news) return this.onErased();
     if ("signedOut" in news) return this.signOut();
     if ("gone" in news) {
       this.gone = true;
@@ -554,12 +683,20 @@ export class Outbox implements Sync {
           blocked.add(parcel.space);
           continue;
         }
+        const limit = limitOf(error);
+        if (limit) this.rest(limit);
         if (kind !== "invalid") throw error;
         problem = { kind, message: "" };
       }
       left.shift();
       if (!problem) sent = true;
       else {
+        if (problem.kind === "notesFull") {
+          // Yer açılınca gönderilsin diye durur.
+          blocked.add(parcel.space);
+          left.unshift(parcel);
+          continue;
+        }
         const page = problem.kind === "missing" ? problem.page : undefined;
         let next: Parcel[] = [];
         if (page && !this.isRevived(parcel, page)) {
@@ -598,7 +735,7 @@ export class Outbox implements Sync {
     for (const { ops } of this.pending) yield* ops;
   }
   /** Bekleyen son içerik. */
-  contentOf(id: string): { text: string; links: string[]; tasks: Task[] } | undefined {
+  contentOf(id: string): { content: Json; text: string; links: string[]; tasks: Task[] } | undefined {
     let found: Extract<SentOp, { op: "content" }> | undefined;
     if (this.written.has(id)) for (const op of this.waiting()) if (op.op === "content" && op.id === id) found = op;
     return found;

@@ -7,8 +7,10 @@ import type { Row, Store, Table } from "./store";
 /* Yedek alma ve geri yükleme; `src-tauri/src/store/backup.rs` ile aynı biçim. Dosyaların yalnız listesi buradadır; kendilerini tarayıcı zip'e koyar ve geri yüklerken önce onları gönderir. */
 
 const FORMAT = 1;
-/** Yedekteki en çok kayıt. Her biri birkaç satır yazar; bundan büyüğü günlük 100.000 satır hakkına zaten sığmaz. */
+/** Yedekteki en çok kayıt. */
 export const MOST_RECORDS = 20_000;
+/** Geri yüklenen bir kaydın ortalama yazdığı satır (ölçüldü). */
+export const ROWS_PER_RECORD = 6;
 
 /** Bütün notlar, uygulamanın yedek dosyasındaki biçimde. */
 export function collect(store: Store, now = Date.now()) {
@@ -67,6 +69,14 @@ function harmless(id: string, value: unknown): unknown {
   return { ...value, servers: value.servers.filter(isRecord).map((server) => ({ ...server, on: false, ask: "always" })) };
 }
 
+/** Yedekteki kayıt sayısı; okunamayanı `restore` reddeder. */
+export function recordsOf(backup: unknown): number {
+  if (!isRecord(backup)) return 0;
+  const size = (value: unknown) => (Array.isArray(value) ? value.length : isRecord(value) ? Object.keys(value).length : 0);
+  const written = Array.isArray(backup.contents) ? backup.contents.map((content) => ({ ...(isRecord(content) && content), op: "content" })) : [];
+  return ["pages", "comments", "versions", "chats", "files", "settings"].reduce((sum, name) => sum + size(backup[name]), 0) + stepsOf(written);
+}
+
 /** Yedekteki eksikleri geri getirir; var olan hiçbir şeyi ezmez. */
 export function restore(store: Store, backup: unknown): { pages: number; kept: number; missing_files: number } {
   if (!isRecord(backup) || backup.app !== "mindfern" || !Number.isInteger(backup.v)) throw notABackup();
@@ -74,8 +84,7 @@ export function restore(store: Store, backup: unknown): { pages: number; kept: n
   const [pages, written, comments, versions, chats, files] = [list(backup, "pages", true), list(backup, "contents", true), ...["comments", "versions", "chats", "files"].map((name) => list(backup, name))] as [Row[], Row[], Row[], Row[], Row[], Row[]];
   const settings = backup.settings ?? {};
   if (!isRecord(settings)) throw notABackup();
-  const count = [pages, comments, versions, chats, files, Object.keys(settings)].reduce((sum, { length }) => sum + length, 0) + stepsOf(written.map((content) => ({ ...content, op: "content" })));
-  if (count > MOST_RECORDS) throw new StoreError("full", "yedek çok büyük");
+  if (recordsOf(backup) > MOST_RECORDS) throw new StoreError("full", "yedek çok büyük");
   const { sql } = store;
   const done = { pages: 0, kept: 0, missing_files: files.filter((file) => !store.file(textOf(file, "id"))).length };
   store.writing((write) => {

@@ -1,5 +1,6 @@
 import { HEAD, isFileId, mimeOf, PLAIN, SHOWN } from "../../src/store/kinds";
-import type { ErrorKind, FileInfo } from "../../src/store/types";
+import type { FileInfo } from "../../src/store/types";
+import { askDepot } from "./depot";
 import type { Env } from "./index";
 import { invalid, StoreError } from "./sql";
 import type { Store } from "./store";
@@ -11,7 +12,7 @@ export const MAX_FILE = 25 * 1024 * 1024;
 const DELETED_AT_ONCE = 1000;
 
 /** Dosyanın depodaki yeri. Hesap her zaman oturumdan gelir; istekte yazan hiçbir şey başka hesabın yerini gösteremez. */
-const keyOf = (owner: string, space: string, id: string) => `${owner}/${space}/${id}`;
+export const keyOf = (owner: string, space: string, id: string) => `${owner}/${space}/${id}`;
 
 /** `bytes=10-`, `bytes=10-20` ve `bytes=-5`; aralık dosyanın dışındaysa `undefined`. */
 export function rangeOf(text: string, size: number): { offset: number; length: number } | undefined {
@@ -118,12 +119,7 @@ export class Files {
     this.lanes.set(id, settled);
     return next;
   }
-  private async depot<T>(work: string, body: object): Promise<T> {
-    const answer = await this.env.DEPOT.getByName("depo").fetch(new Request(`https://depo/${work}`, { method: "POST", body: JSON.stringify({ owner: this.owner, space: this.space, ...body }) }));
-    const said = (await answer.json()) as T;
-    if (!answer.ok) throw new StoreError((said as { kind: ErrorKind }).kind, (said as { message: string }).message);
-    return said;
-  }
+  private depot = <T>(work: string, body: object) => askDepot<T>(this.env, work, { owner: this.owner, space: this.space, ...body });
   private known = (id: string) => this.store()?.file(id);
 
   async add(request: Request): Promise<FileInfo> {

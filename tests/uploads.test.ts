@@ -17,6 +17,7 @@ class World {
   readonly cache = new Map<string, Blob>();
   online = true;
   refuse: ErrorKind | undefined;
+  until: number | undefined;
   /** Tarayıcı saklayamıyor (gizli pencere, dolu disk). */
   broken = false;
   sent = 0;
@@ -41,7 +42,7 @@ class World {
         upload: async (to, id, _, blob) => {
           reach();
           this.sent++;
-          if (this.refuse) throw { kind: this.refuse, message: "" };
+          if (this.refuse) throw { kind: this.refuse, message: "", until: this.until };
           const bytes = new Uint8Array(await blob.arrayBuffer());
           expect(idOf(bytes)).toBe(id);
           this.server.set(`${to}/${id}`, bytes);
@@ -120,6 +121,20 @@ describe("eklenen dosya", () => {
     world.alive.delete("1");
     await (await world.tab("2")).push();
     expect(world.server.size).toBe(1);
+  });
+
+  it("günlük yükleme hakkı dolunca dosya bekler; yenilenene kadar yeniden denenmez", async () => {
+    const tab = await world.tab("1");
+    [world.refuse, world.until] = ["dayLimit", world.now + 60_000];
+    expect((await tab.add(file(), "r.png")).id).toBe(ID);
+    expect([tab.limit, tab.address(ID)?.startsWith("blob:"), world.shelf.size]).toEqual([{ kind: "dayLimit", until: world.until, files: true }, true, 1]);
+    await tab.push();
+    expect(world.sent).toBe(1);
+    world.refuse = undefined;
+    world.now += 61_000;
+    expect(tab.limit).toBeUndefined();
+    await tab.push();
+    expect([world.server.size, tab.state]).toEqual([1, undefined]);
   });
 
   it("tarayıcı saklayamıyorsa ve bağlantı yoksa eklenmiş sayılmaz", async () => {

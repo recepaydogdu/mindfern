@@ -1,22 +1,53 @@
 import { Apps } from "./apps";
+import { askDepot } from "./depot";
 import { answerOf, sqlOf } from "./durable";
+import { keyOf } from "./files";
 import type { Env } from "./index";
-import { Sessions } from "./sessions";
+import { chance, type Counts, LIMITS, Meter, MOST_SPACES, nextDay, type Room, type Stop } from "./limits";
+import { type Session, Sessions } from "./sessions";
 import { Spaces } from "./spaces";
-import { StoreError } from "./sql";
+import { type Sql, StoreError } from "./sql";
 
-/** Bir kişinin hesabı: açık oturumları ve çalışma alanlarının listesi. Notlar burada değil, her alanın kendi defterindedir. */
+/** Silme yarıda kaldıysa bu kadar sonra yeniden denenir. */
+const AGAIN = 10 * 60 * 1000;
+const FILES_AT_ONCE = 1000;
+
+/** Silinmekte olan hesaptan kalan tek kayıt. */
+interface Leaving {
+  owner: string;
+  /** Bütün alanların kimlikleri. */
+  all: string[];
+  /** Daha silinmemiş olanlar. */
+  left: string[];
+  /** Notlar ve dosyalar silindi; silme sürerken yolda olan istekler için bir kez daha bakılacak. */
+  swept: boolean;
+}
+
+/** Oturumla birlikte dönen kullanım bilgisi. */
+export interface Allowance {
+  stop?: Stop;
+  room: Room;
+}
+
+/** Bir kişinin hesabı: açık oturumları, kullanımı ve çalışma alanlarının listesi. Notlar burada değil, her alanın kendi defterindedir. */
 export class Account {
   private spaces: Spaces | undefined;
   private readonly sessions: Sessions;
   private readonly apps: Apps;
+  private readonly meter: Meter;
+  private readonly sql: Sql;
+  private readonly count = { read: 0, written: 0 };
+  private told = { read: 0, written: 0 };
+  private finishing: Promise<void> | undefined;
 
   constructor(
     private readonly state: DurableObjectState,
     private readonly env: Env,
   ) {
-    this.sessions = new Sessions(sqlOf(state));
-    this.apps = new Apps(sqlOf(state));
+    this.sessions = new Sessions(sqlOf(state, this.count));
+    this.apps = new Apps(sqlOf(state, this.count));
+    this.sql = sqlOf(state, this.count);
+    this.meter = new Meter(this.sql);
   }
 
   fetch(request: Request): Promise<Response> {
@@ -24,21 +55,144 @@ export class Account {
       const owner = request.headers.get("x-owner")!;
       const body = ((await request.json()) ?? {}) as Record<string, unknown>;
       const [, side, work] = new URL(request.url).pathname.split("/");
-      if (side === "session") return this.session(work!, body, owner);
-      this.spaces ??= new Spaces(sqlOf(this.state));
-      return this.answer(work ?? side!, body, owner);
+      try {
+        if (side === "session") return await this.session(work!, body, owner);
+        // Silinirken yolda olan istek yeni bir şey kurmasın.
+        if (this.leaving()) throw new StoreError("missing", "hesap silindi");
+        this.spaces ??= new Spaces(sqlOf(this.state, this.count));
+        return await this.answer(work ?? side!, body, owner);
+      } finally {
+        await this.spendOwn(owner);
+      }
     });
+  }
+
+  // ——— Kullanım ———
+
+  /** Oturumu olmayan hesabın sayacı kurulmaz: uydurma ya da silinmiş hesapta iz kalmasın. */
+  private async spend(owner: string, counts: Partial<Counts>, size?: { space: string; bytes: number }) {
+    if (!this.sessions.ready || this.leaving()) return;
+    if (!size && !Object.values(counts).some(Boolean)) return;
+    const bytes = size && this.meter.sizeWith(size.space, size.bytes);
+    const all = await askDepot<{ counts: Counts; size: number }>(this.env, "spend", { owner, counts, bytes }).catch((error) => void console.error("kullanım toplanamadı", (error as Error).name));
+    if (this.sessions.ready && !this.leaving()) this.meter.add(counts, size, all ?? undefined);
+  }
+  /** Büyük bir işin hakkını önceden ayırır; sığmıyorsa hiçbir şey ayrılmaz. */
+  private async reserve(owner: string, counts: Partial<Counts>) {
+    const refuse = (kind: "dayLimit" | "dayFull") => new StoreError(kind, "bugünkü hak yetmiyor", undefined, nextDay(Date.now()));
+    const short = this.meter.short(counts);
+    if (short) throw refuse(short);
+    // Hesaba hemen yazılır: aynı anda gelen öbür istek aynı hakkı bir daha ayıramaz.
+    this.meter.add(counts);
+    const all = await askDepot<{ counts: Counts; size: number }>(this.env, "spend", { owner, counts });
+    if (this.leaving()) return;
+    this.meter.learn(all.counts, all.size);
+    if (all.counts.rows <= LIMITS.rows.all && all.counts.reads <= LIMITS.reads.all) return;
+    // Hak bu arada başka hesaplarda bitmiş; ayrılan geri verilir.
+    await this.spend(owner, Object.fromEntries(Object.entries(counts).map(([name, count]) => [name, -count])));
+    throw refuse("dayFull");
+  }
+  /** Hesap nesnesinin kendi yazıp okuduğu. */
+  private async spendOwn(owner: string) {
+    const [rows, reads] = [this.count.written - this.told.written, this.count.read - this.told.read];
+    this.told = { ...this.count };
+    await this.spend(owner, { rows: chance(rows, LIMITS.rows.step), reads: chance(reads, LIMITS.reads.step) });
+  }
+  private async allow(owner: string, work: unknown, space: unknown): Promise<Allowance> {
+    const outside = work === "outside";
+    const stop = this.meter.stop(outside);
+    if (outside && !stop) this.meter.outside();
+    // Durdurulmuş hesabın istekleri sayılmaz; sayılsaydı her biri bir satır daha yazardı.
+    if (stop?.what !== "all") await this.spend(owner, { asks: chance(1, LIMITS.asks.step) });
+    return { ...(stop && { stop }), room: this.meter.room(typeof space === "string" ? space : "") };
+  }
+
+  // ——— Hesabı silme ———
+
+  private hasTable = (name: string) => this.sql.run("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?", name).length > 0;
+  private leaving(): Leaving | undefined {
+    const [row] = this.hasTable("leaving") ? this.sql.run("SELECT value FROM leaving") : [];
+    return row && (JSON.parse(row.value as string) as Leaving);
+  }
+  private keepLeaving(leaving: Leaving) {
+    this.sql.run("CREATE TABLE IF NOT EXISTS leaving (one INTEGER PRIMARY KEY CHECK (one = 1), value TEXT NOT NULL)");
+    this.sql.run("INSERT OR REPLACE INTO leaving VALUES (1, ?)", JSON.stringify(leaving));
+  }
+
+  /**
+   * Hesabı siler. Önce silineceği yazılır ve oturumlar kapanır; bundan sonra geri dönüş yoktur. Kalanı yarıda kesilirse
+   * çalar saat sürdürür. Her şey bittiyse `true`.
+   */
+  private async remove(owner: string): Promise<boolean> {
+    if (!this.leaving()) {
+      this.spaces ??= new Spaces(sqlOf(this.state, this.count));
+      const { list, deleted } = this.spaces.list();
+      const all = [...list, ...deleted].map(({ id }) => id);
+      await this.state.storage.setAlarm(Date.now() + AGAIN);
+      this.sql.whole(() => {
+        this.keepLeaving({ owner, all, left: all, swept: false });
+        for (const table of ["sessions", "apps", "grants", "kept", "used"]) this.sql.run(`DROP TABLE IF EXISTS ${table}`);
+      });
+      this.spaces = undefined;
+      // Açık sekmeler hesabın silindiğini duyar ve gönderemediklerini bırakır.
+      await Promise.allSettled(all.map((id) => this.tell(owner, id, "erased")));
+    }
+    return this.finish().then(() => true, (error) => (console.error("hesap silme sürecek", (error as Error).name), false));
+  }
+  /** Kaldığı yerden sürdürür. Aynı anda bir kez çalışır. */
+  private finish(): Promise<void> {
+    return (this.finishing ??= this.sweep().finally(() => (this.finishing = undefined)));
+  }
+  private async sweep() {
+    const now = this.leaving();
+    if (!now) return;
+    const { owner } = now;
+    // Kişi yeniden girerse bu hesabı değil, boş bir hesabı açar.
+    if (!now.swept) await askDepot(this.env, "leave", { owner });
+    while (now.left.length) {
+      await this.tell(owner, now.left[0]!, "wipe");
+      now.left = now.left.slice(1);
+      this.keepLeaving(now);
+    }
+    // Hiçbir defterde yazmayan dosya da kalmasın.
+    const files = await askDepot<{ space: string; id: string }[]>(this.env, "all", { owner });
+    for (let at = 0; at < files.length; at += FILES_AT_ONCE) await this.env.FILES.delete(files.slice(at, at + FILES_AT_ONCE).map(({ space, id }) => keyOf(owner, space, id)));
+    if (!now.swept) {
+      this.keepLeaving({ ...now, left: now.all, swept: true });
+      return this.state.storage.setAlarm(Date.now() + AGAIN);
+    }
+    await askDepot(this.env, "gone", { owner });
+    await this.state.storage.deleteAlarm();
+    await this.state.storage.deleteAll();
+  }
+  async alarm() {
+    if (!this.leaving()) return;
+    // Önce sonraki deneme kurulur: Cloudflare hata veren çalar saati yalnız birkaç kez yeniden çalar.
+    await this.state.storage.setAlarm(Date.now() + AGAIN);
+    await this.finish().catch((error) => console.error("hesap silme sürecek", (error as Error).name));
   }
 
   /** Kapının sorduğu işler; dışarıdan çağrılamaz. */
   private async session(work: string, body: Record<string, unknown>, owner: string): Promise<unknown> {
-    const { hash, email, challenge, id, name } = body as Record<string, string>;
-    if (work === "check") return this.sessions.check(hash!);
-    if (work === "enter") return this.sessions.enter(hash!, email!);
+    const { hash, email, challenge, id, name, space } = body as Record<string, string>;
+    if (work === "resume") return this.finish();
+    if (work === "deleteAccount") return this.remove(owner);
+    // Kapı, eski hesabı olan kişiyi bununla tanır; silinmekte olan artık onun değildir.
+    if (work === "lives") return !this.leaving() && (this.sessions.ready || this.hasTable("kept"));
+    if (this.leaving()) return null;
+    if (work === "check" || work === "checkApp") {
+      const session: Partial<Session> | null = work === "check" ? this.sessions.check(hash!) : this.apps.check(hash!);
+      return session && { ...session, ...(await this.allow(owner, body.work, space)) };
+    }
+    if (work === "spent") return this.spend(owner, body.counts as Partial<Counts>, body.size as { space: string; bytes: number } | undefined);
+    if (work === "reserve") return this.reserve(owner, body.counts as Partial<Counts>);
+    if (work === "enter") {
+      this.sessions.enter(hash!, email!);
+      return true;
+    }
     if (work === "grant") return this.apps.grant(hash!, challenge!, email!);
     if (work === "redeem") return this.apps.redeem(hash!, challenge!);
     if (work === "enterApp") return this.apps.enter(hash!, id!, email!, name!);
-    if (work === "checkApp") return this.apps.check(hash!);
     if (work === "devices") return this.apps.list();
     if (work === "leaveApp") return this.leaveApp(hash!, owner);
     if (work === "leaveDevice") {
@@ -59,7 +213,7 @@ export class Account {
   }
   private async hangUp(owner: string, hash: string | null) {
     // Çıkan sekmelerin açık haber bağlantıları da kapanır.
-    this.spaces ??= new Spaces(sqlOf(this.state));
+    this.spaces ??= new Spaces(sqlOf(this.state, this.count));
     const { list, deleted } = this.spaces.list();
     // Silinmiş alanın sekmesi de açık kalmış olabilir.
     await Promise.allSettled([...list, ...deleted].map(({ id }) => this.tell(owner, id, "signOut", { session: hash })));
@@ -69,10 +223,12 @@ export class Account {
     const spaces = this.spaces!;
     const { id } = body;
     if (work === "list") return spaces.list();
-    if (work === "room") return (await this.env.DEPOT.getByName("depo").fetch(new Request("https://depo/room", { method: "POST", body: JSON.stringify({ owner }) }))).json();
+    if (work === "room") return askDepot(this.env, "room", { owner });
     if (work === "where") return { space: spaces.where(body.space), shared: spaces.shared() };
     if (work === "share") return spaces.share(body.values);
     if (work === "add") {
+      const now = spaces.list();
+      if (now.list.length + now.deleted.length >= MOST_SPACES) throw new StoreError("full", "en çok 20 alan olabilir");
       const list = spaces.add(id, body.name, body.icon);
       await this.tell(owner, id as string, "create");
       return list;
@@ -93,6 +249,7 @@ export class Account {
         if (!spaces.list().deleted.some((space) => space.id === each)) throw new StoreError("invalid", "böyle bir silinmiş alan yok");
         await this.tell(owner, each, "wipe");
         spaces.erase(each);
+        await this.spend(owner, {}, { space: each, bytes: 0 });
       }
       return spaces.list();
     }

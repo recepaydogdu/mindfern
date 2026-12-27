@@ -73,6 +73,9 @@ class LiveResponse extends Response {
   }
 }
 
+/** Cloudflare'in saydığına yakın: değişen her satır bir yazmadır (dizinler sayılmaz). */
+const writes = (sql: string, db: DatabaseSync) => (/^\s*(INSERT|UPDATE|DELETE|REPLACE)/i.test(sql) ? Number(db.prepare("SELECT changes() AS n").get()!.n) : 0);
+
 export function cloud() {
   Object.assign(globalThis, {
     Response: LiveResponse,
@@ -84,7 +87,7 @@ export function cloud() {
     },
   });
   /** Bütün nesneler ve veritabanları, adlarıyla. */
-  const objects = new Map<string, { db: DatabaseSync; fetch(request: Request): Promise<Response> }>();
+  const objects = new Map<string, { db: DatabaseSync; fetch(request: Request): Promise<Response>; /** Çalar saatin kurulduğu an. */ alarm?: number; ring(): Promise<void> }>();
   const space = (kind: "Notebook" | "Account" | "Depot") => ({
     getByName(name: string) {
       const key = `${kind} ${name}`;
@@ -98,19 +101,31 @@ export function cloud() {
             sql: {
               exec(sql: string, ...values: (string | number | null)[]) {
                 const rows = exec.run(sql, ...values);
-                return { toArray: () => rows, [Symbol.iterator]: () => rows[Symbol.iterator](), rowsRead: 0, rowsWritten: 0 };
+                return { toArray: () => rows, [Symbol.iterator]: () => rows[Symbol.iterator](), rowsRead: rows.length, rowsWritten: writes(sql, db) };
+              },
+              get databaseSize() {
+                const one = (name: string) => Number(Object.values(db.prepare(`PRAGMA ${name}`).get()!)[0]);
+                return (one("page_count") - one("freelist_count")) * one("page_size");
               },
             },
             transactionSync: exec.whole,
-            deleteAll: async () => {},
+            deleteAll: async () => {
+              for (const { name } of db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND sql LIKE 'CREATE VIRTUAL%'").all()) db.exec(`DROP TABLE "${name}"`);
+              db.exec("PRAGMA foreign_keys = OFF");
+              for (const { name } of db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all()) db.exec(`DROP TABLE "${name}"`);
+              db.exec("PRAGMA foreign_keys = ON");
+              found!.alarm = undefined;
+            },
+            setAlarm: async (time: number) => void (found!.alarm = time),
+            deleteAlarm: async () => void (found!.alarm = undefined),
           },
           setWebSocketAutoResponse() {},
           acceptWebSocket: (socket: FakeSocket, tags: string[]) => void sockets.push([socket, tags]),
           getWebSockets: () => sockets.flatMap(([socket]) => (socket.closed ? [] : [socket])),
           getTags: (socket: FakeSocket) => sockets.find(([each]) => each === socket)![1],
         } as unknown as DurableObjectState;
-        objects.set(key, (found = { db, fetch: (request) => made.fetch(request) }));
-        const made = kind === "Notebook" ? new Notebook(state, env) : kind === "Depot" ? new Depot(state) : new Account(state, env);
+        objects.set(key, (found = { db, fetch: (request) => made.fetch(request), ring: async () => void (await (made as Account).alarm()) }));
+        const made = kind === "Notebook" ? new Notebook(state, env) : kind === "Depot" ? new Depot(state, env) : new Account(state, env);
       }
       return found;
     },
