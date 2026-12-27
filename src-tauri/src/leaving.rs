@@ -1,4 +1,4 @@
-//! Dock'tan ya da Mac kapanırken gelen çıkış isteği. Menüdeki "Çık" ile aynı yoldan geçer:
+//! Dock'tan ya da bilgisayar kapanırken gelen çıkış isteği. Menüdeki "Çık" ile aynı yoldan geçer:
 //! önce arayüz bekleyen kaydı ve süren sesi yazar, sonra uygulama kapanır.
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -27,16 +27,132 @@ fn answer(app: &AppHandle, leave: bool) -> bool {
     }
     #[cfg(target_os = "macos")]
     mac::reply(app, leave);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    session::reply(leave);
+    #[cfg(not(any(target_os = "macos", windows)))]
     let _ = (app, leave);
+    #[cfg(windows)]
+    let _ = app;
     true
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn listen(_app: &AppHandle) {}
 
 #[cfg(target_os = "macos")]
 pub use mac::listen;
+#[cfg(windows)]
+pub use session::listen;
+
+/// Windows kapanırken, oturum kapatılırken ya da kurulum uygulamayı kapatırken pencereye sorar.
+/// Yanıt verilmeden önce yazılanlar diske iner.
+#[cfg(windows)]
+mod session {
+    use super::WAITING;
+    use std::{
+        sync::{
+            atomic::{AtomicBool, Ordering::SeqCst},
+            OnceLock,
+        },
+        time::{Duration, Instant},
+    };
+    use tauri::{AppHandle, Emitter, Manager};
+    use windows::{
+        core::w,
+        Win32::{
+            Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+            System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy},
+            UI::{
+                Shell::{DefSubclassProc, SetWindowSubclass},
+                WindowsAndMessaging::{
+                    DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE,
+                    WM_ENDSESSION, WM_QUERYENDSESSION,
+                },
+            },
+        },
+    };
+
+    /// Windows yanıt vermeyen uygulamayı beş saniyede kapatır.
+    const PATIENCE: Duration = Duration::from_millis(4500);
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+    static KEPT: AtomicBool = AtomicBool::new(true);
+
+    pub fn listen(app: &AppHandle) {
+        let _ = APP.set(app.clone());
+        if let Some(Ok(window)) = app.get_webview_window("main").map(|window| window.hwnd()) {
+            // SAFETY: pencere uygulama boyunca yaşar; işlev yalnız iki iletiye bakar.
+            let _ = unsafe { SetWindowSubclass(window, Some(hear), 1, 0) };
+        }
+    }
+
+    pub fn reply(leave: bool) {
+        KEPT.store(leave, SeqCst);
+    }
+
+    unsafe extern "system" fn hear(
+        window: HWND,
+        message: u32,
+        one: WPARAM,
+        two: LPARAM,
+        _: usize,
+        _: usize,
+    ) -> LRESULT {
+        match message {
+            WM_QUERYENDSESSION => {
+                // SAFETY: pencere bizimdir; açıklama kapanış ekranında görünür.
+                unsafe {
+                    let _ =
+                        ShutdownBlockReasonCreate(window, w!("Mindfern kaydediyor / is saving"));
+                    let kept = save();
+                    if kept {
+                        let _ = ShutdownBlockReasonDestroy(window);
+                    }
+                    LRESULT(isize::from(kept))
+                }
+            }
+            WM_ENDSESSION => {
+                // SAFETY: yukarıdaki açıklama kaldırılır, kalanını pencere kitaplığı yapar.
+                unsafe {
+                    let _ = ShutdownBlockReasonDestroy(window);
+                    DefSubclassProc(window, message, one, two)
+                }
+            }
+            // SAFETY: bakmadığımız ileti olduğu gibi geçer.
+            _ => unsafe { DefSubclassProc(window, message, one, two) },
+        }
+    }
+
+    /// Arayüz kaydedene kadar bekler. Kayıt da bu iş parçacığından geçtiği için iletiler işlenmeyi
+    /// sürdürür. Kayıt yazılamadıysa `false` döner ve kapanış durur; yanıt gelmezse engellenmez.
+    unsafe fn save() -> bool {
+        let Some(app) = APP.get() else { return true };
+        KEPT.store(true, SeqCst);
+        if WAITING.swap(1, SeqCst) != 0 {
+            // Zaten soruldu; iki kez beklenmez.
+            return true;
+        }
+        if app.emit("menu", "quit").is_err() {
+            WAITING.store(0, SeqCst);
+            return true;
+        }
+        let since = Instant::now();
+        let mut message = MSG::default();
+        while WAITING.load(SeqCst) != 0 && since.elapsed() < PATIENCE {
+            // SAFETY: ileti yapısı bizimdir; bu, olağan ileti döngüsünün aynısıdır.
+            unsafe {
+                if PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                    let _ = TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                } else {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+        }
+        WAITING.store(0, SeqCst);
+        KEPT.load(SeqCst)
+    }
+}
 
 #[cfg(target_os = "macos")]
 mod mac {

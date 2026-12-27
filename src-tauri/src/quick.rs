@@ -22,9 +22,9 @@ pub fn quick_key(app: AppHandle, shortcut: Option<String>) -> Result<(), String>
     let Some(shortcut) = shortcut else {
         return Ok(());
     };
-    keys.on_shortcut(shortcut.as_str(), |app, _, event| {
+    keys.on_shortcut(system_keys(&shortcut).as_str(), |app, _, event| {
         if event.state == ShortcutState::Pressed {
-            let _ = toggle(app);
+            let _ = switch(app);
         }
     })
     .map_err(|e| e.to_string())
@@ -32,7 +32,36 @@ pub fn quick_key(app: AppHandle, shortcut: Option<String>) -> Result<(), String>
 
 #[tauri::command]
 pub fn quick_toggle(app: AppHandle) -> Result<(), String> {
-    toggle(&app).map_err(|e| e.to_string())
+    switch(&app).map_err(|e| e.to_string())
+}
+
+/// Arayüz komut tuşuna `cmd`, öbürüne `ctrl` der; Windows'ta bunlar Ctrl ve Windows tuşudur.
+fn system_keys(shortcut: &str) -> String {
+    if !cfg!(windows) {
+        return shortcut.into();
+    }
+    let name = |part| match part {
+        "cmd" => "ctrl",
+        "ctrl" => "super",
+        other => other,
+    };
+    shortcut.split('+').map(name).collect::<Vec<_>>().join("+")
+}
+
+#[cfg(not(windows))]
+pub fn switch(app: &AppHandle) -> tauri::Result<()> {
+    toggle(app)
+}
+/// Windows'ta pencere, olayların işlendiği iş parçacığından kurulursa ikisi birbirini bekler.
+#[cfg(windows)]
+pub fn switch(app: &AppHandle) -> tauri::Result<()> {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(error) = toggle(&app) {
+            eprintln!("Hızlı not açılamadı: {error}");
+        }
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -88,6 +117,8 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let window = window
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
+    #[cfg(windows)]
+    let window = window.decorations(false).browser_accelerator_keys(false);
     let window = window.build()?;
     #[cfg(target_os = "macos")]
     hide_lights(&window);
@@ -150,11 +181,38 @@ fn return_to(id: i32) {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Öndeki pencere; Mindfern'inse `None`. Pencere numaraları 32 bite sığar.
+#[cfg(windows)]
+fn front_app() -> Option<i32> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    // SAFETY: yalnız sorulur; dönen numara saklanır, içine bakılmaz.
+    unsafe {
+        let window = GetForegroundWindow();
+        let mut owner = 0;
+        GetWindowThreadProcessId(window, Some(&mut owner));
+        (!window.is_invalid() && owner != std::process::id()).then_some(window.0 as isize as i32)
+    }
+}
+#[cfg(windows)]
+fn return_to(id: i32) {
+    use windows::Win32::{
+        Foundation::HWND,
+        UI::WindowsAndMessaging::{IsWindow, SetForegroundWindow},
+    };
+    let window = HWND(id as isize as *mut _);
+    // SAFETY: pencere kapanmış olabilir; önce sorulur, olmayan pencereye geçme isteği de zararsızdır.
+    unsafe {
+        if IsWindow(Some(window)).as_bool() {
+            let _ = SetForegroundWindow(window);
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn front_app() -> Option<i32> {
     None
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn return_to(_: i32) {}
 
 /// Küçük pencerede kapat, küçült, büyüt düğmeleri görünmez.

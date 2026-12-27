@@ -48,6 +48,16 @@ pub fn serve(ctx: UriSchemeContext<'_, Wry>, request: Request<Vec<u8>>) -> Respo
     response
 }
 
+/// Windows'ta uygulamanın kendi adresleri `http://ad.localhost` biçimini alır.
+fn is_own(url: &tauri::Url) -> bool {
+    url.scheme() == SCHEME
+        || cfg!(windows)
+            && url
+                .host_str()
+                .and_then(|host| host.strip_suffix(".localhost"))
+                == Some(SCHEME)
+}
+
 fn failed(message: impl ToString) -> StoreError {
     StoreError {
         kind: ErrorKind::Other,
@@ -87,7 +97,7 @@ fn print(app: &AppHandle, label: &str, save: Option<PathBuf>) -> Result<bool> {
             }
         })
         // Hazırlanan sayfadan başka hiçbir yere gidilmez.
-        .on_navigation(|url| url.scheme() == SCHEME)
+        .on_navigation(is_own)
         .build()
         .map_err(failed)?;
     loaded
@@ -211,7 +221,79 @@ mod native {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+/// PDF'i sistemin web görünümü yazar. Yazdırma penceresini arayüz kendisi açar (`src/store/paper.ts`).
+#[cfg(windows)]
+mod native {
+    use std::path::PathBuf;
+    use tauri::{webview::PlatformWebview, WebviewWindow};
+    use webview2_com::{
+        Microsoft::Web::WebView2::Win32::{ICoreWebView2Environment6, ICoreWebView2_7},
+        PrintToPdfCompletedHandler,
+    };
+    use windows::core::{Interface, Result, HSTRING};
+
+    /// Kâğıt A4; ölçüler inç.
+    const PAPER: (f64, f64) = (8.27, 11.69);
+    const MARGIN: f64 = 50.0 / 72.0;
+
+    pub fn start(
+        webview: PlatformWebview,
+        _parent: Option<&WebviewWindow>,
+        save: Option<PathBuf>,
+        done: impl FnOnce(bool) + 'static,
+    ) {
+        let Some(path) = save else {
+            return done(false);
+        };
+        // İşin sonucu tek yerden bildirilir: başlatılamazsa burada, başladıysa bitince.
+        let done = std::rc::Rc::new(std::cell::Cell::new(Some(done)));
+        let later = done.clone();
+        let say = move |ok| {
+            if let Some(done) = later.take() {
+                done(ok);
+            }
+        };
+        if let Err(error) = write(&webview, &path, say) {
+            eprintln!("PDF yazılamadı: {error}");
+            if let Some(done) = done.take() {
+                done(false);
+            }
+        }
+    }
+
+    fn write(
+        webview: &PlatformWebview,
+        path: &std::path::Path,
+        say: impl FnOnce(bool) + 'static,
+    ) -> Result<()> {
+        // SAFETY: ana iş parçacığındayız; nesneleri Tauri iş bitene kadar yaşatır.
+        unsafe {
+            let settings = webview
+                .environment()
+                .cast::<ICoreWebView2Environment6>()?
+                .CreatePrintSettings()?;
+            settings.SetPageWidth(PAPER.0)?;
+            settings.SetPageHeight(PAPER.1)?;
+            settings.SetMarginTop(MARGIN)?;
+            settings.SetMarginBottom(MARGIN)?;
+            settings.SetMarginLeft(MARGIN)?;
+            settings.SetMarginRight(MARGIN)?;
+            settings.SetShouldPrintBackgrounds(true)?;
+            settings.SetShouldPrintHeaderAndFooter(false)?;
+            let handler = PrintToPdfCompletedHandler::create(Box::new(move |result, ok| {
+                say(result.is_ok() && ok);
+                Ok(())
+            }));
+            webview
+                .controller()
+                .CoreWebView2()?
+                .cast::<ICoreWebView2_7>()?
+                .PrintToPdf(&HSTRING::from(path), &settings, &handler)
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod native {
     use std::path::PathBuf;
     use tauri::{webview::PlatformWebview, WebviewWindow};

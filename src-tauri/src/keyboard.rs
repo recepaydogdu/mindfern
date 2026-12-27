@@ -90,11 +90,52 @@ const KEYS: &[(&str, u16)] = &[
     ("KeyN", 45), ("KeyM", 46), ("Period", 47), ("Backquote", 50),
 ];
 
+/// Tuşun web'deki adı ve klavyedeki yerinin numarası (birinci takım).
+#[cfg(windows)]
+#[rustfmt::skip]
+const KEYS: &[(&str, u32)] = &[
+    ("Digit1", 2), ("Digit2", 3), ("Digit3", 4), ("Digit4", 5), ("Digit5", 6), ("Digit6", 7), ("Digit7", 8),
+    ("Digit8", 9), ("Digit9", 10), ("Digit0", 11), ("Minus", 12), ("Equal", 13),
+    ("KeyQ", 16), ("KeyW", 17), ("KeyE", 18), ("KeyR", 19), ("KeyT", 20), ("KeyY", 21), ("KeyU", 22), ("KeyI", 23),
+    ("KeyO", 24), ("KeyP", 25), ("BracketLeft", 26), ("BracketRight", 27),
+    ("KeyA", 30), ("KeyS", 31), ("KeyD", 32), ("KeyF", 33), ("KeyG", 34), ("KeyH", 35), ("KeyJ", 36), ("KeyK", 37),
+    ("KeyL", 38), ("Semicolon", 39), ("Quote", 40), ("Backquote", 41), ("Backslash", 43),
+    ("KeyZ", 44), ("KeyX", 45), ("KeyC", 46), ("KeyV", 47), ("KeyB", 48), ("KeyN", 49), ("KeyM", 50),
+    ("Comma", 51), ("Period", 52), ("Slash", 53),
+];
+
+#[cfg(windows)]
+fn read(keys: &[(&'static str, u32)]) -> Keymap {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyboardLayout, MapVirtualKeyExW, ToUnicodeEx, MAPVK_VSC_TO_VK_EX,
+    };
+    /// Yazılmakta olan ölü tuşu (^ gibi) bozma.
+    const LEAVE_STATE: u32 = 4;
+    let mut map = Keymap::new();
+    // SAFETY: yalnız sorulur; tamponların boyu dilimlerden bilinir.
+    unsafe {
+        let layout = Some(GetKeyboardLayout(0));
+        for (name, place) in keys {
+            let mut out = [0_u16; 8];
+            let key = MapVirtualKeyExW(*place, MAPVK_VSC_TO_VK_EX, layout);
+            let count = ToUnicodeEx(key, *place, &[0; 256], &mut out, LEAVE_STATE, layout);
+            // Ölü tuş eksi döner; harfi yine tampondadır.
+            let text = String::from_utf16_lossy(&out[..(count.unsigned_abs() as usize).min(1)]);
+            if !text.trim().is_empty() && !text.contains(char::is_control) {
+                map.insert(name, text);
+            }
+        }
+    }
+    map
+}
+
 /// Boş dönerse arayüz ABD düzenini varsayar.
 #[tauri::command]
 pub fn keymap() -> Keymap {
     #[cfg(target_os = "macos")]
     return mac::read(KEYS);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    return read(KEYS);
+    #[cfg(not(any(target_os = "macos", windows)))]
     Keymap::new()
 }

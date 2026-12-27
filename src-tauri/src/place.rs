@@ -99,7 +99,48 @@ fn choose(action: &str, folders: bool) -> Option<String> {
     Some(panel.URLs().firstObject()?.path()?.to_string())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn choose(action: &str, folders: bool) -> Option<String> {
+    use windows::{
+        core::HSTRING,
+        Win32::{
+            System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER},
+            UI::{
+                Shell::{
+                    FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_FORCESHOWHIDDEN,
+                    FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+                },
+                WindowsAndMessaging::GetForegroundWindow,
+            },
+        },
+    };
+    // SAFETY: ana iş parçacığındayız ve pencere kitaplığı COM'u orada açtı; yol bir kez bırakılır.
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let kind = if folders {
+            FOS_PICKFOLDERS
+        } else {
+            FOS_FORCESHOWHIDDEN
+        };
+        dialog
+            .SetOptions(dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM | kind)
+            .ok()?;
+        dialog.SetOkButtonLabel(&HSTRING::from(action)).ok()?;
+        // Vazgeçilince hata döner.
+        dialog.Show(Some(GetForegroundWindow())).ok()?;
+        let path = dialog
+            .GetResult()
+            .ok()?
+            .GetDisplayName(SIGDN_FILESYSPATH)
+            .ok()?;
+        let text = path.to_string().ok();
+        CoTaskMemFree(Some(path.0.cast()));
+        text
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn choose(_: &str, _: bool) -> Option<String> {
     None
 }
@@ -159,7 +200,141 @@ pub fn discard(path: &Path) -> bool {
         .is_ok()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub fn discard(path: &Path) -> bool {
+    let path = path.to_owned();
+    // Kabuk kendi iş parçacığını ister; komutların çalıştığı iş parçacığının ayarı bilinmez.
+    std::thread::spawn(move || bin::send(&path).is_ok() && !path.exists())
+        .join()
+        .unwrap_or(false)
+}
+
+/// Geri Dönüşüm Kutusu. Kutuya sığmayan ya da kutusu olmayan bir diskteki dosya, Windows'a kalsa
+/// geri dönülmez biçimde silinirdi; böyle olacaksa iş durdurulur ve dosya yerinde kalır.
+#[cfg(windows)]
+mod bin {
+    use std::path::Path;
+    use windows::{
+        core::{implement, Ref, Result, HRESULT, HSTRING, PCWSTR},
+        Win32::{
+            Foundation::E_ABORT,
+            System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_APARTMENTTHREADED},
+            UI::Shell::{
+                FileOperation, IFileOperation, IFileOperationProgressSink,
+                IFileOperationProgressSink_Impl, IShellItem, SHCreateItemFromParsingName,
+                FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE, FOF_ALLOWUNDO, FOF_NO_UI,
+                TSF_DELETE_RECYCLE_IF_POSSIBLE,
+            },
+        },
+    };
+
+    #[implement(IFileOperationProgressSink)]
+    struct OnlyBin;
+
+    type Item<'a> = Ref<'a, IShellItem>;
+    #[allow(non_snake_case)]
+    impl IFileOperationProgressSink_Impl for OnlyBin_Impl {
+        fn PreDeleteItem(&self, flags: u32, _: Item) -> Result<()> {
+            if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 == 0 {
+                return Err(E_ABORT.into());
+            }
+            Ok(())
+        }
+        fn StartOperations(&self) -> Result<()> {
+            Ok(())
+        }
+        fn FinishOperations(&self, _: HRESULT) -> Result<()> {
+            Ok(())
+        }
+        fn PreRenameItem(&self, _: u32, _: Item, _: &PCWSTR) -> Result<()> {
+            Ok(())
+        }
+        fn PostRenameItem(&self, _: u32, _: Item, _: &PCWSTR, _: HRESULT, _: Item) -> Result<()> {
+            Ok(())
+        }
+        fn PreMoveItem(&self, _: u32, _: Item, _: Item, _: &PCWSTR) -> Result<()> {
+            Ok(())
+        }
+        fn PostMoveItem(
+            &self,
+            _: u32,
+            _: Item,
+            _: Item,
+            _: &PCWSTR,
+            _: HRESULT,
+            _: Item,
+        ) -> Result<()> {
+            Ok(())
+        }
+        fn PreCopyItem(&self, _: u32, _: Item, _: Item, _: &PCWSTR) -> Result<()> {
+            Ok(())
+        }
+        fn PostCopyItem(
+            &self,
+            _: u32,
+            _: Item,
+            _: Item,
+            _: &PCWSTR,
+            _: HRESULT,
+            _: Item,
+        ) -> Result<()> {
+            Ok(())
+        }
+        fn PostDeleteItem(&self, _: u32, _: Item, _: HRESULT, _: Item) -> Result<()> {
+            Ok(())
+        }
+        fn PreNewItem(&self, _: u32, _: Item, _: &PCWSTR) -> Result<()> {
+            Ok(())
+        }
+        fn PostNewItem(
+            &self,
+            _: u32,
+            _: Item,
+            _: &PCWSTR,
+            _: &PCWSTR,
+            _: u32,
+            _: HRESULT,
+            _: Item,
+        ) -> Result<()> {
+            Ok(())
+        }
+        fn UpdateProgress(&self, _: u32, _: u32) -> Result<()> {
+            Ok(())
+        }
+        fn ResetTimer(&self) -> Result<()> {
+            Ok(())
+        }
+        fn PauseTimer(&self) -> Result<()> {
+            Ok(())
+        }
+        fn ResumeTimer(&self) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    pub fn send(path: &Path) -> Result<()> {
+        // Kabuk `/` ayracını tanımaz.
+        let path = path.to_string_lossy().replace('/', "\\");
+        // SAFETY: iş parçacığı yalnız bu iş için açıldı; bitince COM da onunla kapanır.
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+            let work: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+            work.SetOperationFlags(
+                FOF_ALLOWUNDO | FOF_NO_UI | FOFX_RECYCLEONDELETE | FOFX_EARLYFAILURE,
+            )?;
+            let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path), None)?;
+            let watch: IFileOperationProgressSink = OnlyBin.into();
+            work.DeleteItem(&item, &watch)?;
+            work.PerformOperations()?;
+            if work.GetAnyOperationsAborted()?.as_bool() {
+                return Err(E_ABORT.into());
+            }
+            Ok(())
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn discard(_: &Path) -> bool {
     false
 }

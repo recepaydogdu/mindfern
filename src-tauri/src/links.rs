@@ -24,6 +24,15 @@ fn other(error: impl std::fmt::Display) -> Problem {
     }
 }
 
+#[cfg(not(windows))]
+fn applications() -> PathBuf {
+    PathBuf::from("/Applications")
+}
+#[cfg(windows)]
+fn applications() -> PathBuf {
+    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Programs")
+}
+
 async fn run<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(&Places) -> Result<T> + Send + 'static,
@@ -35,10 +44,7 @@ async fn run<T: Send + 'static>(
                 PathBuf::from(home),
                 PathBuf::from(home).join("Applications"),
             ),
-            None => (
-                app.path().home_dir().map_err(other)?,
-                PathBuf::from("/Applications"),
-            ),
+            None => (app.path().home_dir().map_err(other)?, applications()),
         };
         work(&Places {
             home,
@@ -79,11 +85,21 @@ fn install(at: &Places) -> Result<()> {
     if at.trial {
         return Ok(());
     }
+    open(&file)
+}
+
+#[cfg(not(windows))]
+fn open(file: &std::path::Path) -> Result<()> {
     let opened = std::process::Command::new("/usr/bin/open")
         .args(["-a", "Claude"])
-        .arg(&file)
+        .arg(file)
         .status()?;
     opened.success().then_some(()).ok_or(Problem::Missing)
+}
+/// Paketi, o türü üstlenmiş uygulama (Claude) açar; üstlenen yoksa Windows bulunamadığını söyler.
+#[cfg(windows)]
+fn open(file: &std::path::Path) -> Result<()> {
+    tauri_plugin_opener::open_path(file, None::<&str>).map_err(|_| Problem::Missing)
 }
 
 #[tauri::command]

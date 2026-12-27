@@ -2151,7 +2151,10 @@ dependencies = [
  "toml_edit",
  "unicode-normalization",
  "ureq",
+ "webview2-com",
  "whisper-rs",
+ "windows",
+ "windows-core",
  "zip",
 ]
 

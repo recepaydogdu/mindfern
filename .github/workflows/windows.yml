@@ -1,0 +1,105 @@
+# Windows sürümünü derler, sınar ve kurulum dosyasını bu çalışmanın altına bırakır. Hiçbir şey yayımlamaz.
+name: Windows
+
+on:
+  push:
+    branches: [windows]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  # Derleyen makinenin işlemcisine değil, Windows 11'in desteklediği işlemcilere göre derlenir.
+  GGML_NATIVE: 'OFF'
+
+jobs:
+  sinama:
+    name: Sınama
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Derleme önbelleği
+        id: depo
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: sinama-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: sinama-${{ hashFiles('src-tauri/Cargo.lock') }}-
+      - run: npm run build
+      - name: Rust sınamaları
+        run: cargo test --locked --no-fail-fast --manifest-path src-tauri/Cargo.toml
+      - name: Arayüz sınamaları
+        if: ${{ !cancelled() }}
+        run: npx vitest run
+      - name: Önbelleği sakla
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: ${{ steps.depo.outputs.cache-primary-key }}
+
+  kurulum:
+    name: Kurulum dosyası
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Derleme önbelleği
+        id: depo
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: kurulum-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: kurulum-${{ hashFiles('src-tauri/Cargo.lock') }}-
+      - name: Kurulum dosyasını yap
+        run: npx tauri build --ci
+      - name: Önbelleği sakla
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: ${{ steps.depo.outputs.cache-primary-key }}
+      - name: Başka paket istemediğini denetle
+        run: |
+          $tools = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          $needs = & $tools /nologo /dependents src-tauri\target\release\mindfern.exe
+          $needs
+          if ($needs -match 'VCRUNTIME|MSVCP|VCOMP') { throw 'Visual C++ paketi gerekiyor' }
+      - name: Özetini yaz
+        run: |
+          New-Item -ItemType Directory cikti | Out-Null
+          Copy-Item src-tauri\target\release\bundle\nsis\*.exe cikti
+          Get-ChildItem cikti\*.exe | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Tee-Object cikti\SHA256.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mindfern-windows
+          path: cikti
+          if-no-files-found: error
+          retention-days: 7

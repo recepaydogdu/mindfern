@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    io::{Read, Write},
+    io::Write,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering::SeqCst},
@@ -83,9 +83,7 @@ impl From<Ended> for Problem {
 
 fn random() -> Result<String> {
     let mut bytes = [0_u8; 32];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut file| file.read_exact(&mut bytes))
-        .map_err(|_| Problem("other"))?;
+    crate::chance::fill(&mut bytes).map_err(|_| Problem("other"))?;
     Ok(BASE64_URL_SAFE_NO_PAD.encode(bytes))
 }
 

@@ -46,10 +46,46 @@ fn failed(text: &str) -> Value {
 /// Soketin yeri klasöre göre değişir; deneme klasörüyle açılan Mindfern asıl notlara karışmaz.
 /// Notların klasöründe durmaz, çünkü soket adresleri 104 harfi geçemez.
 fn socket_path(base: &Path) -> PathBuf {
+    system::private_dir().join(format!("{}.sock", place_name(base)))
+}
+
+/// Not klasörüne göre değişen kısa ad.
+pub fn place_name(base: &Path) -> String {
     use sha2::{Digest, Sha256};
     let hash = Sha256::digest(base.to_string_lossy().as_bytes());
     let name: String = hash[..8].iter().map(|byte| format!("{byte:02x}")).collect();
-    system::private_dir().join(format!("mindfern-{name}.sock"))
+    format!("mindfern-{name}")
+}
+
+/// İkinci kez başlatılan Mindfern'in açık olana söylediği: öne gel, varsa bu bildirimi de aç.
+#[cfg(windows)]
+#[derive(Serialize, Deserialize)]
+struct Knock {
+    knock: String,
+}
+#[cfg(windows)]
+pub fn knock(base: &Path, wanted: &str) -> std::io::Result<()> {
+    let mut stream = system::connect(&socket_path(base))?;
+    let said = json!(Knock {
+        knock: wanted.into()
+    });
+    writeln!(stream, "{said}")?;
+    // Açık olan duyunca bağlantıyı kapatır.
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.read(&mut [0]);
+    Ok(())
+}
+#[cfg(windows)]
+fn answer_door(app: &AppHandle, wanted: String) {
+    let app = app.clone();
+    let _ = app.clone().run_on_main_thread(move || {
+        if wanted.is_empty() {
+            crate::quick::leave(&app);
+            crate::menu::show_window(&app);
+        } else {
+            crate::notices::arrived(&app, &wanted);
+        }
+    });
 }
 
 // ---- Uygulama tarafı ----
@@ -124,6 +160,10 @@ fn serve_one(app: &AppHandle, mut stream: system::Stream) {
     {
         return;
     }
+    #[cfg(windows)]
+    if let Ok(Knock { knock }) = serde_json::from_str(&line) {
+        return answer_door(app, knock);
+    }
     // Boş bağlantı yalnız "orada mısın" diye sorar.
     let Ok(mut call) = serde_json::from_str::<Call>(&line) else {
         return;
@@ -153,6 +193,8 @@ struct Session {
 
 /// Standart giriş kapanana kadar istekleri yanıtlar.
 pub fn serve() {
+    #[cfg(windows)]
+    crate::win::keep_pipes_private();
     let mut args = std::env::args().skip_while(|arg| arg != "--for").skip(1);
     let app = args.next().unwrap_or_else(|| "other".into());
     let Some(base) = base() else {
@@ -341,7 +383,7 @@ fn wake(base: &Path) -> std::io::Result<system::Stream> {
 }
 
 /// Uygulamanın asıl klasörü; `app_data_dir` ile aynı yer.
-fn base() -> Option<PathBuf> {
+pub fn base() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("MINDFERN_DATA").filter(|_| cfg!(debug_assertions)) {
         return Some(dir.into());
     }
@@ -442,7 +484,312 @@ mod system {
 /// Başka bir uygulamanın isteğiyle, penceresi gösterilmeden açıldı.
 pub const QUIET: &str = "--quiet";
 
-#[cfg(not(target_os = "macos"))]
+/// Windows'ta soketin yerini adlandırılmış kanal tutar.
+#[cfg(windows)]
+mod system {
+    use crate::win;
+    use std::{
+        cell::Cell,
+        fs::{File, OpenOptions},
+        io::{Error, ErrorKind, Read, Result, Write},
+        os::windows::{
+            fs::OpenOptionsExt,
+            io::{AsRawHandle, FromRawHandle},
+            process::CommandExt,
+        },
+        path::{Path, PathBuf},
+        process::{Command, Stdio},
+        time::{Duration, Instant},
+    };
+    use windows::{
+        core::{HRESULT, HSTRING},
+        Win32::{
+            Foundation::{
+                LocalFree, ERROR_BROKEN_PIPE, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL,
+            },
+            Security::{
+                Authorization::{
+                    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+                },
+                PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
+            },
+            Storage::FileSystem::{
+                FlushFileBuffers, FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
+                SECURITY_IDENTIFICATION,
+            },
+            System::{
+                Pipes::{
+                    ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId, PeekNamedPipe,
+                    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
+                    PIPE_WAIT,
+                },
+                Threading::{CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW},
+            },
+        },
+    };
+
+    pub fn private_dir() -> PathBuf {
+        r"\\.\pipe".into()
+    }
+
+    pub fn data_dir() -> Option<PathBuf> {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    }
+
+    pub struct Stream {
+        pipe: File,
+        patience: Cell<Option<Duration>>,
+        /// Kapatmadan önce karşı tarafın son yazılanı okuması beklenir; yoksa Windows onu atar.
+        ours: bool,
+    }
+
+    impl Stream {
+        fn new(pipe: File, ours: bool) -> Self {
+            Self {
+                pipe,
+                patience: Cell::new(None),
+                ours,
+            }
+        }
+        fn handle(&self) -> HANDLE {
+            HANDLE(self.pipe.as_raw_handle())
+        }
+        pub fn set_read_timeout(&self, patience: Option<Duration>) -> Result<()> {
+            self.patience.set(patience);
+            Ok(())
+        }
+        fn wait(&self) -> Result<bool> {
+            let since = Instant::now();
+            loop {
+                let mut ready = 0;
+                // SAFETY: açık bir kanal ve yerel bir sayı veriliyor.
+                let asked =
+                    unsafe { PeekNamedPipe(self.handle(), None, 0, None, Some(&mut ready), None) };
+                match asked {
+                    Ok(()) if ready > 0 => return Ok(true),
+                    Ok(()) => {}
+                    Err(error) if error.code() == HRESULT::from(ERROR_BROKEN_PIPE) => {
+                        return Ok(false)
+                    }
+                    Err(error) => return Err(win::other(error)),
+                }
+                if self
+                    .patience
+                    .get()
+                    .is_some_and(|most| since.elapsed() > most)
+                {
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                std::thread::sleep(Duration::from_millis(4));
+            }
+        }
+    }
+    impl Read for &Stream {
+        fn read(&mut self, into: &mut [u8]) -> Result<usize> {
+            if into.is_empty() || !self.wait()? {
+                return Ok(0);
+            }
+            (&self.pipe).read(into)
+        }
+    }
+    impl Read for Stream {
+        fn read(&mut self, into: &mut [u8]) -> Result<usize> {
+            (&*self).read(into)
+        }
+    }
+    impl Write for Stream {
+        fn write(&mut self, from: &[u8]) -> Result<usize> {
+            self.pipe.write(from)
+        }
+        fn flush(&mut self) -> Result<()> {
+            Ok(())
+        }
+    }
+    impl Drop for Stream {
+        fn drop(&mut self) {
+            if self.ours {
+                // SAFETY: kanal açık; karşı taraf kapandıysa hemen döner.
+                let _ = unsafe { FlushFileBuffers(self.handle()) };
+            }
+        }
+    }
+
+    pub fn connect(path: &Path) -> Result<Stream> {
+        let since = Instant::now();
+        let pipe = loop {
+            let mut options = OpenOptions::new();
+            // Kapının arkasındaki süreç, bizim adımıza iş yapamasın.
+            options
+                .read(true)
+                .write(true)
+                .security_qos_flags(SECURITY_IDENTIFICATION.0);
+            match options.open(path) {
+                Ok(pipe) => break pipe,
+                // Kapı var ama o an başkasıyla konuşuyor.
+                Err(error)
+                    if error.raw_os_error() == Some(ERROR_PIPE_BUSY.0 as i32)
+                        && since.elapsed() < Duration::from_secs(3) =>
+                {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(error) => return Err(error),
+            }
+        };
+        let stream = Stream::new(pipe, false);
+        let mut server = 0;
+        // SAFETY: açık bir kanal ve yerel bir sayı veriliyor.
+        unsafe { GetNamedPipeServerProcessId(stream.handle(), &mut server) }.map_err(win::other)?;
+        // Aynı adla kapı açmış başka bir kullanıcıya not gönderilmez.
+        if !win::is_mine(server) {
+            return Err(ErrorKind::PermissionDenied.into());
+        }
+        Ok(stream)
+    }
+
+    /// Kapının bir bağlantılık yeri. Yalnız bu kullanıcı bağlanabilir, ağdan hiç bağlanılamaz.
+    fn door(path: &Path, first: bool) -> Result<File> {
+        let rule = HSTRING::from(format!("D:P(A;;GA;;;{})", win::me()?));
+        let mut about = PSECURITY_DESCRIPTOR::default();
+        // SAFETY: tanım kanal kurulunca bir kez bırakılır; kulp başarılıysa dosyaya devredilir.
+        unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                &rule,
+                SDDL_REVISION_1,
+                &mut about,
+                None,
+            )
+            .map_err(win::other)?;
+            let guard = SECURITY_ATTRIBUTES {
+                nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+                lpSecurityDescriptor: about.0,
+                bInheritHandle: false.into(),
+            };
+            let mut mode = PIPE_ACCESS_DUPLEX;
+            if first {
+                mode |= FILE_FLAG_FIRST_PIPE_INSTANCE;
+            }
+            let pipe = CreateNamedPipeW(
+                &HSTRING::from(path),
+                mode,
+                PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                PIPE_UNLIMITED_INSTANCES,
+                64 * 1024,
+                64 * 1024,
+                0,
+                Some(&guard),
+            );
+            let failed = Error::last_os_error();
+            LocalFree(Some(HLOCAL(about.0)));
+            if pipe.is_invalid() {
+                return Err(failed);
+            }
+            Ok(File::from_raw_handle(pipe.0))
+        }
+    }
+
+    pub fn listen(path: &Path, serve: impl Fn(Stream) + Send + 'static) -> Result<()> {
+        // İlk olma koşulu, adı başkasının elinde olan kapıyı açtırmaz.
+        let mut next = door(path, true)?;
+        let path = path.to_owned();
+        std::thread::spawn(move || loop {
+            // SAFETY: açık bir kanal veriliyor.
+            let came = unsafe { ConnectNamedPipe(HANDLE(next.as_raw_handle()), None) };
+            let here = match came {
+                Ok(()) => true,
+                Err(error) => error.code() == HRESULT::from(ERROR_PIPE_CONNECTED),
+            };
+            // Yenisi eskisi kapanmadan açılır; ad bir an bile boşta kalmaz.
+            let fresh = loop {
+                match door(&path, false) {
+                    Ok(fresh) => break fresh,
+                    Err(_) => std::thread::sleep(Duration::from_millis(500)),
+                }
+            };
+            let old = std::mem::replace(&mut next, fresh);
+            if here {
+                serve(Stream::new(old, true));
+            }
+        });
+        Ok(())
+    }
+
+    /// Bizi başlatan uygulama kapanınca Mindfern de kapanmasın diye onun süreç grubundan çıkılır;
+    /// grup buna izin vermiyorsa içinde başlar.
+    pub fn launch() -> Result<()> {
+        let start = |flags: u32| {
+            Command::new(std::env::current_exe()?)
+                .arg(super::QUIET)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .creation_flags(flags)
+                .spawn()
+        };
+        start(CREATE_NO_WINDOW.0 | CREATE_BREAKAWAY_FROM_JOB.0)
+            .or_else(|_| start(CREATE_NO_WINDOW.0))
+            .map(|_| ())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::io::{BufRead, BufReader};
+
+        #[test]
+        fn the_door_answers_one_after_another() {
+            let path = private_dir().join(format!("mindfern-deneme-{}", std::process::id()));
+            assert!(connect(&path).is_err());
+            listen(&path, |mut stream| {
+                std::thread::spawn(move || {
+                    let mut line = String::new();
+                    stream
+                        .set_read_timeout(Some(Duration::from_secs(5)))
+                        .unwrap();
+                    BufReader::new(&stream).read_line(&mut line).unwrap();
+                    let _ = write!(stream, "{}{line}", "ş".repeat(200_000));
+                });
+            })
+            .unwrap();
+            // Ad alındı; ikinci kapı açılamaz.
+            assert!(listen(&path, |_| {}).is_err());
+            // Boş bağlantı ötekileri tutmaz.
+            let idle = connect(&path).unwrap();
+            let asking: Vec<_> = (0..12)
+                .map(|n| {
+                    let path = path.clone();
+                    std::thread::spawn(move || {
+                        let mut stream = connect(&path).unwrap();
+                        writeln!(stream, "soru {n}").unwrap();
+                        let mut line = String::new();
+                        BufReader::new(stream).read_line(&mut line).unwrap();
+                        assert!(line.ends_with(&format!("şsoru {n}\n")));
+                        assert_eq!(line.len(), 400_000 + format!("soru {n}\n").len());
+                    })
+                })
+                .collect();
+            for one in asking {
+                one.join().unwrap();
+            }
+            drop(idle);
+        }
+
+        #[test]
+        fn silence_is_not_waited_for_ever() {
+            let path = private_dir().join(format!("mindfern-sessiz-{}", std::process::id()));
+            listen(&path, |stream| std::mem::forget(stream)).unwrap();
+            let mut stream = connect(&path).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_millis(100)))
+                .unwrap();
+            assert_eq!(
+                stream.read(&mut [0]).unwrap_err().kind(),
+                ErrorKind::TimedOut
+            );
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod system {
     use std::io::{Error, ErrorKind, Result};
     use std::path::{Path, PathBuf};

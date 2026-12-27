@@ -787,6 +787,15 @@ fn digest_file(path: &Path) -> Result<String> {
     Ok(sum.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// Dosyayı diske indirir. Windows bunu yalnız yazmaya açılmış dosyada yapar.
+fn settle(path: &Path) -> std::io::Result<()> {
+    File::options()
+        .read(true)
+        .write(cfg!(windows))
+        .open(path)?
+        .sync_all()
+}
+
 /// Önce yanına yazar, sonra yerine koyar; yarım dosya kalmaz.
 pub fn write_whole(path: &Path, bytes: &[u8]) -> Result<()> {
     let part = path.with_extension("yaziliyor");

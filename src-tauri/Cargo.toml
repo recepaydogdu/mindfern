@@ -37,6 +37,19 @@ strip = true
 [dev-dependencies]
 tempfile = "3.27.0"
 
+# Hepsi Tauri'nin zaten kullandığı sürümler; yeni bir paket inmez.
+[target.'cfg(windows)'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+webview2-com = "0.39.1"
+windows-core = "0.62.2"
+windows = { version = "0.62.2", features = [
+  "Data_Xml_Dom", "Foundation", "Foundation_Collections", "UI_Notifications",
+  "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Security_Cryptography",
+  "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Pipes",
+  "Win32_System_Registry", "Win32_System_Shutdown", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Time",
+  "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging",
+] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 whisper-rs = { version = "0.16.0", features = ["metal"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSMenu", "NSMenuItem", "NSEvent", "NSWindow", "NSButton", "NSControl", "NSView", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWorkspace", "NSRunningApplication", "NSPrintInfo", "NSPrintOperation", "libc"] }

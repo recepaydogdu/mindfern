@@ -157,10 +157,60 @@ pub fn safe_name(name: &str) -> String {
         .chars()
         .take(80)
         .collect();
+    let clean = if cfg!(windows) {
+        plain_there(&clean)
+    } else {
+        clean
+    };
     if clean.is_empty() {
         "dosya".into()
     } else {
         clean
+    }
+}
+
+/// Windows'un kabul etmediği işaretler, sondaki nokta ve boşluk, `CON` gibi aygıt adları.
+fn plain_there(name: &str) -> String {
+    let clean: String = name
+        .chars()
+        .filter(|c| !matches!(c, '<' | '>' | '"' | '|' | '?' | '*'))
+        .collect();
+    let clean = clean.trim_matches(|c: char| c == '.' || c.is_whitespace());
+    let stem = clean.split('.').next().unwrap_or_default().trim_end();
+    let stem = stem.to_uppercase();
+    let numbered = ["COM", "LPT"].iter().any(|kind| {
+        stem.strip_prefix(kind).is_some_and(|rest| {
+            let mut rest = rest.chars();
+            rest.next()
+                .is_some_and(|c| matches!(c, '0'..='9' | '¹' | '²' | '³'))
+                && rest.next().is_none()
+        })
+    });
+    if numbered || ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&stem.as_str()) {
+        format!("_{clean}")
+    } else {
+        clean.into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn names_windows_refuses_are_changed() {
+        for (name, good) in [
+            ("CON", "_CON"),
+            ("con.txt", "_con.txt"),
+            ("NUL .md", "_NUL .md"),
+            ("Lpt1.pdf", "_Lpt1.pdf"),
+            ("COM¹", "_COM¹"),
+            ("COM10.txt", "COM10.txt"),
+            ("Konsol.txt", "Konsol.txt"),
+            ("Ne? \"evet\" <b>|*.md", "Ne evet b.md"),
+            ("son nokta. ", "son nokta"),
+            ("???", ""),
+        ] {
+            assert_eq!(super::plain_there(name), good, "{name}");
+        }
     }
 }
 
@@ -208,7 +258,57 @@ pub fn can_open(name: &str) -> bool {
         "zsh",
         "",
     ];
-    !RUNS.contains(&extension(name).as_str())
+    /// Yalnız Windows'ta çalışanlar.
+    const RUNS_THERE: &[&str] = &[
+        "appinstaller",
+        "application",
+        "appref-ms",
+        "appx",
+        "appxbundle",
+        "chm",
+        "com",
+        "cpl",
+        "diagcab",
+        "gadget",
+        "hlp",
+        "hta",
+        "inf",
+        "iso",
+        "jse",
+        "library-ms",
+        "lnk",
+        "msc",
+        "mshxml",
+        "msix",
+        "msixbundle",
+        "msp",
+        "mst",
+        "pif",
+        "ps1xml",
+        "ps2",
+        "psc1",
+        "psd1",
+        "psm1",
+        "pyw",
+        "reg",
+        "scf",
+        "scr",
+        "search-ms",
+        "settingcontent-ms",
+        "theme",
+        "vbe",
+        "vhd",
+        "vhdx",
+        "ws",
+        "wsc",
+        "wsf",
+        "wsh",
+        "xbap",
+        "xll",
+    ];
+    let kind = extension(name);
+    let kind = kind.as_str();
+    !RUNS.contains(&kind) && !(cfg!(windows) && RUNS_THERE.contains(&kind))
 }
 
 #[cfg(target_os = "macos")]
@@ -257,12 +357,28 @@ fn is_quarantined(path: &Path) -> bool {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Windows'un "bu dosya internetten geldi" işareti, dosyanın yanındaki gizli akıştır.
+#[cfg(windows)]
+fn mark_of(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(":Zone.Identifier");
+    name.into()
+}
+#[cfg(windows)]
+fn quarantine(path: &Path) -> std::io::Result<()> {
+    fs::write(mark_of(path), "[ZoneTransfer]\r\nZoneId=3\r\n")
+}
+#[cfg(windows)]
+fn is_quarantined(path: &Path) -> bool {
+    fs::metadata(mark_of(path)).is_ok()
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn quarantine(_: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn is_quarantined(_: &Path) -> bool {
     true
 }
@@ -347,7 +463,7 @@ const SHARED: [&str; 24] = [
 const SHARED_LIMIT: u64 = 200 * 1024 * 1024;
 
 /// Bağlı uygulamanın verdiği yoldaki dosya. Kısayollar çözüldükten sonra ev klasöründe olmalı;
-/// gizli klasörler (anahtarlar, ayarlar) ve Kitaplık (uygulamaların verileri) kapalıdır.
+/// gizli klasörler (anahtarlar, ayarlar) ve uygulamaların verileri (Kitaplık, AppData) kapalıdır.
 pub fn read_shared(home: &Path, path: &Path) -> Result<Vec<u8>> {
     let closed = || StoreError::invalid("this place is not open to connected apps");
     let path = match path.strip_prefix("~") {
@@ -364,10 +480,10 @@ pub fn read_shared(home: &Path, path: &Path) -> Result<Vec<u8>> {
     let inside = real.strip_prefix(&home).map_err(|_| closed())?;
     let mut parts = inside.iter().map(|part| part.to_string_lossy());
     if parts.any(|part| part.starts_with('.'))
-        || inside
-            .iter()
-            .next()
-            .is_some_and(|first| first.eq_ignore_ascii_case("library"))
+        || inside.iter().next().is_some_and(|first| {
+            first.eq_ignore_ascii_case("library")
+                || cfg!(windows) && first.eq_ignore_ascii_case("appdata")
+        })
     {
         return Err(closed());
     }

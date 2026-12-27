@@ -502,7 +502,7 @@ fn copy_before(root: &Path) -> Result<()> {
             }
         }
     }
-    File::open(&copy)?.sync_all()?;
+    super::settle(&copy)?;
     fs::rename(part, done)?;
     Ok(())
 }
