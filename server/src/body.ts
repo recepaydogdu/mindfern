@@ -6,17 +6,15 @@ import { StoreError } from "./sql";
  * https://developers.cloudflare.com/durable-objects/platform/pricing/
  */
 
-/** Gövdeye tanınan süre: başta bu kadar, üstüne saniyede en az bu kadar bayt. */
-export const PATIENCE = { first: 30_000, bytesPerSecond: 50_000 };
-/** Bundan küçük gövdeler sayılmaz. */
-const SMALL = 1_000_000;
-/** Bir hesabın aynı anda sürebilecek büyük gövdesi. */
-export const AT_ONCE = 3;
-/** Worker kopyasının 128 MB belleği var; aynı anda açılan büyük gövdelerin toplamı bunu geçmez. */
+/** Gövdeye tanınan süre: başta bu kadar, üstüne saniyede en az bu kadar bayt. 1 Mbit/sn yükleyen evden 25 MB'lık dosya sığar. */
+export const PATIENCE = { first: 30_000, bytesPerSecond: 100_000 };
+/** Bir hesabın aynı anda tutabildiği: en büyük dosya ve yanında küçük kayıtlar sığar. */
+export const SHARE = { bytes: 30_000_000, count: 40 };
+/** Worker kopyasının 128 MB belleği var; aynı anda açılan gövdelerin toplamı bunu geçmez. */
 const MOST_LOAD = 80_000_000;
 const RETRY_AFTER = 5;
 
-const taking = new Map<string, number>();
+const taken = new Map<string, { bytes: number; count: number }>();
 let load = 0;
 
 /** Gövde alınamadı; biraz sonra yeniden denenmeli. */
@@ -38,25 +36,25 @@ export async function within<T>(ms: number, work: Promise<T>): Promise<T> {
   }
 }
 
+/** Gövdeye yer ayırır; verdiği işlev geri bırakır. Gövde, nesne yanıtlayana kadar bellekte durduğundan o zaman bırakılır. */
+export function hold(owner: string, size: number): () => void {
+  const mine = taken.get(owner) ?? { bytes: 0, count: 0 };
+  if (mine.count >= SHARE.count || mine.bytes + size > SHARE.bytes || load + size > MOST_LOAD) throw new Slow("aynı anda çok fazla istek var");
+  mine.count++;
+  mine.bytes += size;
+  load += size;
+  taken.set(owner, mine);
+  return () => {
+    mine.count--;
+    mine.bytes -= size;
+    load -= size;
+    if (!mine.count) taken.delete(owner);
+  };
+}
+
 /** Gövdenin bütünü. `size`, isteğin söylediği boydur ve çoktan sınırlanmıştır. */
-export async function bodyOf(request: Request, owner: string, size: number): Promise<ArrayBuffer> {
-  const big = size > SMALL;
-  const mine = taking.get(owner) ?? 0;
-  if (big && (mine >= AT_ONCE || load + size > MOST_LOAD)) throw new Slow("aynı anda çok fazla yükleme var");
-  if (big) {
-    taking.set(owner, mine + 1);
-    load += size;
-  }
-  try {
-    const body = await within(PATIENCE.first + (size / PATIENCE.bytesPerSecond) * 1000, request.arrayBuffer());
-    if (body.byteLength !== size) throw new StoreError("invalid", "istek söylediği boyda değil");
-    return body;
-  } finally {
-    if (big) {
-      load -= size;
-      const left = taking.get(owner)! - 1;
-      if (left) taking.set(owner, left);
-      else taking.delete(owner);
-    }
-  }
+export async function bodyOf(request: Request, size: number): Promise<ArrayBuffer> {
+  const body = await within(PATIENCE.first + (size / PATIENCE.bytesPerSecond) * 1000, request.arrayBuffer());
+  if (body.byteLength !== size) throw new StoreError("invalid", "istek söylediği boyda değil");
+  return body;
 }

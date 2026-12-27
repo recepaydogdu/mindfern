@@ -1,4 +1,5 @@
 import { Apps } from "./apps";
+import { isIn } from "./blocked";
 import { askDepot } from "./depot";
 import { answerOf, sqlOf } from "./durable";
 import { keyOf } from "./files";
@@ -39,6 +40,10 @@ export class Account {
   private readonly count = { read: 0, written: 0 };
   private told = { read: 0, written: 0 };
   private finishing: Promise<void> | undefined;
+  /** Kapatılmış hesabın açık haber bağlantıları kesildi mi? */
+  private hung = false;
+  /** Alanın yerini en son ayıran iş. */
+  private readonly latest = new Map<string, object>();
 
   constructor(
     private readonly state: DurableObjectState,
@@ -84,13 +89,28 @@ export class Account {
     if (short) throw refuse(short);
     // Hesaba hemen yazılır: aynı anda gelen öbür istek aynı hakkı bir daha ayıramaz.
     this.meter.add({ ...counts, asks: chance(0.5, LIMITS.asks.step) });
+    const before = grow && this.meter.room(grow.space).here;
     const given = grow && this.meter.lease(grow.space, grow.want ?? Number.POSITIVE_INFINITY);
-    const all = await askDepot<{ counts: Counts; size: number }>(this.env, "spend", { owner, counts, ...(grow && { bytes: this.meter.sizeWith(grow.space, given!) }) });
+    const me = {};
+    if (grow) this.latest.set(grow.space, me);
+    const minus = Object.fromEntries(Object.entries(counts).map(([name, count]) => [name, -count]));
+    /** Defter bunları almadı. Aynı alana arada başka bir iş yer ayırdıysa o yer artık onundur. */
+    const undo = () => {
+      if (!this.sessions.ready || this.leaving()) return;
+      const mine = grow && this.latest.get(grow.space) === me && this.meter.room(grow.space).here === given;
+      this.meter.add(minus, mine ? { space: grow.space, bytes: before! } : undefined);
+    };
+    const tell = (counts: Partial<Counts>) => askDepot<{ counts: Counts; size: number }>(this.env, "spend", { owner, counts, ...(grow && { bytes: this.meter.sizeWith(grow.space, this.meter.room(grow.space).here) }) });
+    const all = await tell(counts).catch((error) => {
+      undo();
+      throw error;
+    });
     if (this.leaving()) return given;
     this.meter.learn(all.counts, all.size);
     if (all.counts.rows <= LIMITS.rows.all && all.counts.reads <= LIMITS.reads.all) return given;
     // Hak bu arada başka hesaplarda bitmiş; ayrılan geri verilir.
-    await this.spend(owner, Object.fromEntries(Object.entries(counts).map(([name, count]) => [name, -count])));
+    undo();
+    await tell(minus).catch((error) => console.error("kullanım toplanamadı", (error as Error).name));
     throw refuse("dayFull");
   }
   /** Hesap nesnesinin kendi yazıp okuduğu. */
@@ -132,7 +152,7 @@ export class Account {
       await this.state.storage.setAlarm(Date.now() + AGAIN);
       this.sql.whole(() => {
         this.keepLeaving({ owner, all, left: all, swept: false });
-        for (const table of ["sessions", "apps", "grants", "kept", "used"]) this.sql.run(`DROP TABLE IF EXISTS ${table}`);
+        for (const table of ["sessions", "apps", "grants", "names", "kept", "used"]) this.sql.run(`DROP TABLE IF EXISTS ${table}`);
       });
       this.spaces = undefined;
       // Açık sekmeler hesabın silindiğini duyar ve gönderemediklerini bırakır.
@@ -173,6 +193,21 @@ export class Account {
     await this.finish().catch((error) => console.error("hesap silme sürecek", (error as Error).name));
   }
 
+  /**
+   * Sahip bu hesabı kapattı mı? Hesabın girdiği bütün adreslere ve kişinin koduna bakılır: Google'daki adresini
+   * değiştiren yine kapalıdır. Kimse kapatılmamışsa hiçbir şey okunmaz.
+   */
+  private isBlocked(...more: string[]): boolean {
+    const list = this.env.BLOCKED_EMAILS;
+    if (!list?.trim()) return false;
+    const names = [["names", "name"], ["sessions", "email"], ["apps", "email"]].flatMap(([table, column]) => (this.hasTable(table!) ? this.sql.run(`SELECT DISTINCT ${column} AS name FROM ${table}`) : []));
+    return [...more, ...names.map(({ name }) => name as string)].some((name) => isIn(list, name));
+  }
+  private remember(...names: string[]) {
+    this.sql.run("CREATE TABLE IF NOT EXISTS names (name TEXT PRIMARY KEY) WITHOUT ROWID");
+    for (const name of names) this.sql.run("INSERT OR IGNORE INTO names VALUES (?)", name);
+  }
+
   /** Kapının sorduğu işler; dışarıdan çağrılamaz. */
   private async session(work: string, body: Record<string, unknown>, owner: string): Promise<unknown> {
     const { hash, email, challenge, id, name, space } = body as Record<string, string>;
@@ -182,6 +217,12 @@ export class Account {
     if (work === "lives") return !this.leaving() && this.sessions.ready;
     if (this.leaving()) return null;
     if (work === "check" || work === "checkApp") {
+      if (this.sessions.ready && this.isBlocked()) {
+        if (!this.hung) await this.hangUp(owner, null);
+        this.hung = true;
+        return false;
+      }
+      this.hung = false;
       const session: Partial<Session> | null = work === "check" ? this.sessions.check(hash!) : this.apps.check(hash!);
       if (session) return { ...session, ...(await this.allow(owner, body.work, space)) };
       // Kapanmış oturumla gelen istek de sunucunun toplamından düşer; hesabın kendi hakkından değil.
@@ -192,11 +233,14 @@ export class Account {
     if (work === "spent") return this.spend(owner, { ...(body.counts as Partial<Counts>), asks: chance(0.5, LIMITS.asks.step) }, body.size as { space: string; bytes: number } | undefined);
     if (work === "reserve") return this.reserve(owner, body.counts as Partial<Counts>, body.grow as { space: string; want: number | null } | undefined);
     if (work === "enter") {
+      const { person } = body as Record<string, string>;
+      if (this.isBlocked(email!, person!)) return false;
       this.sessions.enter(hash!, email!);
+      this.remember(email!, person!);
       return true;
     }
     if (work === "grant") return this.apps.grant(hash!, challenge!, email!);
-    if (work === "redeem") return this.apps.redeem(hash!, challenge!);
+    if (work === "redeem") return this.isBlocked() ? null : this.apps.redeem(hash!, challenge!);
     if (work === "enterApp") return this.apps.enter(hash!, id!, email!, name!);
     if (work === "devices") return this.apps.list();
     if (work === "leaveApp") return this.leaveApp(hash!, owner);

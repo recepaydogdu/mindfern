@@ -18,7 +18,7 @@ export const ROWS_PER_RECORD = 6;
 
 /**
  * Bütün notlar, uygulamanın yedek dosyasındaki biçimde. Büyükse parça parça verilir: yanıtta `next` varsa kalanı
- * `after` ile istenir, listeler uç uca eklenir (`joined`). Ayarlar ve dosya listesi ilk parçadadır.
+ * `after` ile istenir, listeler uç uca eklenir. Ayarlar ve dosya listesi ilk parçadadır.
  */
 export function collectPart(store: Store, after?: unknown, now = Date.now()) {
   const { sql } = store;
@@ -63,6 +63,20 @@ export function collectPart(store: Store, after?: unknown, now = Date.now()) {
     files: from ? [] : sql.run("SELECT id, name, mime, size FROM files ORDER BY id"),
     ...(next && { next }),
   };
+}
+/** Parça istemeyen, güncellemeden önce açılmış sekmeye verilen en çok parça; fazlası nesnenin belleğine sığmaz. */
+const MOST_WHOLE = 3;
+/** Bütün yedek tek yanıtta. Sığmıyorsa eksik verilmez. */
+export function collectWhole(store: Store) {
+  const { next, ...whole } = collectPart(store);
+  let parts = 1;
+  for (let after = next; after; parts++) {
+    if (parts >= MOST_WHOLE) throw new StoreError("other", "yedek tek parçaya sığmıyor; sayfayı yenile");
+    const part = collectPart(store, after);
+    for (const name of LISTS) for (const each of part[name]) whole[name].push(each);
+    after = part.next;
+  }
+  return whole;
 }
 const WEIGHT = { pages: ["title", "props", "fields", "views", "style"].map((name) => `coalesce(length(${name}), 0)`).join(" + "), contents: "length(content) + length(text)", comments: "length(text)", versions: "length(content)", chats: "length(messages)" } as const;
 

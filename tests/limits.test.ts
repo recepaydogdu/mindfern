@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OLD_MISSES, OLD_UNTIL } from "../server/src/door";
-import { AT_ONCE, PATIENCE } from "../server/src/body";
+import { PATIENCE, SHARE } from "../server/src/body";
 import { ACCOUNTS, chance, type Counts, dayOf, LIMITS, MOST_SPACES, NOTES, nextDay, OUTSIDE_A_DAY, UPLOADS } from "../server/src/limits";
 import { type Op } from "../src/store/types";
 import { Browser, cloud, type Cloud, SITE } from "./cloud";
@@ -374,9 +374,9 @@ describe("nesneleri uyanık tutan istekler", () => {
     expect(world.bucket.kept.size).toBe(0);
   });
 
-  it("süresi dolan gövde bırakılır; bir hesap aynı anda en çok üç büyük gövde gönderir", async () => {
+  it("süresi dolan gövde bırakılır; bir hesap ortak belleğin yalnız kendi payını tutar", async () => {
     const [a, b] = [await enter("a"), await enter("b")];
-    const waiting = Array.from({ length: AT_ONCE }, () => upload(a));
+    const waiting = Array.from({ length: SHARE.bytes / 10_000_000 }, () => slow(a, "addFile", "application/octet-stream", {}, 9_900_000));
     await new Promise((done) => setTimeout(done, 20));
     const more = await a.upload(new Uint8Array(2_000_000));
     expect([more.status, more.headers.get("retry-after")]).toEqual([503, "5"]);
@@ -476,4 +476,87 @@ it("sahibin kapattığı hesap giremez, açık oturumu da geçmez; notları sili
   expect((await enter("b")).who).toBeDefined();
   world.env.BLOCKED_EMAILS = "";
   expect(((await (await a.post("open")).json()) as { pages: object[] }).pages).toHaveLength(1);
+});
+
+it("kapatılan hesap Google'daki adresini değiştirince de giremez; açık haber bağlantısı kesilir", async () => {
+  world.env.OPEN_TO_ALL = "acik";
+  const a = await enter("a");
+  await a.post("open");
+  // Kapatılmadan önce adresini değiştirip yeniden girmiş; eski adresin oturumu da kalmamış.
+  const moved = { ...PEOPLE.a, email: "baska@ornek.test" };
+  await a.post("signOut", { everywhere: true });
+  const b = new Browser(world);
+  await b.fetch(await b.ask(moved));
+  await b.post("me");
+  b.who = a.who;
+  expect((await b.post("open")).status).toBe(200);
+  const live = (await b.live()).webSocket!;
+  world.env.BLOCKED_EMAILS = "ayse@ornek.test";
+  expect((await b.post("me")).status).toBe(401);
+  expect(live.closed).toBe(true);
+  const c = new Browser(world);
+  expect((await c.fetch(await c.ask(moved))).headers.get("location")).toBe("/?giris=izinsiz");
+  expect((await enter("b")).who).toBeDefined();
+  // Google numarasının özetiyle de kapatılır.
+  world.env.BLOCKED_EMAILS = createHash("sha256").update(`google:${PEOPLE.a.sub}`).digest("hex");
+  expect((await b.post("me")).status).toBe(401);
+  expect((await c.fetch(await c.ask(moved))).headers.get("location")).toBe("/?giris=izinsiz");
+  world.env.BLOCKED_EMAILS = "";
+  expect((await b.post("me")).status).toBe(200);
+});
+
+it("küçük gövdeler de sayılır; pay, defter yanıtlayınca bırakılır", async () => {
+  const [a, b] = [await enter("a"), await enter("b")];
+  const notebook = world.objects.get(`Notebook ${a.who}`)!;
+  const { fetch } = notebook;
+  let go!: () => void;
+  const gate = new Promise<void>((done) => (go = done));
+  notebook.fetch = async (request) => (await gate, fetch(request));
+  const waiting = Array.from({ length: SHARE.count }, () => a.post("changes", { since: 0 }, { space: "ilk" }));
+  await new Promise((done) => setTimeout(done, 50));
+  expect((await a.post("changes", { since: 0 }, { space: "ilk" })).status).toBe(503);
+  expect((await b.post("changes", { since: 0 }, { space: "ilk" })).status).toBe(200);
+  go();
+  expect(new Set((await Promise.all(waiting)).map(({ status }) => status))).toEqual(new Set([200]));
+  expect((await a.post("changes", { since: 0 }, { space: "ilk" })).status).toBe(200);
+});
+
+it("yer ayrılırken hata olursa ayrılan yer ve hak geri verilir", async () => {
+  const a = await enter("a");
+  const depot = world.objects.get("Depot depo")!;
+  const { fetch } = depot;
+  const before = used(a.who!);
+  let failed = 0;
+  depot.fetch = async (request) => {
+    if (request.url.includes("spend") && ((await request.clone().json()) as { bytes?: number }).bytes !== undefined) {
+      failed++;
+      throw new Error("ulaşılamadı");
+    }
+    return fetch(request);
+  };
+  const ask = () => a.post("apply", batch([page("p"), { op: "content", id: "p", content: { t: "x".repeat(3_000_000) }, text: "", links: [], tasks: [] }]), { space: "ilk" });
+  expect((await ask()).ok).toBe(false);
+  expect(failed).toBeGreaterThan(0);
+  expect(used(a.who!).sizes).toEqual(before.sizes);
+  expect(used(a.who!).mine.rows - before.mine.rows).toBeLessThanOrEqual(LIMITS.rows.step * 2);
+  // Hak başka hesaplarda bitmişse de geri verilir.
+  depot.fetch = async (request) => {
+    const answer = await fetch(request);
+    if (!request.url.includes("spend")) return answer;
+    const all = (await answer.json()) as { counts: object };
+    return Response.json({ ...all, counts: { ...all.counts, rows: LIMITS.rows.all + 1 } });
+  };
+  expect((await ask()).status).toBe(429);
+  expect(used(a.who!).sizes).toEqual(before.sizes);
+});
+
+it("güncellemeden önce açılmış sekme yedeği eksik almaz: ya bütünü gelir ya açık hata", async () => {
+  const a = await enter("a");
+  const write = (i: number) => a.post("apply", batch([page(`p${i}`), { op: "content", id: `p${i}`, content: { t: "x".repeat(2_000_000) }, text: "", links: [], tasks: [] }]), { space: "ilk" });
+  for (let i = 0; i < 4; i++) await write(i);
+  const whole = (await (await a.post("backup", {}, { space: "ilk" })).json()) as { contents: object[]; next?: string };
+  expect([whole.contents.length, whole.next]).toEqual([4, undefined]);
+  expect(await (await a.post("backup", { parts: true }, { space: "ilk" })).json()).toHaveProperty("next");
+  for (let i = 4; i < 9; i++) await write(i);
+  expect((await a.post("backup", {}, { space: "ilk" })).ok).toBe(false);
 });

@@ -1,7 +1,7 @@
 import type { ErrorKind, Json } from "../../src/store/types";
 import { type Changes, type Received, type Sent, stepsOf } from "../../src/store/sync";
 import { accountOf } from "./account";
-import { collectPart, recordsOf, restore, ROWS_PER_RECORD } from "./backup";
+import { collectPart, collectWhole, recordsOf, restore, ROWS_PER_RECORD } from "./backup";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
 import { Files } from "./files";
@@ -255,7 +255,7 @@ export class Notebook {
         await this.files!.sweep();
         return null;
       case "backup":
-        return collectPart(store, body.after);
+        return body.parts === true ? collectPart(store, body.after) : collectWhole(store);
       case "restore": {
         const done = await this.roomy(
           owner,

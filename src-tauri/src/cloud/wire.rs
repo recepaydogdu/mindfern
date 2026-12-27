@@ -87,6 +87,11 @@ impl Http {
     }
 }
 
+/// Büyük dosya yavaş bağlantıda iki dakikaya sığmaz. Sunucu saniyede en az 100 KB bekler (`server/src/body.ts`).
+fn patience_for(bytes: usize) -> Duration {
+    PATIENCE.max(Duration::from_secs(60 + bytes as u64 / 100_000))
+}
+
 /// Başlıkta yalnız sade harf geçer; dosyanın adı bu yüzden kodlanır.
 fn encoded(name: &str) -> String {
     name.bytes()
@@ -117,6 +122,9 @@ impl Http {
         let mut answer = self
             .agent
             .post(format!("{}/api/addFile?space={space}", self.root))
+            .config()
+            .timeout_global(Some(patience_for(bytes.len())))
+            .build()
             .header("content-type", "application/octet-stream")
             .header("x-digest", id)
             .header("x-name", encoded(&name))
@@ -270,6 +278,13 @@ fn whole(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_large_file_gets_through_a_slow_line() {
+        assert_eq!(patience_for(1_000_000), PATIENCE);
+        // Saniyede 125 KB (1 Mbit) yükleyen evde 25 MB.
+        assert!(patience_for(25_000_000) > Duration::from_secs(25_000_000 / 125_000 + 60));
+    }
 
     #[test]
     fn only_the_servers_own_word_ends_the_session() {

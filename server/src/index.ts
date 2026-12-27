@@ -1,5 +1,5 @@
 import { Account, accountOf, notebookOf } from "./account";
-import { bodyOf, PATIENCE, Slow, within } from "./body";
+import { bodyOf, hold, PATIENCE, Slow, within } from "./body";
 import { Depot } from "./depot";
 import { APP_VERSION, deleteAccount, devicesOf, type Door, FORGET, fromBrowser, googleDoor, leaveDevice, NotNow, Resting, signOut, signOutApp } from "./door";
 import { answerOf, tired } from "./durable";
@@ -25,7 +25,11 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   /** Girebilecek hesaplar, virgülle ayrılmış. */
   ALLOWED_EMAILS?: string;
-  /** Kapatılmış hesaplar, virgülle ayrılmış. Giremez, açık oturumu da geçmez; hiçbir şeyi silinmez. Adres kişisel olduğundan `wrangler secret put` ile girilir. */
+  /**
+   * Kapatılmış hesaplar, virgülle ayrılmış: e-posta adresi ya da Google numarasının özeti (`google:<numara>`, sha256).
+   * Hesabın bir kez girdiği her adres tutar; adresini değiştiren de giremez. Açık oturumu geçmez, hiçbir şeyi silinmez.
+   * Kişisel olduğundan `wrangler secret put` ile girilir.
+   */
   BLOCKED_EMAILS?: string;
   /** Herkese açma anahtarı: yalnız `acik` yazınca izin listesinde olmayan da girebilir (`wrangler.jsonc`). */
   OPEN_TO_ALL?: string;
@@ -58,6 +62,14 @@ async function refuse(request: Request, { kind, until }: Stop, work: string): Pr
 /** Sunucu. Kimin geldiğini `door` söyler; canlıda bu yalnız Google girişidir (`server/local` depoda ama canlı derlemede yoktur). */
 export const serve = (door: Door) => ({
   async fetch(request: Request, env: Env): Promise<Response> {
+    const held: { drop?: () => void } = {};
+    try {
+      return await this.answer(request, env, held);
+    } finally {
+      held.drop?.();
+    }
+  },
+  async answer(request: Request, env: Env, held: { drop?: () => void }): Promise<Response> {
     const { origin, pathname, searchParams, search } = new URL(request.url);
     if (pathname.startsWith("/auth/")) return door.answer(request, env);
     const [, api, work, more, deeper] = pathname.split("/");
@@ -98,7 +110,8 @@ export const serve = (door: Door) => ({
       const stop = person.allowance?.stop;
       if (stop && isStopped(stop, work)) return refuse(request, stop, work);
       try {
-        body = await bodyOf(request, owner, size);
+        held.drop = hold(owner, size);
+        body = await bodyOf(request, size);
       } catch (error) {
         if (error instanceof Slow) {
           await drain(request);

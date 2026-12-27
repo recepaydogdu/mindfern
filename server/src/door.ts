@@ -1,5 +1,6 @@
 import { accountOf, type Allowance } from "./account";
 import type { Device } from "./apps";
+import { isIn } from "./blocked";
 import { askPage, type Asked, backTo, isSealed, lostPage, packAsked, readAsked, unpackAsked } from "./connect";
 import { askDepot } from "./depot";
 import { askGoogle, base64url, challengeOf, hashOf, type Provider, random, whoIs } from "./google";
@@ -56,11 +57,6 @@ function cookieOf(request: Request, name: string): string | undefined {
   return undefined;
 }
 
-/** Virgülle ayrılmış listede bu adres var mı? */
-function isIn(emails: string | undefined, email: string): boolean {
-  const list = (emails ?? "").toLowerCase().split(/[\s,;]+/).filter(Boolean);
-  return list.includes(email.toLowerCase());
-}
 const isListed = ({ ALLOWED_EMAILS }: Env, email: string) => isIn(ALLOWED_EMAILS, email);
 /** Herkese açık mı? Yalnız tam bu sözle açılır; boş, eksik ya da yanlış yazılmış ayar kapalı demektir. */
 export const isOpen = ({ OPEN_TO_ALL }: Env) => OPEN_TO_ALL === "acik";
@@ -139,7 +135,9 @@ async function ask<T extends { email: string; until: number }>(env: Env, { owner
   // Çıkmak ve hesabı silmek her zaman hesaba sorulur.
   if (stop && stop.until > Date.now() && about && about.work !== "signOut" && about.work !== "deleteAccount") throw new Resting(stop);
   if (closed.has(hash)) return null;
-  const session = await askAccount<(T & Allowance) | null>(env, owner, work, { hash, ...about });
+  const session = await askAccount<(T & Allowance) | null | false>(env, owner, work, { hash, ...about });
+  // `false`: hesabı sahip kapatmış. Oturum durur, listeden çıkınca yine geçer.
+  if (session === false) return null;
   if (!session) {
     if (closed.size >= MOST_RESTING) closed.clear();
     closed.add(hash);
@@ -239,8 +237,7 @@ async function exchange(request: Request, env: Env): Promise<Response> {
  * olmayan boş bir hesap açılır, eskisinin silinmesi arkada sürebilir. İlk hesapların kimliği kişiden türemişti; onlar
  * tanınır ve olduğu gibi kalır. Yeni hesaba yer yoksa `null`.
  */
-async function findOwner(env: Env, { sub, email }: { sub: string; email: string }): Promise<string | null> {
-  const person = await hashOf(`google:${sub}`);
+async function findOwner(env: Env, person: string, email: string): Promise<string | null> {
   const known = await askDepot<string | null>(env, "ownerOf", { person });
   if (known) return known;
   const old = await askAccount<boolean>(env, person, "lives", {});
@@ -308,24 +305,29 @@ export const googleDoor = (google: Provider): Door => ({
       console.error("giriş olmadı", (error as Error).name);
       return fail("olmadi", next);
     }
-    if (!allowed(env, someone.email)) return fail("izinsiz", next);
-    let owner = await findOwner(env, someone);
+    const { email } = someone;
+    const person = await hashOf(`google:${someone.sub}`);
+    if (!allowed(env, email) || isIn(env.BLOCKED_EMAILS, person)) return fail("izinsiz", next);
+    let owner = await findOwner(env, person, email);
     if (!owner) return fail("dolu", next);
     // Bu tarayıcıdaki eski oturum açık kalmaz; onun sekmeleri de kapanır.
     const old = await readSession(request, env);
     if (old) await signOut(env, old.owner, old.hash).catch(() => {});
     const enter = async (owner: string) => {
       const token = await makeToken(client.secret, "oturum", owner);
-      return (await askAccount<boolean | null>(env, owner, "enter", { hash: await hashOf(token), email: someone.email })) ? token : undefined;
+      const entered = await askAccount<boolean | null>(env, owner, "enter", { hash: await hashOf(token), email, person });
+      // `false`: hesap, eski adresiyle kapatılmış.
+      return entered === false ? false : entered ? token : undefined;
     };
     let token = await enter(owner);
-    if (!token) {
+    if (token === undefined) {
       // Hesap tam o sırada siliniyordu ve listeden daha düşmemişti; yerine yenisi açılır.
       await askDepot(env, "leave", { owner });
-      owner = await findOwner(env, someone);
+      owner = await findOwner(env, person, email);
       token = owner ? await enter(owner) : undefined;
-      if (!token) return fail("olmadi", next);
+      if (token === undefined) return fail("olmadi", next);
     }
+    if (token === false) return fail("izinsiz", next);
     return go(next, done, cookie(SESSION, `${owner}.${token}`, SESSION_AGE / 1000));
   },
 });

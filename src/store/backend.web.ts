@@ -346,7 +346,7 @@ async function pack(space: string, texts: Texts, attachments: Attachment[], back
 const exportZip = async (name: string, texts: Texts, attachments: Attachment[], all: boolean) => download(name, zipOf(await pack(shown, texts, attachments, all ? await outbox.send().then(() => backupOf(shown)) : undefined)));
 
 /** Bir alanın yedeği; sunucu büyüğünü parça parça verir. */
-const backupOf = (space: string) => wholeBackup((after) => post<BackupPart>("backup", { after }, { space })) as unknown as Promise<{ files: BackupFile[] } & Json>;
+const backupOf = (space: string) => wholeBackup((after) => post<BackupPart>("backup", { parts: true, after }, { space })) as unknown as Promise<{ files: BackupFile[] } & Json>;
 /** Bu tarayıcıda gönderilememiş yazısı ya da dosyası olan alanların adları. */
 async function waitingIn({ list, deleted }: SpaceList, nameOf: Everything["nameOf"]): Promise<string[]> {
   const ids = new Set([...(await outbox.waitingSpaces()), ...uploads.waitingSpaces()]);
