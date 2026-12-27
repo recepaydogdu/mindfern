@@ -281,6 +281,8 @@ footer a { display: inline-flex; align-items: center; min-height: 44px; } footer
 .page .text { max-width: 40em; }
 .page h1 { font-size: clamp(2.3rem, 1.6rem + 2.4vw, 3.6rem); margin-bottom: 8px; }
 .page h2 { font-size: 1.5rem; font-weight: 570; letter-spacing: -.01em; margin: 26px 0 -6px; }
+.page ul { display: grid; gap: 10px; padding-left: 1.3em; }
+.page [id] { scroll-margin-top: 20px; }
 
 @media (max-width: 30em) { .buttons, .buttons .button { width: 100%; } .button { justify-content: center; text-align: center; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
