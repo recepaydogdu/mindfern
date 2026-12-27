@@ -18,6 +18,7 @@
 - [Rehber](https://mindfern.app/tr/rehber/): the guide in Turkish
 - [Privacy](https://mindfern.app/privacy/): what the website, the web version and the desktop app do with data
 - [Terms](https://mindfern.app/terms/): terms of use for the web version
+- [YouTube channel](https://www.youtube.com/@mindfernapp): short films in Turkish and English
 - [Source code](https://github.com/recepaydogdu/mindfern)
 - [Latest release](https://github.com/recepaydogdu/mindfern/releases/latest)
 - [Every network connection the app makes](https://github.com/recepaydogdu/mindfern/blob/main/README.en.md#privacy)

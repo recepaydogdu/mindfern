@@ -53,6 +53,12 @@
 /sahne/*
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
+/ajan.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/ajan.css
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 /count.js
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate

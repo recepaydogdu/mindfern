@@ -30,7 +30,7 @@ Potto her şeyi bir yere not eder, sonra nereye yazdığını unutur. Ferni bulm
   <a href="https://mindfern.app/video/film-tr-yatay.mp4"><img src="docs/gorseller/film.webp" alt="Tanıtım filmini izle: saksıdaki kıvrık filiz Potto ile gür eğrelti Ferni ellerini havada çakıyor." width="100%"></a>
 </p>
 
-<p align="center"><sub>Sesli, yarım dakika. Resme basınca film açılır.</sub></p>
+<p align="center"><sub>Sesli, yarım dakika. Resme basınca film açılır. Devamı <a href="https://www.youtube.com/@mindfernapp">YouTube'da</a>.</sub></p>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/filiz-1-dark.svg"><img src="docs/gorseller/filiz-1-light.svg" alt="" width="48"></picture>
 
