@@ -15,8 +15,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: never
-  # Derleyen makinenin işlemcisine değil, Windows 11'in desteklediği işlemcilere göre derlenir.
-  GGML_NATIVE: 'OFF'
 
 jobs:
   sinama:
