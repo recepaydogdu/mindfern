@@ -118,6 +118,31 @@ describe.skipIf(!ready)("Mac'in ekranı", () => {
       expect([await web.words_("a"), await mac.words("a")]).toEqual([["yalnız web'de yazılan", "mac'te eklenen"], ["yalnız web'de yazılan", "mac'te eklenen"]]);
     });
 
+  it("diske inip ekranda görünmemiş web yazısı, ayırıp yeniden bağlanınca geçmişte kalır", async () => {
+    const { mac, web } = await start();
+    await mac.sign();
+    const { documents, space, sync } = await look(mac);
+    const editor = await open(documents, "a");
+    // Geçmişte yeni bir sürüm vardır: olağan yazma bir süre yenisini eklemez.
+    for (const word of ["web 0", "web 1", "ekranın görmediği"]) {
+      await web.write("a", ["bir", word]);
+      await web.sync();
+      await mac.retry();
+      const { news } = await mac.rounds();
+      if (word !== "ekranın görmediği") for (const each of news) sync.hear("yerel", { ...EMPTY, ...each });
+      await vi.waitFor(() => expect((sync as unknown as { pumping: boolean }).pumping).toBe(false), 8000);
+      await new Promise((go) => setTimeout(go, 100));
+    }
+    expect([lines(editor), await mac.words("a")]).toEqual([["bir", "web 1"], ["bir", "ekranın görmediği"]]);
+    await mac.cut(true);
+    await mac.link();
+    type(editor, "mac eki");
+    await space.saver.flush();
+    await mac.rounds();
+    expect(await mac.words("a")).toEqual(["bir", "web 1", "mac eki"]);
+    expect((await mac.history("a")).map(({ words }) => words)).toContainEqual(["bir", "ekranın görmediği"]);
+  });
+
   it("editör yeni defterin hâlini görmeden yazarsa web'dekinin yazısı geçmişe girer", async () => {
     const { mac, web } = await start();
     await mac.sign();

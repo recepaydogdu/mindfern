@@ -403,7 +403,12 @@ impl Spaces {
     pub fn restore(&mut self, root: &Path, id: &str) -> Result<()> {
         let at = self.deleted_at(id)?;
         let dir = root.join(DELETED).join(id);
-        hold(&dir)?;
+        if let Err(error) = hold(&dir) {
+            // Kişi alanı geri istedi: sorun çözülene kadar süresi dolmasın.
+            self.deleted[at].deleted_at = Some(now());
+            let _ = self.write(root);
+            return Err(error);
+        }
         fs::create_dir_all(root.join(FOLDER))?;
         fs::rename(dir, root.join(FOLDER).join(id))?;
         let mut space = self.deleted.remove(at);
@@ -441,14 +446,22 @@ impl Spaces {
 }
 
 /// İlk alanı kendi klasörüne taşır. Yarıda kesilirse yeniden çağrılınca kaldığı yerden sürer.
-/// Geri getirilen alanın eşitlemesini durdurur; durdurulamıyorsa alan geri getirilmez.
+/// Geri getirilen alanın eşitlemesini durdurur. Bozuk ya da daha yeni sürümün alanı eşitlenemez;
+/// notlarının geri gelmesini engellemez.
 fn hold(dir: &Path) -> Result<()> {
-    // Açılamayan alan eşitlenemez de; notların geri gelmesini durdurmaz.
-    match Store::reader(dir).and_then(|store| tables::link(&store)) {
-        Ok(Some(_)) => {}
-        _ => return Ok(()),
+    if !dir.join(DB_NAME).exists() {
+        return Ok(());
     }
-    tables::hold_restored(&Store::open(dir)?)
+    let done = Store::reader(dir)
+        .and_then(|store| tables::link(&store))
+        .and_then(|link| match link {
+            Some(_) => tables::hold_restored(&Store::open(dir)?),
+            None => Ok(()),
+        });
+    match done {
+        Err(error) if matches!(error.kind, ErrorKind::Corrupt | ErrorKind::TooNew) => Ok(()),
+        done => done,
+    }
 }
 
 fn move_first(root: &Path, id: &str) -> Result<()> {

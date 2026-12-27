@@ -558,6 +558,10 @@ impl Store {
     /// Bir günden eski olup hiçbir sayfada, geçmişte ve çöpte geçmeyen eşzamanlı içerikler.
     fn loose_synced(&self) -> Result<Vec<String>> {
         // Web'den daha inmemiş bir yazıda geçiyor olabilir; hepsi inmeden hiçbiri boşta sayılmaz.
+        // Daha yeni sürümün kayıtlarında bu anlaşılamaz.
+        if tables::is_newer(&self.db)? {
+            return Ok(vec![]);
+        }
         if tables::is_linked(&self.db)?
             && self.db.query_row(
                 "SELECT EXISTS (SELECT 1 FROM cloud_contents WHERE wanted > 0)",

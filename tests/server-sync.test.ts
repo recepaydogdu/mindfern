@@ -113,6 +113,19 @@ describe("Mac'in gönderdiği kayıt", () => {
     expect((send("öbür", seen, [gone("pages", "a", seen)]), left())).toEqual([1, 1]);
   });
 
+  it("ara sunucunun yazdığı satırda yazan boştur ve başkasınınmış gibi korunur", () => {
+    const { rev } = send("web", 0, [page("a", { title: "A" }), write("a", "web")]);
+    // Ara sunucu aynı sekmenin satırına Mac'in yazdığını ekler; `tab`ı boşaltır.
+    sql.run("UPDATE pages SET rev = ?, title = 'Mac', tab = '' WHERE id = 'a'", rev + 1);
+    sql.run("UPDATE meta SET value = ? WHERE key = 'rev'", String(rev + 1));
+    const gone = { op: "erase", table: "pages", ids: ["a"], seen: rev } as SentOp;
+    send("web", rev, [gone]);
+    expect(store.changes(0).pages).toHaveLength(1);
+    send("web", rev, [page("a", { pinned: true })]);
+    send("web", rev, [gone]);
+    expect(store.changes(0).pages).toHaveLength(1);
+  });
+
   it("canlıdaki eski defter notlarıyla açılır; eski kayıtta temkinli davranılır, kayıt başına satır artmaz", () => {
     const db = new DatabaseSync(":memory:");
     // Üçüncü sürümün defteri: yeni sütunlar yok.

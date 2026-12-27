@@ -106,6 +106,22 @@ pub fn is_linked(db: &Connection) -> Result<bool> {
     Ok(db.prepare_cached(sql)?.query_row([], |r| r.get(0))?)
 }
 
+/// Eşitleme kayıtları daha yeni bir sürümün mü? Notlar yine okunur ve yazılır, yalnız eşitleme durur.
+pub fn is_newer(db: &Connection) -> Result<bool> {
+    // Sürümü bile okunamayan tablo tanınmıyor demektir.
+    Ok(is_linked(db)?
+        && db
+            .query_row("SELECT v FROM cloud", [], |r| r.get::<_, i64>(0))
+            .optional()
+            .map_or(true, |v| v.is_some_and(|v| v > VERSION)))
+}
+/// Web defterinin kimliği; daha yeni sürümün kayıtlarında da okunur.
+fn born(db: &Connection) -> Result<String> {
+    let sql = "SELECT born FROM cloud";
+    let born = db.query_row(sql, [], |r| r.get(0)).optional()?;
+    Ok(born.unwrap_or_default())
+}
+
 /// Alan bağlı değilse `None`.
 pub fn link(store: &Store) -> Result<Option<Link>> {
     read(store.connection())
@@ -153,6 +169,16 @@ pub fn bind(store: &mut Store, owner: &str, space: &str, down: bool) -> Result<(
         if old.state != "off" {
             return Err(StoreError::invalid("alan zaten bağlı"));
         }
+        // Web'den inip ekranın daha göstermediği yazı olabilir. Numaralar gidince bu anlaşılmaz; önce geçmişe girer.
+        store.transact(|write| {
+            let mut find = write
+                .tx
+                .prepare("SELECT page FROM cloud_contents WHERE taken > 0")?;
+            let pages = find
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()?;
+            pages.iter().try_for_each(|page| write.keep(page, None))
+        })?;
     }
     let state = if down { "taking" } else { "filling" };
     let tx = store.connection().unchecked_transaction()?;
@@ -425,8 +451,22 @@ pub fn awaited() -> StoreError {
         message: "sayfanın yazısı daha inmedi".into(),
     }
 }
-pub fn taken(db: &Connection, page: &str) -> Result<i64> {
-    Ok(known(db, page)?.taken)
+/// Yazının web'den alınan son numarası ve onu veren defter; bağlı değilse sıfır.
+pub fn seen(db: &Connection, page: &str) -> Result<(i64, String)> {
+    if !is_linked(db)? {
+        return Ok((0, String::new()));
+    }
+    match known(db, page).and_then(|known| Ok((known.taken, born(db)?))) {
+        Err(_) if is_newer(db)? => Ok((0, String::new())),
+        found => found,
+    }
+}
+/// Yazmadan önceki koruma, daha yeni sürümün tanımadığımız kayıtlarına takılırsa yazmayı durdurmaz.
+pub fn or_plain<T>(db: &Connection, done: Result<T>, plain: impl FnOnce() -> T) -> Result<T> {
+    match done {
+        Err(error) if error.message != awaited().message && is_newer(db)? => Ok(plain()),
+        done => done,
+    }
 }
 
 /// Yazan, web'den son gelen yazıyı görmeden mi yazıyor? Öyleyse diskteki hâl hemen geçmişe girer ve
@@ -447,7 +487,7 @@ pub fn before_content(
         return Ok(());
     }
     // Numara başka bir deftere aitse yazan bu defterden hiçbir şey görmemiştir.
-    let born = read(db)?.map_or(String::new(), |link| link.born);
+    let born = born(db)?;
     let base = base.filter(|(_, of)| *of == born).map(|(base, _)| base);
     if base.unwrap_or(0) >= known.taken {
         return Ok(());

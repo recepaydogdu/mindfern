@@ -430,6 +430,27 @@ describe.skipIf(!ready)("Mac ve web", () => {
     await even(all);
   });
 
+  for (const shape of ["aynı sütunlar", "tanınmayan sütunlar"])
+    it(`eşitleme kayıtları daha yeni sürümdense notlar yine okunur ve yazılır (${shape})`, async () => {
+      const { mac, web, road } = await linked();
+      const base = await mac.base("a");
+      for (const word of ["ara", "görülmeyen"]) {
+        await web.write("a", ["ilk", word]);
+        await web.sync();
+        await mac.sync();
+      }
+      await mac.run("UPDATE cloud SET v = 99");
+      if (shape !== "aynı sütunlar") for (const [table, from] of [["cloud", "born"], ["cloud_contents", "taken"], ["cloud_contents", "wanted"], ["cloud_base", "id"]]) await mac.run(`ALTER TABLE ${table} RENAME COLUMN ${from} TO yeni_${from}`);
+      expect(await mac.words("a")).toEqual(["ilk", "görülmeyen"]);
+      await mac.apply({ ...write("a", ["ilk", "mac"]), ...base }, { ...put("a", { title: "Mac adı" }), was: { title: "Sayfa" } }, put("yeni", { title: "Yeni" }), write("yeni", ["yeni yazı"]));
+      expect([await mac.words("a"), (await mac.page("a"))![0], await mac.words("yeni")]).toEqual([["ilk", "mac"], "Mac adı", ["yeni yazı"]]);
+      // Kayıtlar okunabiliyorsa görülmeyen yazı yine korunur.
+      if (shape === "aynı sütunlar") expect((await mac.history("a")).flatMap(({ words }) => words)).toContain("görülmeyen");
+      road.asked = [];
+      await mac.pass().catch(() => undefined);
+      expect(road.asked).toEqual([]);
+    });
+
   it("yalnız yazı ezildiğinde de sunucu çakışmayı görür", async () => {
     const { mac, web } = await linked();
     const base = await mac.base("a");
