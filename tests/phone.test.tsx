@@ -190,6 +190,6 @@ describe("ana ekrana ekleme", () => {
     const { globSync } = await import("node:fs");
     // Çalışan, eski sürümü ve notları önbellekte tutabilir; neye dokunduğu `service-worker.test.ts`te sınanır.
     const using = globSync("src/**/*.{ts,tsx}").filter((file) => /serviceWorker\s*\.register\(/.test(readFileSync(file, "utf8")));
-    expect(using).toEqual(["src/store/backend.web.ts"]);
+    expect(using.map((file) => file.replaceAll("\\", "/"))).toEqual(["src/store/backend.web.ts"]);
   });
 });
