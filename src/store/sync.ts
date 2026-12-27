@@ -5,8 +5,8 @@ import type { ErrorKind, Json, Note, Op, Page, Task } from "./types";
 /**
  * Bir sekmenin tek seferde yazılacak değişiklikleri. İşlemlerde, gönderenin üstüne yazdığı hâl de bulunur:
  * `was` alanların, `base` içeriğin, `live` silinen sayfaların gönderendeki hâlini söyler.
- * Son ikisini yalnız Mac uygulaması gönderir: `fresh`, gönderenin sunucuda olduğunu bilmediği kayıttır;
- * `seen`, silinenin gönderence bilinen son numarasıdır: sonrasında değişen silinmez.
+ * `seen`, silinenin gönderence bilinen son numarasıdır: sonrasında başka yerde değişen silinmez.
+ * `fresh`'i yalnız Mac uygulaması gönderir: gönderenin sunucuda olduğunu bilmediği kayıttır.
  */
 export interface Batch {
   id: string;

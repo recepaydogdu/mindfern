@@ -267,6 +267,52 @@ describe("aynı sayfa iki sekmede", () => {
 });
 
 describe("bağlantı yokken", () => {
+  it("kalıcı silinen sayfaya arada başka yerde yazılmışsa yazı silinmez, sayfa çöpte geri gelir", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    // Silen sekme de önce kendisi yazmış olabilir; onunki öbürünün yazısını örtmemeli.
+    await one.write("a", "silenin yazdığı");
+    one.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+    expect(await one.send()).toBe(false);
+    one.space.erasePages(["a"]);
+    await one.space.saver.flush();
+    world.store.receive({ since: null, batches: [{ id: "m", tab: "mac", ops: [{ op: "content", id: "a", content: written("mac'te yazılan"), text: "mac'te yazılan", links: [], tasks: [], base: 2 }] }] }, false);
+    world.online = true;
+    expect(await one.send()).toBe(true);
+    await settle();
+    expect([world.text("a"), ...world.history("a")]).toEqual(expect.arrayContaining(["silenin yazdığı", "mac'te yazılan"]));
+    expect([world.store.snapshot().pages[0]?.trashed_at, one.space.page("a")?.trashed_at]).toEqual([5, 5]);
+    // Kişi görüp yeniden silerse silinir.
+    one.space.erasePages(["a"]);
+    await one.send();
+    expect(world.store.snapshot().pages).toEqual([]);
+  });
+
+  it("kendi yazdığı sayfayı silen sekme engellenmez", async () => {
+    const one = await world.tab("1");
+    world.online = false;
+    await one.write("a", "bağlantısız");
+    expect(await one.send()).toBe(false);
+    one.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+    one.space.erasePages(["a"]);
+    await one.space.saver.flush();
+    world.online = true;
+    await one.send();
+    expect(world.store.snapshot().pages).toEqual([]);
+  });
+
+  it("yazı yoldayken silinen sayfa silinir", async () => {
+    const one = await world.tab("1");
+    await one.write("a", "yoldaki yazı");
+    const sending = one.outbox.send();
+    one.space.putPages([{ id: "a", set: { trashed_at: 5 } }]);
+    one.space.erasePages(["a"]);
+    await one.space.saver.flush();
+    await sending;
+    await one.send();
+    expect(world.store.snapshot().pages).toEqual([]);
+  });
+
   it("yazılanlar saklanır, sekme kapansa da sonraki açılışta gönderilir", async () => {
     const one = await world.tab("1");
     world.online = false;

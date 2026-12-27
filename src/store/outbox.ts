@@ -236,7 +236,9 @@ export class Outbox implements Sync {
     }
     if (op.op === "erase") {
       // Çöpteki sayfa arada başka yerde geri getirildiyse sunucu onu silmez.
-      ops.push(op.table === "pages" ? { ...op, live: op.ids.filter((id) => this.value("pages", id, "trashed_at") === null) } : op);
+      const seen = this.since;
+      // Bağlantı yokken silinen sayfaya arada başka yerde yazılmış olabilir; görülmeyen yazı silinmez.
+      ops.push(op.table === "pages" ? { ...op, seen, live: op.ids.filter((id) => this.value("pages", id, "trashed_at") === null) } : op.table === "comments" ? { ...op, seen } : op);
       for (const id of op.ids) this.mine.delete(keyOf(op.table, id)), this.known.delete(keyOf(op.table, id));
       if (op.table === "pages") for (const id of op.ids) this.written.delete(id);
     } else ops.push(op);
@@ -449,7 +451,11 @@ export class Outbox implements Sync {
     for (const [id, at] of written) this.revs.set(id, at);
     this.recount();
     if (news) await this.take(news);
-    else this.since = rev;
+    else {
+      // Araya başkası girmedi: bekleyen silmelerin görmediği tek şey bu sekmenin kendi yazdıklarıdır.
+      for (const op of this.waiting()) if (op.op === "erase" && op.seen === this.since) op.seen = rev;
+      this.since = rev;
+    }
     if (conflicts.length) this.notes?.tell("clash", conflicts);
     if (revived.length) this.notes?.tell("revived", revived);
   }

@@ -234,6 +234,20 @@ describe.skipIf(!ready)("Mac ve web", () => {
     expect((await web.state()).comments.map(({ text }) => text)).toEqual(["not", "yeni not"]);
   });
 
+  it("bağlantısız tarayıcı sayfayı kalıcı silerse Mac'in o arada yazdığı kaybolmaz", async () => {
+    const all = await linked(put("b", { title: "B" }), write("b", ["b"]));
+    const { mac, web } = all;
+    // Tarayıcı bağlantısız: silme giden kutusunda bekler.
+    web.notes.erasePages(["a", "b"]);
+    await web.notes.saver.flush();
+    await mac.apply(write("a", ["ilk", "mac'te yazıldı"]));
+    await mac.sync();
+    await web.sync();
+    await mac.sync();
+    await even(all);
+    expect([await mac.words("a"), await web.words("a"), await mac.page("b")]).toEqual([["ilk", "mac'te yazıldı"], ["ilk", "mac'te yazıldı"], undefined]);
+  });
+
   it("çöpten çıkarılan sayfa o sırada web'de kalıcı silinmişse kaybolmaz", async () => {
     const all = await linked(put("b", { title: "Çöpteki", trashed_at: 5 }), write("b", ["çöpteki yazı"]));
     const { mac, web } = all;

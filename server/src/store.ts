@@ -222,11 +222,11 @@ export class Store {
   }
 
   /** İşi tek seferde yapar: ya bütünüyle yazılır ya da hiç. */
-  writing<T>(work: (writer: Writer) => T, batch?: Batch): T {
+  writing<T>(work: (writer: Writer) => T, batch?: Batch, unseen?: ReadonlySet<string>): T {
     try {
       return this.sql.whole(() => {
         const { device, rev, batches } = this.meta();
-        const writer = new Writer(this.sql, device, rev, this.now, batch?.tab);
+        const writer = new Writer(this.sql, device, rev, this.now, batch?.tab, unseen);
         const done = work(writer);
         const kept = batch ? [batch.id, ...batches].slice(0, BATCHES_KEPT) : batches;
         this.sql.run("UPDATE meta SET value = ? WHERE key = 'rev'", [writer.rev, ...kept].join(" "));
@@ -263,6 +263,7 @@ export class Store {
     const [freed, lacking] = [new Set<string>(), new Set<string>()];
     const results: Received["results"] = [];
     const kept: Kept[] = [];
+    const unseen = this.unseen(batches);
     for (const batch of batches) {
       const id = named(batch?.id);
       if (this.meta().batches.includes(id)) {
@@ -275,7 +276,7 @@ export class Store {
       try {
         if (!isText(batch.tab) || !batch.tab || batch.tab.length > 60 || id.includes(" ") || !Array.isArray(batch.ops)) throw invalid("kayıt okunamadı");
         if (app && !batch.ops.every(isForApp)) throw invalid("bu kayıt uygulamadan yazılamaz");
-        const writer = this.writing((writer) => (batch.ops.forEach((op) => writer.write(op)), writer), batch);
+        const writer = this.writing((writer) => (batch.ops.forEach((op) => writer.write(op)), writer), batch, unseen);
         for (const page of writer.conflicts) conflicts.add(page);
         if (writer.adjusted) settled = false;
         for (const name of ["pages", "settings", "comments", "contents"] as const) for (const each of writer.touched[name]) all[name].add(each);
@@ -299,6 +300,24 @@ export class Store {
     // Sekme geride kalmışsa aradakilerin hepsi, kalmamışsa yalnız sunucunun değiştirdikleri gider.
     const news = since === null ? undefined : since !== before.rev ? this.changes(since) : settled ? undefined : own;
     return { answer: { rev, results, written, conflicts: [...conflicts], ...(news && { news }), ...(lacking.size && { lacking: [...lacking] }), ...(keep && { kept, born: before.device }) }, ...(tell && wrote && { others: own }) };
+  }
+
+  /**
+   * Silenin son hâlini görmediği kayıtlar. İstek yazılmaya başlamadan bakılır: gönderenin aynı istekte,
+   * silmeden önce yazdıkları görülmemiş sayılmaz, onların üstünü örttüğü başka yazılar da gözden kaçmaz.
+   */
+  private unseen(batches: Sent["batches"]): Set<string> {
+    const found = new Set<string>();
+    for (const op of batches.flatMap((batch) => (Array.isArray(batch?.ops) ? (batch.ops as unknown[]) : []))) {
+      if (!isRecord(op) || op.op !== "erase" || !Array.isArray(op.ids) || !Number.isSafeInteger(op.seen) || !isText(op.table) || !Object.hasOwn(COLUMNS, op.table)) continue;
+      const [table, seen] = [op.table as Table, op.seen as number];
+      for (const id of op.ids) {
+        if (!isText(id)) continue;
+        const newer = this.sql.run(`SELECT 1 FROM ${table} WHERE id = ? AND rev > ?`, id, seen).length || (table === "pages" && this.sql.run("SELECT 1 FROM comments WHERE page = ? AND rev > ?", id, seen).length);
+        if (newer) found.add(`${seen} ${table} ${id}`);
+      }
+    }
+    return found;
   }
 
   /** Tanınan kaydın yanıtı kaybolmuştu; o sırada geçmişe girenler yeniden söylenir. Gönderen elindekileri ayıklar. */
@@ -415,6 +434,7 @@ export class Writer {
     private readonly now: () => number,
     /** Yazan sekme. Yoksa (geri yükleme gibi) çakışmaya bakılmaz. */
     private readonly tab = "",
+    private readonly unseen: ReadonlySet<string> = new Set(),
   ) {
     this.time = now();
   }
@@ -609,17 +629,11 @@ export class Writer {
     this.sql.run("INSERT OR REPLACE INTO search (rowid, title, body) VALUES (?, ?, ?)", n!, fold(title as string), fold(text as string));
   }
 
-  /** Gönderen, kaydın ya da sayfasındaki bir notun son hâlini görmeden mi siliyor? */
-  private isUnseen(table: Table, id: string, seen: number) {
-    if (this.sql.run(`SELECT 1 FROM ${table} WHERE id = ? AND rev > ?`, id, seen).length) return true;
-    return table === "pages" && this.sql.run("SELECT 1 FROM comments WHERE page = ? AND rev > ?", id, seen).length > 0;
-  }
-
   /** `live`: silen sekmenin çöpte olmadığını bildiği sayfalar. `seen`: gönderenin gördüğü son numara. */
   erase(table: Table, id: string, live?: unknown[], seen?: number) {
     // Olmayanın izi de yazılmaz: uydurma kimlikler günlük satır hakkını yerdi.
     if (!this.sql.run(`SELECT 1 FROM ${table} WHERE id = ?`, id).length) return;
-    if (seen !== undefined && this.isUnseen(table, id, seen)) {
+    if (this.unseen.has(`${seen} ${table} ${id}`)) {
       // Yerinde kalır; silen, sayfayı içeriği ve notlarıyla geri alır.
       if (table !== "versions" && table !== "chats") this.touched[table].add(id);
       if (table === "pages") {
