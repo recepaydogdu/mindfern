@@ -1,7 +1,7 @@
-// Takvim: Potto dişçiyi eline yazar, çiçeği sularken yazı akar. Ferni ıslak yaprakla vurur, aynı satırı ana sayfaya yazar.
+// Takvim: Potto berberi eline yazar, çiçeği sularken yazı akar. Ferni ıslak yaprakla vurur, aynı satırı ana sayfaya yazar.
 import { el, at, spring, mix } from "../maskot.js";
 import { stage, cast, swing, grow, pop, pane, typed, press, show, move, text, G } from "./ortak.js";
-const WORDS = { tr: ["yarın 15.00 dişçi", "Dişçi", "Yarın", "15.00"], en: ["dentist tomorrow 3pm", "Dentist", "Tomorrow", "3 pm"] };
+const WORDS = { tr: ["yarın 20.00 berber", "Berber", "Yarın", "20.00"], en: ["barber tomorrow 8pm", "Barber", "Tomorrow", "8 pm"] };
 export const LENGTH = 8.6, WRONG = 2.0, STILL = 6.7;
 const HIT = 3.3, FIVE = 7.9, { sin, cos, min, max, PI } = Math;
 
