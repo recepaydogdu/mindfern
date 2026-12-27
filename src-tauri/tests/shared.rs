@@ -4,7 +4,7 @@
 use mindfern_lib::store::{
     now,
     spaces::{is_shared, Spaces},
-    Op, Result, Store, Table,
+    Narrow, Op, Result, Store, Table,
 };
 use serde_json::{json, Value};
 use std::{fs, io::Read, path::Path};
@@ -75,7 +75,7 @@ fn all(store: &Store) -> Value {
     })
 }
 
-fn ask(store: &Store, what: &str, with: &str) -> Result<Value> {
+fn ask(store: &Store, what: &str, with: &str, narrow: Option<&Value>) -> Result<Value> {
     // Aynı anda yazılanların sırası rastgele kimliklerine göredir; yazılarına göre dizilir.
     let page = |table| {
         store.page_records(table, with).map(|found| {
@@ -87,7 +87,11 @@ fn ask(store: &Store, what: &str, with: &str) -> Result<Value> {
     match what {
         "all" => Ok(all(store)),
         "content" => store.content(with).map(|found| json!(found)),
-        "search" => store.search(with).map(|found| json!(found)),
+        "search" => {
+            let narrow: Option<Narrow> = narrow.map(|n| serde_json::from_value(n.clone()).unwrap());
+            store.search_in(with, narrow.as_ref()).map(|found| json!(found))
+        }
+        "held" => store.held().map(|found| json!(found)),
         "pageStart" => store.page_start(with).map(|found| json!(found)),
         "linksTo" => store.links_to(with).map(|found| json!(found)),
         "mentionsOf" => store.mentions_of(with).map(|found| json!(found)),
@@ -150,7 +154,7 @@ fn run_notes(case: &Value) -> Value {
             backup(&store, dir.path())
         } else {
             let with = step.get("with").and_then(Value::as_str).unwrap_or_default();
-            said(ask(&store, step["ask"].as_str().unwrap(), with))
+            said(ask(&store, step["ask"].as_str().unwrap(), with, step.get("narrow")))
         };
         steady(answer, start)
     });

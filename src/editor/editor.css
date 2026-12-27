@@ -783,6 +783,10 @@
   font: var(--ui-size) / 1.5 var(--font-text);
 }
 
+.unknown-block > svg {
+  flex: none;
+}
+
 .editor-problem {
   justify-content: space-between;
   margin-top: 22px;

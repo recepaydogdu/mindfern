@@ -62,6 +62,8 @@ export class Push {
   };
   /** Bilinen son durum; daha bakılmadıysa `undefined`. */
   now = () => this.info;
+  /** Bu tarayıcıda açılmış ve kapatılmamıştı; sunucuya sorulmadan bilinen budur. */
+  wasOn = () => this.kept()?.who !== undefined && this.kept()!.who === this.who();
   private set(info: PushInfo): PushInfo {
     if (info.state !== this.info?.state || info.names !== this.info.names) {
       this.info = info;

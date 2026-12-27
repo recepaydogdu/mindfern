@@ -130,11 +130,15 @@ describe("eklenen dosya", () => {
     expect([tab.limit, tab.address(ID)?.startsWith("blob:"), world.shelf.size]).toEqual([{ kind: "dayLimit", until: world.until, files: true }, true, 1]);
     await tab.push();
     expect(world.sent).toBe(1);
+    // Aktarmadaki öbür dosyalar da boşuna denenmez, hepsi bekler.
+    const other = new Uint8Array([...PNG, 2]);
+    expect((await tab.add(new Blob([other]), "s.png")).id).toBe(idOf(other));
+    expect([world.sent, world.shelf.size, tab.limit?.until]).toEqual([1, 2, world.until]);
     world.refuse = undefined;
     world.now += 61_000;
     expect(tab.limit).toBeUndefined();
     await tab.push();
-    expect([world.server.size, tab.state]).toEqual([1, undefined]);
+    expect([world.server.size, tab.state]).toEqual([2, undefined]);
   });
 
   it("tarayıcı saklayamıyorsa ve bağlantı yoksa eklenmiş sayılmaz", async () => {

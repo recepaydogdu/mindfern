@@ -22,14 +22,16 @@ interface Options {
   sheetName: string;
   /** Yeni sayfaların ayarda seçilen görünüşü. */
   look?: Partial<Pick<Page, "style" | "cover">>;
+  /** Parmakla kullanılıyor; klavyeyle yapılanlar anlatılmaz. */
+  touch?: boolean;
 }
 
 /** "+" ile açılan örnek. Her parçası işaretlidir; kullanıcı dokunana kadar hiçbir yerde sayılmaz. */
-export function buildSample(kind: SampleKind, { turkish, t, now = new Date(), sheetName, look }: Options): Seed {
+export function buildSample(kind: SampleKind, { turkish, t, now = new Date(), sheetName, look, touch }: Options): Seed {
   const kit = new Kit(turkish, now);
   if (kind === "page") onPage(kit, look);
   else if (kind === "database") onDatabase(kit, t);
-  else if (kind === "board") onBoard(kit);
+  else if (kind === "board") onBoard(kit, touch);
   else onSheet(kit, sheetName);
   const [root] = kit.pages as [SeedPage];
   return {
@@ -84,7 +86,7 @@ function onDatabase(kit: Kit, t: Translate) {
   );
 }
 
-function onBoard(kit: Kit) {
+function onBoard(kit: Kit, touch = false) {
   const { say } = kit;
   const box = (id: string, type: Box["type"], x: number, y: number, w: number, h: number, text: string, color?: TagColor): Box => ({ id, type, x, y, w, h, text, ...(color && { color }) });
   const arrow = (from: string, to: string, text?: string): Arrow => ({ id: `${from}-${to}`, type: "arrow", from: { item: from }, to: { item: to }, ...(text && { text }) });
@@ -98,7 +100,7 @@ function onBoard(kit: Kit) {
     arrow("idea", "who"),
     arrow("idea", "what"),
     arrow("who", "date", say("yeterse", "if enough")),
-    box("try", "text", -20, -160, 270, 130, say("Dene: boş yere çift tıkla ve yaz. Bir notu sürükle, oku peşinden gelir. Not seçiliyken Tab'a bas, yanına yenisi açılır.", "Try it: double-click an empty spot and type. Drag a note and its arrow follows. Press Tab with a note selected to add another beside it.")),
+    box("try", "text", -20, -160, 270, 130, touch ? say("Dene: boş yere iki kez dokun ve yaz. Bir notu sürükle, oku peşinden gelir. İki parmakla yakınlaş ya da uzaklaş.", "Try it: double-tap an empty spot and type. Drag a note and its arrow follows. Pinch to zoom in or out.") : say("Dene: boş yere çift tıkla ve yaz. Bir notu sürükle, oku peşinden gelir. Not seçiliyken Tab'a bas, yanına yenisi açılır.", "Try it: double-click an empty spot and type. Drag a note and its arrow follows. Press Tab with a note selected to add another beside it.")),
   ];
   const root = kit.add({ kind: BOARD, title: say("Takas günü planı", "Swap day plan"), icon: { name: "board", color: "orange" } });
   kit.pages.find(({ id }) => id === root)!.content = toStoredBoard(items);

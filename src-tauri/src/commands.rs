@@ -4,7 +4,7 @@ use crate::store::backup::{self, Attachment, Day, Restored, TextFile};
 use crate::store::place;
 use crate::store::spaces::{self, Spaces};
 use crate::store::{
-    ErrorKind, FileInfo, Hit, Mention, Op, OpenTask, RecentNote, Result, SeenOp, Snapshot, Store,
+    ErrorKind, FileInfo, Hit, Mention, Narrow, Op, OpenTask, RecentNote, Result, SeenOp, Snapshot, Store, What,
     StoreError, Table,
 };
 use crate::{cloud, files, images};
@@ -361,8 +361,20 @@ pub async fn chat_list(app: AppHandle) -> Result<Vec<Map<String, Value>>> {
 }
 
 #[tauri::command]
-pub async fn page_search(app: AppHandle, query: String) -> Result<Vec<Hit>> {
-    run(app, move |_, store| opened(store)?.search(&query)).await
+pub async fn page_search(
+    app: AppHandle,
+    query: String,
+    narrow: Option<Narrow>,
+) -> Result<Vec<Hit>> {
+    run(app, move |_, store| {
+        opened(store)?.search_in(&query, narrow.as_ref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn page_held(app: AppHandle) -> Result<Vec<What>> {
+    run(app, |_, store| opened(store)?.held()).await
 }
 
 #[tauri::command]

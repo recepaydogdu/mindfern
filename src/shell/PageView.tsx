@@ -47,7 +47,7 @@ function CoverView({ cover, onChange }: { cover: Cover; onChange?: (anchor: Anch
       {"seed" in cover ? (
         <CoverArt {...cover} />
       ) : (
-        <Picture file={cover.file} alt="" lost={<p role="status">{t("cover.lost")}</p>} />
+        <Picture file={cover.file} alt="" lost={<p role="status">{t("cover.lost")}</p>} away={<p role="status">{t("cover.offline")}</p>} />
       )}
       {onChange && (
         <button

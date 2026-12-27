@@ -145,7 +145,7 @@ export async function readXlsx(source: Source, haul: Haul, language: string): Pr
       continue;
     }
     const { sheet, cut } = readTab(page, newSheet(name), { shared, looks, since, names, language });
-    if (cut) haul.skip(`${source.path} · ${name}`, "tooBig");
+    if (cut) haul.skip(`${source.path} · ${name}`, "tooBig", "part");
     if (kid(page, "drawing")) {
       // Grafik ve resimler hesap tablosunda duramaz; sessizce kaybolmasınlar.
       const drawing = (await pack.rels(path)).get(relId(kid(page, "drawing")))?.target;

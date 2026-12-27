@@ -24,7 +24,7 @@ use std::{
 
 pub use error::{ErrorKind, Result, StoreError};
 pub use fold::fold;
-pub use search::{Hit, Mention, OpenTask, RecentNote};
+pub use search::{Hit, Mention, Narrow, OpenTask, RecentNote, What};
 
 const DB_NAME: &str = "mindfern.db";
 /// Yeni bir sürüm gerektiğinde sona eklenir; eski satırlar değişmez.

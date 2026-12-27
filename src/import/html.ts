@@ -5,8 +5,8 @@ import { block, fileBlock, joinInline, type Marks, plain, tableBlock, type Table
 /** Adresin aktarılan dosyalar içindeki karşılığı. */
 export type Target = { page: string; title: string } | { file: string; name: string; size: number };
 export interface Links {
-  /** Yazının içindeki adres ya da dosya yolu. */
-  to: (href: string) => Target | undefined;
+  /** Yazının içindeki adres ya da dosya yolu. `null`: dosya bulundu ama alınmadı ve nedeni söylendi. */
+  to: (href: string) => Target | null | undefined;
   /** Okunamayan ya da bulunamayan ek. */
   lost: (href: string) => void;
 }
@@ -22,7 +22,7 @@ export function mediaBlock(href: string, caption: string, links: Links, width?: 
   if (target && "file" in target) return fileBlock(target.file, target.name, { caption: caption === target.name ? "" : caption, size: target.size, width });
   const web = outside(href);
   if (web && /^https?:/i.test(web)) return block("bookmark", undefined, { url: web, title: caption });
-  if (href) links.lost(href);
+  if (href && target !== null) links.lost(href);
   return undefined;
 }
 

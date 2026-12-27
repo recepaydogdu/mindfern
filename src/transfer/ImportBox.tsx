@@ -1,25 +1,39 @@
 import "./transfer.css";
 import { FileArrowDown, FolderOpen } from "@phosphor-icons/react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { type Language, useTranslate } from "../i18n";
 import { IMPORTED } from "../import/bring";
+import { LEFT, TRAITS } from "../import/haul";
 import { type Brought, droppedSources, sourceOf } from "../import/save";
 import type { Source } from "../import/zip";
+import { sync } from "../store/backend";
+import { useUnsent } from "../shell/SaveNotice";
 import { chooseFiles } from "../ui/files";
 import { Layer } from "../ui/Layer";
 
-const GUIDES = ["notion", "obsidian", "evernote", "office", "backup"] as const;
+const GUIDES = ["keep", "bear", "evernote", "notion", "obsidian", "office", "backup"] as const;
+/** Yedeğin alındığı ya da nasıl alınacağının anlatıldığı sayfa. */
+const ADDRESSES: Partial<Record<(typeof GUIDES)[number], [shown: string, url: string]>> = {
+  keep: ["takeout.google.com", "https://takeout.google.com/"],
+  bear: ["bear.app/faq/backup-restore", "https://bear.app/faq/backup-restore/"],
+};
+/** Binlerce satır pencereyi ağırlaştırmasın; notların adı her zaman yazılır. */
+const MOST = 200;
+/** iPhone tanımadığı uzantıları seçtirmeyebilir; orada bütün dosyalar gösterilir, okunamayan zaten söylenir. */
+const chosen = () => (/iPhone|iPad|iPod/.test(navigator.platform) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1) ? "" : IMPORTED);
 
 interface Props {
   language: Language;
   /** Dosyaları okuyup sayfaları ekler. */
   onBring: (sources: Source[], onProgress: (done: number, all: number) => void) => Promise<Brought>;
+  /** Adresi tarayıcıda açar. */
+  onAddress: (url: string) => void;
   onOpen: (id: string) => void;
   onClose: () => void;
 }
 
 /** Başka uygulamalardan not getirme. Seçilen dosyalara dokunulmaz; alınamayan her dosya adıyla söylenir. */
-export function ImportBox({ language, onBring, onOpen, onClose }: Props) {
+export function ImportBox({ language, onBring, onAddress, onOpen, onClose }: Props) {
   const t = useTranslate();
   const [state, setState] = useState<{ name: "ready" | "failed" } | { name: "busy"; done: number; all: number } | { name: "done"; brought: Brought }>({ name: "ready" });
   const [over, setOver] = useState(false);
@@ -43,6 +57,15 @@ export function ImportBox({ language, onBring, onOpen, onClose }: Props) {
   // Okuma sürerken kapatmak yarım iş bırakmaz ama sonucu gizlerdi.
   const close = () => !busy.current && onClose();
   const brought = state.name === "done" ? state.brought : undefined;
+  const unsent = useUnsent(language);
+  const left = (kind: (typeof LEFT)[number]) => brought!.skipped.filter(({ what }) => what === kind);
+  const count = (kind: (typeof LEFT)[number]) => left(kind).length;
+  const list = <T,>(label: string, all: readonly T[], most: number, row: (one: T) => ReactNode) => (
+    <ul className="transfer-skipped" tabIndex={0} aria-label={label}>
+      {all.slice(0, most).map((one, i) => <li key={i}>{row(one)}</li>)}
+      {all.length > most && <li><small>{t("import.more", { count: number(all.length - most) })}</small></li>}
+    </ul>
+  );
   return (
     <Layer label={t("import.title")} className="box transfer" onClose={close}>
       <h2>{t("import.title")}</h2>
@@ -73,7 +96,7 @@ export function ImportBox({ language, onBring, onOpen, onClose }: Props) {
             ) : (
               <>
                 <div className="actions">
-                  <button type="button" className="button-main" data-autofocus onClick={() => void start(async () => (await chooseFiles(IMPORTED)).map((file) => sourceOf(file)))}>
+                  <button type="button" className="button-main" data-autofocus onClick={() => void start(async () => (await chooseFiles(chosen())).map((file) => sourceOf(file)))}>
                     <FileArrowDown aria-hidden />
                     {t("import.files")}
                   </button>
@@ -91,7 +114,22 @@ export function ImportBox({ language, onBring, onOpen, onClose }: Props) {
             {GUIDES.map((guide) => (
               <div key={guide}>
                 <dt>{t(`import.${guide}`)}</dt>
-                <dd>{t(`import.${guide}.help`)}</dd>
+                <dd>
+                  {t(`import.${guide}.help`)}
+                  {ADDRESSES[guide] && (
+                    <a
+                      href={ADDRESSES[guide][1]}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        onAddress(ADDRESSES[guide]![1]);
+                      }}
+                    >
+                      {ADDRESSES[guide][0]}
+                    </a>
+                  )}
+                </dd>
               </div>
             ))}
           </dl>
@@ -100,22 +138,43 @@ export function ImportBox({ language, onBring, onOpen, onClose }: Props) {
       {brought && (
         <>
           <p role="status" className="transfer-result">
-            {brought.pages ? t("import.brought", { pages: number(brought.pages), files: number(brought.files) }) : t("import.nothing")}
+            {brought.written ? t("import.brought", { notes: number(brought.written), files: number(brought.files) }) : t("import.nothing")}
             {brought.notes > 0 && ` ${t("import.notes", { count: number(brought.notes) })}`}
+            {count("note") > 0 && ` ${t("import.left", { count: number(count("note")) })}`}
+            {count("trash") > 0 && ` ${t("import.trashed", { count: number(count("trash")) })}`}
+            {!brought.skipped.length && !brought.traits.size && !brought.noReminders && brought.written > 0 && ` ${t("import.allCame")}`}
           </p>
-          {brought.skipped.length > 0 && (
-            <>
-              <h3>{t("import.skipped", { count: number(brought.skipped.length) })}</h3>
-              <ul className="transfer-skipped" tabIndex={0} aria-label={t("import.skippedList")}>
-                {brought.skipped.map(({ path, reason }) => (
-                  <li key={`${path} ${reason}`}>
+          {!brought.saved && <p role="alert" className="problem">{t("import.unsaved")}</p>}
+          {/* Bağlantı yoksa getirilenlerin beklediği söylenir; o uyarı daha önce kapatılmış olsa da. */}
+          {brought.saved && (unsent || sync?.away) && <p role="status" className="transfer-unsent">{sync?.away ? t("save.waiting") : unsent!.text}</p>}
+          {brought.noReminders && <p className="hint">{t("import.noReminders")}</p>}
+          {brought.uncounted && <p className="hint">{t("import.uncounted")}</p>}
+          {LEFT.map((what) => {
+            const all = left(what);
+            const label = t(`import.left.${what}`, { count: number(all.length) });
+            return all.length > 0 && (
+              <details key={what} className="transfer-left" open={what === "note" || what === "source" || undefined}>
+                <summary>{label}</summary>
+                {list(label, all, what === "note" ? Number.POSITIVE_INFINITY : MOST, ({ path, reason }) => (
+                  <>
                     <span>{path}</span>
                     <small>{t(`import.reason.${reason}`)}</small>
-                  </li>
+                  </>
                 ))}
-              </ul>
-            </>
-          )}
+              </details>
+            );
+          })}
+          {TRAITS.map((trait) => {
+            const all = brought.traits.get(trait) ?? [];
+            const label = t(`import.trait.${trait}`, { count: number(all.length) });
+            return all.length > 0 && (
+              <details key={trait} className="transfer-left">
+                <summary>{label}</summary>
+                <p className="hint">{t(`import.trait.${trait}.help`)}</p>
+                {list(label, all, MOST, (name) => <span>{name}</span>)}
+              </details>
+            );
+          })}
         </>
       )}
       <footer className="actions">

@@ -1,0 +1,119 @@
+.diff-sum {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+  font-weight: 600;
+}
+
+.diff {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diff li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: start;
+  padding: 6px 8px;
+  border-inline-start: 3px solid transparent;
+}
+
+.diff li + li {
+  margin-top: 2px;
+}
+
+.diff .diff-same {
+  display: block;
+  padding-block: 3px;
+  color: var(--text-3);
+}
+
+.diff summary {
+  cursor: pointer;
+}
+
+.diff :is(p, small, b) {
+  display: block;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.diff p {
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.diff b,
+.diff small {
+  color: var(--text-2);
+  font-size: var(--ui-size-small);
+  font-weight: 400;
+}
+
+.diff b {
+  font-weight: 600;
+}
+
+.diff .diff-still {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-mark {
+  font-weight: 700;
+  text-align: center;
+}
+
+.diff .diff-removed {
+  border-color: var(--danger);
+}
+
+.diff .diff-added {
+  border-color: var(--ink);
+}
+
+.diff li:is(.diff-changed, .diff-moved) {
+  border-color: var(--text-3);
+}
+
+.diff-removed .diff-mark,
+.diff del {
+  color: var(--danger);
+}
+
+.diff-added .diff-mark,
+.diff ins {
+  color: var(--ink);
+}
+
+.diff ins {
+  border-radius: var(--radius-small);
+  background: var(--wash-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.diff del + ins {
+  margin-inline-start: 3px;
+}
+
+.diff-lines > * {
+  display: block;
+}
+
+.diff li > .button {
+  padding: 2px 9px;
+  font-size: var(--ui-size-small);
+}
+
+.diff li[data-left] {
+  border-color: var(--line);
+  border-inline-start-style: dashed;
+}
+
+.diff li[data-left] :is(p, small, .diff-mark) {
+  opacity: 0.55;
+}

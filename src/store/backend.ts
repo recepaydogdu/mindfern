@@ -6,7 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { type CloudNews, CloudSync, type Fresh, type Links, type LinkStatus } from "./cloud";
 import type { Push } from "../reminders/push";
 import type { Sync } from "./sync";
-import type { ChatRecord, FileInfo, Hit, Json, Mention, Note, Op, OpenTask, RecentNote, Snapshot, Space, SpaceList, Version } from "./types";
+import type { ChatRecord, FileInfo, Hit, Json, Mention, Narrow, Note, Op, OpenTask, RecentNote, Snapshot, Space, SpaceList, Version, What } from "./types";
 
 /** `base64` verilirse parça yazı değil, onun açılmış hâlidir. */
 export type TextFile = { path: string; text: string; base64?: boolean };
@@ -199,7 +199,9 @@ export const backend = {
   revealFile: (path: string) => invoke<void>("file_reveal", { path }),
   /** YouTube oynatıcısını taşıyan, yalnız bu bilgisayardan görünen sayfanın adresi. */
   playerAddress: () => invoke<string>("player_address"),
-  search: (query: string) => invoke<Hit[]>("page_search", { query }),
+  search: (query: string, narrow?: Narrow) => invoke<Hit[]>("page_search", { query, narrow }),
+  /** Yalnız sayfaların içine bakınca bilinen türlerden bu defterde olanlar. */
+  held: () => invoke<What[]>("page_held"),
   pageStart: (id: string) => invoke<string[]>("page_start", { id }),
   /** Sayfaya bağlantı verenler, yeni düzenlenen başta. */
   linksTo: (id: string) => invoke<string[]>("page_links", { id }),

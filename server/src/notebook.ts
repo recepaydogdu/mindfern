@@ -450,7 +450,9 @@ export class Notebook {
       case "content":
         return store.contentAt(id);
       case "search":
-        return find.search(sql, String(body.query ?? "").slice(0, 1000));
+        return find.search(sql, String(body.query ?? "").slice(0, 1000), find.readNarrow(body.narrow));
+      case "held":
+        return find.held(sql);
       case "pageStart":
         return find.pageStart(sql, named(id));
       case "linksTo":

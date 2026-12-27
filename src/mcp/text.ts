@@ -4,6 +4,7 @@ import { inline, toMarkdown } from "../export/markdown";
 import { type MarkdownLinks, readInline, readMarkdown } from "../import/markdown";
 import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
+import { keyOf } from "./align";
 import { nameOf, type Tools } from "./tool";
 
 const FILE = /^mindfern:\/\/file\/([0-9a-f]{64})(?:\/([^?#]*))?/;
@@ -31,6 +32,22 @@ export function blocksText(tools: Tools, blocks: StoredBlock[]): Promise<string>
     parentOf: { value: (each: Page) => (each.id === page.id ? null : space.parentOf(each)) },
   }) as Workspace;
   return readText({ ...tools, space: alone }, page);
+}
+
+/** `old` bloklarının, `fresh` yazılırken yapay zekânın gördüğü hâli: Markdown'a yazılıp geri okunmuş. */
+export async function seenAs(tools: Tools, old: StoredBlock[], fresh: StoredBlock[]): Promise<Map<string, string>> {
+  const all = (blocks: StoredBlock[]): StoredBlock[] => blocks.flatMap((block) => [block, ...all(block.children ?? [])]);
+  const wanted = new Set(all(fresh).map(keyOf));
+  const seen = new Map<string, string>();
+  for (const block of all(old)) {
+    const plain = keyOf(block);
+    if (wanted.has(plain)) continue;
+    const { children: _, ...alone } = block;
+    const [read, ...more] = blocksFrom(tools, await blocksText(tools, [alone]));
+    // Markdown'da görünmeyen ya da birkaç bloğa bölünen blok hiçbirine uymaz.
+    seen.set(block.id, read && !more.length && !read.children?.length ? keyOf(read) : block.id);
+  }
+  return seen;
 }
 
 /** Markdown'ı bloklara çevirir; `mindfern://` adresleri sayfaya ve saklanan dosyaya bağlanır. */

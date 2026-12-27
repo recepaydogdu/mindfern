@@ -5,13 +5,13 @@ export type Change =
   | { kind: "same"; count: number }
   | { kind: "changed" | "removed" | "added"; id: string; type: string; before: string; after: string };
 
-type Title = (page: string) => string;
+export type Title = (page: string) => string;
 
 const inlineText = (items: StoredInline[] = [], title: Title) =>
   items.map((item) => ("page" in item ? title(item.page) : "date" in item ? item.date : item.text)).join("");
 
 /** Bloğun yazısı; yazısı yoksa ek adı ya da adres. */
-function textOf(block: StoredBlock, title: Title): string {
+export function textOf(block: StoredBlock, title: Title): string {
   const { props = {}, content, table } = block;
   if (table) return table.rows.map((row) => row.map((cell) => inlineText(cell.content, title)).join(" · ")).join("\n");
   const text = inlineText(content, title);
@@ -23,7 +23,8 @@ function textOf(block: StoredBlock, title: Title): string {
   return "";
 }
 
-const deepText = (block: StoredBlock, title: Title): string =>
+/** Alt bloklarıyla birlikte yazısı. */
+export const deepText = (block: StoredBlock, title: Title): string =>
   [textOf(block, title), ...(block.children ?? []).map((child) => deepText(child, title))].filter(Boolean).join("\n");
 
 /** Yan yana duran aynı biçimli yazılar tek parça sayılır; nasıl bölündükleri görünmez. */
@@ -36,7 +37,7 @@ const joined = (items: StoredInline[]) =>
     return list;
   }, []);
 /** Alt bloklar ayrı satırdır; burada yalnız bloğun kendisine bakılır. */
-const own = ({ children: _, ...rest }: StoredBlock) => {
+export const own = ({ children: _, ...rest }: StoredBlock) => {
   const block = rest.content ? { ...rest, content: joined(rest.content) } : rest;
   return JSON.stringify(block, Object.keys(flat(block)).sort());
 };
@@ -52,7 +53,7 @@ function flat(value: unknown, names: Record<string, true> = {}): Record<string, 
   return names;
 }
 
-function index(blocks: StoredBlock[], map = new Map<string, StoredBlock>()) {
+export function index(blocks: StoredBlock[], map = new Map<string, StoredBlock>()) {
   for (const block of blocks) {
     map.set(block.id, block);
     if (block.children) index(block.children, map);
@@ -60,7 +61,8 @@ function index(blocks: StoredBlock[], map = new Map<string, StoredBlock>()) {
   return map;
 }
 
-const isEmpty = (block: StoredBlock, title: Title) => block.type === "text" && !deepText(block, title);
+/** İçinde yazısız resim, veritabanı gibi bir şey duran satır boş değildir. */
+const isEmpty = (block: StoredBlock, title: Title): boolean => block.type === "text" && !textOf(block, title) && (block.children ?? []).every((child) => isEmpty(child, title));
 
 /** `old` ile `now` arasındaki farklar, sayfadaki sırasıyla. */
 export function compare(old: StoredContent, now: StoredContent, title: Title): Change[] {

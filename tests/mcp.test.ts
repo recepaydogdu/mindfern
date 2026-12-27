@@ -121,6 +121,7 @@ describe("onay", () => {
       return idIn(textOf(await made));
     })();
     const append = call("append_to_page", { page_id: page, markdown: "a" });
+    await vi.waitFor(() => expect(gate.asked).toHaveLength(1));
     void call("set_routine", { name: "Gizli", prompt: "x", time: "09:00" });
     await vi.waitFor(() => expect(gate.asked).toHaveLength(2));
     gate.decide(gate.asked[0]!.id, true, true);
@@ -584,5 +585,154 @@ describe("parçalar", () => {
   it("simge yazısı okunur", () => {
     expect(iconFrom("🇹🇷")).toEqual({ emoji: "🇹🇷" });
     expect(() => iconFrom("olmayan")).toThrow("Unknown icon");
+  });
+});
+
+describe("gösterilen fark", () => {
+  const MIXED: StoredContent = {
+    v: 1,
+    blocks: [
+      { id: "h", type: "heading", props: { level: 2, color: "green" }, content: [{ text: "Fide" }] },
+      { id: "r", type: "text", content: [{ text: "Domates " }, { text: "kırmızı", color: "red" }] },
+      { id: "bos", type: "text" },
+      { id: "m", type: "bullet", content: [{ text: "su" }], children: [{ id: "m1", type: "todo", props: { done: true, background: "amber" }, content: [{ text: "sabah" }] }] },
+      { id: "n1", type: "number", content: [{ text: "bir" }] },
+      { id: "n2", type: "number", content: [{ text: "iki * yıldız" }] },
+      { id: "k", type: "code", props: { language: "js" }, content: [{ text: "a();\nb();" }] },
+      { id: "t", type: "table", table: { columns: [120, null], headerRows: 1, rows: [[{ content: [{ text: "Ad" }] }, { content: [{ text: "Adet" }] }], [{ content: [{ text: "Biber" }] }, { content: [{ text: "4" }] }]] } },
+      { id: "i", type: "image", props: { file: "a".repeat(64), name: "bahçe.png", width: 320 } },
+      { id: "s", type: "text", content: [{ text: "Son satır burada duruyor" }] },
+    ],
+  };
+  async function written(edit: Level = "ask") {
+    const kit = build();
+    const id = idIn(await kit.say("create_page", { title: "Bahçe" }));
+    kit.space.putContent(id, structuredClone(MIXED) as unknown as Json);
+    writeAccess(kit.space, { ...readAccess(kit.space), all: { ...readAccess(kit.space).all, edit } });
+    const asked = async (count = 1) => {
+      await vi.waitFor(() => expect(kit.gate.asked).toHaveLength(count));
+      return kit.gate.asked[0]!;
+    };
+    const markdown = (await kit.say("read_page", { page_id: id })).split("\n---\n")[1]!.trim();
+    return { ...kit, id, asked, markdown, now: () => kit.space.content(id) };
+  }
+
+  it("aynı metinle baştan yazmak hiçbir şeyi değiştirmez", async () => {
+    const { say, id, markdown, now, gate } = await written("always");
+    const done = gate.work.length;
+    expect(await say("rewrite_page", { page_id: id, markdown })).toContain("Nothing changed");
+    expect(await now()).toEqual(MIXED);
+    expect(gate.work.length).toBe(done + 1);
+  });
+
+  it("baştan yazınca aynı kalan satırlar rengini ve boyutunu korur, değişen satır eskisiyle eşlenir", async () => {
+    const { call, gate, id, markdown, now, asked } = await written();
+    const answer = call("rewrite_page", { page_id: id, markdown: `${markdown.replace("Son satır burada duruyor", "Son satır artık burada duruyor")}\n\nYeni satır` });
+    const { change } = (await asked()).about;
+    const blocks = change!.after.blocks;
+    expect(change!.before).toEqual(MIXED);
+    expect(blocks.slice(0, 9)).toEqual(MIXED.blocks.slice(0, 9));
+    expect(blocks[9]).toEqual({ id: "s", type: "text", content: [{ text: "Son satır artık burada duruyor" }] });
+    expect(blocks).toHaveLength(11);
+    gate.decide(gate.asked[0]!.id, true);
+    expect(textOf(await answer)).toBe('Rewrote "Bahçe".');
+    // Yazılan, kartta gösterilenin ta kendisidir; kimliklerine kadar.
+    expect(await now()).toEqual(change!.after);
+    expect(gate.work[0]!.about).not.toHaveProperty("change");
+    expect(await gate.undo(gate.work[0]!.id)).toBe(true);
+    expect(await now()).toEqual(MIXED);
+  });
+
+  it("kart açıkken sayfa değişirse yazmaz, yeni farkla yeniden sorar", async () => {
+    const { call, gate, id, markdown, now, asked, space } = await written();
+    const answer = call("rewrite_page", { page_id: id, markdown: markdown.replace("bir", "BİR") });
+    const first = await asked();
+    const mine = structuredClone(MIXED);
+    mine.blocks.push({ id: "benim", type: "text", content: [{ text: "Bunu ben yazdım" }] });
+    space.putContent(id, mine as unknown as Json);
+    gate.decide(first.id, true);
+    await vi.waitFor(() => expect(gate.asked[0]?.again).toBe(true));
+    const second = gate.asked[0]!;
+    expect(await now()).toEqual(mine);
+    expect(second.id).not.toBe(first.id);
+    expect(second.about.change!.before).toEqual(mine);
+    // Eski kartın düğmesi bir şey yapmaz.
+    gate.decide(first.id, true);
+    expect(gate.asked).toHaveLength(1);
+    gate.decide(second.id, true);
+    expect((await answer).isError).toBeUndefined();
+    expect(await now()).toEqual(second.about.change!.after);
+  });
+
+  it("yeniden sorulan iş reddedilebilir; vazgeçen asistan için bir daha sorulmaz", async () => {
+    const { call, gate, id, now, asked, space } = await written();
+    const answer = call("replace_text", { page_id: id, find: "su", replace: "bol su" });
+    const { id: first, app } = await asked();
+    const mine = { v: 1, blocks: [...MIXED.blocks, { id: "x", type: "text", content: [{ text: "x" }] }] };
+    space.putContent(id, mine as unknown as Json);
+    gate.decide(first, true);
+    gate.withdraw(app);
+    expect((await answer).isError).toBe(true);
+    expect(gate.asked).toHaveLength(0);
+    expect(await now()).toEqual(mine);
+  });
+
+  it("aynı sayfayı bekleyen öbür kart, ilki yazılınca yeni hâliyle görünür", async () => {
+    const { call, gate, id, now, asked } = await written();
+    const one = call("append_to_page", { page_id: id, markdown: "birinci" });
+    await asked();
+    const two = call("append_to_page", { page_id: id, markdown: "ikinci" });
+    await asked(2);
+    const old = gate.asked[1]!.id;
+    gate.decide(gate.asked[0]!.id, true);
+    await one;
+    await vi.waitFor(() => expect(gate.asked[0]!.id).not.toBe(old));
+    expect(gate.asked[0]!.again).toBeUndefined();
+    expect(gate.asked[0]!.about.change!.before).toEqual(await now());
+    gate.decide(gate.asked[0]!.id, true);
+    await two;
+    expect(((await now()) as unknown as StoredContent).blocks.slice(-2).map(({ content }) => content)).toEqual([[{ text: "birinci" }], [{ text: "ikinci" }]]);
+  });
+
+  it("hep izin verilince sıradaki işler sayfanın yeni hâline yapılır", async () => {
+    const { call, gate, id, now, asked } = await written();
+    const one = call("append_to_page", { page_id: id, markdown: "birinci" });
+    await asked();
+    const two = call("append_to_page", { page_id: id, markdown: "ikinci" });
+    await asked(2);
+    gate.decide(gate.asked[0]!.id, true, true);
+    expect((await Promise.all([one, two])).some(({ isError }) => isError)).toBe(false);
+    expect(((await now()) as unknown as StoredContent).blocks).toHaveLength(MIXED.blocks.length + 2);
+  });
+
+  it("yalnız istenenler yazılır, yapay zekâya ne yapılmadığı söylenir, geri alınabilir", async () => {
+    const { call, gate, id, now, asked } = await written();
+    const answer = call("edit_blocks", { page_id: id, edits: [{ action: "delete", id: "k" }, { action: "update", id: "s", set: { text: "Değişti" } }, { action: "insert", after: "s", blocks: [{ type: "text", text: "Eklenen" }] }] });
+    const { id: card } = await asked();
+    gate.decide(card, true, false, ["k"]);
+    const said = textOf(await answer);
+    expect(said).toContain("2 of 3 changes were applied");
+    expect(said).toContain('kept "a();\\nb();"');
+    const { blocks } = (await now()) as unknown as StoredContent;
+    expect(blocks.map(({ id }) => id).slice(0, 10)).toEqual(MIXED.blocks.map(({ id }) => id));
+    expect(blocks[6]).toEqual(MIXED.blocks[6]);
+    expect(blocks.slice(9).map(({ content }) => content)).toEqual([[{ text: "Değişti" }], [{ text: "Eklenen" }]]);
+    expect(await gate.undo(gate.work[0]!.id)).toBe(true);
+    expect(await now()).toEqual(MIXED);
+  });
+
+  it("yapılacak ve eski sürüm de farkıyla sorulur; olmayacak iş sorulmaz", async () => {
+    const { call, gate, id, asked, space } = await written();
+    void call("set_task", { task_id: `${id}#m1`, done: false });
+    expect((await asked()).about.change!.after.blocks[3]!.children![0]!.props).toEqual({ background: "amber" });
+    gate.decide(gate.asked[0]!.id, false);
+    await space.keepVersion(id);
+    await space.saver.flush();
+    space.putContent(id, { v: 1, blocks: [] } as unknown as Json);
+    void call("restore_version", { page_id: id, version_id: "v0" });
+    await vi.waitFor(() => expect(gate.asked[0]?.about.change?.after.blocks).toHaveLength(10));
+    expect((await call("restore_version", { page_id: id, version_id: "yok" })).isError).toBe(true);
+    expect((await call("replace_text", { page_id: id, find: "hiç yok", replace: "" })).isError).toBe(true);
+    expect(gate.asked).toHaveLength(1);
   });
 });

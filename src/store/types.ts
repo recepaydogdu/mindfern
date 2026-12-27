@@ -79,6 +79,18 @@ export function errorKind(error: unknown): ErrorKind {
   return kinds.includes(kind) ? (kind as ErrorKind) : "other";
 }
 
+/** Aramada seçilebilen türler: ilk altısı sayfanın kendisi ya da görünümü, sonuncusu içindeki ses. */
+export const WHATS = ["page", "table", "cards", "board", "sheet", "ink", "voice"] as const;
+export type What = (typeof WHATS)[number];
+
+/** Aramayı zaman ve türle daraltır. Sayfa bu arada oluştuysa ya da en son bu arada değiştiyse uyar. */
+export interface Narrow {
+  since?: number;
+  /** Bu an dışarıda kalır. */
+  until?: number;
+  what?: What;
+}
+
 /** Aramada bulunan sayfa. */
 export interface Hit {
   id: string;

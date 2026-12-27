@@ -138,6 +138,8 @@ export class Uploads {
     // Aynı dosya daha önce eklenmiş ve yazısı gitmiş olabilir; bu seferki yazı daha yolda.
     this.named.delete(key);
     try {
+      // Günlük hak dolduysa yüzlerce dosya boşuna denenmez; yenilenince hepsi yüklenir.
+      if (this.limit) throw { ...this.limit, message: "" };
       await this.upload(held);
       this.waiting.delete(key);
       this.refused.delete(key);

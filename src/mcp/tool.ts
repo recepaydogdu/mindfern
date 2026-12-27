@@ -10,6 +10,7 @@ import type { Notes } from "../notes/notes";
 import type { PresentControl } from "../present/Present";
 import type { Books } from "../sheet/book";
 import type { backend } from "../store/backend";
+import { same } from "../store/merge";
 import type { Json, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import type { Group, Level } from "./access";
@@ -62,7 +63,21 @@ export interface About {
   title: string;
   /** Eklenecek ya da değişecek metin. */
   detail?: string;
+  /** Sayfanın yazısı değişecekse eski ve yeni hâli. */
+  change?: Change;
 }
+
+/** Sayfanın yazısında yapılacak değişiklik. Kartta gösterilen de yazılan da budur. */
+export interface Change {
+  page: string;
+  before: StoredContent;
+  after: StoredContent;
+  /** Yapılınca yapay zekâya dönen yanıt, İngilizce. */
+  said: string;
+}
+
+/** Sayfa, değişiklik hazırlandıktan sonra değişmiş; üstüne yazılmadı. */
+export class Stale extends Error {}
 
 export interface Tool {
   name: string;
@@ -78,12 +93,24 @@ export interface Tool {
   input: Schema & { type: "object" };
   /** Okuyan araçlarda yoktur; onlar iş listesine yazılmaz. */
   about?: (args: never, tools: Tools) => About | Promise<About>;
-  run: (args: never, tools: Tools) => Outcome | Promise<Outcome>;
+  /** `shown`, kullanıcının kartta görüp onayladığı değişikliktir; varsa yalnız o yazılır. */
+  run: (args: never, tools: Tools, shown?: Change) => Outcome | Promise<Outcome>;
 }
 
 /** Girdisinin türü belli olan araç tanımı. */
-export const tool = <Args>(definition: Omit<Tool, "about" | "run" | "groupFor"> & { groupFor?: (args: Args, tools: Tools) => Group; about?: (args: Args, tools: Tools) => About | Promise<About>; run: (args: Args, tools: Tools) => Outcome | Promise<Outcome> }) =>
+export const tool = <Args>(definition: Omit<Tool, "about" | "run" | "groupFor"> & { groupFor?: (args: Args, tools: Tools) => Group; about?: (args: Args, tools: Tools) => About | Promise<About>; run: (args: Args, tools: Tools, shown?: Change) => Outcome | Promise<Outcome> }) =>
   definition as unknown as Tool;
+
+/** Sayfanın yazısını değiştiren araç. Değişikliği bir kez hazırlar; kart onu gösterir, onaylanınca o yazılır. */
+export const writer = <Args>({ about, plan, ...rest }: Omit<Tool, "about" | "run" | "groupFor"> & { about: (args: Args, tools: Tools) => About; plan: (args: Args, tools: Tools) => Promise<Change & { detail?: string }> }) =>
+  tool<Args>({
+    ...rest,
+    about: async (args, tools) => {
+      const { detail, ...change } = await plan(args, tools);
+      return { ...(detail && { detail }), ...about(args, tools), change };
+    },
+    run: async (args, tools, shown) => write(tools, shown ?? (await plan(args, tools))),
+  });
 
 export const PAGE_ID = { type: "string", description: "Page id, from search_notes, list_pages or a mindfern://page/<id> link." } as const;
 
@@ -115,21 +142,24 @@ export const nameOf = ({ t }: Pick<Tools, "t">, page: Page | undefined) => page?
 
 export const contentOf = async ({ space }: Tools, id: string) => structuredClone((await space.content(id)) ?? { v: 1, blocks: [] }) as unknown as StoredContent;
 
-const same = (a: unknown, b: unknown): boolean => {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
-  const [one, two] = [Object.entries(a), b as Record<string, unknown>];
-  return one.length === Object.keys(two).length && one.every(([key, value]) => key in two && same(value, two[key]));
-};
 
 /**
  * Sayfanın yazısını değiştirir ve geri alacak işlevi döndürür. Önceki hâl sayfa geçmişine de
- * eklenir. Sayfa sonradan değiştiyse geri alma ona dokunmaz.
+ * eklenir. Sayfa sonradan değiştiyse geri alma ona dokunmaz. `expected` verilirse sayfa hâlâ
+ * öyle değilse hiçbir şey yazılmaz.
  */
-export async function putText(tools: Tools, id: string, content: StoredContent): Promise<() => Promise<boolean>> {
+export async function putText(tools: Tools, id: string, content: StoredContent, expected?: StoredContent): Promise<() => Promise<boolean>> {
   const { space, documents } = tools;
+  const check = async () => {
+    if (expected && !same(await contentOf(tools, id), expected)) throw new Stale();
+  };
+  await check();
   const before = await space.content(id);
-  if (before !== null) await space.keepVersion(id);
+  if (before !== null) {
+    await space.keepVersion(id);
+    // Eski hâl saklanırken yazı yazılmış olabilir.
+    await check();
+  }
   await documents.replace(id, content as unknown as Json);
   const after = await space.content(id);
   return async () => {
@@ -137,6 +167,18 @@ export async function putText(tools: Tools, id: string, content: StoredContent):
     await documents.replace(id, before ?? ({ v: 1, blocks: [] } as unknown as Json));
     return true;
   };
+}
+
+/** Hazırlanan değişikliği yazar. Sayfa arada değiştiyse `Stale` atar ve dokunmaz. */
+export async function write(tools: Tools, { page, before, after, said }: Change): Promise<Outcome> {
+  const now = tools.space.page(page);
+  if (!now || now.trashed_at !== null || now.locked) openPage(tools, page);
+  if (same(before, after)) {
+    if (!same(await contentOf(tools, page), before)) throw new Stale();
+    return { text: "Nothing changed; the page already looked like that." };
+  }
+  const undo = await putText(tools, page, after, before);
+  return { text: said, page, undo };
 }
 
 /** İşi tek adımda yapar. Değiştirdiği yerlerden biri sonradan yine değiştiyse geri alma hiçbirine dokunmaz. */

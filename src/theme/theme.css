@@ -658,17 +658,21 @@
   scrollbar-color: var(--line-strong) transparent;
 }
 
-/* Zihin haritası anlatımındaki Ferni'nin kendi renkleri; koyuda uzuvları ve yaprakları açılır. */
+/* Potto ile Ferni'nin kendi renkleri; koyuda uzuvları ve yaprakları açılır. */
 :root {
   --ferni-ink: #1f2a21;
   --ferni-jade: #95e0a8;
   --ferni-limb: #2a7f4a;
   --ferni-leaf: #6cc985;
   --ferni-leaf-2: #4db56e;
+  --potto-clay: #e58a5c;
+  --potto-rim: #f5ab80;
+  --potto-stem: #2f9a56;
 }
 
 :root[data-mode="dark"] {
   --ferni-limb: #6fcf8e;
   --ferni-leaf: #b4f2c4;
   --ferni-leaf-2: #93e0a8;
+  --potto-stem: #6fcf8e;
 }

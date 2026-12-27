@@ -14,7 +14,7 @@ import type { Links } from "./cloud";
 import { Push } from "../reminders/push";
 import { fileShelf, forget, tabShelf } from "./shelf";
 import { type Contents, limitOf, type Received, type Sync } from "./sync";
-import { errorKind, type FileInfo, type Hit, type Json, type Mention, type Note, type Op, type OpenTask, type RecentNote, type Snapshot, type SpaceList, type Task, type Version } from "./types";
+import { errorKind, type FileInfo, type Hit, type Json, type Mention, type Note, type Op, type OpenTask, type RecentNote, type Snapshot, type SpaceList, type Task, type Version, type What } from "./types";
 import { Uploads } from "./uploads";
 import { zipOf } from "./zip";
 
@@ -624,7 +624,8 @@ export const backend: Backend = only<Backend>({
     outbox.readContent(id, found.rev);
     return found.content;
   },
-  search: (query) => settled<Hit[]>("search", { query }),
+  search: (query, narrow) => settled<Hit[]>("search", { query, narrow }),
+  held: () => settled<What[]>("held"),
   pageStart: async (id) => {
     const waiting = outbox.contentOf(id);
     return waiting ? linesFrom(waiting.text) : post<string[]>("pageStart", { id });
@@ -650,7 +651,8 @@ export const backend: Backend = only<Backend>({
   restoreDay,
   saveDay,
   restoreFile,
-  exportText: async (name, text) => download(name, new Blob([text], { type: "text/plain" })),
+  // Telefon, takvim dosyasını türünden tanıyıp takvime vermeyi önerir.
+  exportText: async (name, text) => download(name, new Blob([text], { type: name.endsWith(".ics") ? "text/calendar;charset=utf-8" : "text/plain" })),
   exportZip,
   addImage: (image) => addImage(image),
   fetchImage: async (url) => {

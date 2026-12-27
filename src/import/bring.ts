@@ -2,14 +2,15 @@ import { generateNKeysBetween } from "fractional-indexing";
 import { DATABASE, newView } from "../database/model";
 import { parseCsv, readSheet } from "../database/sheet";
 import type { StoredBlock } from "../editor/format";
-import { MAX_FILE_SIZE } from "../store/backend";
 import type { Json } from "../store/types";
 import type { SeedPage } from "../templates/seed";
 import { fold } from "../ui/Menu";
-import { BadFile, readEvernote } from "./evernote";
+import { BadFile, NoteLinks, readEvernote } from "./evernote";
 import { block, dataFile, Haul, plain, setBlocks, titleFrom } from "./haul";
+import { bundleFolders, readBundles } from "./bear";
 import { APP_BACKUP, appBackupIn, isAppBackup, readAppBackup } from "./appBackup";
 import { type Links, readHtml, type Target } from "./html";
+import { isKeepNote, type KeepBox, keepFolders, readKeep } from "./keep";
 import { type MarkdownLinks, readMarkdown, readText } from "./markdown";
 import { readDocx } from "./office/docx";
 import { readPptx } from "./office/pptx";
@@ -17,12 +18,15 @@ import { readXlsx } from "./office/xlsx";
 import { BadZip, Budget, decodeText, readZip, type Source, TooBig, TooMuch } from "./zip";
 
 /** Dosya seçme penceresinde görünen türler. */
-export const IMPORTED = ".md,.markdown,.txt,.zip,.enex,.docx,.xlsx,.xlsm,.pptx,.html,.htm,.csv,.tsv,.json";
+export const IMPORTED = ".md,.markdown,.txt,.zip,.enex,.bear2bk,.textpack,.bearnote,.docx,.xlsx,.xlsm,.pptx,.html,.htm,.csv,.tsv,.json";
 
 const TYPES: Record<string, "markdown" | "text" | "html" | "table" | "docx" | "xlsx" | "pptx" | "evernote"> = {
   md: "markdown", markdown: "markdown", txt: "text", html: "html", htm: "html", csv: "table", tsv: "table",
   docx: "docx", xlsx: "xlsx", xlsm: "xlsx", pptx: "pptx", enex: "evernote",
 };
+/** İçinde not klasörleri bulunan, adı başka zip'ler. */
+const PACKS = new Set(["bear2bk", "textpack", "bearnote"]);
+const isZip = (path: string) => endOf(path) === "zip" || PACKS.has(endOf(path));
 const OLD = new Set(["doc", "xls", "ppt", "dot", "rtf", "odt", "ods", "odp", "pages", "numbers", "key"]);
 /** Bunları her program kendiliğinden bırakır; söylenmeleri kalabalık yapardı. */
 const DUST = /(^|\/)(__MACOSX(\/|$)|\.DS_Store$|Thumbs\.db$|desktop\.ini$|\._)/i;
@@ -39,7 +43,7 @@ const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: "base
 
 export interface BringOptions {
   language: string;
-  words: { tags: string; from: string; untitled: string };
+  words: { tags: string; from: string; untitled: string; archive: string; more: string };
   /** Okunan ve toplam dosya sayısı. */
   onProgress?: (done: number, all: number) => void;
 }
@@ -66,7 +70,7 @@ export async function bring(chosen: Source[], options: BringOptions): Promise<Ha
     if (slash > 0) {
       const name = source.path.slice(0, slash);
       folders.set(name, [...(folders.get(name) ?? []), { ...source, path: source.path.slice(slash + 1) }]);
-    } else if (endOf(source.path) === "zip") {
+    } else if (isZip(source.path)) {
       try {
         const sources = await openZip(source, haul);
         if (sources.length) boxes.push({ name: titleFrom(source.path), sources });
@@ -77,24 +81,64 @@ export async function bring(chosen: Source[], options: BringOptions): Promise<Ha
     } else if (endOf(source.path) === "json") {
       const backup = await appBackupIn(source);
       if (backup) boxes.push({ sources: [source], backup });
-      else haul.skip(source.path, "type");
+      else loose.push(source);
     } else loose.push(source);
   }
   for (const [name, sources] of folders) boxes.push({ name, sources });
   if (loose.length) boxes.unshift({ sources: loose });
   const all = boxes.reduce((sum, { sources }) => sum + sources.length, 0);
   let done = 0;
-  for (const box of boxes) {
+  const tick = () => options.onProgress?.(Math.min(++done, all), all);
+  const noteLinks = new NoteLinks();
+  const own = await takeOwn(boxes);
+  await readKeep(own.keep, haul, options, tick);
+  await readBundles(own.bundles, haul, options.words, tick);
+  for (const box of own.rest) {
     const inside = box.sources.find(({ path }) => APP_BACKUP.test(path));
     const backup = box.backup ?? (inside && (await appBackupIn(inside)));
     if (isAppBackup(backup)) {
       await readAppBackup(backup, box.name, box.sources, haul, options.language);
       done += box.sources.length;
       options.onProgress?.(done, all);
-    } else await readBox(box, haul, options, () => options.onProgress?.(Math.min(++done, all), all));
+    } else await readBox(box, haul, options, noteLinks, tick);
   }
+  noteLinks.settle(haul);
   return haul;
 }
+
+/** Kendi düzeni olan notları (Google Keep ve not klasörleri) kutulardan ayırır. Parça parça inen zip'ler birlikte okunur. */
+async function takeOwn(boxes: Box[]): Promise<{ keep: KeepBox[]; bundles: Box[]; rest: Box[] }> {
+  const [keep, bundles, rest]: [KeepBox[], Box[], Box[]] = [[], [], []];
+  const found = new Map<Box, Set<string>>();
+  for (const box of boxes) found.set(box, box.backup ? new Set() : await keepFolders(box.sources));
+  // Yalnız ek taşıyan parçada not yoktur; öbür parçadaki Keep klasörüyle aynı yerde durur.
+  const shared = new Set([...found.values()].flatMap((folders) => [...folders]).filter(Boolean));
+  for (const box of boxes) {
+    const folders = new Set([...found.get(box)!, ...(box.name === undefined ? [] : shared)]);
+    const own = bundleFolders(box.name, box.sources);
+    const [mine, packed, left]: [Source[], Source[], Source[]] = [[], [], []];
+    for (const source of box.sources) {
+      const folder = folderOf(source.path);
+      if (own.some((each) => !each || source.path.startsWith(`${each}/`))) packed.push(source);
+      // Tek tek seçilenlerin arasında başka dosyalar da olabilir; Keep'in olmayanlar geri verilir.
+      else if (folders.has(folder)) (box.name !== undefined || (await isLooseKeep(source, box.sources)) ? mine : left).push(source);
+      else left.push(source);
+    }
+    if (mine.length) keep.push({ name: box.name, sources: mine });
+    if (packed.length) bundles.push({ name: box.name, sources: packed });
+    const others = mine.length || packed.length ? left.filter(({ path }) => !/(^|\/)(archive_browser\.html|tags\.json|backup\.json)$/i.test(path)) : left;
+    // Google'dan inen pakette başka ürünler de olabilir; onlar not değildir, sayfaya çevrilmez.
+    if (mine.length && ([...folders].some((folder) => folder.includes("/")) || /^takeout/i.test(box.name ?? ""))) keep.at(-1)!.others = others;
+    else if (others.length || !(mine.length || packed.length)) rest.push({ ...box, sources: others });
+  }
+  return { keep, bundles, rest };
+}
+const isLooseKeep = async (source: Source, all: Source[]) => {
+  if (endOf(source.path) === "json") return (await isKeepNote(source)) || undefined;
+  if (endOf(source.path) !== "html") return !TYPES[endOf(source.path)] && !OLD.has(endOf(source.path)) && endOf(source.path) !== "pdf";
+  const twin = all.find(({ path }) => path === source.path.replace(/html$/i, "json"));
+  return !!twin && isKeepNote(twin);
+};
 
 const reasonOf = (error: unknown) => {
   if (!(error instanceof BadZip || error instanceof BadFile || error instanceof TooBig || error instanceof TooMuch)) console.error("Dosya okunamadı", error);
@@ -106,10 +150,10 @@ async function openZip(source: Source, haul: Haul, deep = 0): Promise<Source[]> 
   const parts = (await readZip(source.blob ?? new Blob([await source.read()]), source.budget)).filter(({ path }) => !DUST.test(path));
   const all: Source[] = [];
   for (const part of parts) {
-    if (endOf(part.path) !== "zip" || deep >= 3) all.push(part);
+    if (!isZip(part.path) || deep >= 3) all.push(part);
     else {
       try {
-        const folder = folderOf(part.path);
+        const folder = PACKS.has(endOf(part.path)) ? part.path : folderOf(part.path);
         all.push(...(await openZip(part, haul, deep + 1)).map((inside) => ({ ...inside, path: folder ? `${folder}/${inside.path}` : inside.path })));
       } catch (error) {
         haul.skip(`${source.path}/${part.path}`, reasonOf(error));
@@ -128,7 +172,7 @@ interface Doc {
   page?: SeedPage;
 }
 
-async function readBox({ name, sources }: Box, haul: Haul, { language, words }: BringOptions, tick: () => void): Promise<void> {
+async function readBox({ name, sources }: Box, haul: Haul, { language, words }: BringOptions, noteLinks: NoteLinks, tick: () => void): Promise<void> {
   if (sources.some(({ path }) => path === "mindfern.json")) {
     haul.skip(`${name}.zip`, "backup");
     return;
@@ -182,7 +226,7 @@ async function readBox({ name, sources }: Box, haul: Haul, { language, words }: 
     }
   }
   const obsidian = !notion && (sources.some(({ path }) => /(^|\/)\.obsidian\//.test(path)) || [...docs.values()].some(({ type, text }) => type === "markdown" && /!?\[\[[^\]\n]+\]\]/.test(text!)));
-  const holder = name === undefined ? undefined : haul.page({ title: notion ? bare(name) : name });
+  const holder = name === undefined ? undefined : haul.frame({ title: notion ? bare(name) : name });
   const root = holder?.id ?? null;
 
   // Önce bütün sayfalar açılır ki yazılardaki bağlantılar henüz okunmamış sayfaları da bulsun.
@@ -195,7 +239,7 @@ async function readBox({ name, sources }: Box, haul: Haul, { language, words }: 
     if (known !== undefined) return known;
     const own = stems.get(folder.toLowerCase()) ?? stems.get(stemKey(folder)) ?? stems.get(`${folder}/${baseOf(folder)}`.toLowerCase());
     const page = own && docs.has(own.source) ? await open(own) : undefined;
-    const id = page?.id ?? haul.page({ title: notion ? bare(baseOf(folder)) : baseOf(folder), parent: await folderPage(folderOf(folder)) }).id;
+    const id = page?.id ?? haul.frame({ title: notion ? bare(baseOf(folder)) : baseOf(folder), parent: await folderPage(folderOf(folder)) }).id;
     folders.set(folder, id);
     return id;
   };
@@ -217,7 +261,7 @@ async function readBox({ name, sources }: Box, haul: Haul, { language, words }: 
         if (type === "docx") await readDocx(shown, haul);
         else if (type === "pptx") await readPptx(shown, haul);
         else if (type === "xlsx") await readXlsx(shown, haul, language);
-        else await readEvernote(shown, haul, words);
+        else await readEvernote(shown, haul, words, noteLinks);
       } catch (error) {
         haul.skip(label(source.path), reasonOf(error));
         haul.pages.length = from;
@@ -279,17 +323,13 @@ async function readBox({ name, sources }: Box, haul: Haul, { language, words }: 
       }
     }
   }
-  const targetOf = (source: Source | undefined): Target | undefined => {
+  const targetOf = (source: Source | undefined): Target | null | undefined => {
     if (!source) return undefined;
     const page = docs.get(source)?.page;
     if (page) return { page: page.id, title: page.title };
     if (TYPES[endOf(source.path)]) return undefined;
     used.add(source);
-    if (source.size > MAX_FILE_SIZE) {
-      haul.skip(label(source.path), "tooBig");
-      return undefined;
-    }
-    return { file: haul.attach({ ...source, path: label(source.path) }), name: baseOf(source.path), size: source.size };
+    return haul.file(source, label(source.path));
   };
   const linksFor = ({ source: { path } }: Doc): MarkdownLinks => {
     const folder = folderOf(path);

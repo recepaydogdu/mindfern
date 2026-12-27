@@ -148,7 +148,7 @@ describe("Word", () => {
     const texts = pack.texts.map((file) => (file.path === "word/_rels/document.xml.rels" ? { ...file, text: file.text.replace("</Relationships>", '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/></Relationships>') } : file));
     texts.push({ path: "word/comments.xml", text: '<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="0"><w:p><w:r><w:t>bak</w:t></w:r></w:p></w:comment></w:comments>' });
     const { haul } = await read(readDocx, sourceOf("dosya.docx", zipOf({ ...pack, texts })));
-    expect(haul.skipped).toEqual([{ path: "dosya.docx", reason: "part" }]);
+    expect(haul.skipped).toEqual([{ path: "dosya.docx", reason: "part", what: "part" }]);
   });
 
   it("yazılan belge okununca aynı içerik çıkar", async () => {
@@ -342,7 +342,7 @@ describe("Excel", () => {
     expect(sheets[0]!.rows).toBe(20_000);
     expect(sheets[0]!.cells.get(19_999)!.get(2)).toEqual({ f: "=B20000*2" });
     expect(sheets[0]!.cells.get(0)!.get(0)).toEqual({ v: "ortak yazı" });
-    expect(haul.skipped).toEqual([{ path: "büyük.xlsx · Büyük", reason: "tooBig" }]);
+    expect(haul.skipped).toEqual([{ path: "büyük.xlsx · Büyük", reason: "tooBig", what: "part" }]);
   }, 30_000);
 });
 
@@ -404,7 +404,7 @@ describe("başka programların dosyaları", () => {
     const { page, short: all, haul } = await read(readDocx, fixture("turkce.docx"));
     expect(page.title).toBe("turkce");
     expect(all).toEqual([["heading", "Birinci Bölüm¹", { level: 1 }], ["text", "Denetim içi"], ["text", "Son\tsöz"], ["divider", ""], ["number", "Dipnot yazısı"]]);
-    expect(haul.skipped).toEqual([{ path: "turkce.docx: ?", reason: "missing" }]);
+    expect(haul.skipped).toEqual([{ path: "turkce.docx: ?", reason: "missing", what: "file" }]);
   });
 
   it("python-pptx: slayt sırası, iç içe madde, tablo, resim, not ve grafik", async () => {
@@ -424,7 +424,7 @@ describe("başka programların dosyaları", () => {
       ["toggle", "🎤", [["text", "Yavaş anlat."], ["text", "Soru sor."]]],
     ]);
     expect(slidesOf(blocks)).toHaveLength(3);
-    expect(haul.skipped).toEqual([{ path: "python.pptx: chart1.xml", reason: "type" }]);
+    expect(haul.skipped).toEqual([{ path: "python.pptx: chart1.xml", reason: "type", what: "part" }]);
   });
 
   it("openpyxl: biçimler, saatler, gizli sekme ve bilinmeyen formül", async () => {
@@ -444,6 +444,6 @@ describe("başka programların dosyaları", () => {
     expect(cellsOf(sheets[0]!)).toEqual({
       A1: { v: serial(2026, 12, 25), s: { n: "date" } }, B1: { v: "düz kalın" }, A2: { v: 1 }, B2: { f: '=ARALIKBİRLEŞTİR("a";"b")' }, C2: { v: 2 }, D2: { v: 1 }, D3: { v: 0 }, A3: { v: 'a & <b>\n"c"' }, B3: { v: 1234567, s: { n: "group" } },
     });
-    expect(haul.skipped).toEqual([{ path: "xlsxwriter.xlsx · Veri: chart1.xml", reason: "type" }]);
+    expect(haul.skipped).toEqual([{ path: "xlsxwriter.xlsx · Veri: chart1.xml", reason: "type", what: "part" }]);
   });
 });

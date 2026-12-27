@@ -19,6 +19,7 @@ import {
   PushPin,
   PushPinSlash,
   Browsers,
+  CalendarPlus,
   Cards,
   MonitorPlay,
   PresentationChart,
@@ -42,7 +43,8 @@ import {
   ArrowBendUpLeft,
   IconContext,
 } from "@phosphor-icons/react";
-import { readFields, underOf } from "../database/model";
+import { type DateValue, readFields, underOf, valueOf } from "../database/model";
+import { writeCalendar } from "../calendar/write";
 import { type ComponentProps, Fragment, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ACTIONS, type ActionId, readOverrides, resolveShortcuts } from "../actions/actions";
 import { formatCombo, type Keymap, US_KEYMAP, sameCombo } from "../actions/keys";
@@ -474,7 +476,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     if (name) space.putSetting(PROFILE, { ...readProfile(space.setting(PROFILE)), name });
     closeOverlay();
     if (skipped) return sayWhereMeet();
-    const start = commands.plant(buildStart(language === "tr", shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined));
+    const start = commands.plant(buildStart(language === "tr", shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined, touch));
     for (const seed of buildSuggested(topics, language === "tr")) commands.plant(seed);
     openPage(start);
     const meet: Overlay = { name: "meet" };
@@ -646,7 +648,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     else if (kind === "database") open(createDatabase(null), true);
     else goTo(kind === "board" ? createBoard(null) : createSheet(null));
   };
-  const createSample = (kind: SampleKind) => open(commands.plant(buildSample(kind, { turkish: language === "tr", t, sheetName: books.firstName, look: newPageLook() })), true);
+  const createSample = (kind: SampleKind) => open(commands.plant(buildSample(kind, { turkish: language === "tr", t, sheetName: books.firstName, look: newPageLook(), touch })), true);
   /** Yeni sayfalar için kendi şablonu seçiliyse örnek sorulmaz. */
   const addNew = (kind: SampleKind) => {
     if (space.setting(SAMPLES) === false || (kind === "page" && ownTemplate(space, PAGE_TEMPLATE))) createBlank(kind);
@@ -1229,6 +1231,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       setPeeked((old) => (old.id === id ? old : { id, title: 0 }));
     },
     notify: (text: string, undo?: () => void) => setToast({ text, action: undo && { label: t("action.undo"), run: undo } }),
+    toCalendar: (id: string, field: string) => toCalendar(id, field),
     rowMenu: (id: string, anchor: Anchor) => setOverlay({ name: "rowMenu", id, anchor }),
     save: (name: string, content: string | TextFile[]) =>
       void (typeof content === "string" ? backend.exportText(name, content) : backend.exportZip(name, content, [], false))
@@ -1303,6 +1306,16 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       text: t("file.saved", { name: path.split(/[/\\]/).at(-1)! }),
       action: reveal(path),
     });
+  const datesOf = (row: Page) => readFields(space.page(row.parent ?? "")?.fields ?? null).filter((field) => field.type === "date" && valueOf(row, field));
+  const toCalendar = (id: string, field: string) => {
+    const row = space.page(id)!;
+    const value = valueOf(row, datesOf(row).find((each) => each.id === field)!) as DateValue;
+    const title = row.title || t("page.untitled");
+    backend.exportText(`${fileName(row.title, t("page.untitled"))}.ics`, writeCalendar({ uid: `${id}-${field}@mindfern.app`, title, value })).then(
+      (path) => setToast({ text: t("date.calendarSaved", { name: path.split(/[/\\]/).at(-1)! }), action: reveal(path) ?? { label: t("dialog.close"), run: () => {} } }),
+      () => setToast({ text: t("export.failed") }),
+    );
+  };
   const exportNames = namesIn(language);
   const exportAs = async (id: string, kind: ExportKind) => {
     await space.saver.flush();
@@ -1319,7 +1332,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     if (path) saved(path);
   };
   const importFiles = async (sources: Source[], onProgress: (done: number, all: number) => void) =>
-    saveHaul(await bring(sources, { language, words: { tags: t("import.tags"), from: t("import.from"), untitled: t("page.untitled") }, onProgress }), space, commands, onProgress);
+    saveHaul(await bring(sources, { language, words: { tags: t("import.tags"), from: t("import.from"), untitled: t("page.untitled"), archive: t("import.archive"), more: t("import.listed") }, onProgress }), space, commands, onProgress);
   const exportAll = async () => {
     await space.saver.flush();
     const { texts, attachments } = await toMarkdown(space, space.livePages(), exportNames);
@@ -1562,6 +1575,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       { id: "peek", icon: <SidebarSimple mirrored />, label: t("row.openSide"), run: () => openPeek(id) },
       { id: "open", icon: <ArrowsOutSimple />, label: t("row.expand"), run: () => open(id) },
       { id: "tab", icon: <Browsers />, label: t("page.openTab"), run: () => openInTab(id) },
+      ...datesOf(row).map(({ id: field, name }, _, all) => ({ id: `calendar ${field}`, icon: <CalendarPlus />, label: all.length > 1 ? t("date.toCalendarOne", { name }) : t("date.toCalendar"), run: () => toCalendar(id, field) })),
       ...(locked
         ? []
         : ([
@@ -1884,7 +1898,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               onAdd={create}
               onMenu={(id, anchor) => setOverlay({ name: "menu", id, anchor })}
               onSearch={() => (closeDrawer(), run.search())}
-              searchKeys={shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined}
+              searchKeys={shortcuts.search && !touch ? formatCombo(shortcuts.search, keymap, language) : undefined}
               onNew={() => create()}
               newHint={hint("newPage")}
               onAddNew={addNew}
@@ -2143,6 +2157,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         <ImportBox
           language={language}
           onBring={importFiles}
+          onAddress={(url) => system.openUrl(url).catch(() => setToast({ text: t("editor.linkFailed") }))}
           onOpen={(id) => {
             closeOverlay();
             openPage(id);
@@ -2399,6 +2414,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               commands.eraseExpired(days);
             },
           }}
+          onWrite={(href) => void system.openUrl(mailAddress(href, { ...readMail(space.setting(MAIL)), signature: "" })).catch(() => setToast({ text: t("editor.linkFailed") }))}
           mail={{ mail: readMail(space.setting(MAIL)), onMail: (change) => space.putSetting(MAIL, { ...readMail(space.setting(MAIL)), ...change }) }}
           profile={{
             onSave: () => space.saver.flush(),
