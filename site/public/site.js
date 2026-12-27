@@ -45,3 +45,26 @@ for (const a of document.querySelectorAll("a.get-app")) {
     a.replaceWith(b);
   }
 }
+
+// Başa dönme düğmesi: iki yaprağı ok ucu olan bir filiz; çevresindeki halka sayfada ne kadar inildiğini gösterir.
+{
+  const b = document.createElement("button"), root = document.documentElement, tr = root.lang === "tr", foot = document.querySelector("body > footer"); let waiting = false;
+  b.type = "button"; b.className = "up"; b.title = tr ? "Başa dön" : "Back to top"; b.setAttribute("aria-label", b.title);
+  b.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle class="track" cx="32" cy="32" r="29"/><circle class="ring" cx="32" cy="32" r="29" pathLength="1" transform="rotate(90 32 32)"/><g class="sprout"><path class="stem" d="M32 48C31 40 33 33 32 21"/><path class="leaf" d="M32 15C22 16 15 23 14.500 33C25 32.500 31.500 26 32 15Z"/><path class="leaf near" d="M32 15C42 16 49 23 49.500 33C39 32.500 32.500 26 32 15Z"/></g></svg>';
+  const look = () => {
+    waiting = false; const far = root.scrollHeight - innerHeight, shown = scrollY > innerHeight * .8;
+    b.classList.toggle("shown", shown); if (!shown) b.classList.remove("go");
+    b.style.setProperty("--at", far > 0 ? Math.min(1, scrollY / far).toFixed(3) : 0);
+    // Sayfa altındaki bağlantıların üstüne gelmesin: o bölüm görününce düğme kenarına oturur.
+    b.style.setProperty("--lift", `${Math.max(0, Math.round(innerHeight - foot.getBoundingClientRect().top))}px`);
+  };
+  const soon = () => { if (!waiting) { waiting = true; requestAnimationFrame(look); } };
+  b.addEventListener("click", (e) => {
+    b.classList.add("go"); scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (!e.detail) document.querySelector(".brand")?.focus({ preventScroll: true }); // Klavyeyle basılınca odak da başa gelir.
+  });
+  // Kayarken kullanıcı durdurursa filiz de yerine döner.
+  for (const stop of ["wheel", "touchstart"]) addEventListener(stop, () => b.classList.remove("go"), { passive: true });
+  addEventListener("scroll", soon, { passive: true }); addEventListener("resize", soon);
+  document.body.append(b); look();
+}

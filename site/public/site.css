@@ -301,4 +301,16 @@ footer a { display: inline-flex; align-items: center; min-height: 44px; } footer
 .page [id] { scroll-margin-top: 20px; }
 
 @media (max-width: 30em) { .buttons, .buttons .button { width: 100%; } .button { justify-content: center; text-align: center; } }
+/* Başa dönme düğmesi: halka indikçe dolar, basınca filiz uzar */
+.up { position: fixed; z-index: 2; right: max(16px, env(safe-area-inset-right)); bottom: calc(16px + max(env(safe-area-inset-bottom), var(--lift, 0px))); width: 60px; height: 60px; padding: 0; border: 0; border-radius: 50%; background: var(--raised); box-shadow: 0 2px 5px #22392b1f, 0 10px 26px #22392b2e; cursor: pointer; visibility: hidden; opacity: 0; translate: 0 18px; scale: .8; transition: opacity .25s, translate .35s cubic-bezier(.3, 1.4, .5, 1), scale .35s cubic-bezier(.3, 1.4, .5, 1), visibility 0s .35s; }
+.up.shown { visibility: visible; opacity: 1; translate: none; scale: none; transition-delay: 0s; }
+.up:focus-visible { border-radius: 50%; }
+.up svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; stroke-linecap: round; }
+.up .track { stroke: var(--line); stroke-width: 3; } .up .ring { stroke: var(--ink); stroke-width: 3; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--at, 0)); }
+.up .stem { stroke: var(--ink); stroke-width: 4; } .up .leaf { fill: var(--f-near); } .up .near { fill: var(--ink); }
+.up .sprout, .up .leaf { transition: transform .35s cubic-bezier(.3, 1.4, .5, 1); } .up .sprout { transform-origin: 32px 48px; } .up .leaf { transform-origin: 32px 18px; }
+.up:hover .sprout { transform: scaleY(1.1); } .up:hover .leaf { transform: rotate(5deg); } .up:hover .near { transform: rotate(-5deg); }
+.up:active .sprout { transform: scaleY(.82); } .up.go .sprout { transform: scaleY(1.4); } .up.go .leaf { transform: rotate(-12deg); } .up.go .near { transform: rotate(12deg); }
+@media (min-width: 900px) { .up { right: 28px; bottom: calc(28px + var(--lift, 0px)); width: 66px; height: 66px; } }
+@media print { .up { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
