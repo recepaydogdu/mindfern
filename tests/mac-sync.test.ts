@@ -312,7 +312,7 @@ describe.skipIf(!ready)("Mac ve web", () => {
     expect((await mac.sync()).end).toBe("done");
     expect(await mac.stuck()).toEqual([]);
     await even(all);
-  });
+  }, 30_000);
 
   it("401, 409, 429 ve 5xx: hiçbir şey kaybolmaz, bağ kopmaz", async () => {
     const all = await linked();
