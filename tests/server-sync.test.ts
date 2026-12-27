@@ -238,3 +238,56 @@ describe("birkaç kayıt bir arada", () => {
     expect(((await answer.json()) as { results: { id: string; problem?: { kind: string } }[] }).results.map(({ id, problem }) => [id, problem?.kind])).toEqual([["bir", undefined], ["iki", "invalid"]]);
   });
 });
+
+describe("yinelenen ve geç ulaşan web isteği", () => {
+  const web = (tab: string, batches: { id: string; ops: SentOp[]; instead?: string[] }[], since = store.rev()) => store.receive({ since, batches: batches.map((each) => ({ tab, ...each })) }, true).answer;
+  const note = (id: string, text: string) => ({ op: "put", table: "comments", id, set: { page: "a", text } }) as unknown as SentOp;
+
+  it("tanınan kayıttaki kenar notu bir kez söylenir", () => {
+    web("1", [{ id: "sayfa", ops: [page("a", { title: "A" })] }]);
+    const since = store.rev();
+    web("1", [{ id: "not", ops: [note("n", "bir")] }], since);
+    const { news } = web("1", [{ id: "not", ops: [note("n", "bir")] }, { id: "ad", ops: [page("a", { title: "B" })] }], since);
+    expect([news!.comments.map(({ text }) => text), news!.pages.map(({ title }) => title)]).toEqual([["bir"], ["B"]]);
+  });
+
+  it("tanınan kaydın sildiği, aynı istekte geri geldiyse silinmiş denmez", () => {
+    web("1", [{ id: "sayfa", ops: [page("a", { title: "A" }), note("n", "bir")] }]);
+    const since = store.rev();
+    const gone = { op: "erase", table: "comments", ids: ["n"] } as unknown as SentOp;
+    web("1", [{ id: "sil", ops: [gone] }], since);
+    const { news } = web("1", [{ id: "sil", ops: [gone] }, { id: "geri", ops: [note("n", "bir")] }], since);
+    expect([news!.erased.filter(([table]) => table === "comments"), news!.comments.length]).toEqual([[], 1]);
+  });
+
+  it("geride kalmış sekmenin silip geri aldığı kenar notu silinmiş denmez", () => {
+    web("1", [{ id: "sayfa", ops: [page("a", { title: "A" }), note("n", "bir")] }]);
+    const since = store.rev();
+    web("2", [{ id: "ad", ops: [page("a", { title: "B" })] }]);
+    const { others } = store.receive({ since, batches: [{ id: "geri", tab: "1", ops: [{ op: "erase", table: "comments", ids: ["n"] } as unknown as SentOp, note("n", "bir")] }] }, true);
+    expect([others!.erased, others!.comments.length]).toEqual([[], 1]);
+  });
+
+  it("tanınan kayıtla aynı istekte yazılan sayfanın yazanı söylenmez; sekme ekrandakini kayıttaki sanmasın", () => {
+    web("1", [{ id: "sayfa", ops: [page("a", { title: "A" })] }]);
+    const since = store.rev();
+    web("1", [{ id: "yeni", ops: [write("a", "yeni")] }], since);
+    const { news, written: now } = web("2", [{ id: "eski", ops: [write("a", "eski")] }, { id: "yeni", ops: [write("a", "yeni")] }], since);
+    expect([news!.contents.map(([id, , tab]) => [id, tab]), now]).toEqual([[["a", ""]], []]);
+  });
+
+  it("yerine başkası geçmiş kaydın geç ulaşan isteği yazılmaz", () => {
+    web("1", [{ id: "sayfa", ops: [page("a", { title: "A" })] }]);
+    web("1", [{ id: "yeni", instead: ["eski"], ops: [write("a", "yeni")] }]);
+    const rev = store.rev();
+    web("1", [{ id: "eski", ops: [write("a", "eski")] }]);
+    expect([store.rev(), wordsAt(store.content("a")!)]).toEqual([rev, "yeni"]);
+  });
+
+  it("ilk kaydı geç ulaşan sayfa, sonradan yazılan adı sessizce ezmez", () => {
+    web("1", [{ id: "bir", ops: [page("a", { title: "İlk", created_at: 5 })] }]);
+    web("2", [{ id: "iki", ops: [{ op: "put", table: "pages", id: "a", set: { title: "Sonraki" }, was: { title: "İlk" } } as unknown as SentOp] }]);
+    web("3", [{ id: "uc", ops: [page("a", { title: "İlk", created_at: 5 })] }]);
+    expect([store.snapshot().pages[0]!.title, ...store.ofPage("versions", "a").map(({ title }) => title)]).toContain("Sonraki");
+  });
+});

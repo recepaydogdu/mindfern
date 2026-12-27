@@ -1,5 +1,5 @@
 import type { Shelf } from "./outbox";
-import type { Parcel } from "./sync";
+import { inOrder, type Parcel } from "./sync";
 import type { FileShelf } from "./uploads";
 
 const NAME = "mindfern";
@@ -131,7 +131,7 @@ export function tabShelf(tab: string): Shelf {
       for (const id of gone) found.delete(id);
       if (gone.length) await this.put([], gone).catch(() => {});
       const alive = all ? new Set<string>() : await aliveTabs();
-      return [...found.values()].filter((parcel) => !alive.has(parcel.tab)).sort((a, b) => a.at - b.at);
+      return [...found.values()].filter((parcel) => !alive.has(parcel.tab)).sort(inOrder);
     },
   };
 }

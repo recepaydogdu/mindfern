@@ -1,6 +1,6 @@
 import schema from "../../src-tauri/src/store/schema.sql";
 import { merge, same } from "../../src/store/merge";
-import { type Batch, type Changes, type Contents, type Kept, MOST_STEPS, type Received, type Sent, stepsOf, SYNCED_SETTINGS } from "../../src/store/sync";
+import { type Batch, type Changes, type Contents, type Kept, MOST_INSTEAD, MOST_STEPS, type Received, type Sent, stepsOf, SYNCED_SETTINGS } from "../../src/store/sync";
 import { fileIdsIn } from "../../src/store/kinds";
 import type { FileInfo, Json, Page, Snapshot, Task } from "../../src/store/types";
 import { type Cell, fold, invalid, isRecord, isText, type Sql, StoreError, tooDeep } from "./sql";
@@ -31,16 +31,20 @@ const LOOSE_AGE = 24 * 60 * 60 * 1000;
  * günler sonra, öbür cihaz yüzlerce kayıt yazdıktan sonra yineleyebilir; yeniden yazılsa aradaki yazıların önüne geçerdi.
  * Bu yüzden her sekmenin son isteğindekiler de, kısaltılmış olarak (`sekme:kayıt`), uzun süre durur: sekme yanıtını
  * almadığı kaydı her isteğinde yineler, yani yeni isteğinde olmayan eskisi artık gelmez.
+ * Yalnız ağda takılmış bir istek, vazgeçildikten sonra ulaşabilir; o bir iki dakikada yazılanlar ilk listeye sığmalı.
  */
-const BATCHES_KEPT = 40;
+const BATCHES_KEPT = 200;
 const TABS_KEPT = 1500;
 const shortOf = (id: string) => `:${id.slice(0, 12)}`;
 const isKnown = (kept: string[], id: string) => kept.includes(id) || kept.some((each) => each.endsWith(shortOf(id)));
-function remember(kept: string[], { id, tab }: Batch, request: ReadonlySet<string>): string[] {
-  const mine = tab.slice(0, 8).replaceAll(/[ :]/g, "-");
-  const recent = kept.filter((each) => !each.includes(":"));
+/** Bu kayıtla birlikte tanınacaklar: kendisi ve yerini aldıkları. */
+const idsOf = ({ id, instead }: Batch) => [id, ...(Array.isArray(instead) ? instead.slice(-MOST_INSTEAD).filter((each) => isText(each) && /^[^ :]{1,200}$/.test(each)) : [])];
+function remember(kept: string[], batch: Batch, request: ReadonlySet<string>): string[] {
+  const mine = batch.tab.slice(0, 8).replaceAll(/[ :]/g, "-");
+  const ids = idsOf(batch);
+  const recent = kept.filter((each) => !each.includes(":") && !ids.includes(each));
   const lasting = kept.filter((each) => each.includes(":") && (!each.startsWith(`${mine}:`) || request.has(each.slice(mine.length))));
-  return [...[id, ...recent].slice(0, BATCHES_KEPT), ...[mine + shortOf(id), ...lasting].slice(0, TABS_KEPT)];
+  return [...[...ids, ...recent].slice(0, BATCHES_KEPT), ...[...ids.map((id) => mine + shortOf(id)), ...lasting].slice(0, TABS_KEPT)];
 }
 /** İçerikler bir istekte en çok bu kadar sayfa ve yaklaşık bu kadar yazı olarak verilir. */
 const PAGES_AT_ONCE = 50;
@@ -281,7 +285,7 @@ export class Store {
     const [freed, lacking] = [new Set<string>(), new Set<string>()];
     const results: Received["results"] = [];
     const kept: Kept[] = [];
-    const request = new Set(batches.map((batch) => (isText(batch?.id) ? shortOf(batch.id) : "")));
+    const request = new Set(batches.flatMap((batch) => (isText(batch?.id) ? idsOf(batch).map(shortOf) : [])));
     for (const batch of batches) {
       const id = named(batch?.id);
       if (isKnown(this.meta().batches, id)) {
@@ -325,7 +329,9 @@ export class Store {
       const now = this.collect(since!, rev, again, [...conflicts]);
       // Aynı istekteki başka kaydı yazmış olabilir; kendi yazısı sanıp geçmesin diye yazanı söylenmez.
       now.contents = now.contents.map(([page, at]) => [page, at, ""]);
-      news = news ? { ...news, pages: [...now.pages, ...news.pages], settings: { ...now.settings, ...news.settings }, comments: [...now.comments, ...news.comments], contents: [...now.contents, ...news.contents], erased: [...now.erased, ...news.erased] } : now;
+      // Kayıt ikisinde de varsa bir kez söylenir; tekrarlanan kenar notu ekranda iki kez görünürdü.
+      const both = <T extends { id: string }>(one: T[], two: T[]) => [...new Map([...one, ...two].map((each) => [each.id, each])).values()];
+      news = news ? { ...news, pages: both(now.pages, news.pages), settings: { ...now.settings, ...news.settings }, comments: both(now.comments, news.comments), contents: [...now.contents, ...news.contents.filter(([page]) => !again.contents.has(page))], erased: [...now.erased, ...news.erased] } : now;
     }
     return { answer: { rev, results, written, conflicts: [...conflicts], ...(news && { news }), ...(lacking.size && { lacking: [...lacking] }), ...(keep && { kept, born: before.device }) }, ...(tell && wrote && { others: own }) };
   }
@@ -425,7 +431,8 @@ export class Store {
       settings: Object.fromEntries(one("settings", settings).map(({ id, value }) => [id, value!])),
       comments: one("comments", comments) as never,
       contents: [...contents].flatMap((id) => this.sql.run("SELECT page, rev, tab FROM contents WHERE page = ?", id).map(({ page, rev, tab }): [string, number, string] => [page as string, rev as number, tab as string])),
-      erased,
+      // Silineni, aynı istekte arkasından gelen geri getirmiş olabilir: silinip geri alınan kenar notu gibi.
+      erased: erased.filter(([table, id]) => !this.sql.run(`SELECT 1 FROM ${table} WHERE ${table === "contents" ? "page" : "id"} = ?`, id).length),
       conflicts,
     };
   }
@@ -520,7 +527,9 @@ export class Writer {
     const columns: Record<string, Kind> = COLUMNS[table];
     for (const name of Object.keys(given)) if (!Object.hasOwn(columns, name)) throw invalid(`${table} tablosunda böyle bir alan yok`);
     // Gönderenin yeni sandığı kayıt burada varsa (yanıtı kaybolmuş, arada başka yerde değişmiş olabilir) ikisi birleşir.
-    if (fresh && this.sql.run(`SELECT 1 FROM ${table} WHERE id = ?`, id).length) was = Object.fromEntries(Object.keys(given).map((name) => [name, null]));
+    // Web'de bunu, `was`ı olmayıp oluşturulma zamanı olan kayıt söyler: iki sekmenin birden devraldığı ya da geç ulaşan ilk kayıt, sonradan yazılanın üstüne sessizce binmesin.
+    const isNew = fresh || (!!this.tab && was === undefined && "created_at" in given && (table === "pages" || table === "comments"));
+    if (isNew && this.sql.run(`SELECT 1 FROM ${table} WHERE id = ?`, id).length) was = Object.fromEntries(Object.keys(given).map((name) => [name, null]));
     const set = isRecord(was) && (table === "pages" || table === "settings" || table === "comments") ? this.settle(table, id, given, was) : given;
     if (!set) return;
     const assigned = ["rev = ?", "changed_at = ?", "device = ?"];
