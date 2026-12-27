@@ -1,5 +1,7 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OLD_MISSES, OLD_UNTIL } from "../server/src/door";
 import { ACCOUNTS, chance, type Counts, dayOf, LIMITS, MOST_SPACES, NOTES, nextDay, OUTSIDE_A_DAY, UPLOADS } from "../server/src/limits";
 import { type Op } from "../src/store/types";
 import { Browser, cloud, type Cloud, SITE } from "./cloud";
@@ -144,8 +146,72 @@ describe("günlük istek ve okuma hakkı", () => {
   });
 });
 
-it("uydurma çerez ve belirteç hiçbir nesneye sorulmaz", async () => {
+/** Mühürden önceki sürümün verdiği belirteç: rastgele 43 harf, hesapta yalnız özeti vardır. */
+async function olden(who: string, table: "sessions" | "apps", until = Date.now() + 20 * 24 * 60 * 60 * 1000) {
+  const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+  const hash = createHash("sha256").update(token).digest("hex");
+  const account = db("Account", who);
+  if (table === "sessions") account.prepare("INSERT INTO sessions VALUES (?, 'ayse@ornek.test', ?)").run(hash, until);
+  else {
+    account.exec("CREATE TABLE IF NOT EXISTS apps (hash TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL, made INTEGER NOT NULL, until INTEGER NOT NULL) WITHOUT ROWID");
+    account.prepare("INSERT INTO apps VALUES (?, ?, 'ayse@ornek.test', 'Mac', 1, ?)").run(hash, hash.slice(0, 20), until);
+  }
+  return `${who}.${token}`;
+}
+const asApp = (text: string, who: string) => world.server.fetch(new Request(`${SITE}/api/me`, { method: "POST", headers: { authorization: `Bearer ${text}`, "x-person": who, "x-app": "1", "content-type": "application/json", "content-length": "2" }, body: "{}" }), world.env);
+const asCookie = (text: string) => {
+  const browser = new Browser(world);
+  browser.cookies.set("__Host-mindfern", text);
+  return browser.post("me");
+};
+
+describe("mühürden önce verilmiş oturumlar", () => {
+  // Kapının belleği sınamalar arasında kalır; her biri yeni bir süreyle başlar.
+  let later = Date.now();
+  beforeEach(() => void vi.setSystemTime((later += 2 * OLD_MISSES.within)));
+
+  it("girmiş tarayıcı ve bağlı Mac düşmez; süresi geçmiş ve başka işin belirteci geçmez", async () => {
+    const { who } = await enter("a");
+    const [cookie, app] = [await olden(who!, "sessions"), await olden(who!, "apps")];
+    expect([(await asCookie(cookie)).status, (await asApp(app, who!)).status]).toEqual([200, 200]);
+    expect([(await asCookie(app)).status, (await asApp(cookie, who!)).status]).toEqual([401, 401]);
+    expect((await asCookie(await olden(who!, "sessions", Date.now() - 1))).status).toBe(401);
+    // Çıkınca biter.
+    db("Account", who!).exec("DELETE FROM sessions");
+    expect((await asCookie(cookie)).status).toBe(401);
+  });
+
+  it("son tarihten sonra hiçbiri geçmez; yeni verilen geçer", async () => {
+    const a = await enter("a");
+    const app = await olden(a.who!, "apps", OLD_UNTIL * 2);
+    vi.setSystemTime(OLD_UNTIL - 1);
+    expect((await asApp(app, a.who!)).status).toBe(200);
+    vi.setSystemTime(OLD_UNTIL);
+    expect((await asApp(app, a.who!)).status).toBe(401);
+    expect((await (await enter("a")).post("me")).status).toBe(200);
+  });
+
+  it("uydurma belirteç selinde az sayıda sorulur; tanınan oturum çalışır, tanınmayana oturum kapandı denmez", async () => {
+    const { who } = await enter("a");
+    const [known, unknown] = [await olden(who!, "apps"), await olden(who!, "apps")];
+    expect((await asApp(known, who!)).status).toBe(200);
+    const before = world.objects.size;
+    for (let i = 0; i < 40; i++) {
+      const status = (await asCookie(`${i.toString(16).padStart(64, "0")}.${"A".repeat(43)}`)).status;
+      expect(status).toBe(i < OLD_MISSES.most ? 401 : 503);
+    }
+    expect(world.objects.size - before).toBeLessThanOrEqual(OLD_MISSES.most);
+    expect((await asApp(known, who!)).status).toBe(200);
+    const held = await asApp(unknown, who!);
+    expect([held.status, held.headers.get("retry-after")]).toEqual([503, "60"]);
+    vi.setSystemTime(Date.now() + 2 * OLD_MISSES.within);
+    expect((await asApp(unknown, who!)).status).toBe(200);
+  });
+});
+
+it("geçiş süresi bitince uydurma çerez ve belirteç hiçbir nesneye sorulmaz", async () => {
   const a = await enter("a");
+  vi.setSystemTime(OLD_UNTIL);
   const [owner, token] = [a.who!, a.cookies.get("__Host-mindfern")!.split(".")[1]!];
   const before = world.objects.size;
   const asked = [...world.objects.values()].map((each) => vi.spyOn(each, "fetch"));

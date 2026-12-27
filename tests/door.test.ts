@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OLD_UNTIL } from "../server/src/door";
 import { hashOf } from "../server/src/google";
 import { SESSION_AGE } from "../server/src/sessions";
 import { ACCOUNT_WORKS, FILE_WORKS, NOTEBOOK_WORKS, SESSION_WORKS, type Work } from "../server/src/works";
@@ -118,6 +119,8 @@ describe("her adres", () => {
 
   it("girmeyen, uydurma ya da başkasının adını taşıyan çerezle hiçbir şey alınamaz", async () => {
     const b = await filled();
+    // Geçiş süresinde uydurma çereze 503 de denebilir (tests/limits.test.ts).
+    vi.useFakeTimers({ toFake: ["Date"], now: OLD_UNTIL });
     const a = new Browser(world);
     await a.enter("a");
     const token = a.cookies.get(COOKIE)!.split(".")[1]!;
@@ -176,6 +179,7 @@ describe("her adres", () => {
   });
 
   it("B'nin dosyasına kimliği bilinse de ulaşılamaz", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: OLD_UNTIL });
     const b = await filled();
     const id = idOf(PICTURE);
     const a = new Browser(world);

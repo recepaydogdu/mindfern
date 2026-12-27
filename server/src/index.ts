@@ -1,6 +1,6 @@
 import { Account, accountOf, notebookOf } from "./account";
 import { Depot } from "./depot";
-import { APP_VERSION, deleteAccount, devicesOf, type Door, FORGET, fromBrowser, googleDoor, leaveDevice, Resting, signOut, signOutApp } from "./door";
+import { APP_VERSION, deleteAccount, devicesOf, type Door, FORGET, fromBrowser, googleDoor, leaveDevice, NotNow, Resting, signOut, signOutApp } from "./door";
 import { answerOf, tired } from "./durable";
 import { MAX_FILE, serveFile } from "./files";
 import { GOOGLE } from "./google";
@@ -77,8 +77,10 @@ export const serve = (door: Door) => ({
     const about = { work, space: searchParams.get("space") };
     const person = await (app ? door.app(request, env, about) : door.who(request, env, about)).catch((error) => {
       if (error instanceof Resting) return error.stop;
+      if (error instanceof NotNow) return undefined;
       throw error;
     });
+    if (person === undefined) return Response.json({ kind: "other", message: "biraz sonra yeniden dene" }, { status: 503, headers: { "cache-control": "no-store", "retry-after": "60" } });
     if (person && "what" in person) return refuse(request, person, work);
     if (!person) return no(401, "giriş yapılmamış", "signedOut");
     const { owner, email, session, until } = person;

@@ -73,10 +73,27 @@ export const APP_VERSION = "1";
 /** Tarayıcının kendi koyduğu başlıklar; uygulamadan gelen istekte hiçbiri olmaz. */
 export const fromBrowser = (headers: Headers) => [...headers.keys()].some((name) => name === "cookie" || name === "origin" || name.startsWith("sec-fetch-"));
 
+/**
+ * Mühür gelmeden önce verilmiş belirteçler bu ana kadar geçer: girmiş tarayıcılar ve bağlı bilgisayarlar o sürüm
+ * yüklenince düşmesin. Yeni verilen her belirteç mühürlü olduğundan, mühürsüzü ancak o günden kalmış bir kayıtla
+ * eşleşebilir. Bu tarihten sonra buna bağlı kod kaldırılabilir.
+ */
+export const OLD_UNTIL = Date.UTC(2027, 3, 1);
+interface Token {
+  owner: string;
+  token: string;
+  hash: string;
+  /** Mührü yok; geçip geçmeyeceğini yalnız hesaptaki kayıt söyler. */
+  old: boolean;
+}
 /** Belirteci okur. Mührü tutmayan, hiçbir nesneye sorulmadan reddedilir. */
-async function readToken(text: string, { GOOGLE_CLIENT_SECRET }: Env, purpose: Purpose): Promise<{ owner: string; token: string; hash: string } | undefined> {
+async function readToken(text: string, { GOOGLE_CLIENT_SECRET }: Env, purpose: Purpose): Promise<Token | undefined> {
   const [, owner, token] = TOKEN.exec(text) ?? [];
-  return owner && token && (await isOurs(GOOGLE_CLIENT_SECRET, purpose, owner, token)) ? { owner, token, hash: await hashOf(token) } : undefined;
+  if (!owner || !token) return undefined;
+  const old = !(await isOurs(GOOGLE_CLIENT_SECRET, purpose, owner, token));
+  // Bağlanma kodu iki dakika yaşar; onun eskisi olmaz.
+  if (old && (purpose === "kod" || Date.now() >= OLD_UNTIL)) return undefined;
+  return { owner, token, hash: await hashOf(token), old };
 }
 const readSession = (request: Request, env: Env) => readToken(cookieOf(request, SESSION) ?? "", env, "oturum");
 async function askAccount<T>(env: Env, owner: string, work: string, body: object): Promise<T> {
@@ -90,7 +107,31 @@ async function askAccount<T>(env: Env, owner: string, work: string, body: object
  */
 const resting = new Map<string, Stop>();
 const MOST_RESTING = 1000;
-async function check<T extends { email: string; until: number }>(env: Env, owner: string, work: "check" | "checkApp", hash: string, about?: About): Promise<(T & Allowance) | null> {
+/*
+ * Mühürsüz belirtecin uydurma olup olmadığı ancak hesaba sorulunca anlaşılır ve her soru ücretsiz haktan yer. Tutmayanlar
+ * bu yüzden sayılır: süre içinde bu kadarı geçince tanınmayan mühürsüz belirteç sorulmaz, "biraz sonra" denir. Oturum
+ * kapandı denmez, çünkü gelen gerçekten eski bir oturum da olabilir. Bir kez tanınan bundan etkilenmez.
+ */
+const old = { known: new Set<string>(), misses: 0, since: 0 };
+export const OLD_MISSES = { most: 5, within: 10 * 60 * 1000 };
+/** Şimdi bakılamıyor; biraz sonra yeniden denenmeli. */
+export class NotNow extends Error {}
+
+async function check<T extends { email: string; until: number }>(env: Env, token: Token, work: "check" | "checkApp", about?: About): Promise<(T & Allowance) | null> {
+  if (!token.old || old.known.has(token.hash)) return ask(env, token, work, about);
+  if (Math.abs(Date.now() - old.since) > OLD_MISSES.within) [old.misses, old.since] = [0, Date.now()];
+  if (old.misses >= OLD_MISSES.most) throw new NotNow("eski oturuma şimdi bakılamıyor");
+  // Yanıt gelmeden sayılır: aynı anda gelenler sınırı aşamasın.
+  old.misses++;
+  const session = await ask<T>(env, token, work, about);
+  if (session) {
+    old.misses--;
+    if (old.known.size >= MOST_RESTING) old.known.clear();
+    old.known.add(token.hash);
+  }
+  return session;
+}
+async function ask<T extends { email: string; until: number }>(env: Env, { owner, hash }: Token, work: "check" | "checkApp", about?: About): Promise<(T & Allowance) | null> {
   const stop = resting.get(owner);
   // Çıkmak ve hesabı silmek her zaman hesaba sorulur.
   if (stop && stop.until > Date.now() && about && about.work !== "signOut" && about.work !== "deleteAccount") throw new Resting(stop);
@@ -142,7 +183,11 @@ async function approve(door: Door, request: Request, env: Env): Promise<Response
   if (request.method === "POST" && (request.headers.get("origin") !== origin || request.headers.get("content-type") !== "application/x-www-form-urlencoded" || !(Number(request.headers.get("content-length") ?? Number.NaN) <= 1000))) return new Response(null, { status: 403 });
   const asked = unpackAsked(cookieOf(request, LINKING));
   if (!asked) return lostPage(request);
-  const person = await door.who(request, env);
+  const person = await door.who(request, env).catch((error) => {
+    // Şimdi bakılamayan eski oturum yerine yeniden girilir.
+    if (error instanceof NotNow) return null;
+    throw error;
+  });
   const token = (await readSession(request, env))?.token;
   // Formdan sonra Google'a geçilmez: sayfanın `form-action` kuralı onu keser. Kişi uygulamadan yeniden başlar.
   if (!person?.email || !token) return request.method === "GET" ? go(`/auth/google?next=${APPROVE}`) : lostPage(request);
@@ -202,7 +247,7 @@ export const googleDoor = (google: Provider): Door => ({
     const found = await readSession(request, env);
     if (!found) return null;
     const { owner, token, hash } = found;
-    const session = await check<Session>(env, owner, "check", hash, about);
+    const session = await check<Session>(env, found, "check", about);
     // İzin listesinden çıkarılan, açık oturumuyla da giremez.
     if (!session || !allowed(env, session.email)) return null;
     return { owner, email: session.email, session: hash, until: session.until, allowance: session, ...(session.renewed && { cookie: cookie(SESSION, `${owner}.${token}`, SESSION_AGE / 1000) }) };
@@ -212,7 +257,7 @@ export const googleDoor = (google: Provider): Door => ({
     const found = await readToken(/^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "", env, "uygulama");
     if (!found) return null;
     const { owner, hash } = found;
-    const session = await check<{ email: string; until: number }>(env, owner, "checkApp", hash, about);
+    const session = await check<{ email: string; until: number }>(env, found, "checkApp", about);
     return session && allowed(env, session.email) ? { owner, email: session.email, session: hash, until: session.until, allowance: session } : null;
   },
 

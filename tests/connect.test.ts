@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { createHash, randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OLD_UNTIL } from "../server/src/door";
 import { GRANT_AGE } from "../server/src/apps";
 import { numberOf } from "../server/src/connect";
 import { SESSION_AGE } from "../server/src/sessions";
@@ -302,6 +303,7 @@ describe("bağlı uygulama", () => {
   });
 
   it("A'nın uygulaması B'ye ulaşamaz", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: OLD_UNTIL });
     const [a, b] = [await signedIn("a"), await signedIn("b")];
     const [mac, theirs] = [await new Mac(world).connect(a), await new Mac(world).connect(b)];
     await b.post("add", { id: "b-alan", name: "GIZLI alan", icon: null });
@@ -333,6 +335,7 @@ describe("bağlı uygulama", () => {
   });
 
   it("çerezle başlık birlikte gelmez; belirteçler birbirinin yerine geçmez", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: OLD_UNTIL });
     const a = await signedIn("a");
     const mac = await new Mac(world).connect(a);
     const session = a.cookies.get(COOKIE)!;
