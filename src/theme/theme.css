@@ -660,6 +660,7 @@
 /* Potto ile Ferni'nin kendi renkleri; koyuda uzuvları ve yaprakları açılır. */
 :root {
   --ferni-ink: #1f2a21;
+  --mascot-shine: #ffffff;
   --ferni-jade: #95e0a8;
   --ferni-limb: #2a7f4a;
   --ferni-leaf: #6cc985;

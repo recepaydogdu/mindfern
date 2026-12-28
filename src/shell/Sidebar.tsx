@@ -1,5 +1,5 @@
 import { ArrowsClockwise, CalendarBlank, CaretDown, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { useTranslate } from "../i18n";
 import { type Drag, PageTree } from "./PageTree";
 import { type Anchor, Menu } from "../ui/Menu";
@@ -46,9 +46,11 @@ interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" |
   hidden: ReadonlySet<SidebarPart>;
   view: SidebarView;
   language: Language;
+  /** Ayarlar'ın üstünde duran Potto ile Ferni. */
+  corner?: ReactNode;
 }
 
-export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, onAddNew, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, update, profile, hidden, view, language, ...tree }: Props) {
+export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, onAddNew, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, update, profile, hidden, view, language, corner, ...tree }: Props) {
   const t = useTranslate();
   const [drag, setDrag] = useState<Drag>();
   const [adding, setAdding] = useState<Anchor>();
@@ -168,16 +170,16 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
         )}
       </div>
       <footer className="sidebar-foot">
-        {!hidden.has("trash") && (
-        <button
-          type="button"
-          className="row icon-row quiet"
-          aria-current={trashOpen ? "page" : undefined}
-          onClick={onTrash}
-        >
-          <Trash aria-hidden />
-          {t("trash.title")}
-        </button>
+        {(corner || !hidden.has("trash")) && (
+          <div className="sidebar-ledge" data-duo={corner ? "" : undefined}>
+            {!hidden.has("trash") && (
+              <button type="button" className="row icon-row quiet" aria-current={trashOpen ? "page" : undefined} onClick={onTrash}>
+                <Trash aria-hidden />
+                {t("trash.title")}
+              </button>
+            )}
+            {corner}
+          </div>
         )}
         {update && (
           <button type="button" className="row icon-row sidebar-update" onClick={update.open}>

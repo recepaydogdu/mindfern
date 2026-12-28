@@ -1,0 +1,327 @@
+/* Potto ile Ferni. Duran çizim `map/Ferni.tsx`, canlısı `Duo.tsx` içindedir. */
+.mascot {
+  flex: none;
+  width: 78px;
+  height: 79px;
+  overflow: visible;
+}
+
+.mascot .m-limb {
+  fill: none;
+  stroke: var(--ferni-limb);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mascot .m-leaf {
+  fill: var(--ferni-leaf);
+}
+
+.mascot .m-leaf-2 {
+  fill: var(--ferni-leaf-2);
+}
+
+.mascot .m-jade {
+  fill: var(--ferni-jade);
+}
+
+.mascot .m-stem {
+  fill: var(--potto-stem);
+}
+
+.mascot .m-clay {
+  fill: var(--potto-clay);
+}
+
+.mascot .m-rim {
+  fill: var(--potto-rim);
+}
+
+.mascot :is(.m-ink, .m-mouth) {
+  fill: var(--ferni-ink);
+}
+
+.mascot :is(.m-line, .m-mouth) {
+  stroke: var(--ferni-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mascot .m-line {
+  fill: none;
+}
+
+.mascot .m-shine {
+  fill: var(--mascot-shine);
+}
+
+.mascot[data-happy] {
+  animation: mascot-hop 0.5s var(--ease-out) 2;
+}
+
+@keyframes mascot-hop {
+  40% {
+    transform: translateY(-9px) scaleY(1.04);
+  }
+}
+
+/* Canlı sahne: ayakları alt kenarda, baloncukları üstlerinde. Kendisi tıklamayı geçirir. */
+.duo {
+  --bubble: var(--raised);
+  --bubble-line: var(--ink);
+
+  position: relative;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.duo-cast {
+  display: flex;
+  justify-content: flex-end;
+  /* Alttan belirirken bastıkları kenarın arkasında kalırlar. */
+  clip-path: inset(-120px -60px 0);
+}
+
+.duo .mascot {
+  width: var(--mascot, 58px);
+  height: calc(var(--mascot, 58px) * 1.0116);
+  /* Yeniden boyanan yer yalnız kendi kutusu olsun. */
+  will-change: transform;
+}
+
+.duo .mascot + .mascot {
+  margin-inline-start: calc(var(--mascot, 58px) * -0.16);
+}
+
+.duo .m-poke {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.duo-says {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 calc(100% + 4px) auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+  width: max-content;
+  max-width: var(--bubble-most, 226px);
+}
+
+.duo-bubble {
+  position: relative;
+  max-width: 100%;
+  margin: 0;
+  padding: 7px 12px 8px;
+  border: 1.5px solid var(--bubble-line);
+  border-radius: 13px;
+  background: var(--bubble);
+  color: var(--text);
+  font: 560 13.5px / 1.35 var(--font-text);
+  text-align: start;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.duo-bubble::after {
+  position: absolute;
+  top: calc(100% - 4.5px);
+  inset-inline-end: var(--tail, 22px);
+  width: 9px;
+  height: 9px;
+  border: solid var(--bubble-line);
+  border-width: 0 1.5px 1.5px 0;
+  background: var(--bubble);
+  content: "";
+  transform: rotate(45deg);
+}
+
+.duo[data-many] .duo-bubble[data-who="potto"] {
+  --tail: calc(var(--mascot, 58px) * 1.26);
+
+  min-width: calc(var(--mascot, 58px) * 1.26 + 30px);
+}
+
+.duo-bubble[data-old] {
+  border-color: var(--line-strong);
+  color: var(--text-2);
+}
+
+.duo-bubble[data-old]::after {
+  display: none;
+}
+
+.duo-bubble small {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 450;
+}
+
+.duo-bubble button {
+  float: inline-end;
+  margin: 1px -5px -3px 8px;
+  padding: 1px 7px 2px;
+  border-radius: 99px;
+  background: var(--wash-strong);
+  color: var(--text-2);
+  font: 560 12px / 1.4 var(--font-text);
+  cursor: pointer;
+}
+
+.duo-bubble button:hover {
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duo-bubble:not([data-old]) {
+    animation: duo-pop 0.32s cubic-bezier(0.3, 1.5, 0.5, 1);
+    transform-origin: calc(100% - var(--tail, 22px)) 100%;
+  }
+}
+
+@keyframes duo-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+}
+
+/* Kenar çubuğu: Çöp satırının boş kalan sağında, Ayarlar'ın üst kenarında dururlar; listeden yer almazlar. */
+.sidebar-ledge {
+  position: relative;
+}
+
+.sidebar-ledge[data-duo] {
+  min-height: 40px;
+}
+
+.sidebar-ledge > .duo {
+  --mascot: 60px;
+  --bubble-most: min(226px, var(--sidebar-width) - 26px);
+
+  position: absolute;
+  z-index: 6;
+  inset: auto 14px 0 auto;
+}
+
+/* Uzun listede son satırın yazısı yaprakların arkasında solar, üst üste binmez. */
+.sidebar-scroll:has(+ .sidebar-foot [data-duo]) {
+  mask-image: radial-gradient(74px 30px at calc(100% - 60px) 100%, transparent 55%, black 100%);
+}
+
+/* Bastıkları kenar: ardından belirdikleri çizgi. */
+.sidebar-ledge > .duo::after {
+  position: absolute;
+  inset: 100% 2px auto;
+  border-top: 1.5px solid var(--line-strong);
+  content: "";
+}
+
+/* Arama: kutunun üst kenarının iki ucunda durur, ortada atışırlar; ne listeyi iterler ne örterler. */
+.finder > .duo {
+  --mascot: 70px;
+  --bubble-most: none;
+
+  position: absolute;
+  inset: auto 14px calc(100% - 2px);
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  clip-path: inset(-60px -14px 0);
+}
+
+.finder > .duo .duo-cast {
+  display: contents;
+}
+
+.finder > .duo .mascot {
+  flex: none;
+  margin: 0;
+}
+
+.finder > .duo .ferni {
+  order: 2;
+}
+
+.finder > .duo .duo-says {
+  position: static;
+  order: 1;
+  flex: 1;
+  flex-direction: row;
+  gap: 14px;
+  align-items: flex-end;
+  width: auto;
+  min-width: 0;
+  padding-bottom: 20px;
+}
+
+.finder > .duo .duo-bubble {
+  max-width: calc(50% - 7px);
+}
+
+.finder > .duo .duo-bubble::after {
+  top: auto;
+  bottom: 9px;
+  inset-inline: -5.5px auto;
+  border-width: 0 0 1.5px 1.5px;
+}
+
+/* Ferni'nin sözü hep kendi yanında, sağdadır. */
+.finder > .duo .duo-bubble[data-who="ferni"] {
+  order: 1;
+  margin-inline-start: auto;
+}
+
+.finder > .duo .duo-bubble[data-who="ferni"]::after {
+  inset-inline: auto -5.5px;
+  border-width: 1.5px 1.5px 0 0;
+}
+
+.finder > .duo .duo-bubble[data-who="potto"] {
+  --tail: 100%;
+}
+
+/* Ayarlardaki deneme sahnesi: seçilenler burada hemen görünür. */
+.mascot-stage {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 178px;
+  margin: 14px 0 4px;
+  overflow: hidden;
+  border-bottom: 2px solid var(--line-strong);
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--wash);
+}
+
+.mascot-stage > .duo {
+  --mascot: 92px;
+  --bubble-most: 300px;
+}
+
+.mascot-stage .duo-says {
+  inset-inline: 50% auto;
+  align-items: center;
+  transform: translateX(-50%);
+}
+
+.mascot-stage .duo[data-many] .duo-bubble[data-who="potto"] {
+  --tail: calc(50% + 34px);
+}
+
+.mascot-stage .duo[data-many] .duo-bubble[data-who="ferni"] {
+  --tail: calc(50% - 44px);
+}
+
+.mascot-stage .duo:not([data-many]) .duo-bubble {
+  --tail: calc(50% - 4px);
+}

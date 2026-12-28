@@ -84,6 +84,8 @@ import { MissedCard } from "../reminders/MissedCard";
 import { DIGEST_SETTING, NOTICE_SETTING, readDigests, readNotices, writeNotices } from "../reminders/plan";
 import { useReminders } from "../reminders/useReminders";
 import { HistoryPanel } from "../history/HistoryPanel";
+import { Corner } from "../mascot/Corner";
+import { MASCOTS_SETTING, type MascotSettings, readMascots } from "../mascot/settings";
 import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
 import { account, backend, FILES_CAME, fileUrl, links, type Restored, sync, type TextFile } from "../store/backend";
@@ -384,6 +386,9 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const rowsOpen = readRowsOpen(space.setting(ROWS_OPEN));
   const newPageLook = () => lookOfNew(readNewPage(space.setting(NEW_PAGE)));
   const login = useLogin(system, overlay?.name === "settings");
+  const savedMascots = space.setting(MASCOTS_SETTING);
+  const mascots = useMemo(() => readMascots(savedMascots), [savedMascots]);
+  const setMascots = (change: Partial<MascotSettings>) => space.putSetting(MASCOTS_SETTING, { ...mascots, ...change });
   const setMode = (choice: ModeChoice) => space.putSetting("mode", choice);
   const setLook = (change: Partial<Look>) => space.putSetting("look", { ...look, ...change });
   const savedZoom = space.setting("zoom");
@@ -1924,6 +1929,18 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               hidden={readHidden(space.setting(SIDEBAR_HIDDEN))}
               view={readSidebarView(space.setting(SIDEBAR_VIEW))}
               language={language}
+              corner={
+                mascots.show && !narrow ? (
+                  <Corner
+                    settings={mascots}
+                    language={language}
+                    moving={look.motion}
+                    paused={!!overlay || intro || !!timer || !!askingModel}
+                    quiet={!!toast || recording || place === TRASH || space.saver.status.state === "failed"}
+                    onMute={() => setMascots({ talk: "never" })}
+                  />
+                ) : undefined
+              }
             />
           </Section>
           </>,
@@ -2107,6 +2124,9 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           onOpen={open}
           onCreate={(title) => open(commands.createPage({ title, ...newPageLook() }), true)}
           onClose={() => setOverlay(undefined)}
+          mascots={mascots}
+          moving={look.motion}
+          onMute={() => setMascots({ search: false })}
         />
       )}
       {overlay?.name === "present" && overlayPage && (
@@ -2249,6 +2269,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               });
             },
           }}
+          mascots={{ settings: mascots, language, moving: look.motion, onChange: setMascots }}
           notices={{
             allowed: reminders.allowed,
             digests: readDigests(space.setting(DIGEST_SETTING)),

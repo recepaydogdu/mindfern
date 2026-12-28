@@ -16,11 +16,15 @@ import { PLAIN_TYPING } from "../ui/plain";
 import { timeAgo } from "../ui/time";
 import { abilities } from "../shell/abilities";
 import { useDevice } from "../shell/device";
-import { type Answers, Guide, type Mascot, nextMascot } from "./Guide";
+import { type Answers, Guide } from "./Guide";
 import { searchHere } from "./here";
+import { SearchDuo } from "../mascot/SearchDuo";
+import { nextMascot } from "../mascot/lines";
+import { type Mascot, type MascotSettings, readMascots } from "../mascot/settings";
 import { type Meaning, NEAR_SHOWN, sharedMeaning, SHORTEST } from "./meaning";
 import { spanOf } from "./when";
 
+const DEFAULT_MASCOTS = readMascots(undefined);
 const RECENT_SHOWN = 12;
 /** Listedeki satırda eşleşmeden önce gösterilen en çok harf. */
 const LEAD = 24;
@@ -64,6 +68,11 @@ interface Props {
   onCreate: (title: string) => void;
   onClose: () => void;
   meaning?: Meaning;
+  mascots?: MascotSettings;
+  /** Uygulamanın "Canlandırmalar" ayarı. */
+  moving?: boolean;
+  /** Aramada susturuldular. */
+  onMute?: () => void;
 }
 
 /** Gelen son yanıt ve hangi soruya geldiği. */
@@ -82,14 +91,15 @@ const BLANK: Answer = { key: "", query: "", hits: [] };
 type Entry = { page: Page; hit?: Hit; near?: boolean } | "create" | "offer";
 
 /** Bütün sayfalarda arama. Boşken son sayfaları gösterir. */
-export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning = sharedMeaning() }: Props) {
+export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning = sharedMeaning(), mascots = DEFAULT_MASCOTS, moving = true, onMute = () => {} }: Props) {
   const { narrow: phone } = useDevice();
   const t = useTranslate();
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState(BLANK);
   const [answers, setAnswers] = useState<Answers>({});
   const [lost, setLost] = useState(false);
-  const mascot = useRef<Mascot>(undefined);
+  /** Bu açılışta sözü açan; arama kapanana kadar değişmez. */
+  const [lead] = useState<Mascot | undefined>(() => (!mascots.show ? undefined : mascots.who === "both" ? nextMascot() : mascots.who));
   /** Son yanıtta hiçbir şey yoktu. */
   const empty = useRef(false);
   /** Defterdeki türler bütün sayfalara bakılarak bulunur; bir açılışta bir kez sorulur. */
@@ -207,7 +217,8 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
   const nearing = none && canNear && meaning.ready === true && close.query !== wanted;
   if (settled && !nearing) empty.current = none && !near.length;
   const guided = lost || !!narrow || (!!key && empty.current);
-  if (guided) mascot.current ??= nextMascot();
+  /** Sorulara verilen yanıtla bir şey bulundu. */
+  const answered = !!narrow && settled && found.length > 0;
   const picked = rows[at];
   const chosen = typeof picked === "object" ? picked : undefined;
   const chosenId = chosen?.page.id;
@@ -281,11 +292,24 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
           </button>
         )}
       </label>
+      {lead && (
+        <SearchDuo
+          settings={mascots}
+          language={language}
+          moving={moving}
+          lead={lead}
+          query={query}
+          field={input}
+          state={answer.failed === "failed" || asking ? "quiet" : !key ? "open" : !settled || nearing ? "seeking" : empty.current ? "none" : "found"}
+          answered={answered}
+          onMute={onMute}
+        />
+      )}
       {guided && (
         <Guide
           space={space}
           held={held}
-          who={mascot.current!}
+          who={lead}
           answers={answers}
           opened={lost}
           found={settled && answer.failed !== "failed" ? found.length : undefined}

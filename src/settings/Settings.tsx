@@ -1,5 +1,5 @@
 import { useDevice } from "../shell/device";
-import { ArrowsClockwise, Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, PaperPlaneTilt, Plant, PlayCircle, PlugsConnected, User, X } from "@phosphor-icons/react";
+import { ArrowsClockwise, Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, MaskHappy, Microphone, Palette, PaperPlaneTilt, Plant, PlayCircle, PlugsConnected, User, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useEffect, useRef, useState, Fragment } from "react";
 import packageInfo from "../../package.json";
@@ -23,17 +23,19 @@ import { ASSISTANT_KEYS, AssistantSettings, type AssistantSettingsProps } from "
 import { VOICE_KEYS, VoiceSettings, type VoiceSettingsProps } from "./VoiceSettings";
 import { SPACE_KEYS, SpaceSettings, type SpaceSettingsProps } from "../spaces/SpaceSettings";
 import { Licenses } from "./Licenses";
+import { MASCOT_KEYS, Mascots, type MascotsProps } from "./Mascots";
 import { UPDATE_KEYS, UpdateSettings, type UpdateSettingsProps } from "../updates/UpdateSettings";
 import { Storage, STORAGE_KEYS, type StorageProps } from "./Storage";
 import { abilities } from "../shell/abilities";
 
-export type Tab = "spaces" | "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "assistant" | "mcp" | "backup" | "profile" | "updates";
+export type Tab = "spaces" | "appearance" | "mascots" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "assistant" | "mcp" | "backup" | "profile" | "updates";
 
 /** Sekmeler ve aramada bulunabilmeleri için içlerindeki ayarların adları. */
 const GROUPS = ["app", "notes", "links"] as const;
 const ALL_TABS: { id: Tab; group: (typeof GROUPS)[number]; icon: typeof Palette; label: MessageKey; contents: MessageKey[] }[] = [
   { id: "profile", group: "app", icon: User, label: "profile.title", contents: PROFILE_KEYS },
   { id: "appearance", group: "app", icon: Palette, label: "settings.appearance", contents: APPEARANCE_KEYS },
+  { id: "mascots", group: "app", icon: MaskHappy, label: "mascots.title", contents: MASCOT_KEYS },
   { id: "pages", group: "app", icon: Files, label: "settings.pages", contents: PAGES_KEYS },
   { id: "shortcuts", group: "app", icon: Keyboard, label: "settings.shortcuts", contents: ACTION_IDS.map((id) => ACTIONS[id].label) },
   { id: "notices", group: "app", icon: Bell, label: "notices.title", contents: abilities.notices ? NOTICE_KEYS : PUSH_KEYS },
@@ -57,6 +59,7 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   first?: Tab;
   spaces?: SpaceSettingsProps;
   appearance: AppearanceProps;
+  mascots: MascotsProps;
   pages: PagesProps;
   backup: BackupProps;
   notices: NoticeProps;
@@ -75,7 +78,7 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   onClose: () => void;
 }
 
-export function Settings({ first = "appearance", spaces, appearance, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, updates, profile, onWrite, onMeet, onClose, ...shortcutProps }: Props) {
+export function Settings({ first = "appearance", spaces, appearance, mascots, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, updates, profile, onWrite, onMeet, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>(first);
   const [query, setQuery] = useState("");
@@ -183,6 +186,7 @@ export function Settings({ first = "appearance", spaces, appearance, pages, back
         <Section key={shown}>
           {shown === "spaces" && spaces && <SpaceSettings {...spaces} onAccount={() => setTab("profile")} />}
           {shown === "appearance" && <Appearance {...appearance} />}
+          {shown === "mascots" && <Mascots {...mascots} />}
           {shown === "pages" && <Pages {...pages} />}
           {shown === "notices" && (abilities.notices ? <Notices {...notices} /> : <PushSettings {...notices} />)}
           {shown === "calendars" && <CalendarList {...calendars} />}

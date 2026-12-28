@@ -1,0 +1,156 @@
+import { useEffect, useMemo, useRef } from "react";
+import { useTranslate } from "../i18n";
+import type { Language } from "../i18n";
+import { farewell, pickTalk } from "./lines";
+import { Moments, PAUSE } from "./moments";
+import { castOf, type Mascot, type MascotSettings } from "./settings";
+import { Duo, type DuoHandle, useFront } from "./Duo";
+
+/** Üstte duran bir pencere ya da uyarı. Hatanın, onayın, silme haberinin yanında espri olmaz. */
+export const interrupted = () => !!document.querySelector('dialog[open], .notice:not(.announcement), .shell [role="alert"]');
+
+interface Props {
+  settings: MascotSettings;
+  language: Language;
+  /** Uygulamanın "Canlandırmalar" ayarı. */
+  moving: boolean;
+  /** Üstlerinde başka bir pencere var ya da odak sayacı çalışıyor. */
+  paused: boolean;
+  /** Espri yeri değil ama kıpırdayabilirler. */
+  quiet: boolean;
+  onMute: () => void;
+}
+
+/** Kenar çubuğunun altındaki Potto ile Ferni: seni izler, ara verince laf atarlar. */
+export function Corner({ settings, language, moving, paused, quiet, onMute }: Props) {
+  const t = useTranslate();
+  const duo = useRef<DuoHandle>(null);
+  const cast = useMemo(() => castOf(settings), [settings.who]);
+  const moments = useRef<Moments>(undefined);
+  moments.current ??= new Moments(settings, Date.now());
+  const front = useFront();
+  const awake = front && !paused;
+  const latest = useRef({ cast, language, quiet, settings });
+  latest.current = { cast, language, quiet, settings };
+  /** Susarken son sözlerini söylerler; ayar o an "hiç"e döner. */
+  const leaving = useRef(false);
+
+  useEffect(() => {
+    moments.current!.set({ talk: settings.talk, night: settings.night }, Date.now());
+    if (settings.talk === "never" && !leaving.current) duo.current?.hush();
+    leaving.current = false;
+  }, [settings.talk, settings.night]);
+  useEffect(() => {
+    if (front) moments.current!.came(Date.now());
+    else moments.current!.left(Date.now());
+  }, [front]);
+  useEffect(() => {
+    if (!paused && !quiet) return;
+    duo.current?.hush();
+    return () => moments.current!.hush(Date.now());
+  }, [paused, quiet]);
+
+  useEffect(() => {
+    if (!awake) return;
+    const judge = moments.current!;
+    let timer = 0;
+    let sleepy = 0;
+    /** Sıradaki bakışın anı. */
+    let looksAt = 0;
+    let watched = 0;
+    const speak = () => {
+      const now = Date.now();
+      const { cast, language, quiet } = latest.current;
+      if (quiet || interrupted()) judge.hush(now);
+      const moment = judge.due(now);
+      if (moment) {
+        judge.told(moment, now);
+        duo.current?.say(pickTalk(moment, language, cast));
+      }
+      listen();
+    };
+    // Kişi başından kalkınca uyuklarlar; ondan sonra çalışan hiçbir şey kalmaz.
+    const rest = () => {
+      const now = Date.now();
+      if (!judge.dozing(now)) return void (sleepy = window.setTimeout(rest, 30_000));
+      sleepy = 0;
+      clearTimeout(timer);
+      timer = 0;
+      duo.current?.doze(true);
+    };
+    const wake = () => {
+      judge.stirred(Date.now());
+      if (sleepy) return;
+      sleepy = window.setTimeout(rest, 30_000);
+      duo.current?.doze(false);
+      listen();
+    };
+    // Hiç konuşmayacaklarsa bakılacak bir şey yoktur.
+    const listen = () => {
+      if (latest.current.settings.talk === "never") return;
+      const wait = judge.wait(Date.now());
+      clearTimeout(timer);
+      looksAt = Date.now() + wait;
+      timer = window.setTimeout(speak, wait);
+    };
+    listen();
+    sleepy = window.setTimeout(rest, 30_000);
+
+    const onMove = (event: PointerEvent) => {
+      // Fare saniyede yüzlerce haber verebilir; gözlere yirmisi yeter.
+      if (event.timeStamp - watched < 50) return;
+      watched = event.timeStamp;
+      wake();
+      duo.current?.look(event.clientX, event.clientY);
+    };
+    // Yalnız bir harfin yazıldığı bilinir; hangisi olduğuna bakılmaz.
+    const onInput = (event: Event) => {
+      const target = event.target as Element | null;
+      wake();
+      judge.typed(Date.now(), !!target?.closest?.(".paper [contenteditable=true]"));
+      // Uzak bir bakış bekleniyorsa öne alınır; her harfte yeniden kurulmaz.
+      if (looksAt > Date.now() + PAUSE + 1000) listen();
+      duo.current?.hush();
+      // İmlecin yerini sormak yazarken sayfayı yeniden ölçtürürdü; sayfanın ortasına bakmaları yeter.
+      duo.current?.look(innerWidth * 0.6, innerHeight * 0.45);
+    };
+    const onKey = () => wake();
+    addEventListener("pointermove", onMove, { passive: true });
+    addEventListener("wheel", onKey, { passive: true });
+    addEventListener("pointerdown", onKey, true);
+    addEventListener("keydown", onKey, true);
+    addEventListener("input", onInput, true);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(sleepy);
+      removeEventListener("pointermove", onMove);
+      removeEventListener("wheel", onKey);
+      removeEventListener("pointerdown", onKey, true);
+      removeEventListener("keydown", onKey, true);
+      removeEventListener("input", onInput, true);
+    };
+  }, [awake, settings.talk]);
+
+  const poke = (who: Mascot) => {
+    if (settings.talk === "never" || quiet || interrupted()) return;
+    moments.current!.told("click", Date.now());
+    duo.current?.say(pickTalk("click", language, cast, who));
+  };
+  return (
+    <Duo
+      ref={duo}
+      cast={cast}
+      motion={settings.motion}
+      moving={moving}
+      paused={paused}
+      onPoke={poke}
+      hushed={() => latest.current.quiet || interrupted()}
+      onMute={() => {
+        leaving.current = true;
+        for (const who of cast) duo.current?.act(who, "shush");
+        duo.current?.say(...farewell(language, cast, t("mascots.muted")));
+        onMute();
+      }}
+    />
+  );
+}
