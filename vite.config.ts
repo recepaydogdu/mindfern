@@ -83,7 +83,7 @@ const samplePage: Plugin = {
     for (const { fileName } of soon) add(fileName);
     // Boşaltılmış dil dosyaları hiç istenmez.
     const empty = (name: string) => bundle[name]!.type === "chunk" && bundle[name]!.code.length < 100;
-    const late = files.filter((name) => /\.(js|css|woff2)$/.test(name) && !empty(name) && !first.has(name) && !html.includes(name)).sort();
+    const late = files.filter((name) => /\.(js|css)$/.test(name) && !empty(name) && !first.has(name) && !html.includes(name)).sort();
     for (const language of ["tr", "en"] as const) {
       const folder = `${SAMPLE_OUT}/${language === "tr" ? "ornek" : "try"}`;
       mkdirSync(folder, { recursive: true });
