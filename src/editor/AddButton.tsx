@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslate } from "../i18n";
 import type { Anchor } from "../ui/Menu";
-import { writeAfter } from "./blocks";
 import { KeepCaret } from "./Popover";
 import type { Editor, EditorBlockOf } from "./schema";
 import { AddMenu, type Suggestion, type useLists } from "./suggest";
@@ -29,10 +28,12 @@ export function placeCaret(editor: Editor, caret: Caret) {
   });
 }
 
-/** Satırın içine yazılacak şey için: imleç kod ya da resim gibi bir bloktaysa altında satır açar. */
+/** Satırın içine yazılacak şey için: imleç kod ya da resim gibi bir bloktaysa altında yeni satır açar; alttaki bloğa girmez. */
 function openLine(editor: Editor) {
-  const { parent } = editor.prosemirrorState.selection.$from;
-  if (!parent.inlineContent || parent.type.spec.code) writeAfter(editor, editor.getTextCursorPosition().block.id);
+  const parent = editor.transact((tr) => tr.selection.$from.parent);
+  if (parent.inlineContent && !parent.type.spec.code) return;
+  const [line] = editor.insertBlocks([{ type: "paragraph" }], editor.getTextCursorPosition().block, "after");
+  editor.setTextCursorPosition(line!, "start");
 }
 
 /** Blok görünmüyorsa, üst çubuğun altında kalıyorsa sayfanın ortasına getirir. */
@@ -75,9 +76,16 @@ export function AddButton({ editor, lists }: { editor: Editor; lists: ReturnType
 
   const pick = (item: Suggestion, inline: boolean) => {
     placeCaret(editor, caret.current);
-    if (inline) openLine(editor);
-    reveal(editor);
-    item.run();
+    if (inline) {
+      // Açılan satır ile içine yazılan tek adımda geri alınır.
+      editor.transact(() => {
+        openLine(editor);
+        item.run();
+      });
+    } else {
+      reveal(editor);
+      item.run();
+    }
     // Seçilen iş başka bir kutu ya da sayfa açmadıysa yazmaya kalınan yerden devam edilir.
     requestAnimationFrame(() => {
       const now = document.activeElement;

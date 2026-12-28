@@ -169,6 +169,34 @@ describe("Ekle düğmesi", () => {
     expect(kinds(editor).slice(0, 3)).toEqual([["text", "bir"], ["quote", ""], ["text", "iki"]]);
   });
 
+  it.each([
+    ["kod", "kod"],
+    ["çizgi", "kod"],
+    ["kod", "yazı"],
+    ["kod", "tablo"],
+  ])("bağlantı yeni satıra yazılır, alttaki blok bozulmaz: %s + %s", async (above, below) => {
+    const code = (id: string, value: string) => ({ id, type: "code", props: { language: "rust" }, content: [{ text: value }] });
+    const first = above === "kod" ? code("a", "ilk") : { id: "a", type: "divider" };
+    const cell = (value: string) => ({ content: [{ text: value }] });
+    const second = { kod: code("b", "ikinci"), yazı: text("b", "alttaki"), tablo: { id: "b", type: "table", table: { columns: [null, null], rows: [[cell("x"), cell("y")]] } } }[below]!;
+    const editor = await show(page(first, second) as StoredContent);
+    const now = () => toStored(editor.document as EditorBlock[]).blocks;
+    const before = now();
+    await act(async () => editor.focus());
+    editor.setTextCursorPosition("a", "end");
+    await act(async () => button()!.click());
+    await search("sayfaya bağlantı");
+    await press(input(), "Enter");
+    await search("kamp");
+    await press(input(), "Enter");
+    await settle();
+    expect(now()[0]).toEqual(before[0]);
+    expect(now()[1]).toMatchObject({ type: "text", content: [{ page: "kamp" }, { text: " " }] });
+    expect(now()[2]).toEqual(before[1]);
+    await act(async () => void editor.undo());
+    expect(now()).toEqual(before);
+  });
+
   it("seçili yazıyı silmez, sonuna geçer; başka bir alandaysa onu taşıyan bloğun altına yazar", async () => {
     const editor = await show(page(text("a", "korunan"), { id: "d", type: "divider" }, text("b", "son")));
     editor.setSelection("a", "b");
