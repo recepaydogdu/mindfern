@@ -1,3 +1,5 @@
+import { inApp } from "../sample/tryOut";
+
 /** Girişsiz örnek defter mi? Web sürümünün aynısıdır, yazılanlar yalnız sekmenin belleğinde durur (`src/sample`). */
 const SAMPLE = import.meta.env.MODE === "ornek";
 /** Tarayıcıda çalışan sürüm mü? `npm run web:build` bu kipte derler. */
@@ -61,6 +63,8 @@ export const abilities = {
   keeps: !SAMPLE,
   /** Başka sitelerden okuma: gömülü sayfa, yer imi, adresten resim. */
   outside: !SAMPLE,
+  /** Yazdırma; uygulamanın içindeki örnek pencerede sistemin yazdırma penceresi açılamaz. */
+  print: !(SAMPLE && inApp()),
   /** Ayarlar'da örnek deftere giden satır. */
   tryOut: !SAMPLE,
 

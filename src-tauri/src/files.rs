@@ -99,6 +99,12 @@ fn answer(path: &Path, mime: &str, wanted: Option<&str>) -> Option<Response<Vec<
 
 pub fn serve(ctx: UriSchemeContext<'_, Wry>, request: Request<Vec<u8>>, reply: UriSchemeResponder) {
     let app = ctx.app_handle().clone();
+    if !crate::sample::has_notes(ctx.webview_label()) && !ctx.webview_label().starts_with("paper-")
+    {
+        let mut refused = Response::new(Vec::new());
+        *refused.status_mut() = StatusCode::FORBIDDEN;
+        return reply.respond(refused);
+    }
     spawn_blocking(move || {
         let id = request.uri().path().trim_start_matches('/');
         let found = {

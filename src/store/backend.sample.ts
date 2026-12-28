@@ -1,3 +1,4 @@
+import { inApp } from "../sample/tryOut";
 import * as find from "../../server/src/search";
 import { Store } from "../../server/src/store";
 import { collectWhole } from "../../server/src/backup";
@@ -42,7 +43,8 @@ let store: Store;
 /** Kişi bir şey yazdı mı? Gezinirken kendiliğinden saklananlar (son bakılanlar, açık sekmeler) sayılmaz. */
 let touched = false;
 export const leave = () => {};
-export const wouldLose = () => touched;
+/** Uygulamanın penceresinde sorulmaz: orada adres çubuğu yok, şeritte ne olacağı yazıyor. */
+export const wouldLose = () => touched && !inApp();
 
 async function build(): Promise<Snapshot> {
   store = new Store(sqlOf(openMemory(await startSqlite(await wasm))));

@@ -15,7 +15,7 @@ import { abilities } from "../shell/abilities";
 export type ExportKind = "pdf" | "docx" | "pptx" | "xlsx" | "csv" | "markdown" | "html" | "site" | "print" | "mail";
 
 /** Sayfanın türüne uyan biçimler; en çok işe yarayan başta. */
-export const kindsFor = (page: Page) => allKinds(page).filter((kind) => kind !== "pdf" || abilities.pdf);
+export const kindsFor = (page: Page) => allKinds(page).filter((kind) => (kind !== "pdf" || abilities.pdf) && (kind !== "print" || abilities.print));
 function allKinds(page: Page): ExportKind[] {
   if (page.kind === SHEET) return ["xlsx", "csv", "pdf", "docx", "html", "markdown", "print", "mail"];
   if (page.kind === DATABASE) return ["xlsx", "csv", "pdf", "docx", "markdown", "html", "site", "print", "mail"];

@@ -20,6 +20,11 @@ function pressed(event: KeyboardEvent) {
   if (found.enabled) for (const run of [...listeners]) run(found.id);
 }
 
+/** Menüden seçilmiş gibi; listede olmayan ya da kapalı duran komut çalışmaz. */
+export function runMenu(id: string) {
+  if (commands.some((each) => each.id === id && each.enabled)) for (const run of [...listeners]) run(id);
+}
+
 export function setMenuKeys(menus: ReturnType<typeof menuSpec>) {
   commands = menus.flatMap(({ items }) => items.filter(({ type }) => type === "command")) as Command[];
 }

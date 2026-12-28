@@ -89,7 +89,6 @@ import { MASCOTS_SETTING, type MascotSettings, readMascots } from "../mascot/set
 import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
 import { SampleStrip } from "../sample/SampleStrip";
-import { sampleAddress } from "../sample/tryOut";
 import { account, backend, FILES_CAME, fileUrl, links, type Restored, sync, type TextFile } from "../store/backend";
 import { arrive } from "../store/arrive";
 import type { LinkStatus } from "../store/cloud";
@@ -2442,7 +2441,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             },
           }}
           onWrite={(href) => void system.openUrl(mailAddress(href, { ...readMail(space.setting(MAIL)), signature: "" })).catch(() => setToast({ text: t("editor.linkFailed") }))}
-          onTryOut={abilities.tryOut ? () => void system.openUrl(sampleAddress(language)).catch(() => setToast({ text: t("editor.linkFailed") })) : undefined}
+          onTryOut={abilities.tryOut ? () => void system.openSample(language).catch(() => setToast({ text: t("editor.linkFailed") })) : undefined}
           mail={{ mail: readMail(space.setting(MAIL)), onMail: (change) => space.putSetting(MAIL, { ...readMail(space.setting(MAIL)), ...change }) }}
           profile={{
             onSave: () => space.saver.flush(),

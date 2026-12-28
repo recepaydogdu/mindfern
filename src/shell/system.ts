@@ -5,6 +5,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Keymap } from "../actions/keys";
 import type { menuSpec } from "../actions/menu";
 import type { QuickEvents } from "../home/quickLink";
+import type { Language } from "../i18n";
 import type { Answer, Call } from "../mcp/gate";
 import type { Allowed, Notice } from "../reminders/plan";
 import type { PlaceFit, PlaceInfo } from "../store/backend";
@@ -48,6 +49,8 @@ export const system = {
   /** Menüden kes, kopyala, yapıştır: klavyedeki tuşla aynı yoldan gider. */
   edit: (action: "cut" | "copy" | "paste") => invoke<void>("edit_action", { action }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
+  /** Örnek defter: uygulamanın içinde, notlara ulaşamayan ayrı bir pencere. */
+  openSample: (language: Language) => invoke<void>("sample_open", { language }),
   /** Değer verilmezse yalnız şu anki hâli söyler. */
   fullscreen: (on?: boolean) => invoke<boolean>("window_fullscreen", { on: on ?? null }),
   /** `saved` yanlışsa kapanan Windows'a "kaydettim" denmez. */

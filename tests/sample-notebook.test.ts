@@ -109,7 +109,12 @@ describe("örnek kipte", () => {
   it("hesap, sunucu ve bilgisayar isteyen hiçbir özellik yoktur; şerit yalnız orada görünür", async () => {
     const { abilities, WEB } = await import("../src/shell/abilities");
     expect(WEB).toBe(true);
-    expect(Object.entries(abilities).filter(([, on]) => on).map(([name]) => name).sort()).toEqual(["phone", "sample"]);
+    expect(Object.entries(abilities).filter(([, on]) => on).map(([name]) => name).sort()).toEqual(["phone", "print", "sample"]);
+    // Uygulamanın içindeki pencerede yazdırma da yoktur.
+    document.documentElement.dataset.app = "";
+    vi.resetModules();
+    expect((await import("../src/shell/abilities")).abilities.print).toBe(false);
+    delete document.documentElement.dataset.app;
   });
 
   it("değişen yazılar iki dilde de vardır", async () => {

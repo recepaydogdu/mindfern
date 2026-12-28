@@ -7,7 +7,7 @@
   "description": "Notların kendi bilgisayarında durduğu, yerel öncelikli not uygulaması",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --mode ornek && node scripts/sample-in-app.mjs",
     "web:build": "tsc --noEmit && vite build --mode web",
     "web": "npm run web:build && npx wrangler@4.177.0 dev --config server/local/wrangler.jsonc --persist-to server/.wrangler/state",
     "web:deploy": "npm run web:build && npx wrangler@4.177.0 deploy --config server/wrangler.jsonc",

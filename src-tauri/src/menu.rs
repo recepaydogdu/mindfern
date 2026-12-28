@@ -293,6 +293,9 @@ pub fn on_event(app: &AppHandle, id: &str) {
         }
         _ => {}
     }
+    if crate::sample::menu(app, id) {
+        return;
+    }
     // Pencere gizliyken seçilen komutun sonucu görünsün.
     if !matches!(id, "quit" | "closeWindow") {
         show_window(app);

@@ -23,6 +23,7 @@ pub mod player;
 pub mod plugs;
 mod print;
 mod quick;
+mod sample;
 pub mod speech;
 pub mod store;
 
@@ -55,6 +56,7 @@ pub fn run() {
         .manage(mcp::Calls::default())
         .register_asynchronous_uri_scheme_protocol(files::SCHEME, files::serve)
         .register_uri_scheme_protocol(print::SCHEME, print::serve)
+        .register_uri_scheme_protocol(sample::SCHEME, sample::serve)
         .setup(|app| {
             #[cfg(windows)]
             menu::tray(app.handle())?;
@@ -81,7 +83,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(sample::only_notes(tauri::generate_handler![
             commands::store_open,
             commands::store_start_fresh,
             commands::store_apply,
@@ -220,14 +222,15 @@ pub fn run() {
             leaving::quit,
             leaving::quit_stay,
             menu::edit_action,
-        ])
+            sample::sample_open,
+        ]))
         .on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()))
         .on_window_event(|window, event| {
             if window.label() == quick::LABEL {
                 quick::on_window(window, event);
                 return;
             }
-            // Yazdırma pencereleri görünmez; işleri bitince kapatılır.
+            // Yazdırma pencereleri görünmez, işleri bitince kapatılır; örnek defter kapanınca gerçekten kapanır.
             if window.label() != "main" {
                 return;
             }

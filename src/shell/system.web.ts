@@ -1,4 +1,5 @@
 import { US_KEYMAP } from "../actions/keys";
+import { sampleAddress } from "../sample/tryOut";
 import { never, only } from "../store/absent";
 import { leave, wouldLose } from "../store/backend.web";
 import { onMenuKey, setMenuKeys } from "./menuKeys";
@@ -63,6 +64,7 @@ export const system: System = only<System>({
     if (!/^http/i.test(url)) location.href = url;
     else window.open(url, "_blank", "noopener,noreferrer");
   },
+  openSample: async (language) => void window.open(sampleAddress(language), "_blank", "noopener,noreferrer"),
   fullscreen: async (on) => {
     if (on === true && !document.fullscreenElement) await document.documentElement.requestFullscreen();
     if (on === false && document.fullscreenElement) await document.exitFullscreen();
