@@ -22,7 +22,11 @@ let capture: Capture;
 let clock = 0;
 const onOpen = vi.fn();
 const onSay = vi.fn();
-const wait = (ms = 25) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
+/** Tek uzun bekleme yerine art arda kısaları: bilgisayar yüklüyken de sıradaki işler araya girip biter. */
+const wait = (ms = 25) =>
+  act(async () => {
+    for (let i = 0; i < 25; i++) await new Promise((done) => setTimeout(done, ms / 25));
+  });
 const show = async () => {
   await act(async () => root.render(<LanguageContext value="tr"><ShareBox space={space} capture={capture} onOpen={onOpen} onSay={onSay} /></LanguageContext>));
   await wait();
