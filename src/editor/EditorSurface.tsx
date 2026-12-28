@@ -71,6 +71,19 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
     field.setAttribute("aria-label", t(inside ? "block.synced" : "editor.label"));
   }, [editor, spellcheck, inside, t]);
 
+  useEffect(() => {
+    const field = editor.domElement;
+    if (!field) return;
+    const strike = ({ target }: Event) => {
+      const block = target instanceof HTMLInputElement && target.type === "checkbox" && target.checked && target.closest(".bn-editor") === field && target.closest<HTMLElement>("[data-node-type=blockOuter]");
+      // İşaretlenen satır baştan kurulur; geçiş yerine, yeni gelen yazının çizgisi bir kez belirtilir.
+      if (block) requestAnimationFrame(() => showStrike(field, block.dataset.id!));
+    };
+    // Kutu da yeniden kurulur; olay ona varmadan, yeri daha belliyken dinlenir.
+    field.addEventListener("change", strike, true);
+    return () => field.removeEventListener("change", strike, true);
+  }, [editor]);
+
   const openBlock = (block: string, anchor: Anchor) => setOverlay({ name: "block", blocks: targetBlocks(editor, block), anchor });
   const sideMenu = useSideMenu(editor, openBlock);
   const close = () => setOverlay(undefined);
@@ -210,6 +223,13 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
       {edit && <BlockEditor key={edit.block} editor={editor} edit={edit} onClose={() => setEdit(undefined)} />}
     </HostContext>
   );
+}
+
+/** Üst çizgi yazının üstünde yumuşakça belirir. */
+function showStrike(field: HTMLElement, id: string) {
+  const line = field.querySelector(`[data-id="${CSS.escape(id)}"] [data-content-type="checkListItem"][data-checked="true"] .bn-inline-content`);
+  if (!line?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off") return;
+  line.animate({ color: ["var(--text)", "var(--text-3)"], textDecorationColor: ["transparent", "var(--text-3)"] }, { duration: 350, easing: "ease" });
 }
 
 /** Menü açıkken tutamaç başka bloğa kaymasın. */

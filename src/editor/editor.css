@@ -158,12 +158,7 @@
   outline-offset: 2px;
 }
 
-.editor [data-content-type="checkListItem"] .bn-inline-content {
-  /* Chrome, yazım hatası saydığı sözcükte saydam çizgiyi de yazının renginde çizer; işaretsizken çizgi hiç olmamalı. */
-  text-decoration: none transparent;
-  transition: color var(--time-strike), text-decoration-color var(--time-strike);
-}
-
+/* İşaretsiz satırda saydam bir çizgi bile durmaz: Chrome, yazım hatası saydığı sözcükte onu da yazının renginde çizer. */
 .editor [data-content-type="checkListItem"][data-checked="true"] .bn-inline-content {
   color: var(--text-3);
   text-decoration: line-through currentColor;
