@@ -1,3 +1,4 @@
+import { recall, remember } from "./memory";
 import type { Language } from "../i18n";
 import type { Mascot } from "./settings";
 
@@ -101,15 +102,10 @@ function fitting(moment: Moment, language: Language, cast: readonly Mascot[], le
 const KEPT = "mascot-said";
 /** Bu kadar söz geriye bakılır; en uzun listeden uzundur. */
 const REMEMBERED = 60;
-let said: string[] | undefined;
-function readSaid(): string[] {
-  try {
-    const kept: unknown = JSON.parse(localStorage.getItem(KEPT) ?? "[]");
-    return Array.isArray(kept) ? kept.filter((id) => typeof id === "string") : [];
-  } catch {
-    return [];
-  }
-}
+const readSaid = () => {
+  const kept = recall(KEPT);
+  return Array.isArray(kept) ? kept.filter((id): id is string => typeof id === "string") : [];
+};
 
 /**
  * Söylenmemişlerden birini, hepsi söylendiyse en eskisini seçer. Tek seçenek az önce söylenen sözse susulur:
@@ -117,16 +113,12 @@ function readSaid(): string[] {
  */
 export function pickTalk(moment: Moment, language: Language, cast: readonly Mascot[], lead?: Mascot, random = Math.random): Talk | undefined {
   const all = fitting(moment, language, cast, lead);
-  said ??= readSaid();
-  const fresh = all.filter(({ id }) => !said!.includes(id));
-  const chosen = fresh.length ? fresh[Math.floor(random() * fresh.length)]! : all.toSorted((a, b) => said!.lastIndexOf(a.id) - said!.lastIndexOf(b.id))[0];
+  // Öbür sekmede söylenen de sayılır.
+  const said = readSaid();
+  const fresh = all.filter(({ id }) => !said.includes(id));
+  const chosen = fresh.length ? fresh[Math.floor(random() * fresh.length)]! : all.toSorted((a, b) => said.lastIndexOf(a.id) - said.lastIndexOf(b.id))[0];
   if (!chosen || chosen.id === said.at(-1)) return undefined;
-  said = [...said.filter((id) => id !== chosen.id), chosen.id].slice(-REMEMBERED);
-  try {
-    localStorage.setItem(KEPT, JSON.stringify(said));
-  } catch {
-    // Saklanamazsa sıra pencere kapanana kadar sürer.
-  }
+  remember(KEPT, [...said.filter((id) => id !== chosen.id), chosen.id].slice(-REMEMBERED));
   return chosen;
 }
 

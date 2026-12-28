@@ -2,12 +2,16 @@ import { useEffect, useMemo, useRef } from "react";
 import { useTranslate } from "../i18n";
 import type { Language } from "../i18n";
 import { farewell, pickTalk } from "./lines";
+import { deviceKeep } from "./memory";
 import { Moments, PAUSE } from "./moments";
 import { castOf, type Mascot, type MascotSettings } from "./settings";
 import { Duo, type DuoHandle, useFront } from "./Duo";
 
 /** Üstte duran bir pencere ya da uyarı. Hatanın, onayın, silme haberinin yanında espri olmaz. */
 export const interrupted = () => !!document.querySelector('dialog[open], .notice:not(.announcement), .shell [role="alert"]');
+
+/** Yazmadan çalışılan yerler: tahta, el yazısı, hesap tablosu, zihin haritası. */
+const DESKS = ".whiteboard, .ink, .sheet, .map";
 
 interface Props {
   settings: MascotSettings;
@@ -27,7 +31,7 @@ export function Corner({ settings, language, moving, paused, quiet, onMute }: Pr
   const duo = useRef<DuoHandle>(null);
   const cast = useMemo(() => castOf(settings), [settings.who]);
   const moments = useRef<Moments>(undefined);
-  moments.current ??= new Moments(settings, Date.now());
+  moments.current ??= new Moments(settings, Date.now(), deviceKeep);
   const front = useFront();
   const awake = front && !paused;
   const latest = useRef({ cast, language, quiet, settings });
@@ -44,6 +48,9 @@ export function Corner({ settings, language, moving, paused, quiet, onMute }: Pr
     if (front) moments.current!.came(Date.now());
     else moments.current!.left(Date.now());
   }, [front]);
+  useEffect(() => {
+    if (paused) return () => moments.current!.resumed(Date.now());
+  }, [paused]);
   useEffect(() => {
     if (!paused && !quiet) return;
     duo.current?.hush();
@@ -101,6 +108,8 @@ export function Corner({ settings, language, moving, paused, quiet, onMute }: Pr
       if (event.timeStamp - watched < 50) return;
       watched = event.timeStamp;
       wake();
+      // Uzun bir çizgi ya da sürükleme de sürerken çalışmadır.
+      if (event.buttons) work(event);
       duo.current?.look(event.clientX, event.clientY);
     };
     // Yalnız bir harfin yazıldığı bilinir; hangisi olduğuna bakılmaz.
@@ -114,7 +123,18 @@ export function Corner({ settings, language, moving, paused, quiet, onMute }: Pr
       // İmlecin yerini sormak yazarken sayfayı yeniden ölçtürürdü; sayfanın ortasına bakmaları yeter.
       duo.current?.look(innerWidth * 0.6, innerHeight * 0.45);
     };
-    const onKey = () => wake();
+    const work = (event: Event) => {
+      const target = event.target as Element | null;
+      const desk = target?.closest?.(DESKS);
+      // Basıp sürüklemek her yerde iştir (kart, takvim, satır); tuş ve kaydırma yalnız bu yerlerde.
+      if (!desk && (!event.type.startsWith("pointer") || target?.closest?.(".sidebar"))) return;
+      judge.worked(Date.now());
+      if (desk) duo.current?.hush();
+    };
+    const onKey = (event: Event) => {
+      wake();
+      work(event);
+    };
     addEventListener("pointermove", onMove, { passive: true });
     addEventListener("wheel", onKey, { passive: true });
     addEventListener("pointerdown", onKey, true);

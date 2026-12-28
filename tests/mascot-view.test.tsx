@@ -64,6 +64,35 @@ it("yazı durunca laf atar, yazmaya dönülünce hemen susar", () => {
   expect(bubble()).toBeUndefined();
 });
 
+it("uzun süren pencere ya da sayaç kapanınca geri dönmüş sayılmaz", () => {
+  const { draw } = corner();
+  pass(3 * 60_000);
+  draw({ paused: true });
+  pass(24 * 60_000);
+  draw({ paused: false });
+  act(() => void dispatchEvent(new Event("pointermove")));
+  pass(90_000);
+  expect(bubble()).toBeUndefined();
+});
+
+it("tahtada çizerken laf atmazlar; açık söz de susar", () => {
+  corner();
+  const board = document.body.appendChild(document.createElement("div"));
+  board.className = "whiteboard";
+  const press = () => act(() => void board.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+  poke("potto");
+  press();
+  expect(bubble()).toBeUndefined();
+  for (let i = 0; i < 90; i++) {
+    press();
+    pass(10_000);
+    expect(bubble()).toBeUndefined();
+  }
+  // Bırakıp bakınca seslenirler; demek susturan çizimdi.
+  pass(5 * 60_000);
+  expect(JSON.parse(localStorage.getItem("mascot-said")!).at(-1)).toMatch(/^idle/);
+});
+
 it("bütünüyle süstür: ekran okuyucudan gizli, odak alan bir yeri yok", () => {
   corner();
   poke("ferni");

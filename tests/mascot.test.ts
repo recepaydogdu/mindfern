@@ -1,15 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { farewell, LINES, type Moment, pickTalk, readingTime } from "../src/mascot/lines";
 import { AWAY, DOZE, FIRST, GAPS, HUSH, IDLE, LITTLE_PAUSE, Moments, MUCH, PAUSE } from "../src/mascot/moments";
+import { deviceKeep, type Keep, type Told } from "../src/mascot/memory";
 import { castOf, MASCOTS, readMascots } from "../src/mascot/settings";
 
 const MINUTE = 60_000;
 /** Gündüz bir saat. */
 const NOON = new Date(2026, 11, 28, 12).getTime();
 
+/** Cihazda saklananın yerine geçer; iki sekme ya da yenilenen sayfa aynısını alır. */
+function memory(): Keep & { told?: Told } {
+  const keep: Keep & { told?: Told } = { read: () => keep.told, write: (told) => void (keep.told = told) };
+  return keep;
+}
 /** Sahte saat: olaylar arasında ilerler, her saniye sorar ve ne dendiğini tutar. */
-function play(talk: "seldom" | "often" | "never" = "seldom", start = NOON, night = true) {
-  const moments = new Moments({ talk, night }, start, () => 0);
+function play(talk: "seldom" | "often" | "never" = "seldom", start = NOON, night = true, keep = memory()) {
+  const moments = new Moments({ talk, night }, start, keep, () => 0);
   let now = start;
   const said: { moment: Moment; at: number }[] = [];
   const wait = (ms: number, stir = true) => {
@@ -156,7 +162,7 @@ describe("ne zaman konuşurlar", () => {
   });
 
   it("bir sonraki bakış, söz vaktini en çok bir iki saniye kaçırır; boşuna sık bakılmaz", () => {
-    const moments = new Moments({ talk: "seldom", night: true }, NOON, () => 0);
+    const moments = new Moments({ talk: "seldom", night: true }, NOON, memory(), () => 0);
     let [now, looks] = [NOON, 0];
     let told: number | undefined;
     while (now < NOON + 10 * MINUTE && told === undefined) {
@@ -167,6 +173,114 @@ describe("ne zaman konuşurlar", () => {
     }
     expect(told).toBeLessThanOrEqual(IDLE + 2000);
     expect(looks).toBeLessThan(30);
+  });
+});
+
+describe("arada kalanlar", () => {
+  it("odak sayacı ya da pencere kapanınca uzakta sayılmaz; o sırada gerçekten giden sayılır", () => {
+    const { moments, names, type, wait, skip, now } = play();
+    wait(FIRST.seldom);
+    skip(24 * MINUTE);
+    moments.resumed(now());
+    wait(MINUTE);
+    // Sayaç sürerken yazdıkları görülmedi; devamındaki iki sözcük az sayılmaz.
+    type(20);
+    wait(2 * MINUTE);
+    expect(names()).toEqual([]);
+
+    const gone = play();
+    gone.wait(FIRST.seldom);
+    gone.moments.left(gone.now());
+    gone.skip(24 * MINUTE);
+    gone.moments.came(gone.now());
+    gone.moments.resumed(gone.now());
+    gone.wait(MINUTE);
+    expect(gone.names()).toEqual(["back"]);
+  });
+
+  it("yenileyince, kenar çubuğu açılınca ve ikinci sekmede ara baştan başlamaz", () => {
+    const keep = memory();
+    const first = play("seldom", NOON, true, keep);
+    first.wait(FIRST.seldom);
+    first.type(MUCH);
+    first.wait(MINUTE);
+    expect(first.names()).toEqual(["much"]);
+    const told = keep.told!.at;
+    let from = first.now();
+    let early = 0;
+    for (; from + 4 * MINUTE < told + GAPS.seldom[0]; early++) {
+      const again = play("seldom", from, true, keep);
+      again.wait(FIRST.seldom);
+      again.type(MUCH);
+      again.wait(50_000);
+      expect(again.names()).toEqual([]);
+      from = again.now();
+    }
+    expect(early).toBeGreaterThan(0);
+    const late = play("seldom", told + GAPS.seldom[0], true, keep);
+    late.type(MUCH);
+    late.wait(FIRST.seldom);
+    expect(late.names()).toEqual(["much"]);
+  });
+
+  it("saat geriye alınınca en çok bir ara kadar susarlar", () => {
+    const keep = memory();
+    keep.told = { at: NOON + 30 * 24 * 60 * MINUTE, gap: 1 };
+    const reopened = play("seldom", NOON, true, keep);
+    for (let i = 0; i < 12; i++) {
+      reopened.type(MUCH);
+      reopened.wait(MINUTE);
+    }
+    expect(reopened.said[0]!.at).toBeLessThanOrEqual(GAPS.seldom[1] + 3 * MINUTE);
+
+    // Uygulama açıkken geriye alınan saat.
+    const open = play();
+    open.type(MUCH);
+    open.wait(3 * MINUTE);
+    const before = open.said.length;
+    open.skip(-26 * 60 * MINUTE);
+    for (let i = 0; i < 12; i++) {
+      open.type(MUCH);
+      open.wait(MINUTE);
+    }
+    expect(open.said.length).toBeGreaterThan(before);
+  });
+
+  it("gece sözü yenileyince aynı gece yinelenmez, ertesi gece yine söylenir", () => {
+    const keep = memory();
+    const night = (start: number) => {
+      const each = play("often", start, true, keep);
+      each.wait(FIRST.often);
+      each.type(100);
+      each.wait(MINUTE);
+      return each.names();
+    };
+    const one = new Date(2026, 11, 29, 1).getTime();
+    expect(night(one)).toEqual(["night"]);
+    expect(night(one + 30 * MINUTE)).toEqual([]);
+    expect(night(one + 24 * 60 * MINUTE)).toEqual(["night"]);
+  });
+
+  it("çizerken susarlar, çizmeyi bırakıp dalınca seslenirler", () => {
+    const { moments, names, wait, type, now } = play();
+    type(20);
+    for (let i = 0; i < 180; i++) {
+      wait(5000);
+      moments.worked(now());
+    }
+    expect(names()).toEqual([]);
+    wait(IDLE + 2000);
+    expect(names()).toEqual(["idle"]);
+  });
+
+  it("cihazda yalnız zaman durur; bozuk kayıt yok sayılır", () => {
+    localStorage.clear();
+    new Moments({ talk: "seldom", night: true }, NOON, deviceKeep, () => 0.5).told("night", NOON);
+    expect(JSON.parse(localStorage.getItem("mascot-told")!)).toEqual({ at: NOON, gap: 0.5, night: new Date(NOON).toDateString() });
+    for (const bad of ["{", "3", "null", '{"at":"dün"}', "[]"]) {
+      localStorage.setItem("mascot-told", bad);
+      expect(deviceKeep.read()).toBeUndefined();
+    }
   });
 });
 
@@ -211,6 +325,13 @@ describe("sözler", () => {
       ids.slice(1).forEach((id, i) => expect(id).not.toBe(ids[i]));
       if (lead) expect(pickTalk("open", "tr", MASCOTS, lead)!.turns[0]!.who).toBe(lead);
     }
+  });
+
+  it("öbür sekmede söylenen de az önce söylenmiş sayılır", () => {
+    pickTalk("click", "tr", MASCOTS, "potto");
+    localStorage.setItem("mascot-said", JSON.stringify(["click 0", "click 1"]));
+    expect(pickTalk("click", "tr", MASCOTS, "ferni")).toBeUndefined();
+    expect(pickTalk("click", "tr", MASCOTS, "potto")).toBeDefined();
   });
 
   it("saklama kapalıyken de söylerler; saklanan yalnız sözün numarasıdır", () => {
