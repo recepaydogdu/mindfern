@@ -3,6 +3,8 @@
 node_modules/
 dist/
 dist-web/
+site/public/ornek/
+site/public/try/
 .wrangler/
 src-tauri/target/
 src-tauri/gen/

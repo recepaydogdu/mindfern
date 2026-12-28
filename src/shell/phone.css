@@ -542,7 +542,7 @@
 
 /* Ayarlar: üstte arama, altında yana kayan bölümler, sonra bölümün kendisi. */
 :root[data-narrow] .settings[open] {
-  grid-template: auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr) minmax(0, 1fr);
+  grid-template: auto auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr) minmax(0, 1fr);
 }
 
 :root[data-narrow] .settings aside {
@@ -609,9 +609,15 @@
   margin-inline-end: 8px;
 }
 
+:root[data-narrow] .settings aside > .settings-try {
+  grid-area: 5 / 1 / 6 / 3;
+  width: auto;
+  margin-inline: 8px;
+}
+
 :root[data-narrow] .settings aside > footer {
   display: flex;
-  grid-area: 5 / 1 / 6 / 3;
+  grid-area: 6 / 1 / 7 / 3;
   justify-content: space-between;
   padding: 0 20px 10px;
   line-height: 21px;
@@ -628,7 +634,7 @@
 }
 
 /* Klavye açıkken ya da yatık ekranda yer bölümün kendisine kalır. */
-:root[data-keyboard] .settings aside > :is(.settings-meet, .settings-contact, footer) {
+:root[data-keyboard] .settings aside > :is(.settings-meet, .settings-contact, .settings-try, footer) {
   display: none;
 }
 

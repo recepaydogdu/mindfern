@@ -1,0 +1,97 @@
+/* Şerit pencerenin üstünde kendi yerini tutar; uygulama onun altında başlar. `data-sample` yalnız örnek defterde vardır. */
+:root[data-sample] {
+  --strip: 32px;
+}
+
+.sample-strip {
+  position: fixed;
+  z-index: 6;
+  inset: var(--screen-top, 0px) 0 auto;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  height: var(--strip);
+  padding-inline: 12px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.sample-strip p {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sample-strip b {
+  font-weight: 650;
+}
+
+.sample-strip :is(a, button) {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  height: 100%;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.sample-strip :is(a, button):focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: -3px;
+}
+
+.sample-strip-short {
+  display: none;
+}
+
+:root[data-sample] .shell {
+  height: calc(100vh - var(--strip));
+  margin-top: var(--strip);
+}
+
+:root[data-sample]:is([data-touch], [data-narrow]) {
+  --screen: calc(var(--screen-height, 100dvh) - var(--strip));
+}
+
+:root[data-sample]:is([data-touch], [data-narrow]) .shell {
+  inset-block-start: calc(var(--screen-top, 0px) + var(--strip));
+  height: var(--screen);
+  margin-top: 0;
+}
+
+:root[data-sample][data-narrow] :is(.settings, .finder, .template-box, .licenses, .study, .welcome, .routine-form, .transfer, .week, .plan)[open] {
+  inset-block-start: calc(var(--screen-top, 0px) + var(--strip));
+}
+
+:root[data-sample][data-narrow] .sample-strip {
+  gap: 6px;
+  justify-content: space-between;
+  font-size: 12.5px;
+}
+
+:root[data-sample][data-narrow] .sample-strip-long {
+  display: none;
+}
+
+:root[data-sample][data-narrow] .sample-strip-short {
+  display: inline;
+}
+
+@media print {
+  .sample-strip {
+    display: none;
+  }
+}

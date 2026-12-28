@@ -315,8 +315,12 @@ export function useLists({ editor, host, onWrite }: { editor: Editor; host: Host
         ]
       : []),
     ...FILE_KINDS.map(describeFile),
-    describeAddress("embed", <Browser />, "gömme embed youtube vimeo spotify figma harita maps google docs"),
-    describeAddress("bookmark", <BookmarkSimple />, "yer imi bağlantı kart site bookmark link card"),
+    ...(abilities.outside
+      ? [
+          describeAddress("embed", <Browser />, "gömme embed youtube vimeo spotify figma harita maps google docs"),
+          describeAddress("bookmark", <BookmarkSimple />, "yer imi bağlantı kart site bookmark link card"),
+        ]
+      : []),
     ...RICH_KINDS.map((kind) => describeKind(kind, "editor.group.layout")),
     ...(host.inside
       ? []

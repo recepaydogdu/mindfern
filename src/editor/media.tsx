@@ -411,9 +411,9 @@ function EmbedFrame({ block, embed, editor }: { block: string; embed: Embed; edi
 
 /** İnternetin olup olmadığını izler. */
 function useOnline() {
-  const [online, setOnline] = useState(navigator.onLine);
+  const [online, setOnline] = useState(abilities.outside && navigator.onLine);
   useEffect(() => {
-    const look = () => setOnline(navigator.onLine);
+    const look = () => setOnline(abilities.outside && navigator.onLine);
     addEventListener("online", look);
     addEventListener("offline", look);
     return () => {

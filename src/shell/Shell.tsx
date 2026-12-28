@@ -88,6 +88,8 @@ import { Corner } from "../mascot/Corner";
 import { MASCOTS_SETTING, type MascotSettings, readMascots } from "../mascot/settings";
 import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
+import { SampleStrip } from "../sample/SampleStrip";
+import { sampleAddress } from "../sample/tryOut";
 import { account, backend, FILES_CAME, fileUrl, links, type Restored, sync, type TextFile } from "../store/backend";
 import { arrive } from "../store/arrive";
 import type { LinkStatus } from "../store/cloud";
@@ -1275,7 +1277,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const backUp = useRef(() => {});
   const backupWarned = useRef(false);
   backUp.current = () => {
-    if (!daily) return;
+    if (!daily || !abilities.keeps) return;
     backend.backUp().catch((error) => {
       console.error("Günlük yedek alınamadı", error);
       if (!backupWarned.current) setToast({ text: t("backup.dailyFailed") });
@@ -2440,6 +2442,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             },
           }}
           onWrite={(href) => void system.openUrl(mailAddress(href, { ...readMail(space.setting(MAIL)), signature: "" })).catch(() => setToast({ text: t("editor.linkFailed") }))}
+          onTryOut={abilities.tryOut ? () => void system.openUrl(sampleAddress(language)).catch(() => setToast({ text: t("editor.linkFailed") })) : undefined}
           mail={{ mail: readMail(space.setting(MAIL)), onMail: (change) => space.putSetting(MAIL, { ...readMail(space.setting(MAIL)), ...change }) }}
           profile={{
             onSave: () => space.saver.flush(),
@@ -2592,6 +2595,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       <Toast message={toast} onClose={closeToast} />
       <SaveNotice language={language} saver={space.saver} onElsewhere={() => location.assign("/")} />
       {abilities.share && <ShareBox paused={overlay?.name === "welcome" || overlay?.name === "meet"} space={space} capture={capture} spaceName={spaces?.many ? spaceName(spaces.open, t) : undefined} onOpen={openPage} onSay={setToast} />}
+      {abilities.sample && <SampleStrip language={language} />}
       {abilities.announcements && !bare && <AnnouncementStrip language={language} />}
     </div>
     </InkContext>

@@ -1,5 +1,5 @@
 import { useDevice } from "../shell/device";
-import { ArrowsClockwise, Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, MaskHappy, Microphone, Palette, PaperPlaneTilt, Plant, PlayCircle, PlugsConnected, ShareNetwork, User, X } from "@phosphor-icons/react";
+import { ArrowsClockwise, Bell, BookOpen, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, MaskHappy, Microphone, Palette, PaperPlaneTilt, Plant, PlayCircle, PlugsConnected, ShareNetwork, User, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useEffect, useRef, useState, Fragment } from "react";
 import packageInfo from "../../package.json";
@@ -77,10 +77,12 @@ interface Props extends ComponentProps<typeof ShortcutList> {
   onWrite: (href: string) => void;
   /** "Mindfern'i tanı" sahnelerini açar. */
   onMeet: () => void;
+  /** Örnek defteri açar; açık defter yerinde kalır. */
+  onTryOut?: () => void;
   onClose: () => void;
 }
 
-export function Settings({ first = "appearance", spaces, appearance, mascots, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, updates, profile, onWrite, onMeet, onClose, ...shortcutProps }: Props) {
+export function Settings({ first = "appearance", spaces, appearance, mascots, pages, backup, notices, calendars, mail, storage, voice, assistant, mcp, updates, profile, onWrite, onMeet, onTryOut, onClose, ...shortcutProps }: Props) {
   const t = useTranslate();
   const [tab, setTab] = useState<Tab>(first);
   const [query, setQuery] = useState("");
@@ -169,6 +171,12 @@ export function Settings({ first = "appearance", spaces, appearance, mascots, pa
           <PlayCircle aria-hidden />
           {t("meet.label")}
         </button>
+        {onTryOut && (
+          <button type="button" className="row icon-row settings-try" onClick={onTryOut}>
+            <BookOpen aria-hidden />
+            {t("tryOut.title")}
+          </button>
+        )}
         <button type="button" className="row icon-row settings-contact" onClick={() => setWriting(true)}>
           <PaperPlaneTilt aria-hidden />
           {t("contact.title")}

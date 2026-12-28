@@ -18,7 +18,7 @@ export const PAGES_KEYS: MessageKey[] = [
   "settings.language", "settings.clock", "settings.week",
   "settings.newPage.font", "settings.newPage.wide", "settings.newPage.cover", "settings.samples", "settings.template.page", "settings.template.daily", "settings.daily", "settings.rows",
   "settings.spellcheck", "settings.wordCount",
-  ...(abilities.login ? (["settings.login"] as const) : []), "settings.opening", "settings.trash",
+  ...(abilities.login ? (["settings.login"] as const) : []), ...(abilities.keeps ? (["settings.opening", "settings.trash"] as const) : []),
   "settings.sidebarView",
   ...SIDEBAR_PARTS.map((part) => `settings.sidebar.${part}` as const),
 ];
@@ -139,6 +139,7 @@ export function Pages(props: PagesProps) {
         </SettingRow>
       </ul>
 
+      {abilities.keeps && <>
       <h3 className="settings-group">{t("settings.start")}</h3>
       <ul className="settings-list">
         {abilities.login && (
@@ -169,6 +170,7 @@ export function Pages(props: PagesProps) {
         </SettingRow>
       </ul>
 
+      </>}
       <h3 className="settings-group">{t("settings.sidebar")}</h3>
       <ul className="settings-list">
         <SettingRow label={t("settings.sidebarView")} help={t("settings.sidebarView.help")}>

@@ -512,7 +512,8 @@ describe("canlıya çıkan sunucu", () => {
     expect(new Set(names).size).toBe(names.length);
     const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> };
     expect(scripts["web:deploy"]).toBe("npm run web:build && npx wrangler@4.177.0 deploy --config server/wrangler.jsonc");
-    expect(scripts["site:deploy"]).toBe("npx wrangler@4.177.0 deploy --config site/wrangler.jsonc");
+    // Site örnek defter olmadan yüklenmez; canlıya gitmeden önce aynı ayarla bir kez denenir.
+    expect(scripts["site:deploy"]).toBe("npm run site:sample && npx wrangler@4.177.0 deploy --dry-run --config site/wrangler.jsonc && npx wrangler@4.177.0 deploy --config site/wrangler.jsonc");
     for (const line of Object.values(scripts)) if (line.includes("wrangler")) expect(line).toMatch(/wrangler@\d+\.\d+\.\d+ /);
   });
 

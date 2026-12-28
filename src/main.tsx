@@ -22,10 +22,12 @@ import { applyLook, readLook } from "./theme/look";
 // Adreste gelen yazı, başka hiçbir şey adrese bakmadan alınır ve silinir.
 shares?.arrive();
 
-const language = pickLanguage(navigator.languages);
+// Örnek defterin dili adresindedir: /ornek ya da /try.
+const language = pickLanguage(abilities.sample ? [document.documentElement.lang] : navigator.languages);
 document.documentElement.lang = language;
 // Mac pencere düğmelerine ayrılan yer tarayıcıda ve Windows'ta boş kalmasın.
 if (!abilities.window || WINDOWS) document.documentElement.dataset.browser = "";
+if (abilities.sample) document.documentElement.dataset.sample = "";
 if (WINDOWS) document.documentElement.dataset.windows = "";
 followDevice(document.documentElement);
 // Notlar okunana kadar öntanımlı görünüm durur.

@@ -1,0 +1,12 @@
+{
+  "tr": {
+    "profile.about": "Adın ve fotoğrafın da bu örnekte kalır, kapatınca silinir.",
+    "meet.write.body": "Başlık, yapılacak, tablo ve çizim aynı listeden çıkar. Kendi defterinde yazdıkların kendiliğinden kaydedilir.",
+    "embed.offline": "Örnek defterde açılmaz"
+  },
+  "en": {
+    "profile.about": "Your name and photo stay in this sample too and are erased when you close it.",
+    "meet.write.body": "Headings, to-dos, tables and drawings all come from one list. In your own notebook, what you write saves itself.",
+    "embed.offline": "Doesn't load in the sample"
+  }
+}

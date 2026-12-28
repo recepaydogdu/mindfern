@@ -1,5 +1,9 @@
+/** Girişsiz örnek defter mi? Web sürümünün aynısıdır, yazılanlar yalnız sekmenin belleğinde durur (`src/sample`). */
+const SAMPLE = import.meta.env.MODE === "ornek";
 /** Tarayıcıda çalışan sürüm mü? `npm run web:build` bu kipte derler. */
-export const WEB = import.meta.env.MODE === "web";
+export const WEB = import.meta.env.MODE === "web" || SAMPLE;
+/** Tarayıcıdaki asıl defter: hesabı ve sunucusu vardır. */
+const online = WEB && !SAMPLE;
 const desktop = !WEB;
 /** Windows'a kurulan uygulama mı? Yalnız yazılar ve tuşlar için sorulur. */
 export const WINDOWS = desktop && /Windows NT/.test(globalThis.navigator?.userAgent ?? "");
@@ -38,17 +42,31 @@ export const abilities = {
 
   // Yalnız web'de:
   /** Her sayfanın tarayıcıda kendi adresi vardır; açık sekmeler tarayıcının sekmesinde saklanır. */
-  address: WEB,
+  address: online,
   /** Google ile giriş ve çıkış. */
-  account: WEB,
+  account: online,
   /** Uygulamanın içindeki duyuru şeridi (`src/announcements`). */
-  announcements: WEB,
+  announcements: online,
   /** Uygulama kapalıyken de bu cihaza gelen hatırlatma (Web Push). */
-  push: WEB,
+  push: online,
   /** Telefonda başka uygulamadan paylaşılan yazıyı alma (`src/share`). */
-  share: WEB,
+  share: online,
   /** Dar ekranda çekmece, parmakla kullanımda büyük hedefler (`device.ts`, `phone.css`). */
   phone: WEB,
+
+  // Örnek defterde olmayanlar:
+  /** Birden çok çalışma alanı. */
+  spaces: !SAMPLE,
+  /** Yazılanlar kapatınca da kalır: yedekler, yedekten dönme, açılışta ne geleceği ve çöpün süresi. */
+  keeps: !SAMPLE,
+  /** Başka sitelerden okuma: gömülü sayfa, yer imi, adresten resim. */
+  outside: !SAMPLE,
+  /** Ayarlar'da örnek deftere giden satır. */
+  tryOut: !SAMPLE,
+
+  // Yalnız örnek defterde:
+  /** Yazılanların silineceğini söyleyen şerit. */
+  sample: SAMPLE,
 
   // Web'e sonra gelecekler; sunucudaki karşılığı yazılınca açılır:
   voice: desktop,

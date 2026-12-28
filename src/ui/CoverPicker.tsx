@@ -2,6 +2,7 @@ import { ArrowsClockwise } from "@phosphor-icons/react";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { PLAIN_TYPING } from "./plain";
 import { useTranslate } from "../i18n";
+import { abilities } from "../shell/abilities";
 import { backend } from "../store/backend";
 import { type Cover, newCover, randomInt } from "../store/look";
 import { Colors } from "./Colors";
@@ -120,7 +121,7 @@ export function CoverPicker({ value, anchor, onPick, onClose }: Props) {
         )}
         <hr />
         <ImageButton disabled={image.busy} onFile={(file) => void image.start(() => saveImage(file), "image.failed")} />
-        <form
+        {abilities.outside && <form
           onSubmit={(event) => {
             event.preventDefault();
             if (url.trim()) void image.start(() => backend.fetchImage(url.trim()), "image.unreachable");
@@ -138,13 +139,13 @@ export function CoverPicker({ value, anchor, onPick, onClose }: Props) {
           <button type="submit" className="button" disabled={image.busy || !url.trim()}>
             {t("image.add")}
           </button>
-        </form>
+        </form>}
         {image.problem ? (
           <p className="problem" role="alert">
             {t(image.problem)}
           </p>
         ) : (
-          <p role="status">{t(image.busy ? "image.busy" : "image.url.help")}</p>
+          (abilities.outside || image.busy) && <p role="status">{t(image.busy ? "image.busy" : "image.url.help")}</p>
         )}
         {value && (
           <button

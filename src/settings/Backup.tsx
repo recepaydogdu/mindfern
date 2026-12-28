@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
+import { abilities } from "../shell/abilities";
 import { backend, type Restored } from "../store/backend";
 import { errorKind } from "../store/types";
 import { chooseFiles } from "../ui/files";
@@ -7,7 +8,7 @@ import { Confirm } from "../ui/Confirm";
 import { Select, SettingRow, Switch } from "../ui/Controls";
 
 export const BACKUP = "backup";
-export const BACKUP_KEYS: MessageKey[] = ["backup.daily", "backup.day", "backup.file", "backup.export", "import.title"];
+export const BACKUP_KEYS: MessageKey[] = [...(abilities.keeps ? (["backup.daily", "backup.day", "backup.file"] as const) : []), "backup.export", "import.title"];
 
 export interface BackupProps {
   language: Language;
@@ -32,6 +33,7 @@ export function Backup({ language, space, daily, onDaily, onRestore, onExport, o
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<MessageKey>();
   useEffect(() => {
+    if (!abilities.keeps) return;
     backend.backups().then(
       (found) => {
         setDays(found.map((one) => one.day));
@@ -61,6 +63,7 @@ export function Backup({ language, space, daily, onDaily, onRestore, onExport, o
     <>
       {space && <p className="calendar-note">{t("backup.space", { space })}</p>}
       <ul className="settings-list" aria-busy={busy}>
+        {abilities.keeps && (<>
         <SettingRow label={t("backup.daily")} help={t("backup.daily.help")}>
           {(id) => <Switch labelId={id} on={daily} onChange={onDaily} />}
         </SettingRow>
@@ -104,6 +107,7 @@ export function Backup({ language, space, daily, onDaily, onRestore, onExport, o
             </button>
           )}
         </SettingRow>
+        </>)}
         <SettingRow label={t("backup.export")} help={t("backup.export.help")}>
           {() => (
             <button type="button" className="button" disabled={busy} onClick={() => void work(onExport, "backup.exportFailed")}>

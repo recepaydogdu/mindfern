@@ -1,0 +1,128 @@
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openTasks } from "../server/src/search";
+import { Store } from "../server/src/store";
+import { Commands } from "../src/commands";
+import { DATABASE, readFields } from "../src/database/model";
+import type { StoredContent } from "../src/editor/format";
+import type { Language } from "../src/i18n";
+import { samplePageOf } from "../scripts/samplePage";
+import { writeNotebook } from "../src/sample/notebook";
+import { cardsOf } from "../src/study/cards";
+import { Workspace } from "../src/store/workspace";
+import { sqlOf } from "./sqlite";
+
+const now = new Date(2027, 2, 30, 9);
+async function notebook(language: Language, touch = false) {
+  const store = new Store(sqlOf(new DatabaseSync(":memory:")));
+  const space = new Workspace(store.snapshot(), { apply: async (ops) => store.apply(ops), content: async (id) => store.content(id) });
+  writeNotebook(space, new Commands(space), language, { now, touch });
+  expect(await space.saver.flush()).toBe(true);
+  const { pages, settings } = store.snapshot();
+  return { store, pages, settings, all: JSON.stringify([pages, pages.map(({ id }) => store.content(id))]) };
+}
+
+describe.each(["tr", "en"] as const)("örnek defterin yazıları (%s)", (language) => {
+  it("her sayfa yazılır, aradaki bütün bağlantılar yerini bulur", async () => {
+    const { store, pages, settings } = await notebook(language);
+    const known = new Set(pages.map(({ id }) => id));
+    const linked = pages.flatMap(({ id }) => [...JSON.stringify(store.content(id)).matchAll(/"page":"([^"]+)"/g)].map(([, to]) => to!));
+    expect(linked.length).toBeGreaterThan(10);
+    expect(linked.filter((id) => !known.has(id))).toEqual([]);
+    expect(pages.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["page", DATABASE, "board", "sheet"]));
+    // İlk açılan sayfa ve hızlı notun gittiği yer gerçekten var.
+    const { recent, homes } = settings as { recent: string[]; homes: Record<string, string> };
+    expect([...recent, ...Object.values(homes)].every((id) => known.has(id))).toBe(true);
+    expect(pages.find(({ id }) => id === recent[0])!.pinned).toBe(true);
+  });
+
+  it("sözlük sayfasından beş kart çıkar; 'Bunu dene' kart sayılmaz ve ilerleme kartlara bağlıdır", async () => {
+    const { store, settings } = await notebook(language);
+    const [[page, progress]] = Object.entries(settings.study as Record<string, object>) as [[string, object]];
+    const cards = cardsOf((store.content(page) as unknown as StoredContent).blocks, () => "");
+    expect(cards).toHaveLength(5);
+    expect(cards.map(({ id }) => id).sort()).toEqual(Object.keys(progress).sort());
+  });
+
+  it("işlerin tarihleri bugüne göredir, bitmemiş olanlar geçmişte kalmaz", async () => {
+    const { store, pages } = await notebook(language);
+    const todos = pages.find(({ kind }) => kind === DATABASE)!;
+    const [status, date] = readFields(todos.fields) as unknown as [{ id: string; options?: { id: string; done?: true }[] }, { id: string }];
+    const rows = pages.filter(({ parent }) => parent === todos.id).map(({ props }) => props as Record<string, never>);
+    const days = rows.map((row) => ({ day: (row[date.id] as { start: string } | undefined)?.start.slice(0, 10), done: status.options!.find(({ id }) => id === row[status.id])!.done === true }));
+    expect(days).toContainEqual({ day: "2027-03-30", done: false });
+    expect(days).toContainEqual({ day: "2027-04-01", done: false });
+    expect(days.filter(({ day, done }) => day && day < "2027-03-30" !== done)).toEqual([]);
+    // "Buradan başla"nın kutuları bekleyen iş sayılmaz.
+    expect(openTasks(store.sql).length).toBeGreaterThan(0);
+  });
+
+  it("adres, e-posta ve telefon geçmez; parmakla kullanana tıklama ve sürükleme tuşu anlatılmaz", async () => {
+    const { all } = await notebook(language);
+    expect(all).not.toMatch(/https?:|www\.|\w@\w|\+?\d[\d ]{9,}\d(?!\d*["},])/);
+    const { all: touched } = await notebook(language, true);
+    expect(touched).not.toMatch(/çift tıkla|satıra tıkla|Double-click|Click the empty/);
+  });
+});
+
+it("iki dil aynı defteri anlatır ama biri öbürünün kopyası değildir", async () => {
+  const [tr, en] = [await notebook("tr"), await notebook("en")];
+  expect(en.pages).toHaveLength(tr.pages.length);
+  const titles = new Set(tr.pages.map(({ title }) => title));
+  expect(en.pages.filter(({ title }) => titles.has(title))).toEqual([]);
+  expect(en.all).not.toMatch(/[ğışİĞŞ]/);
+});
+
+describe("ilk giden sayfa", () => {
+  const html = readFileSync("index.html", "utf8");
+  it("dili, yüklenirken görünen yazıyı ve açılamazsa ne yapılacağını taşır", () => {
+    const [tr, en] = (["tr", "en"] as const).map((language) => samplePageOf(html, language, ["assets/a.js", "assets/a.css"], ["assets/b.js"])) as [string, string];
+    expect(tr).toMatch(/<html lang="tr">[\s\S]*Örnek defter açılıyor[\s\S]*id="failed"[^>]*hidden/);
+    expect(en).toMatch(/<html lang="en">[\s\S]*Opening the sample notebook/);
+    for (const page of [tr, en]) {
+      expect(page.match(/https:\/\/app\.mindfern\.app\//g)!.length).toBeGreaterThanOrEqual(3);
+      expect(page).toContain('<link rel="modulepreload" crossorigin href="/ornek/assets/a.js">');
+      expect(page).toContain('id="late">["/ornek/assets/b.js"]<');
+    }
+  });
+});
+
+it("yalnız örnek defterin kuralı wasm'a izin verir; sitenin kuralı değişmez, örnek başka siteye bağlanamaz", () => {
+  const rules = readFileSync("site/public/_headers", "utf8").split(/\n(?=\/)/).map((part) => part.split("\n").map((line) => line.trim()));
+  const policies = rules.flatMap(([path, ...lines]) => lines.filter((line) => line.startsWith("Content-Security-Policy:")).map((line) => [path!, line.slice(25)] as const));
+  expect(policies.filter(([, policy]) => policy.includes("wasm")).map(([path]) => path)).toEqual(["/ornek/*", "/try/*"]);
+  const [ornek, english] = policies.filter(([path]) => path === "/ornek/*" || path === "/try/*").map(([, policy]) => policy);
+  expect(ornek).toBe(english);
+  expect(ornek).not.toMatch(/https?:|\*|script-src[^;]*(unsafe-inline|unsafe-eval'[^;]*unsafe-eval)/);
+  for (const closed of ["default-src", "frame-src", "worker-src", "form-action", "base-uri", "frame-ancestors"]) expect(ornek).toContain(`${closed} 'none'`);
+  expect(policies[0]).toEqual(["/*", expect.stringMatching(/script-src 'self';/)]);
+});
+
+describe("örnek kipte", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("MODE", "ornek");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("hesap, sunucu ve bilgisayar isteyen hiçbir özellik yoktur; şerit yalnız orada görünür", async () => {
+    const { abilities, WEB } = await import("../src/shell/abilities");
+    expect(WEB).toBe(true);
+    expect(Object.entries(abilities).filter(([, on]) => on).map(([name]) => name).sort()).toEqual(["phone", "sample"]);
+  });
+
+  it("değişen yazılar iki dilde de vardır", async () => {
+    const { default: sample } = await import("../src/i18n/sample.json");
+    const { messages, translate } = await import("../src/i18n");
+    expect(Object.keys(sample.tr)).toEqual(Object.keys(sample.en));
+    for (const key of Object.keys(sample.tr)) expect(messages.tr).toHaveProperty([key]);
+    expect(translate("tr", "embed.offline")).toBe("Örnek defterde açılmaz");
+  });
+});
+
+it("asıl uygulamada şerit yoktur, örnek deftere giden satır vardır", async () => {
+  vi.resetModules();
+  const { abilities } = await import("../src/shell/abilities");
+  expect([abilities.sample, abilities.tryOut, abilities.keeps, abilities.outside, abilities.spaces]).toEqual([false, true, true, true, true]);
+});
