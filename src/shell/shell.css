@@ -1613,6 +1613,44 @@ dialog {
   overflow-y: auto;
 }
 
+.cover-grid {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.cover-grid button {
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: none;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.cover-grid button:hover {
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.cover-grid button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--ink);
+}
+
+.cover-grid svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  mask: none;
+}
+
+.cover-others {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
 .cover-picker h3 {
   margin: 4px 4px 0;
   color: var(--text-3);

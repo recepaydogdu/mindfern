@@ -245,7 +245,15 @@ export function PageView({ page, notes, info, plain, paper, commands, focusTitle
                 </button>
               )}
               {!cover && (
-                <button type="button" onClick={() => commands.setCover(id, newCover() as Json)}>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    // Kapak hemen gelir; beğenmeyen, yanında açılan kutudan başkasını seçer.
+                    const { left, bottom } = event.currentTarget.getBoundingClientRect();
+                    commands.setCover(id, newCover() as Json);
+                    onCover({ x: left, y: bottom + 6 });
+                  }}
+                >
                   <ImageSquare aria-hidden />
                   {t("cover.add")}
                 </button>

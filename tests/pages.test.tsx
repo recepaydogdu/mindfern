@@ -11,6 +11,8 @@ import type { Op } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 import { pagePaper, readLook } from "../src/theme/look";
 import emoji from "../src/ui/emoji.json";
+import { drawSeeds } from "../src/ui/CoverPicker";
+import { sceneOf } from "../src/ui/CoverArt";
 import { readIcon } from "../src/ui/icons";
 import { fold } from "../src/ui/Menu";
 
@@ -29,6 +31,13 @@ function setup(settings = {}) {
   const trash = () => space.trash().map(({ page, inside }) => [page.title, ...inside.map((p) => p.title)]);
   return { space, commands, add, names, trash, written };
 }
+
+it("kapak önerilerinde her çizimden üç tane vardır; şimdiki kapak yerini korur", () => {
+  const seeds = drawSeeds();
+  expect([0, 1, 2, 3].map((scene) => seeds.filter((seed) => sceneOf(seed) === scene).length)).toEqual([3, 3, 3, 3]);
+  expect(drawSeeds(seeds[7], 7)[7]).toBe(seeds[7]);
+  expect(drawSeeds(seeds[7])[3]).toBe(seeds[7]);
+});
 
 describe("çöp", () => {
   it("alt sayfalı sayfa eksiksiz gider ve yerine döner", () => {
@@ -321,6 +330,37 @@ describe("ekranda", () => {
     expect(document.body.querySelector(".cover-change")).toBeNull();
     await click("Kilidi aç");
     expect(made.space.page(a)?.locked).toBe(false);
+  });
+
+  it("kapaklar görünür: seçilen hemen uygulanır, renkleri ve seçileni korur", async () => {
+    const made = await show(setup());
+    let a = "";
+    await act(async () => void (a = made.add("Elma")));
+    await open(a);
+    await click("Kapak ekle");
+    const covers = () => [...document.body.querySelectorAll<HTMLElement>(".cover-grid button")];
+    const chosen = () => covers().filter((each) => each.getAttribute("aria-pressed") === "true").map((each) => each.getAttribute("aria-label"));
+    const now = () => readCover(made.space.page(a)!.cover) as { seed: number; first: string; second: string };
+    const before = now();
+    expect(covers()).toHaveLength(12);
+    expect(new Set(covers().map((each) => each.getAttribute("aria-label"))).size).toBe(12);
+    for (const scene of ["Eğreltiler", "Tepeler", "Yapraklar", "Halkalar"]) expect(covers().filter((each) => each.getAttribute("aria-label")!.startsWith(scene))).toHaveLength(3);
+    // Şimdiki kapak listededir ve seçilidir.
+    expect(chosen()).toHaveLength(1);
+    const other = covers().find((each) => each.getAttribute("aria-pressed") === "false")!;
+    await act(async () => other.click());
+    expect(now().seed).not.toBe(before.seed);
+    expect([now().first, now().second]).toEqual([before.first, before.second]);
+    expect(chosen()).toEqual([other.getAttribute("aria-label")]);
+    const kept = now();
+    await click("Başkalarını göster");
+    expect(now()).toEqual(kept);
+    expect(chosen()).toEqual([other.getAttribute("aria-label")]);
+    // Ok tuşları gezer, basmaz.
+    covers()[0]!.focus();
+    await act(async () => void covers()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+    expect(document.activeElement).toBe(covers()[3]);
+    expect(now()).toEqual(kept);
   });
 
   it("son açılan 30 sayfayı hatırlar, çöptekileri göstermez", async () => {

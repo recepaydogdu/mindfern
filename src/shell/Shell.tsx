@@ -1474,7 +1474,10 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             id: "cover",
             icon: <ImageSquare />,
             label: t("cover.add"),
-            run: () => commands.setCover(id, newCover() as Json),
+            run: () => {
+              commands.setCover(id, newCover() as Json);
+              setOverlay({ name: "cover", id, anchor });
+            },
           },
       "-",
       { id: "font", icon: <TextAa />, label: t("page.font"), run: () => setOverlay({ name: "font", id, anchor }) },
