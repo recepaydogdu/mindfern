@@ -149,6 +149,7 @@ export function PageTools({ page, commands, onMenu, notes }: { page: Page; comma
           <path d="M0 0H16V46L8 39L0 46Z" />
         </svg>
       </button>
+      <span className="add-place" />
       <button
         type="button"
         className="icon-button notes-button"

@@ -186,7 +186,7 @@
   color: var(--on-field);
 }
 
-[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .topbar:has(~ .page > :is(.page-head, .home)):not(:has(> [data-shown])) :is(.icon-button, .trail, .trail span) {
+[data-style="canopy"] .paper-scroll:not(:has(> .cover)) > .topbar:has(~ .page > :is(.page-head, .home)):not(:has(> [data-shown])) :is(.icon-button, .add-button, .trail, .trail span) {
   color: inherit;
 }
 

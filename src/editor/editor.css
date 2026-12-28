@@ -869,6 +869,45 @@
   cursor: grab;
 }
 
+/* Sayfanın üst çubuğundaki "Ekle" */
+.add-place {
+  display: contents;
+}
+
+.add-button {
+  display: flex;
+  flex: none;
+  gap: 5px;
+  align-items: center;
+  height: 29px;
+  padding: 0 9px 0 7px;
+  border-radius: var(--row-radius);
+  background: none;
+  color: var(--text-2);
+  font: var(--ui-size) / 1 var(--font-text);
+}
+
+.add-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.add-button:is(:hover, [aria-expanded="true"]) {
+  background: var(--wash-strong);
+  color: var(--text);
+}
+
+/* Dar yerde yalnız artı kalır; adı ipucunda ve ekran okuyucuda durur. */
+@media (max-width: 760px) {
+  .add-button span {
+    display: none;
+  }
+
+  .add-button {
+    padding: 0 7px;
+  }
+}
+
 /* Açılan kutular */
 .suggest,
 .toolbar,
@@ -886,6 +925,24 @@
   max-height: min(340px, 48vh);
   padding: 6px;
   overflow-y: auto;
+}
+
+.add-menu {
+  width: 288px;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+}
+
+.add-menu .field {
+  width: 100%;
+}
+
+.add-menu .suggest {
+  width: auto;
+  max-height: min(380px, 60vh);
+  padding: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .suggest p {

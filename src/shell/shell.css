@@ -1169,7 +1169,7 @@ img.page-icon {
 }
 
 /* Düğmeler fotoğrafın üstünde de seçilsin. */
-.topbar[data-over-cover] .icon-button {
+.topbar[data-over-cover] :is(.icon-button, .add-button) {
   background: color-mix(in srgb, var(--paper) 74%, transparent);
 }
 

@@ -7,6 +7,7 @@ import { useTranslate } from "../i18n";
 import { markNote } from "../notes/mark";
 import { NoteField } from "../notes/NoteThread";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
+import { AddButton } from "./AddButton";
 import { BlockEditor } from "./BlockEditor";
 import { colorBlocks, convertBlocks, duplicateBlocks, kindOf, targetBlocks, TEXT_KINDS, writeBelow } from "./blocks";
 import { ColorChoices } from "./ColorChoices";
@@ -14,7 +15,7 @@ import { pageLink } from "./format";
 import { type BlockEdit, type EditorHost, HostContext } from "./host";
 import { KeepCaret, Popover } from "./Popover";
 import type { Editor, EditorBlockOf } from "./schema";
-import { Suggestions } from "./suggest";
+import { Suggestions, useLists } from "./suggest";
 import { makeSynced } from "./synced";
 import { TableTools } from "./tables";
 import { TouchBar } from "./TouchBar";
@@ -87,6 +88,7 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
     return { x: left, y: bottom + 8 };
   }, [editor]);
   const rewriteSelection = useCallback(() => setDraft({ name: "rewrite", selected: selectedIn(editor), anchor: under() }), [editor, under]);
+  const lists = useLists({ editor, host: context, onWrite: (name) => setDraft({ name, after: editor.getTextCursorPosition().block.id, anchor: under() }) });
   const saveNote = (text: string) => {
     const { block, range, quote } = note!;
     const id = crypto.randomUUID();
@@ -167,7 +169,7 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
       >
         {editable && (
           <>
-            <Suggestions editor={editor} host={context} onWrite={(name) => setDraft({ name, after: editor.getTextCursorPosition().block.id, anchor: under() })} />
+            <Suggestions {...lists} />
             <Toolbars editor={editor} onCopy={host.copy} onNote={inside ? undefined : noteSelection} assistant={host.assistant} onRewrite={rewriteSelection} selection={!touch} />
             {touch && <TouchBar editor={editor} onNote={inside ? undefined : noteSelection} onBlock={openBlock} />}
             <TableTools editor={editor} />
@@ -175,6 +177,7 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
           </>
         )}
       </BlockNoteViewRaw>
+      {editable && !inside && !touch && <AddButton key={pageId} editor={editor} lists={lists} />}
       {(overlay || edit || note || draft) && <KeepCaret editor={editor} />}
       {overlay && <Frozen editor={editor} />}
       {overlay?.name === "block" && (

@@ -357,6 +357,7 @@
   "editor.blockLink": "Copy link",
   "editor.blockLinkCopied": "Link to block copied",
   "editor.delete": "Delete",
+  "editor.add": "Add",
   "editor.addBlock": "Add block below",
   "editor.blockMenu": "Block menu",
   "editor.grip": "Drag to move, click for menu",
