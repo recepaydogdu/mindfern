@@ -100,6 +100,16 @@ describe("öneri listesinde Tab", () => {
     expect(JSON.stringify(toStored(editor.document as EditorBlock[]))).toContain('"date":');
   });
 
+  it("e-posta yazarken @ listesinden seçmez; Enter eskisi gibi seçer", async () => {
+    const editor = await open("a@b");
+    expect(document.querySelectorAll(".suggest [role=option]").length).toBeGreaterThan(0);
+    await press(editor.domElement!, "Tab");
+    expect(JSON.stringify(toStored(editor.document as EditorBlock[]))).toContain("a@b");
+    const other = await open("a@b");
+    await press(other.domElement!, "Enter");
+    expect(JSON.stringify(toStored(other.document as EditorBlock[]))).toContain('"date":');
+  });
+
   it("liste boşken, Shift ile ve harf birleştirilirken seçmez", async () => {
     const editor = await open("/yapıl");
     for (const more of [{ shiftKey: true }, { isComposing: true }, { keyCode: 229 }] as KeyboardEventInit[]) {

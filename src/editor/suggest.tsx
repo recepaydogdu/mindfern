@@ -52,15 +52,21 @@ export function filterSuggestions<T extends { label: string; words?: string }>(i
 export const picksWithTab = ({ key, shiftKey, ctrlKey, altKey, metaKey, isComposing, keyCode }: KeyboardEvent) =>
   key === "Tab" && !shiftKey && !ctrlKey && !altKey && !metaKey && !isComposing && keyCode !== 229;
 
+/** İmleçten önceki son "@" bir sözcüğün içinde mi? E-posta adresi öyledir. */
+const inAddress = (before: string) => /\S@[^@]*$/.test(before);
+
 /** Yazının yanında açılan liste. Enter'ı kitaplık dinler, Tab'ı biz. */
-function Suggested(props: SuggestionMenuProps<Suggestion>) {
-  const field = useBlockNoteEditor().domElement;
+function Suggested({ mention = false, ...props }: SuggestionMenuProps<Suggestion> & { mention?: boolean }) {
+  const editor = useBlockNoteEditor();
+  const field = editor.domElement;
   const { items, selectedIndex, onItemClick, loadingState } = props;
   const chosen = loadingState === "loading-initial" || selectedIndex === undefined ? undefined : items[selectedIndex];
   useEffect(() => {
     if (!field || !chosen) return;
     const pick = (event: KeyboardEvent) => {
       if (!picksWithTab(event)) return;
+      const { parent, parentOffset } = editor.prosemirrorState.selection.$from;
+      if (mention && inAddress(parent.textBetween(0, parentOffset, undefined, "\ufffc"))) return;
       // Editörün kendi Tab'ı satırı içeri alır, tabloda öbür hücreye geçer.
       event.preventDefault();
       event.stopPropagation();
@@ -68,9 +74,11 @@ function Suggested(props: SuggestionMenuProps<Suggestion>) {
     };
     field.addEventListener("keydown", pick, true);
     return () => field.removeEventListener("keydown", pick, true);
-  }, [field, chosen, onItemClick]);
+  }, [editor, field, chosen, onItemClick, mention]);
   return <SuggestList {...props} />;
 }
+
+const Mentioned = (props: SuggestionMenuProps<Suggestion>) => <Suggested {...props} mention />;
 
 function SuggestList({ items, selectedIndex, onItemClick, loadingState }: SuggestionMenuProps<Suggestion>) {
   const t = useTranslate();
@@ -400,7 +408,7 @@ export function Suggestions({ blockItems, linkItems, mentions }: ReturnType<type
         {...menu}
       />
       <SuggestionMenuController<Source> triggerCharacter="[[" getItems={async (query) => linkItems(query)} {...menu} />
-      <SuggestionMenuController<Source> triggerCharacter="@" getItems={async (query) => mentions(query)} {...menu} />
+      <SuggestionMenuController<Source> triggerCharacter="@" getItems={async (query) => mentions(query)} {...menu} suggestionMenuComponent={Mentioned} />
     </>
   );
 }
