@@ -159,7 +159,8 @@
 }
 
 .editor [data-content-type="checkListItem"] .bn-inline-content {
-  text-decoration: line-through transparent;
+  /* Chrome, yazım hatası saydığı sözcükte saydam çizgiyi de yazının renginde çizer; işaretsizken çizgi hiç olmamalı. */
+  text-decoration: none transparent;
   transition: color var(--time-strike), text-decoration-color var(--time-strike);
 }
 
