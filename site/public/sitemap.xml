@@ -40,4 +40,14 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://mindfern.app/terms/"/>
     <xhtml:link rel="alternate" hreflang="tr" href="https://mindfern.app/tr/kosullar/"/>
   </url>
+  <url>
+    <loc>https://mindfern.app/try/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mindfern.app/try/"/>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://mindfern.app/ornek/"/>
+  </url>
+  <url>
+    <loc>https://mindfern.app/ornek/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mindfern.app/try/"/>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://mindfern.app/ornek/"/>
+  </url>
 </urlset>
