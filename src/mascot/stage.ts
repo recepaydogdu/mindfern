@@ -3,13 +3,13 @@ import { mix, type Pose, REST, rig } from "./rig";
 import type { Mascot } from "./settings";
 
 /*
- * Pil: sahne çoğu zaman yalnız nefes alır ve saniyede on kez çizilir; ekranın kendi hızında (60) yalnız bir hareket,
- * söz ya da fareyi izleme sürerken çalışır. Hiç durmayan bir CSS canlandırması, ekran kartını her karede uyandırırdı.
+ * Pil: sahne çoğu zaman yalnız nefes alır ve saniyede yedi kez çizilir; bir hareket, söz ya da fareyi izleme
+ * sürerken otuza çıkar. Hiç durmayan bir CSS canlandırması, ekran kartını her karede uyandırırdı.
  * Pencere arkadayken, üstünde başka pencere varken ve kişi başında değilken hiçbir şey çalışmaz.
  */
-const SLOW = 100;
-/** 120 Hz ekranda da saniyede 60'tan çok çizilmez. */
-const FAST = 15;
+const SLOW = 140;
+/** Bu boyda bir çizimde saniyede 30'un üstü göze görünmez, pile görünür. */
+const FAST = 30;
 /** Fare durduktan bu kadar sonra yeniden sana bakarlar. */
 const LOOK_FOR = 3500;
 const BLINK = 160;
@@ -214,7 +214,7 @@ export class Stage {
           busy = true;
         }
         if (now >= actor.next) {
-          actor.next = now + between(7000, 15_000);
+          actor.next = now + between(9000, 19_000);
           // Bir seferde yalnız biri oynar; konuşma ve arama sürerken kendi oyunlarını bırakırlar.
           if (lively && !speaker && this.seeks === undefined && !this.actors.some(({ move }) => move)) {
             const { alone, together } = OWN[kind];
