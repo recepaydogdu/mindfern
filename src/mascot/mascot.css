@@ -213,6 +213,15 @@
   inset: auto 14px 0 auto;
 }
 
+/* Gölgelik'te kenar çubuğunun yazısı açık renktir; açık kâğıtta baloncuğun yazısı çubuğun yeşilini alır. */
+:root[data-style="canopy"][data-mode="light"] .sidebar .duo-bubble {
+  --text: var(--side);
+  --text-2: var(--side);
+  --text-3: var(--side);
+  --ink: var(--side);
+  --wash-strong: color-mix(in srgb, var(--side) 9%, transparent);
+}
+
 /* Uzun listede son satırın yazısı yaprakların arkasında solar, üst üste binmez. */
 .sidebar-scroll:has(+ .sidebar-foot [data-duo]) {
   mask-image: radial-gradient(74px 30px at calc(100% - 60px) 100%, transparent 55%, black 100%);
