@@ -58,6 +58,11 @@ export function hold(owner: string, size: number): () => void {
   };
 }
 
+/** Okunmadan bırakılan gövde, tarayıcıda bağlantı kopmuş gibi görünür; neden durulduğu anlaşılmazdı. */
+export async function drain(request: Request, ms = PATIENCE.first) {
+  if (request.body && !request.bodyUsed) await within(ms, request.body.pipeTo(new WritableStream())).catch(() => {});
+}
+
 /** Gövdenin bütünü. `size`, isteğin söylediği boydur ve çoktan sınırlanmıştır. */
 export async function bodyOf(request: Request, size: number): Promise<ArrayBuffer> {
   const body = await within(PATIENCE.first + (size / PATIENCE.bytesPerSecond) * 1000, request.arrayBuffer());

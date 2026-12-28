@@ -37,6 +37,12 @@ export function compose({ title = "", text = "", url = "" }: Parts): { text: str
   return { text: whole.slice(0, LONGEST).replace(/[\ud800-\udbff]$/, ""), cut: true };
 }
 
+/** Adreste taşınacak yazı. Uzunsa bir harf fazlasıyla geçer ki karşıda `compose` kesildiğini anlasın. `server/sw.js` de böyle yapar. */
+export function carried(parts: Parts): string {
+  const { text, cut } = compose(parts);
+  return cut ? text.padEnd(LONGEST + 1, "…") : text;
+}
+
 /** Çözülemeyen ya da çözülünce denetim karakteri çıkan parça kodlanmamış demektir ("%100"); olduğu gibi kalır. */
 const open = (part: string) => {
   try {

@@ -96,6 +96,7 @@ async function openFile(event) {
 // ——— Paylaşılan yazı ———
 
 /** Yazıyı kişi "Kaydet" diyene kadar cihazda tutar. Adlar `src/share/shares.ts` ile aynıdır. */
+const MOST_SHARES = 40;
 const keepShare = (parts) =>
   new Promise((done, fail) => {
     const asked = indexedDB.open("mindfern-gonder", 1);
@@ -103,8 +104,15 @@ const keepShare = (parts) =>
     asked.onerror = () => fail(asked.error);
     asked.onsuccess = () => {
       const work = asked.result.transaction("shares", "readwrite");
-      work.objectStore("shares").put({ id: crypto.randomUUID(), at: Date.now(), ...parts });
-      work.oncomplete = () => (asked.result.close(), done());
+      const store = work.objectStore("shares");
+      // Asıl sınırı sayfa koyar (`MOST`); bu, sayfa hiç açılmadan yığılan isteklere karşıdır.
+      const count = store.count();
+      let full = false;
+      count.onsuccess = () => {
+        full = count.result >= MOST_SHARES;
+        if (!full) store.put({ id: crypto.randomUUID(), at: Date.now(), ...parts });
+      };
+      work.oncomplete = () => (asked.result.close(), done(!full));
       work.onerror = work.onabort = () => (asked.result.close(), fail(work.error));
     };
   });
@@ -113,11 +121,15 @@ async function openShare(request) {
   try {
     const form = await request.formData();
     for (const name of ["title", "text", "url"]) if (typeof form.get(name) === "string") parts[name] = form.get(name).slice(0, 100_000);
-    if (Object.values(parts).some((part) => part.trim())) await keepShare(parts);
+    if (Object.values(parts).some((part) => part.trim()) && !(await keepShare(parts))) return Response.redirect("/gonder/dolu", 303);
     return Response.redirect("/gonder", 303);
   } catch {
     // Saklanamadıysa sayfaya adresin `#` sonrasında verilir; orası da ağa gitmez.
-    const text = Object.values(parts).filter(Boolean).join("\n").slice(0, 20_000).toWellFormed();
+    let text = Object.values(parts).filter(Boolean).join("\n").replace(/\r\n?/g, "\n").replace(/[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").trim();
+    // Eski tarayıcıda bu yoktur; orada yarım emoji zaten çok seyrektir.
+    text = text.toWellFormed?.() ?? text;
+    // Bir harf fazlası kalır ki sayfa yazının kesildiğini anlayıp söylesin (`carried`, `src/share/text.ts`).
+    if (text.length > 20_000) text = text.slice(0, 20_000).replace(/[\ud800-\udbff]$/, "").padEnd(20_001, "…");
     return Response.redirect(`/gonder#${encodeURIComponent(text)}`, 303);
   }
 }

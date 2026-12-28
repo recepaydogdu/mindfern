@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { serve } from "../server/src/index";
-import { decode } from "../src/share/text";
+import { hold } from "../server/src/body";
+import { compose, decode, LONGEST } from "../src/share/text";
 
 /* Cihazda service worker yokken yazı sunucuya düşer: saklanmadan, aynı yanıtta geri verilir. */
 
@@ -29,8 +30,65 @@ describe("sunucuya düşen paylaşma", () => {
     expect(page).not.toMatch(/<script|alert\(1\)<|böyle/);
     expect(log).not.toHaveBeenCalled();
   });
-  it("boş, bozuk ve çok büyük istek uygulamayı yazısız açar", async () => {
-    for (const answer of [await ask({}), await ask("bozuk"), await ask({ text: "a" }, { headers: { "content-length": "9999999", "content-type": "multipart/form-data" } })]) expect([answer.status, answer.headers.get("location")]).toEqual([303, "/gonder"]);
+  it("boş ve bozuk istek uygulamayı yazısız açar", async () => {
+    for (const answer of [await ask({}), await ask("bozuk")]) expect([answer.status, answer.headers.get("location")]).toEqual([303, "/gonder"]);
+  });
+  it("çok büyük ya da boyunu söylemeyen istekte çok uzun olduğu söylenir", async () => {
+    const type = { "content-type": "multipart/form-data; boundary=x" };
+    for (const headers of [{ ...type, "content-length": "300001" }, type]) {
+      const answer = await ask({ text: "a" }, { headers });
+      expect([answer.status, answer.headers.get("location")]).toEqual([303, "/gonder/uzun"]);
+    }
+  });
+  it("sınırdaki yazı en geniş kodlamayla da sığar; uzunu kesildiği anlaşılacak biçimde geçer", async () => {
+    const passed = async (text: string, init?: RequestInit) => {
+      const [, to] = /content="0;url=\/gonder#([^"]*)"/.exec(await (await ask({ text }, init)).text())!;
+      return compose({ text: decode(to!) });
+    };
+    expect(await passed("漢".repeat(LONGEST))).toEqual({ text: "漢".repeat(LONGEST), cut: false });
+    const body = new URLSearchParams({ title: "漢".repeat(200), text: "漢".repeat(LONGEST), url: "https://a.test" }).toString();
+    const wide = await ask({}, { body, headers: { "content-type": "application/x-www-form-urlencoded", "content-length": String(body.length) } });
+    expect(wide.status).toBe(200);
+    for (const text of ["a".repeat(LONGEST + 1), `${"a".repeat(LONGEST - 1)}🍲`, `${"a".repeat(LONGEST)}   b`]) {
+      const got = await passed(text);
+      expect([got.cut, got.text.length <= LONGEST, !/[\ud800-\udbff](?![\udc00-\udfff])/.test(got.text)]).toEqual([true, true, true]);
+    }
+  });
+  it("bitmeyen istekler sınırlı yer tutar, süresi dolunca biter; başkasının kaydını ve paylaşmasını durdurmaz", async () => {
+    vi.useFakeTimers();
+    try {
+      const pulled = { count: 0 };
+      const never = (ip: string) => {
+        const body = new ReadableStream({ start: (to) => to.enqueue(new Uint8Array(10)) });
+        const request = new Request("https://defter.test/gonder/al", { method: "POST", body, duplex: "half", headers: { "content-type": "multipart/form-data; boundary=x", "content-length": "1000", "cf-connecting-ip": ip } } as RequestInit);
+        const read = request.arrayBuffer.bind(request);
+        request.arrayBuffer = () => (pulled.count++, read());
+        return serve(door).fetch(request, env);
+      };
+      let done = 0;
+      const all = Array.from({ length: 100 }, () => never("1.1.1.1").then((answer) => (done++, answer.headers.get("location"))));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(pulled.count).toBeLessThanOrEqual(4);
+      hold("baskasi", 1_000_000)();
+      const other = never("2.2.2.2");
+      expect(pulled.count).toBeLessThanOrEqual(5);
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(done).toBe(100);
+      expect(new Set(await Promise.all([...all, other.then((answer) => answer.headers.get("location"))]))).toEqual(new Set(["/gonder/yogun"]));
+      // Yer geri verildi.
+      for (const ip of ["1.1.1.1", "1.1.1.1", "1.1.1.1", "1.1.1.1"]) void never(ip);
+      expect(pulled.count).toBe(9);
+      await vi.advanceTimersByTimeAsync(16_000);
+      // Çok sayıda adresten gelse de hepsinin toplamı sınırlıdır.
+      pulled.count = 0;
+      const many = Array.from({ length: 200 }, (_, i) => never(`3.3.3.${i}`));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(pulled.count).toBeLessThanOrEqual(40);
+      await vi.advanceTimersByTimeAsync(16_000);
+      await Promise.all(many);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("adres elle açılırsa uygulamaya gidilir; başka yöntem alınmaz", async () => {
     const get = await ask("", { method: "GET", body: undefined, headers: {} });

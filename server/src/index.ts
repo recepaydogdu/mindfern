@@ -1,5 +1,5 @@
 import { Account, accountOf, notebookOf } from "./account";
-import { bodyOf, hold, PATIENCE, Slow, within } from "./body";
+import { bodyOf, drain, hold, Slow } from "./body";
 import { Depot } from "./depot";
 import { APP_VERSION, deleteAccount, devicesOf, type Door, FORGET, FORGET_CLOSED, fromBrowser, googleDoor, leaveDevice, NotNow, Resting, signOut, signOutApp, signOutClosed } from "./door";
 import { answerOf, tired } from "./durable";
@@ -55,10 +55,6 @@ const isStopped = ({ what }: Stop, work: string) => !ALWAYS.has(work) && (what =
 const shownInPage = (headers: Headers) => (headers.get("sec-fetch-site") ?? "same-origin") === "same-origin" && ["image", "video", "audio", "empty"].includes(headers.get("sec-fetch-dest") ?? "empty");
 const no = (status: number, message: string, kind = "other") => Response.json({ kind, message }, { status, headers: { "cache-control": "no-store" } });
 
-/** Okunmadan bırakılan gövde, tarayıcıda bağlantı kopmuş gibi görünür; neden durulduğu anlaşılmazdı. */
-async function drain(request: Request) {
-  if (request.body && !request.bodyUsed) await within(PATIENCE.first, request.body.pipeTo(new WritableStream())).catch(() => {});
-}
 /** Hak doldu. */
 async function refuse(request: Request, { kind, until }: Stop, work: string): Promise<Response> {
   await drain(request);

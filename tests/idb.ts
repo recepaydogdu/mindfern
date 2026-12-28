@@ -10,10 +10,16 @@ export const fakeIdb = (disk: Disk) => ({
       createObjectStore: (store: string) => disk.set(`${name}/${store}`, new Map()),
       transaction: () => {
         const now: { oncomplete?: () => void; objectStore: (store: string) => object } = {
+
           objectStore: (store) => ({
             put: (value: { id: string }) => void stores(store).set(value.id, structuredClone(value)),
             delete: (id: string) => void stores(store).delete(id),
             clear: () => stores(store).clear(),
+            count: () => {
+              const asked: Asked = { result: stores(store).size };
+              queueMicrotask(() => asked.onsuccess?.());
+              return asked;
+            },
             getAll: () => ({ result: [...stores(store).values()].map((each) => structuredClone(each)) }),
           }),
         };

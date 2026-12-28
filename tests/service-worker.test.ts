@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { compose, decode, LONGEST } from "../src/share/text";
 import { type Disk, fakeIdb } from "./idb";
 
 /* `server/sw.js` tarayıcı olmadan: sahte ağ, sahte önbellek. Gerçek tarayıcıdaki hâli ayrıca denenir. */
@@ -189,6 +190,18 @@ describe("Android'de paylaşılan yazı", () => {
     const answer = await share({ text: "şu & bu 🍲" }, undefined);
     expect(answer!.headers.get("location")).toBe(`/gonder#${encodeURIComponent("şu & bu 🍲")}`);
     expect(browser.asked).toEqual([]);
+  });
+  it("saklanamayan uzun yazının kesildiği anlaşılır, emoji bölünmez", async () => {
+    for (const text of ["a".repeat(30_000), `${"a".repeat(LONGEST - 1)}🍲 son`, `\r\n${"a\r\n".repeat(LONGEST)}`]) {
+      const to = (await share({ text }, undefined))!.headers.get("location")!;
+      const got = compose({ text: decode(to.slice("/gonder#".length)) });
+      expect([got.cut, !/[\ud800-\udbff](?![\udc00-\udfff])/.test(got.text)]).toEqual([true, true]);
+    }
+  });
+  it("yer dolduysa yenisi alınmaz ve söylenir", async () => {
+    const disk: Disk = new Map([["mindfern-gonder/shares", new Map(Array.from({ length: 40 }, (_, i) => [`k${i}`, { id: `k${i}`, at: i, text: `${i}` }]))]]);
+    expect((await share({ text: "yeni" }, fakeIdb(disk)))!.headers.get("location")).toBe("/gonder/dolu");
+    expect(disk.get("mindfern-gonder/shares")!.size).toBe(40);
   });
   it("boş paylaşma saklanmaz, başka sitenin isteğine karışılmaz", async () => {
     const disk: Disk = new Map();
