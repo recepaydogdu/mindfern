@@ -338,6 +338,10 @@ describe("ekranda", () => {
     await act(async () => void (a = made.add("Elma")));
     await open(a);
     await click("Kapak ekle");
+    await act(async () => void document.querySelector("dialog.menu")!.dispatchEvent(new Event("cancel", { cancelable: true })));
+    expect(document.querySelector(".cover-grid")).toBeNull();
+    expect(document.activeElement?.className).toContain("cover-change");
+    await click("Kapağı değiştir");
     const covers = () => [...document.body.querySelectorAll<HTMLElement>(".cover-grid button")];
     const chosen = () => covers().filter((each) => each.getAttribute("aria-pressed") === "true").map((each) => each.getAttribute("aria-label"));
     const now = () => readCover(made.space.page(a)!.cover) as { seed: number; first: string; second: string };

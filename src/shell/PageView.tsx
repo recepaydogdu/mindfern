@@ -1,5 +1,6 @@
 import { ChatCircleText, CaretLeft, DotsThree, ImageSquare, Lock, Plant, Smiley } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Commands } from "../commands";
 import { useTranslate } from "../i18n";
 import { Picture } from "../ui/Picture";
@@ -251,7 +252,10 @@ export function PageView({ page, notes, info, plain, paper, commands, focusTitle
                   onClick={(event) => {
                     // Kapak hemen gelir; beğenmeyen, yanında açılan kutudan başkasını seçer.
                     const { left, bottom } = event.currentTarget.getBoundingClientRect();
-                    commands.setCover(id, newCover() as Json);
+                    const paper = event.currentTarget.closest(".paper-scroll");
+                    // Bu düğme kapakla birlikte gider; kutu kapanınca odak, onun yerine gelene dönsün.
+                    flushSync(() => commands.setCover(id, newCover() as Json));
+                    (paper?.querySelector<HTMLElement>(".cover-change") ?? [...(paper?.querySelectorAll<HTMLElement>(".topbar .icon-button") ?? [])].at(-1))?.focus({ preventScroll: true });
                     onCover({ x: left, y: bottom + 6 });
                   }}
                 >
