@@ -1566,7 +1566,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         label: t("export.open"),
         run: () => setOverlay({ name: "export", id }),
       },
-      { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) },
+      ...(abilities.copyLinks ? [{ id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) }] : []),
       "-",
       { id: "trash", icon: <Trash />, label: t("page.trash"), danger: true, run: () => trash(id) },
     ];
@@ -1616,7 +1616,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               .filter((field) => abilities.assistant && field.ai && canFill(field))
               .map(({ id: field, name }) => ({ id: `ai ${field}`, icon: <Plant />, label: t("ai.again", { name }), run: () => void filler.fill(row.parent!, field, [id]) })),
             ...(underOf(row) ? [{ id: "detach", icon: <ArrowBendUpLeft />, label: t("row.detach"), run: () => commands.detachRow(id) }] : []),
-            { id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) },
+            ...(abilities.copyLinks ? [{ id: "link", icon: <LinkSimple />, label: t("page.copyLink"), run: () => copy(pageLink(id), t("page.linkCopied")) }] : []),
             "-",
             { id: "trash", icon: <Trash />, label: t("page.trash"), danger: true, run: () => trash(id) },
           ] as MenuItem[])),

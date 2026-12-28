@@ -99,6 +99,12 @@ it("yalnız örnek defterin kuralı wasm'a izin verir; sitenin kuralı değişme
   expect(policies[0]).toEqual(["/*", expect.stringMatching(/script-src 'self';/)]);
 });
 
+it("örneğin parçaları kısa saklanır: aynı süre 404 yanıtına da yazılır", () => {
+  const rule = /^\/ornek\/assets\/\*\n(?: .*\n?)+/m.exec(readFileSync("site/public/_headers", "utf8"))![0];
+  expect(Number(/max-age=(\d+)/.exec(rule)![1])).toBeLessThanOrEqual(300);
+  expect(rule).not.toContain("immutable");
+});
+
 describe("örnek kipte", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -115,6 +121,17 @@ describe("örnek kipte", () => {
     vi.resetModules();
     expect((await import("../src/shell/abilities")).abilities.print).toBe(false);
     delete document.documentElement.dataset.app;
+  });
+
+  it("uygulamanın menüsünde olup örnekte olmayan her komutun kime gideceği sample.rs'te yazar", async () => {
+    document.documentElement.dataset.app = "";
+    const { ACTIONS, isOffered } = await import("../src/actions/actions");
+    delete document.documentElement.dataset.app;
+    const rust = readFileSync("src-tauri/src/sample.rs", "utf8");
+    const listed = (name: string) => [...new RegExp(`const ${name}: [^=]+= \\[([^\\]]+)\\]`).exec(rust)![1]!.matchAll(/"(\w+)"/g)].map(([, id]) => id!);
+    const absent = (Object.keys(ACTIONS) as (keyof typeof ACTIONS)[]).filter((id) => !isOffered(id));
+    // "closeWindow" örneğin kendi penceresini kapatır.
+    expect([...listed("OF_THE_APP"), ...listed("OF_THE_WINDOW"), "closeWindow"].sort()).toEqual([...absent].sort());
   });
 
   it("değişen yazılar iki dilde de vardır", async () => {

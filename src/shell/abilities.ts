@@ -65,6 +65,8 @@ export const abilities = {
   outside: !SAMPLE,
   /** Yazdırma; uygulamanın içindeki örnek pencerede sistemin yazdırma penceresi açılamaz. */
   print: !(SAMPLE && inApp()),
+  /** Sayfanın ve bloğun `mindfern://` bağlantısını kopyalama; örnek kapanınca o adres hiçbir yerde açılmaz. */
+  copyLinks: !SAMPLE,
   /** Ayarlar'da örnek deftere giden satır. */
   tryOut: !SAMPLE,
 

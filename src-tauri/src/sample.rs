@@ -144,13 +144,32 @@ fn show(app: &AppHandle, language: &str) -> tauri::Result<()> {
     window.build()?.set_focus()
 }
 
-/// Menü çubuğu ortaktır. Örnek öndeyken seçilen komut asıl deftere değil örneğe gider; yalnız "Çık" uygulamanındır.
+/// Örnekte karşılığı olmayan komutların ilk yarısı: uygulamanın kendi işleri. Örnek öndeyken de asıl pencere yapar.
+const OF_THE_APP: [&str; 5] = ["quit", "updates", "quickNote", "assistant", "newVoice"];
+/// Öbür yarısı: öndeki pencereye yapılan işler. Kişi örneğe bakarken arkadaki defter büyümesin, onun sayfası yazdırılmasın
+/// diye hiçbir şey olmaz. İki liste birlikte `actions.ts`teki `NEEDS` ile sınanır.
+const OF_THE_WINDOW: [&str; 4] = ["actualSize", "zoomIn", "zoomOut", "print"];
+
+/// Menü çubuğu ortaktır. Örnek öndeyken seçilen komut asıl deftere değil örneğe gider; uygulamanın işleri dışında.
 pub fn menu(app: &AppHandle, id: &str) -> bool {
     let Some(window) = app.get_webview_window(LABEL) else {
         return false;
     };
-    if id == "quit" || !window.is_focused().unwrap_or(false) {
+    if !window.is_focused().unwrap_or(false) {
         return false;
+    }
+    if OF_THE_APP.contains(&id) {
+        // Sonucu asıl pencerede görünenler için o öne gelir; hızlı notun kendi penceresi var, çıkışta gerek yok.
+        if !matches!(id, "quit" | "quickNote") {
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.show();
+                let _ = main.set_focus();
+            }
+        }
+        return false;
+    }
+    if OF_THE_WINDOW.contains(&id) {
+        return true;
     }
     if id == "closeWindow" {
         let _ = window.close();

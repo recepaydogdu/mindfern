@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslate } from "../i18n";
 import { markNote } from "../notes/mark";
 import { NoteField } from "../notes/NoteThread";
+import { abilities } from "../shell/abilities";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { AddButton } from "./AddButton";
 import { BlockEditor } from "./BlockEditor";
@@ -137,12 +138,7 @@ export function EditorSurface({ editor, pageId, editable, host, inside = false }
         ? [{ id: "rewrite", icon: <MagicWand />, label: t("rewrite.more"), run: () => setDraft({ name: "rewrite", selected: selectedIn(editor, blocks.map(({ id }) => id)), anchor }) }]
         : []),
       { id: "copy", icon: <Copy />, label: t("editor.duplicate"), run: () => duplicateBlocks(editor, blocks) },
-      {
-        id: "link",
-        icon: <LinkSimple />,
-        label: t("editor.blockLink"),
-        run: () => host.copy(pageLink(pageId, blocks[0]!.id), t("editor.blockLinkCopied")),
-      },
+      ...(abilities.copyLinks ? [{ id: "link", icon: <LinkSimple />, label: t("editor.blockLink"), run: () => host.copy(pageLink(pageId, blocks[0]!.id), t("editor.blockLinkCopied")) }] : []),
       ...(inside || blocks.some(({ type }) => type === "synced")
         ? []
         : [
