@@ -2,7 +2,7 @@ import * as find from "../../server/src/search";
 import type { Sql } from "../../server/src/sql";
 import { Store } from "../../server/src/store";
 
-/* Uydurma bir defter: yazılır, okunur, aranır. Aynı iş Node'da ve Chrome'da koşar, yanıtlar karşılaştırılır (`run.mjs`). */
+/* Uydurma bir defter: yazılır, okunur, aranır. Aynı iş Node’da (`tests/sample-sql.test.ts`) ve tarayıcıda (`page/`) koşar; yanıtlar aynı olmalıdır. */
 
 const START = 1_800_000_000_000;
 const PIECES = ["Çiğdem ağacının gölgesinde ıslak yapraklar", "İstanbul'da berber randevusu, saat 20.00", "Şöförün üzümlü keki güzel olmuş", "Kütüphaneden ödünç alınan üç kitap", "Bütçe: kira, market, ulaşım"];
