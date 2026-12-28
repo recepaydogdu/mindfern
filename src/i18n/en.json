@@ -2248,6 +2248,7 @@
   "share.openSame": "Open the saved one",
   "share.cut": "The text is too long; only the first 20,000 characters came through.",
   "share.later": "Not saved. Open Mindfern again within a day and you'll be asked again.",
+  "share.dropAll": "Delete all {count} waiting texts",
   "share.failed": "Couldn't save. Your text is still here; try again.",
   "share.empty": "Nothing came through",
   "share.empty.body": "Only text and links work for now. If you did share text, try once more.",

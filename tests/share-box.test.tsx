@@ -218,6 +218,34 @@ it("kutuda yapılan düzeltme Esc ile, yenilenince de durur", async () => {
   expect((await shares().waiting())[0]!.text).toBe("süt, ekmek, peynir");
 });
 
+it("ilk hâline döndürülen düzeltme geri gelmez", async () => {
+  await shares().put({ text: "süt al" });
+  await show();
+  await type("yanlış");
+  await wait(200);
+  expect((await shares().waiting())[0]!.text).toBe("yanlış");
+  await type("süt al");
+  await cancel();
+  await act(async () => root.render(null));
+  await show();
+  expect(dialog()!.querySelector("textarea")!.value).toBe("süt al");
+});
+
+it("biriken yazıların hepsi tek düğmeyle silinir; tek yazıda düğme çıkmaz", async () => {
+  await shares().put({ text: "bir" });
+  await show();
+  expect(document.querySelector(".share-all")).toBeNull();
+  await cancel();
+  await shares().put({ text: "iki" });
+  await shares().put({ text: "üç" });
+  await act(async () => root.render(null));
+  await show();
+  await press("Bekleyen 3 yazının hepsini sil");
+  expect(dialog()).toBeNull();
+  expect(await shares().waiting()).toEqual([]);
+  expect(rows()).toEqual([]);
+});
+
 it("alınamayan yazının nedeni, bekleyenlerden önce söylenir", async () => {
   for (const [news, said] of [["full", "20 yazı"], ["long", "çok uzun"], ["busy", "yoğun"]] as const) {
     await shares().put({ text: "bekleyen" });

@@ -2248,6 +2248,7 @@
   "share.openSame": "Kayıtlı olanı aç",
   "share.cut": "Yazı çok uzun; ilk 20.000 harfi alındı.",
   "share.later": "Kaydedilmedi. Mindfern'i bir gün içinde yeniden açarsan yine sorulur.",
+  "share.dropAll": "Bekleyen {count} yazının hepsini sil",
   "share.failed": "Kaydedilemedi. Yazı burada duruyor, yeniden dene.",
   "share.empty": "Paylaşılan yazı gelmedi",
   "share.empty.body": "Şimdilik yalnız yazı ve bağlantı alınabiliyor. Yazıyı paylaştıysan bir kez daha dene.",

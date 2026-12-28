@@ -27,6 +27,15 @@
   margin-top: 18px;
 }
 
+.share-all {
+  display: block;
+  min-height: 44px;
+  margin: 8px 0 -10px auto;
+  color: var(--text);
+  font-size: var(--ui-size-small);
+  text-decoration: underline;
+}
+
 .share-guide h3 {
   margin: 22px 0 6px;
   padding: 0;

@@ -65,6 +65,11 @@ export function ShareBox({ paused = false, ...props }: Props) {
       key={share.id}
       {...props}
       share={share}
+      count={list.length}
+      onForgetAll={() => {
+        setList([]);
+        for (const { id } of list) void shares!.drop(id);
+      }}
       onEdit={() => (edited.current = share.id)}
       onLater={() => setList([])}
       onClose={(forget) => {
@@ -99,11 +104,14 @@ function NewsBox({ news, onClose }: { news: News; onClose: () => void }) {
 
 interface AskProps extends Omit<Props, "paused"> {
   share: Share;
+  /** Bununla birlikte bekleyenler. */
+  count: number;
+  onForgetAll: () => void;
   onEdit: () => void;
   onLater: () => void;
   onClose: (forget: boolean) => void;
 }
-function AskBox({ share, space, capture, spaceName, onOpen, onSay, onEdit, onLater, onClose }: AskProps) {
+function AskBox({ share, count, space, capture, spaceName, onOpen, onSay, onEdit, onLater, onForgetAll, onClose }: AskProps) {
   const t = useTranslate();
   const [text, setText] = useState(share.text);
   const [busy, setBusy] = useState(false);
@@ -111,6 +119,7 @@ function AskBox({ share, space, capture, spaceName, onOpen, onSay, onEdit, onLat
   const [same, setSame] = useState<string>();
   const [problem, setProblem] = useState<MessageKey>();
   const shown = useRef(performance.now());
+  const touched = useRef(false);
   useEffect(() => {
     let on = true;
     void capture.received(share.text).then((found) => on && setSame(found));
@@ -128,7 +137,8 @@ function AskBox({ share, space, capture, spaceName, onOpen, onSay, onEdit, onLat
   }, []);
   // Düzeltme, sekme kapansa da kaybolmaz.
   useEffect(() => {
-    if (text === share.text) return;
+    // Düzeltip ilk hâline dönen de saklanır; yoksa aradaki taslak geri gelirdi.
+    if (!touched.current) return;
     const keep = () => void shares!.draft(share.id, text);
     const soon = setTimeout(keep, 150);
     window.addEventListener("pagehide", keep);
@@ -165,6 +175,7 @@ function AskBox({ share, space, capture, spaceName, onOpen, onSay, onEdit, onLat
   const later = () => {
     onLater();
     if (text !== share.text && text.trim()) void keepEdit();
+    else if (touched.current) void shares!.draft(share.id, text);
     onSay({ text: t("share.later") });
   };
   return (
@@ -180,6 +191,7 @@ function AskBox({ share, space, capture, spaceName, onOpen, onSay, onEdit, onLat
         rows={6}
         readOnly={busy}
         onChange={(event) => {
+          touched.current = true;
           onEdit();
           setText(event.target.value);
           setSame(undefined);
@@ -214,6 +226,11 @@ function AskBox({ share, space, capture, spaceName, onOpen, onSay, onEdit, onLat
           </button>
         )}
       </div>
+      {count > 1 && (
+        <button type="button" className="share-all" disabled={busy} onClick={onForgetAll}>
+          {t("share.dropAll", { count: String(count) })}
+        </button>
+      )}
     </Layer>
   );
 }
