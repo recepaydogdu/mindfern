@@ -8,6 +8,7 @@ import { GOOGLE } from "./google";
 import type { Stop } from "./limits";
 import { Notebook } from "./notebook";
 import { readOutside } from "./outside";
+import { handBack, SHARED } from "./share";
 import { isSpaceId } from "./spaces";
 import { isAccountWork, isAppWork, isClosedWork, isFileWork, isNotebookWork, isSessionWork, type Work } from "./works";
 
@@ -78,6 +79,7 @@ export const serve = (door: Door) => ({
   async answer(request: Request, env: Env, held: { drop?: () => void }): Promise<Response> {
     const { origin, pathname, searchParams, search } = new URL(request.url);
     if (pathname.startsWith("/auth/")) return door.answer(request, env);
+    if (pathname === SHARED) return handBack(request);
     const [, api, work, more, deeper] = pathname.split("/");
     const file = work === "file";
     if (api !== "api" || !work || (more !== undefined) !== file || deeper !== undefined || !(isAccountWork(work) || isNotebookWork(work) || isFileWork(work) || isSessionWork(work))) return no(404, "bulunamadı");

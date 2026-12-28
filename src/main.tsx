@@ -16,7 +16,11 @@ import { abilities, WINDOWS } from "./shell/abilities";
 import { followDevice } from "./shell/device";
 import { system } from "./shell/system";
 import { arrival } from "./spaces/spaces";
+import { shares } from "./store/backend";
 import { applyLook, readLook } from "./theme/look";
+
+// Adreste gelen yazı, başka hiçbir şey adrese bakmadan alınır ve silinir.
+shares?.arrive();
 
 const language = pickLanguage(navigator.languages);
 document.documentElement.lang = language;

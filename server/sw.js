@@ -6,6 +6,9 @@
  * - `/assets/*`: adında özeti vardır, içeriği değişmez; önce saklanan.
  * - `/api/*` ve `/auth/*`: hiç dokunulmaz. Notlar burada saklanmaz (`src/store/copy.ts`).
  *
+ * Android'de başka uygulamadan paylaşılan yazıyı da bu karşılar (`/gonder/al`): yazı cihazda bekler, sunucuya gitmez
+ * (`src/share/shares.ts`).
+ *
  * Vakti gelen hatırlatmayı da bu gösterir (`server/src/push.ts` gönderir); basınca ilgili sayfa açılır.
  *
  * Kapatmak için: `MINDFERN_SW=off npm run web:build` ile derlenip yüklenir; `sw-off.js` her cihazda kendini kaldırır.
@@ -90,9 +93,39 @@ async function openFile(event) {
   return answer;
 }
 
+// ——— Paylaşılan yazı ———
+
+/** Yazıyı kişi "Kaydet" diyene kadar cihazda tutar. Adlar `src/share/shares.ts` ile aynıdır. */
+const keepShare = (parts) =>
+  new Promise((done, fail) => {
+    const asked = indexedDB.open("mindfern-gonder", 1);
+    asked.onupgradeneeded = () => asked.result.createObjectStore("shares", { keyPath: "id" });
+    asked.onerror = () => fail(asked.error);
+    asked.onsuccess = () => {
+      const work = asked.result.transaction("shares", "readwrite");
+      work.objectStore("shares").put({ id: crypto.randomUUID(), at: Date.now(), ...parts });
+      work.oncomplete = () => (asked.result.close(), done());
+      work.onerror = work.onabort = () => (asked.result.close(), fail(work.error));
+    };
+  });
+async function openShare(request) {
+  const parts = {};
+  try {
+    const form = await request.formData();
+    for (const name of ["title", "text", "url"]) if (typeof form.get(name) === "string") parts[name] = form.get(name).slice(0, 100_000);
+    if (Object.values(parts).some((part) => part.trim())) await keepShare(parts);
+    return Response.redirect("/gonder", 303);
+  } catch {
+    // Saklanamadıysa sayfaya adresin `#` sonrasında verilir; orası da ağa gitmez.
+    const text = Object.values(parts).filter(Boolean).join("\n").slice(0, 20_000).toWellFormed();
+    return Response.redirect(`/gonder#${encodeURIComponent(text)}`, 303);
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const { origin, pathname } = new URL(request.url);
+  if (request.method === "POST" && origin === self.location.origin && pathname === "/gonder/al") return event.respondWith(openShare(request));
   if (request.method !== "GET" || origin !== self.location.origin || /^\/(api|auth)\//.test(pathname)) return;
   if (request.mode === "navigate") event.respondWith(openPage(event));
   else if (pathname.startsWith("/assets/")) event.respondWith(openFile(event));
