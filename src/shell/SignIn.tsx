@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { type Language, translate } from "../i18n";
 import { account } from "../store/backend";
+import { WaitingShare } from "../share/WaitingShare";
 import { Mark } from "../ui/Mark";
 
 const SAID = { izinsiz: "signIn.denied", olmadi: "signIn.failed", dolu: "signIn.full", silindi: "signIn.deleted", "kapali-silindi": "closed.deleted" } as const;
@@ -86,6 +87,7 @@ export function SignIn({ language }: { language: Language }) {
             {translate(language, "signIn.privacy")}
           </a>
         </small>
+        <WaitingShare language={language} />
         <Leftovers language={language} />
       </div>
     </main>

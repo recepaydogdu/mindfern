@@ -1,5 +1,5 @@
 import { useDevice } from "../shell/device";
-import { ArrowsClockwise, Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, PaperPlaneTilt, Plant, PlayCircle, PlugsConnected, User, X } from "@phosphor-icons/react";
+import { ArrowsClockwise, Bell, CalendarDots, CirclesThree, ClockCounterClockwise, Envelope, Files, HardDrives, Keyboard, MagnifyingGlass, Microphone, Palette, PaperPlaneTilt, Plant, PlayCircle, PlugsConnected, ShareNetwork, User, X } from "@phosphor-icons/react";
 import { PLAIN_TYPING } from "../ui/plain";
 import { type ComponentProps, useEffect, useRef, useState, Fragment } from "react";
 import packageInfo from "../../package.json";
@@ -25,9 +25,10 @@ import { SPACE_KEYS, SpaceSettings, type SpaceSettingsProps } from "../spaces/Sp
 import { Licenses } from "./Licenses";
 import { UPDATE_KEYS, UpdateSettings, type UpdateSettingsProps } from "../updates/UpdateSettings";
 import { Storage, STORAGE_KEYS, type StorageProps } from "./Storage";
+import { SHARE_KEYS, ShareSettings } from "../share/ShareSettings";
 import { abilities } from "../shell/abilities";
 
-export type Tab = "spaces" | "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "assistant" | "mcp" | "backup" | "profile" | "updates";
+export type Tab = "spaces" | "appearance" | "pages" | "shortcuts" | "notices" | "calendars" | "mail" | "storage" | "voice" | "assistant" | "mcp" | "backup" | "profile" | "updates" | "share";
 
 /** Sekmeler ve aramada bulunabilmeleri için içlerindeki ayarların adları. */
 const GROUPS = ["app", "notes", "links"] as const;
@@ -43,12 +44,13 @@ const ALL_TABS: { id: Tab; group: (typeof GROUPS)[number]; icon: typeof Palette;
   { id: "backup", group: "notes", icon: ClockCounterClockwise, label: "backup.title", contents: BACKUP_KEYS },
   { id: "voice", group: "notes", icon: Microphone, label: "speech.title", contents: VOICE_KEYS },
   { id: "assistant", group: "links", icon: Plant, label: "assistant.title", contents: [...ASSISTANT_KEYS, "brain.title", "routine.title", ...PLUG_KEYS] },
+  { id: "share", group: "links", icon: ShareNetwork, label: "share.title", contents: SHARE_KEYS },
   { id: "mcp", group: "links", icon: PlugsConnected, label: "mcp.title", contents: MCP_KEYS },
   { id: "calendars", group: "links", icon: CalendarDots, label: "calendars.title", contents: CALENDAR_KEYS },
   { id: "mail", group: "links", icon: Envelope, label: "mail.title", contents: MAIL_KEYS },
 ];
 const TABS = ALL_TABS.filter(({ id }) => {
-  const needs = { notices: "notices", updates: "updates", storage: "place", voice: "voice", assistant: "assistant", mcp: "apps", calendars: "calendars" } as const;
+  const needs = { notices: "notices", updates: "updates", storage: "place", voice: "voice", assistant: "assistant", mcp: "apps", calendars: "calendars", share: "share" } as const;
   return !(id in needs) || abilities[needs[id as keyof typeof needs]] || (id === "notices" && abilities.push);
 });
 const MOST_FOUND = 8;
@@ -190,6 +192,7 @@ export function Settings({ first = "appearance", spaces, appearance, pages, back
           {shown === "storage" && <Storage {...storage} />}
           {shown === "voice" && <VoiceSettings {...voice} />}
           {shown === "assistant" && <AssistantSettings {...assistant} />}
+          {shown === "share" && <ShareSettings />}
           {shown === "mcp" && <ConnectedApps {...mcp} />}
           {shown === "updates" && <UpdateSettings {...updates} />}
           {shown === "backup" && <Backup {...backup} />}

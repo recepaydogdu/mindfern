@@ -36,17 +36,17 @@ export class Commands {
 
   constructor(private readonly space: Workspace) {}
 
-  createPage(options: { parent?: string | null; title?: string; kind?: string; index?: number; icon?: Json; cover?: Json; style?: Json; props?: Json } = {}): string {
-    const { parent = null, title = "", kind = "page", index, icon = null, cover = null, style = null, props = null } = options;
+  /** `id` yalnız hep aynı kimliği taşıması gereken yer için verilir. */
+  createPage(options: { id?: string; parent?: string | null; title?: string; kind?: string; index?: number; icon?: Json; cover?: Json; style?: Json; props?: Json } = {}): string {
+    const { id = crypto.randomUUID(), parent = null, title = "", kind = "page", index, icon = null, cover = null, style = null, props = null } = options;
     if (parent !== null) this.requireLive(parent);
-    const id = crypto.randomUUID();
     const now = Date.now();
     const position = this.space.positionAt(parent, index ?? this.space.children(parent).length);
     this.run([{ id, set: { kind, title, icon, cover, style, props, parent, position, created_at: now, edited_at: now, trashed_at: null } }]);
     return id;
   }
 
-  createDatabase(options: { parent?: string | null; title?: string; icon?: Json; fields: Field[]; views: View[] }): string {
+  createDatabase(options: { id?: string; parent?: string | null; title?: string; icon?: Json; fields: Field[]; views: View[] }): string {
     const { fields, views, icon = null, ...page } = options;
     const id = this.createPage({ ...page, kind: DATABASE });
     const set = { icon, fields: fields as unknown as Json, views: views as unknown as Json };
@@ -56,16 +56,15 @@ export class Commands {
     return id;
   }
 
-  /** `template` verilirse görünüşü, değerleri ve yazısı ondan gelir; `under` alt görev yapar. */
+  /** `id` verilirse satırın kimliği o olur. `template` verilirse görünüşü, değerleri ve yazısı ondan gelir; `under` alt görev yapar. */
   addRow(
     database: string,
-    options: { title?: string; values?: Record<string, Value>; index?: number; template?: string; under?: string } = {},
+    options: { id?: string; title?: string; values?: Record<string, Value>; index?: number; template?: string; under?: string } = {},
   ): string {
     const page = this.requireDatabase(database);
-    const { title, values = {}, index = this.space.children(database).length, template, under } = options;
+    const { id = crypto.randomUUID(), title, values = {}, index = this.space.children(database).length, template, under } = options;
     const from = template === undefined ? undefined : this.requireLive(template);
     if (under !== undefined && this.requireLive(under).parent !== database) throw new Error("Üst görev bu veritabanında değil");
-    const id = crypto.randomUUID();
     const { serials, change } = this.number(page, 1);
     const props = { ...(from?.props as object | undefined), ...values, ...serials(0), ...(under && { [UNDER]: under }) };
     const look = from && { icon: from.icon, cover: from.cover, style: from.style };

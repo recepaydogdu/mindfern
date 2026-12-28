@@ -155,6 +155,7 @@ import { PageView, Paper } from "./PageView";
 import { readExpanded, setExpanded } from "./PageTree";
 import { MissingView, readRecent, rememberPage } from "./places";
 import { RowPeek } from "./RowPeek";
+import { ShareBox } from "../share/ShareBox";
 import { SaveNotice } from "./SaveNotice";
 import { untilText } from "./until";
 import { WholePage } from "./WholePage";
@@ -2569,6 +2570,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       <WarmLight when={look.warm} />
       <Toast message={toast} onClose={closeToast} />
       <SaveNotice language={language} saver={space.saver} onElsewhere={() => location.assign("/")} />
+      {/* İlk açılıştaki karşılama kutunun önüne geçerdi; yazı onun bitmesini bekler. */}
+      {abilities.share && overlay?.name !== "welcome" && overlay?.name !== "meet" && <ShareBox space={space} capture={capture} spaceName={spaces?.many ? spaceName(spaces.open, t) : undefined} onOpen={openPage} onSay={setToast} />}
       {abilities.announcements && !bare && <AnnouncementStrip language={language} />}
     </div>
     </InkContext>

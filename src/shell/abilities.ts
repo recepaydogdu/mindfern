@@ -45,6 +45,8 @@ export const abilities = {
   announcements: WEB,
   /** Uygulama kapalıyken de bu cihaza gelen hatırlatma (Web Push). */
   push: WEB,
+  /** Telefonda başka uygulamadan paylaşılan yazıyı alma (`src/share`). */
+  share: WEB,
   /** Dar ekranda çekmece, parmakla kullanımda büyük hedefler (`device.ts`, `phone.css`). */
   phone: WEB,
 

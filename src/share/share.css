@@ -1,0 +1,61 @@
+.share-box {
+  width: min(440px, calc(100vw - 24px));
+}
+
+.share-box h2:focus {
+  outline: none;
+}
+
+.share-box textarea {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 7.5em;
+  max-height: 45vh;
+  margin: 14px 0 0;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.confirm.share-box p {
+  margin: 10px 0 0;
+}
+
+.share-box .actions {
+  margin-top: 18px;
+}
+
+.share-guide h3 {
+  margin: 22px 0 6px;
+  padding: 0;
+  font-size: var(--ui-size);
+}
+
+.share-guide h3:first-of-type {
+  margin-top: 10px;
+}
+
+.share-guide :is(ol, p) {
+  margin: 6px 0;
+  line-height: 1.55;
+}
+
+.share-guide ol {
+  padding-left: 22px;
+}
+
+.share-guide li {
+  display: list-item;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.share-guide code {
+  user-select: all;
+}
+
+.share-guide .quiet {
+  color: var(--text-2);
+}
