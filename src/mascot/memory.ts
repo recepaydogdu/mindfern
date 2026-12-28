@@ -1,0 +1,48 @@
+/*
+ * Potto ile Ferni'nin bu cihazda hatırladıkları: en son ne zaman konuştukları ve söyledikleri sözlerin numaraları.
+ * Yazılanla ilgili hiçbir şey saklanmaz. Açık sekmeler aynı kaydı paylaştığı için her seferinde yeniden okunur.
+ */
+
+/** Saklama kapalıysa pencere kapanana kadar burada durur. */
+const held = new Map<string, unknown>();
+
+export function recall(key: string): unknown {
+  if (held.has(key)) return held.get(key);
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
+export function remember(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    held.delete(key);
+  } catch {
+    held.set(key, value);
+  }
+}
+
+/** En son ne zaman konuştukları. */
+export interface Told {
+  at: number;
+  /** Sonraki söze kadarki aranın en kısa ile en uzun arasındaki yeri, 0-1. */
+  gap: number;
+  /** Gece sözünün son söylendiği gece. */
+  night?: string;
+}
+export interface Keep {
+  read(): Told | undefined;
+  write(told: Told): void;
+}
+
+const TOLD = "mascot-told";
+export const deviceKeep: Keep = {
+  read() {
+    const kept = recall(TOLD) as Partial<Told> | null;
+    if (!kept || typeof kept !== "object" || !Number.isFinite(kept.at)) return undefined;
+    const gap = Number.isFinite(kept.gap) ? Math.min(1, Math.max(0, kept.gap!)) : 0;
+    return { at: kept.at!, gap, ...(typeof kept.night === "string" && { night: kept.night }) };
+  },
+  write: (told) => remember(TOLD, told),
+};

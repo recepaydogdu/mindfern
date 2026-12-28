@@ -1,4 +1,4 @@
-import "./mascot.css";
+import "../mascot/mascot.css";
 
 /** Ferni: anlatımda yanında duran filiz. İş bitince sevinir. */
 export function Ferni({ happy }: { happy: boolean }) {

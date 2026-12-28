@@ -1,35 +1,13 @@
 import { X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
-import { Ferni } from "../map/Ferni";
-import { Potto } from "../map/Potto";
+import type { Mascot } from "../mascot/settings";
 import { isSample } from "../samples/mark";
 import { useDevice } from "../shell/device";
 import { type What, WHATS } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { kindsOf } from "./here";
 import { type When, WHENS } from "./when";
-
-const MASCOTS = { potto: Potto, ferni: Ferni };
-export type Mascot = keyof typeof MASCOTS;
-const LAST = "mascot";
-let last: string | null = null;
-/** Sıradaki maskot: bir Potto, bir Ferni gelir. Sıra yalnız bu cihazda tutulur. */
-export function nextMascot(): Mascot {
-  try {
-    last = localStorage.getItem(LAST) ?? last;
-  } catch {
-    // Saklama kapalıysa sıra pencere kapanana kadar sürer.
-  }
-  const next = last === "potto" ? "ferni" : "potto";
-  last = next;
-  try {
-    localStorage.setItem(LAST, next);
-  } catch {
-    // Yukarıdakiyle aynı.
-  }
-  return next;
-}
 
 /** Verilen yanıtlar. "any" bilmiyorum demektir; `undefined` daha sorulmadı. */
 export interface Answers {
@@ -62,7 +40,8 @@ interface Props {
   space: Workspace;
   /** Yalnız sayfaların içine bakınca bilinen türler. */
   held: () => Promise<What[]>;
-  who: Mascot;
+  /** Kutunun üstünde duran; gizlendilerse yoktur. */
+  who?: Mascot;
   answers: Answers;
   /** Düğmesine basılarak açıldı; o düğme kaybolduğu için odak ilk seçeneğe geçer. */
   opened: boolean;
@@ -105,7 +84,6 @@ export function Guide({ space, held, who, answers, opened, found, offline = fals
     else onDone();
   });
 
-  const Drawn = MASCOTS[who];
   const answered = when !== undefined || what !== undefined;
   const none = step === "done" && found === 0;
   const question = step === "done" ? undefined : t(`guide.${step}`);
@@ -122,10 +100,9 @@ export function Guide({ space, held, who, answers, opened, found, offline = fals
           : [];
   return (
     <div ref={box} className="guide" role="group" aria-label={question ?? t("guide.label")} tabIndex={-1}>
-      <Drawn happy={answered && !!found} />
       <div className="guide-talk">
         <p>
-          {!answered && `${t(`guide.hello.${who}`)} `}
+          {!answered && who && `${t(`guide.hello.${who}`)} `}
           {question ? <b>{question}</b> : none ? t(offline ? "guide.noneOffline" : "guide.none") : found ? t("guide.found") : ""}
         </p>
         <div className="guide-choices">

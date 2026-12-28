@@ -251,7 +251,8 @@ body {
   height: min(440px, 100vh - 120px);
   margin-top: 88px;
   padding: 0;
-  overflow: hidden;
+  /* Maskotlar kutunun üst kenarında, dışında durur. */
+  overflow: visible;
 }
 
 .finder-field {
@@ -395,11 +396,6 @@ body {
   padding: 12px 18px;
   border-bottom: 1px solid var(--line);
   outline: none;
-}
-
-.guide .mascot {
-  width: 64px;
-  height: 65px;
 }
 
 .guide > .icon-button {
