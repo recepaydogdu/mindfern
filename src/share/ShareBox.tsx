@@ -6,7 +6,7 @@ import { shares, wouldLose } from "../store/backend";
 import type { Workspace } from "../store/workspace";
 import { Layer } from "../ui/Layer";
 import type { ToastMessage } from "../ui/Toast";
-import type { Share } from "./shares";
+import type { News, Share } from "./shares";
 
 /** Kutu açılır açılmaz gelen dokunuş sayılmaz: başka bir sayfada iki kez dokunan kişi görmediği yazıyı kaydetmesin. */
 const CALM = 600;
@@ -16,48 +16,78 @@ interface Props {
   capture: Capture;
   /** Birden çok alan varsa açık olanın adı. */
   spaceName?: string;
+  /** Önünde ilk açılışın karşılaması var; yazı onun bitmesini bekler. */
+  paused?: boolean;
   onOpen: (page: string) => void;
   onSay: (message: ToastMessage) => void;
 }
 
 /** Telefondan gönderilen yazı, kişi görüp onaylayınca Gelenler'e yazılır. Hiçbir durumda kendiliğinden kaydolmaz. */
-export function ShareBox(props: Props) {
+export function ShareBox({ paused = false, ...props }: Props) {
   const { space } = props;
   const [list, setList] = useState<Share[]>([]);
-  /** Bu ekranda yanıtlananlar; silinmeleri gecikse de yeniden sorulmaz. */
-  const answered = useRef(new Set<string>());
-  const [empty, setEmpty] = useState(false);
+  const [news, setNews] = useState<News>();
+  /** Kutusu açıkken düzeltilen yazı. */
+  const edited = useRef<string>(undefined);
+  const looked = useRef(false);
+  // Kutu yalnız sayfa açılırken gelir. Sonradan duyulan haber açık kutuyu kapatır, yenisini açmaz: kişi yazıyor olabilir.
   useEffect(() => {
-    if (!shares) return;
-    const look = async () => {
-      const waiting = await shares!.waiting();
+    if (!shares || paused || looked.current) return;
+    looked.current = true;
+    void shares.waiting().then((waiting) => {
       // Satırı çoktan yazılmışsa (uygulama tam o anda kapanmıştır) yeniden sorulmaz.
-      const done = waiting.filter(({ id }) => space.page(id));
-      for (const { id } of done) if (!answered.current.has(id)) answered.current.add(id), void shares!.drop(id);
-      setList(waiting.filter(({ id }) => !answered.current.has(id)));
-      if (shares!.arrived && !waiting.length) setEmpty(true);
-      shares!.arrived = false;
-    };
-    void look();
-    return shares.subscribe(() => void look());
-  }, [space]);
+      for (const { id } of waiting) if (space.page(id)) void shares!.drop(id);
+      setList(waiting.filter(({ id }) => !space.page(id)));
+      if (shares!.news !== "empty" || !waiting.length) setNews(shares!.news);
+      shares!.news = undefined;
+    });
+  }, [space, paused]);
+  useEffect(
+    () =>
+      shares?.subscribe(async () => {
+        const left = new Set((await shares!.waiting()).map(({ id }) => id));
+        setList((now) => {
+          const open = now.at(-1);
+          // Öbür sekmede yanıtlandı; sıradakiler sonraki açılışı bekler. Düzeltilmekte olan yazı kişinin elinden alınmaz.
+          if (open && !left.has(open.id) && edited.current !== open.id) return [];
+          return now.filter((each) => each === open || left.has(each.id));
+        });
+      }),
+    [],
+  );
+  if (paused) return null;
+  if (news) return <NewsBox news={news} onClose={() => setNews(undefined)} />;
   // En son paylaşılan önce sorulur; kişinin az önce yaptığı odur.
   const share = list.at(-1);
-  const close = ({ id }: Share, forget: boolean) => {
-    answered.current.add(id);
-    setList((now) => now.filter((each) => each.id !== id));
-    if (forget) void shares!.drop(id);
-  };
-  if (!share) return empty ? <EmptyBox onClose={() => setEmpty(false)} /> : null;
-  return <AskBox key={share.id} {...props} share={share} onClose={(forget) => close(share, forget)} />;
+  if (!share) return null;
+  return (
+    <AskBox
+      key={share.id}
+      {...props}
+      share={share}
+      onEdit={() => (edited.current = share.id)}
+      onLater={() => setList([])}
+      onClose={(forget) => {
+        setList((now) => now.filter((each) => each !== share));
+        if (forget) void shares!.drop(share.id);
+      }}
+    />
+  );
 }
 
-function EmptyBox({ onClose }: { onClose: () => void }) {
+const NEWS: Record<News, [MessageKey, MessageKey]> = {
+  empty: ["share.empty", "share.empty.body"],
+  long: ["share.missed", "share.long"],
+  busy: ["share.missed", "share.busy"],
+  full: ["share.missed", "share.full"],
+};
+function NewsBox({ news, onClose }: { news: News; onClose: () => void }) {
   const t = useTranslate();
+  const [title, body] = NEWS[news];
   return (
-    <Layer label={t("share.box")} className="box confirm" onClose={onClose}>
-      <h2>{t("share.empty")}</h2>
-      <p>{t("share.empty.body")}</p>
+    <Layer label={t(title)} className="box confirm" onClose={onClose}>
+      <h2>{t(title)}</h2>
+      <p>{t(body)}</p>
       <div className="actions">
         <button type="button" className="button-main" data-autofocus onClick={onClose}>
           {t("dialog.close")}
@@ -67,7 +97,13 @@ function EmptyBox({ onClose }: { onClose: () => void }) {
   );
 }
 
-function AskBox({ share, space, capture, spaceName, onOpen, onSay, onClose }: Props & { share: Share; onClose: (forget: boolean) => void }) {
+interface AskProps extends Omit<Props, "paused"> {
+  share: Share;
+  onEdit: () => void;
+  onLater: () => void;
+  onClose: (forget: boolean) => void;
+}
+function AskBox({ share, space, capture, spaceName, onOpen, onSay, onEdit, onLater, onClose }: AskProps) {
   const t = useTranslate();
   const [text, setText] = useState(share.text);
   const [busy, setBusy] = useState(false);
@@ -80,14 +116,37 @@ function AskBox({ share, space, capture, spaceName, onOpen, onSay, onClose }: Pr
     void capture.received(share.text).then((found) => on && setSame(found));
     return () => void (on = false);
   }, []);
+  // Kutu, pencere arkadayken açılmış olabilir; süre kişi onu görmeye başlayınca işler.
+  useEffect(() => {
+    const restart = () => void (shown.current = performance.now());
+    window.addEventListener("focus", restart);
+    document.addEventListener("visibilitychange", restart);
+    return () => {
+      window.removeEventListener("focus", restart);
+      document.removeEventListener("visibilitychange", restart);
+    };
+  }, []);
+  // Düzeltme, sekme kapansa da kaybolmaz.
+  useEffect(() => {
+    if (text === share.text) return;
+    const keep = () => void shares!.draft(share.id, text);
+    const soon = setTimeout(keep, 150);
+    window.addEventListener("pagehide", keep);
+    return () => {
+      clearTimeout(soon);
+      window.removeEventListener("pagehide", keep);
+    };
+  }, [text]);
   const place = capture.inboxName();
   const save = async () => {
-    if (busy || !text.trim() || performance.now() - shown.current < CALM) return;
+    if (busy || !text.trim() || document.visibilityState !== "visible" || !document.hasFocus() || performance.now() - shown.current < CALM) return;
     setBusy(true);
     try {
       const found = await capture.received(text);
       if (found) return setSame(found);
-      const saved = capture.receive(share.id, text);
+      // Öbür sekmede yanıtlandıysa buradaki düzeltilmiş hâli ayrı satır olur. Düzeltilmemişse kimliği aynı kalır, tek satır çıkar.
+      const answered = text !== share.text && (!(await shares!.draft(share.id, text)) || !!space.page(share.id));
+      const saved = capture.receive(answered ? crypto.randomUUID() : share.id, text);
       // Yazı giden kutusunda saklanmadan bekleyen kopyası silinmez; silinemezse kimliğinden tanınır.
       const safe = (await space.saver.flush()) && !wouldLose();
       onClose(safe);
@@ -99,8 +158,13 @@ function AskBox({ share, space, capture, spaceName, onOpen, onSay, onClose }: Pr
       setBusy(false);
     }
   };
+  /** Öbür sekmede yanıtlanmışsa düzeltme ayrı bir yazı olarak bekler. */
+  const keepEdit = async () => {
+    if (!(await shares!.draft(share.id, text))) await shares!.put({ text });
+  };
   const later = () => {
-    onClose(false);
+    onLater();
+    if (text !== share.text && text.trim()) void keepEdit();
     onSay({ text: t("share.later") });
   };
   return (
@@ -114,7 +178,9 @@ function AskBox({ share, space, capture, spaceName, onOpen, onSay, onClose }: Pr
         aria-label={t("share.text")}
         value={text}
         rows={6}
+        readOnly={busy}
         onChange={(event) => {
+          onEdit();
           setText(event.target.value);
           setSame(undefined);
           setProblem(undefined);

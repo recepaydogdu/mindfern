@@ -116,6 +116,146 @@ it("aynı yazı kayıtlıysa ikinci kez kaydedilmez, eskisi açılır; değişti
   expect([rows(), await shares().waiting()]).toEqual([["süt al"], []]);
 });
 
+const type = async (text: string) => {
+  const area = dialog()!.querySelector("textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, text);
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+const cancel = async () => {
+  await act(async () => void dialog()!.dispatchEvent(new Event("cancel", { cancelable: true })));
+  await wait();
+};
+
+it("başka sekmeden gelen haber yeni kutu açmaz, yazanın odağını almaz", async () => {
+  await show();
+  const typing = document.body.appendChild(document.createElement("textarea"));
+  typing.focus();
+  const other = new Shares(() => "bir");
+  await act(async () => void (await other.put({ text: "bir" })));
+  await act(async () => void (await other.put({ text: "iki" })));
+  await act(async () => other.drop((await other.waiting())[0]!.id));
+  await wait(60);
+  expect([dialog(), document.activeElement]).toEqual([null, typing]);
+  typing.remove();
+});
+
+it("öbür sekmede yanıtlanınca sıradaki yazı kendiliğinden açılmaz", async () => {
+  await shares().put({ text: "bir" });
+  await shares().put({ text: "iki" });
+  await show();
+  const other = new Shares(() => "bir");
+  const shown = dialog()!.querySelector("textarea")!.value;
+  await act(async () => other.drop((await other.waiting()).find(({ text }) => text === shown)!.id));
+  await wait(60);
+  expect([dialog(), (await shares().waiting()).length]).toEqual([null, 1]);
+});
+
+it("düzeltilmekte olan yazı öbür sekmede yanıtlanırsa düzeltme kaybolmaz, ayrı kaydedilir", async () => {
+  await shares().put({ text: "bir" });
+  await show();
+  await type("bir ve benim eklediğim");
+  const other = new Shares(() => "bir");
+  const { id } = (await other.waiting())[0]!;
+  capture.receive(id, "bir");
+  await act(async () => other.drop(id));
+  await wait(60);
+  expect(dialog()!.querySelector("textarea")!.value).toBe("bir ve benim eklediğim");
+  clock += 1000;
+  await press("Kaydet");
+  expect(rows().sort()).toEqual(["bir", "bir ve benim eklediğim"]);
+});
+
+it("iki sekme aynı anda kaydederse kimlik aynı kalır, tek satır çıkar", async () => {
+  await shares().put({ text: "bir" });
+  await show();
+  const other = new Shares(() => "bir");
+  const { id } = (await other.waiting())[0]!;
+  clock += 1000;
+  // Öbür sekme sildi ama satırı buraya daha gelmedi; haber de yetişmedi.
+  await act(async () => {
+    [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Kaydet")!.click();
+    await other.drop(id);
+  });
+  await wait(60);
+  expect(space.children(homesOf(space).inbox!).map((row) => row.id)).toEqual([id]);
+});
+
+it("pencere arkadayken geçen süre sayılmaz: öne gelince baştan beklenir", async () => {
+  await shares().put({ text: "bir" });
+  await show();
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  clock += 5000;
+  await press("Kaydet");
+  expect(rows()).toEqual([]);
+  focus.mockReturnValue(true);
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  clock += 51;
+  await press("Kaydet");
+  expect(rows()).toEqual([]);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  clock += 599;
+  await press("Kaydet");
+  expect(rows()).toEqual([]);
+  clock += 2;
+  await press("Kaydet");
+  expect(rows()).toEqual(["bir"]);
+});
+
+it("kutuda yapılan düzeltme Esc ile, yenilenince de durur", async () => {
+  await shares().put({ text: "süt al" });
+  await show();
+  await type("süt ve ekmek al");
+  await cancel();
+  expect(dialog()).toBeNull();
+  await act(async () => root.render(null));
+  await show();
+  expect(dialog()!.querySelector("textarea")!.value).toBe("süt ve ekmek al");
+  await type("süt, ekmek, peynir");
+  await act(async () => void window.dispatchEvent(new Event("pagehide")));
+  await wait();
+  expect((await shares().waiting())[0]!.text).toBe("süt, ekmek, peynir");
+});
+
+it("alınamayan yazının nedeni, bekleyenlerden önce söylenir", async () => {
+  for (const [news, said] of [["full", "20 yazı"], ["long", "çok uzun"], ["busy", "yoğun"]] as const) {
+    await shares().put({ text: "bekleyen" });
+    shares().news = news;
+    await show();
+    expect(dialog()!.textContent).toContain(said);
+    await press("Kapat");
+    expect(dialog()!.querySelector("textarea")!.value).toBe("bekleyen");
+    await act(async () => root.render(null));
+  }
+});
+
+it("karşılama bitene kadar sorulmaz, sonradan açılan tanıtım yeniden sordurmaz", async () => {
+  const draw = async (paused: boolean) => {
+    await act(async () => root.render(<LanguageContext value="tr"><ShareBox paused={paused} space={space} capture={capture} onOpen={onOpen} onSay={onSay} /></LanguageContext>));
+    await wait();
+  };
+  await shares().put({ text: "bir" });
+  await draw(true);
+  expect(dialog()).toBeNull();
+  await draw(false);
+  expect(dialog()).not.toBeNull();
+  await cancel();
+  await draw(true);
+  await draw(false);
+  expect(dialog()).toBeNull();
+});
+
+it("giriş ekranı sahibi belli yazıda hesabı ve saati söyler", async () => {
+  await shares().put({ text: "bir" });
+  await shares().waiting();
+  await act(async () => root.render(<WaitingShare language="tr" />));
+  await wait();
+  expect(box.textContent).toContain("aynı hesapla");
+  expect(box.textContent).not.toContain("Bir saat içinde");
+  expect(box.textContent).toMatch(/\d\d:\d\d/);
+});
+
 it("birkaç yazı sırayla sorulur, en yenisi önce", async () => {
   const now = vi.spyOn(Date, "now");
   const start = Date.now();
@@ -131,7 +271,7 @@ it("paylaşma boş geldiyse söylenir; olağan açılışta hiçbir şey çıkma
   await show();
   expect(dialog()).toBeNull();
   await act(async () => root.render(null));
-  shares().arrived = true;
+  shares().news = "empty";
   await show();
   expect(dialog()!.textContent).toContain("Paylaşılan yazı gelmedi");
 });

@@ -131,8 +131,10 @@ async function goodbye() {
 }
 outbox.onErased = () => void goodbye();
 // Oturumu kapanan hesabın notları bu cihazda okunur kalmasın: başka yerden "her yerden çık" denmiş olabilir.
-outbox.onSignOut = () => {
+outbox.onSignOut = (told) => {
   void copy.erase(person?.who);
+  const who = person?.who ?? guest;
+  if (who) void shares.leave(who, told);
   void push.forget();
 };
 
@@ -244,11 +246,14 @@ export const leave = () => outbox.leave();
 export const wouldLose = () => outbox.wouldLose();
 
 let listening = false;
+/** Bu cihazda en son açık olan hesap; oturumu bitmişse `person` hiç öğrenilmez. */
+let guest: string | undefined;
 /** Açılış sürerken giden isteklerin süresi; kopya varsa yavaş ağda bekletilmez. */
 let hurry = 0;
 async function open(): Promise<Snapshot> {
   const owner = await copy.owner();
   // Yazı, bu cihazda açık olan hesap için paylaşıldı; oturumu kapanmışsa da başka hesaba sorulmasın.
+  guest = owner?.who;
   if (owner) await shares.claim(owner.who);
   if (owner && Date.now() - owner.seen > COPY_AGE) await copy.erase();
   else if (owner) hurry = OPEN_WAIT;

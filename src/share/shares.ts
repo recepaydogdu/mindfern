@@ -10,11 +10,19 @@ import { compose, decode, type Parts } from "./text";
 /** `server/sw.js` de bu adlarla yazar. */
 const NAME = "mindfern-gonder";
 const STORE = "shares";
-export const PLACE = /^\/gonder\/?$/;
+const PLACE = /^\/gonder(?:\/(uzun|yogun|dolu))?\/?$/;
+/** Paylaşılan yazı neden kutuda değil? Sunucu ve `sw.js` bunu adresle söyler. */
+export type News = "empty" | "long" | "busy" | "full";
+const SAID: Record<string, News> = { uzun: "long", yogun: "busy", dolu: "full" };
 const HOUR = 60 * 60 * 1000;
 /** Kimin olduğu bilinmeyen (girişten önce gelen) yazı daha kısa bekler: ilk giren hesaba sorulur. */
 export const AGE = { nobody: HOUR, known: 24 * HOUR };
-/** En çok bu kadar yazı bekler; fazlasında en eskisi düşer. */
+/**
+ * Oturumun bittiği bir istek reddedilince anlaşıldıysa bundan yenisi yutulmaz: kişi oturumunun dolduğunu bilmeden az
+ * önce paylaşmıştır ve giriş ekranına bu yüzden gelir.
+ */
+export const FRESH = 10 * 60 * 1000;
+/** Bir hesap için en çok bu kadar yazı bekler. Dolunca yenisi alınmaz: başka bir site bekleyenleri taşırıp düşüremesin. */
 export const MOST = 20;
 
 /** Bekleyen kayıt. `id`, kaydedilince satırın kimliği olur: iki sekmede de kaydedilse tek satır çıkar. */
@@ -22,7 +30,12 @@ interface Kept extends Parts {
   id: string;
   at: number;
   who?: string;
+  /** Kutuda düzeltilmiş hâli. */
+  draft?: string;
+  /** Paylaşıldıktan sonra oturum bitti: girişten önce gelmiş gibi kısa bekler, yine yalnız bu hesaba sorulur. */
+  out?: true;
 }
+const lifeOf = ({ who, out }: Kept) => (who === undefined || out ? AGE.nobody : AGE.known);
 export interface Share {
   id: string;
   text: string;
@@ -31,8 +44,8 @@ export interface Share {
 }
 
 export class Shares {
-  /** Bu açılış bir paylaşma için miydi? Yazı gelmediyse bu da söylenir. */
-  arrived = false;
+  /** Bu açılışta alınamayan yazı için kişiye söylenecek. */
+  news: News | undefined;
   /** Tarayıcı saklama yeri vermezse yazılar yalnız bu sekmede durur. */
   private readonly here = new Map<string, Kept>();
   private lane: Promise<unknown> = Promise.resolve();
@@ -46,12 +59,15 @@ export class Shares {
 
   /** Sayfa açılırken, başka her şeyden önce: yazı adresten alınır ve adres hemen temizlenir. */
   arrive() {
-    if (!PLACE.test(location.pathname)) return;
-    this.arrived = true;
+    const place = PLACE.exec(location.pathname);
+    if (!place) return;
     const text = decode(location.hash.slice(1));
     // Yazı ne adres çubuğunda ne de "geri"de kalır.
     window.history.replaceState(null, "", "/");
-    if (text.trim()) void this.put({ text });
+    if (place[1]) this.news = SAID[place[1]];
+    else if (text.trim()) void this.put({ text });
+    // `sw.js` yazıyı çoktan koyduysa bekleyen vardır, bu söylenmez.
+    else this.news = "empty";
   }
   put(parts: Parts): Promise<void> {
     const kept: Kept = { id: crypto.randomUUID(), at: this.now(), ...parts };
@@ -85,18 +101,21 @@ export class Shares {
     for (const id of ids) this.here.delete(id);
     if (ids.length) await this.run("readwrite", (store) => ids.forEach((id) => void store.delete(id))).catch(() => {});
   }
-  /** Süresi geçmemiş hepsi, eskisi başta. Süresi geçenler, fazlası ve aynı yazının sonradan gelenleri silinir. */
+  /** Süresi geçmemiş hepsi, eskisi başta. Süresi geçenler, sığmayanlar ve aynı yazının sonradan gelenleri silinir. */
   private async all(): Promise<Kept[]> {
     const found = [...((await this.run<Kept[]>("readonly", (store) => store.getAll()).catch(() => undefined)) ?? []), ...this.here.values()].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
     const seen = new Set<string>();
-    const live = found.filter((each) => {
+    const counts = new Map<string | undefined, number>();
+    const kept = found.filter((each) => {
       const age = Math.abs(this.now() - each.at);
       const { text } = compose(each);
       const key = JSON.stringify([each.who ?? null, text]);
-      if (!text || age > (each.who === undefined ? AGE.nobody : AGE.known) || seen.has(key)) return false;
-      return seen.add(key);
+      if (!text || age > lifeOf(each) || seen.has(key)) return false;
+      seen.add(key);
+      const count = (counts.get(each.who) ?? 0) + 1;
+      if (count > MOST) return void (this.news = "full");
+      return counts.set(each.who, count);
     });
-    const kept = live.slice(-MOST);
     await this.remove(found.filter((each) => !kept.includes(each)).map(({ id }) => id));
     return kept;
   }
@@ -107,19 +126,54 @@ export class Shares {
       for (const each of await this.all()) {
         if (each.who !== undefined) continue;
         each.who = who;
-        if (!this.here.has(each.id)) await this.run("readwrite", (store) => void store.put(each)).catch(() => {});
+        await this.keep(each);
       }
+      // Sahipsizler bu hesabınkilere eklenince sınır aşılmış olabilir.
+      await this.all();
     });
+  }
+  private async keep(each: Kept) {
+    if (!this.here.has(each.id)) await this.run("readwrite", (store) => void store.put(each)).catch(() => {});
   }
   /** Bu hesaba sorulacaklar, eskisi başta. */
   async waiting(): Promise<Share[]> {
     const who = this.who();
     if (who === undefined) return [];
     await this.claim(who);
-    return this.queue(async () => (await this.all()).filter((each) => each.who === who).map((each) => ({ id: each.id, ...compose(each) })));
+    return this.queue(async () => (await this.all()).filter((each) => each.who === who).map((each) => ({ id: each.id, ...compose(each), ...(each.draft?.trim() && { text: each.draft }) })));
   }
-  /** Girişten önce: bu cihazda bekleyen bir yazı var mı? */
-  any = (): Promise<boolean> => this.queue(async () => (await this.all()).length > 0);
+  /** Kutudaki düzeltmeyi saklar. Yazı öbür sekmede yanıtlandıysa geri getirmez, `false` verir. */
+  draft(id: string, text: string): Promise<boolean> {
+    return this.queue(async () => {
+      const found = (await this.all()).find((each) => each.id === id);
+      if (found) await this.keep(Object.assign(found, { draft: text }));
+      return !!found;
+    });
+  }
+  /** Girişten önce: bekleyenlerin en erken ne zaman silineceği; `known` yalnız sahibine, `nobody` ilk girene sorulur. */
+  kept = (): Promise<{ known?: number; nobody?: number }> =>
+    this.queue(async () => {
+      const until: { known?: number; nobody?: number } = {};
+      for (const each of await this.all()) {
+        const whose = each.who === undefined ? "nobody" : "known";
+        until[whose] = Math.min(until[whose] ?? Infinity, each.at + lifeOf(each));
+      }
+      return until;
+    });
+  any = async (): Promise<boolean> => Object.keys(await this.kept()).length > 0;
+  /**
+   * Bu hesabın oturumu kapandı. Başka yerden çıkıldığı sunucudan duyulduysa (`told`) hepsi silinir. Yalnız istek
+   * reddedildiyse süresi dolmuş da olabilir: `FRESH`ten yenisi kalır, ama artık en çok bir saat.
+   */
+  async leave(who: string, told: boolean) {
+    await this.queue(async () => {
+      const mine = (await this.all()).filter((each) => each.who === who);
+      const stays = (each: Kept) => !told && this.now() - each.at <= FRESH;
+      await this.remove(mine.filter((each) => !stays(each)).map(({ id }) => id));
+      for (const each of mine.filter(stays)) await this.keep(Object.assign(each, { out: true as const }));
+    });
+    this.tell();
+  }
   /** Kaydedildi ya da vazgeçildi; öbür sekmelerdeki kutu da kapanır. */
   async drop(id: string) {
     await this.queue(() => this.remove([id]));

@@ -6,7 +6,7 @@ import { Documents } from "../src/editor/documents";
 import type { StoredContent } from "../src/editor/format";
 import { Capture, homesOf } from "../src/home/capture";
 import { translate } from "../src/i18n";
-import { AGE, MOST, Shares } from "../src/share/shares";
+import { AGE, FRESH, MOST, Shares } from "../src/share/shares";
 import { Store } from "../server/src/store";
 import { sqlOf } from "./sqlite";
 import type { Op } from "../src/store/types";
@@ -34,12 +34,12 @@ const open = (hash: string, who?: string) => {
 describe("adresten gelen yazı", () => {
   it("alınır alınmaz adresten silinir ve kaydedilene kadar bekler", async () => {
     const shares = open(encodeURIComponent("Şu #tarif & %50\nhttps://a.test 🍲"), "bir");
-    expect([location.href.includes("tarif"), location.pathname, location.hash, shares.arrived]).toEqual([false, "/", "", true]);
+    expect([location.href.includes("tarif"), location.pathname, location.hash, shares.news]).toEqual([false, "/", "", undefined]);
     expect(await texts(shares)).toEqual(["Şu #tarif & %50\nhttps://a.test 🍲"]);
     // Sayfa yenilendi: yazı durur, yine tektir.
     const again = tab("bir");
     again.arrive();
-    expect([again.arrived, await texts(again)]).toEqual([false, ["Şu #tarif & %50\nhttps://a.test 🍲"]]);
+    expect([again.news, await texts(again)]).toEqual([undefined, ["Şu #tarif & %50\nhttps://a.test 🍲"]]);
     await again.drop((await again.waiting())[0]!.id);
     expect(await texts(shares)).toEqual([]);
   });
@@ -47,9 +47,9 @@ describe("adresten gelen yazı", () => {
     history.replaceState(null, "", "/s/abc#yazı");
     const other = tab("bir");
     other.arrive();
-    expect([other.arrived, location.hash !== "", await texts(other)]).toEqual([false, true, []]);
+    expect([other.news, location.hash !== "", await texts(other)]).toEqual([undefined, true, []]);
     const blank = open("%20%0A", "bir");
-    expect([blank.arrived, await texts(blank)]).toEqual([true, []]);
+    expect([blank.news, await texts(blank)]).toEqual(["empty", []]);
   });
   it("aynı yazı iki kez paylaşılınca bir kez sorulur, iki sekmede de aynı kimlikledir", async () => {
     const one = open("s%C3%BCt", "bir");
@@ -92,9 +92,54 @@ describe("yazı kimindir", () => {
     const shares = tab("bir");
     for (let i = 0; i < MOST + 5; i++) await shares.put({ text: `yazı ${i}` }), clock++;
     const list = await texts(shares);
-    expect([list.length, list.at(-1)]).toEqual([MOST, `yazı ${MOST + 4}`]);
+    // Bekleyenler korunur; sığmayan yenisi alınmaz ve bu söylenir.
+    expect([list.length, list[0], list.at(-1), shares.news]).toEqual([MOST, "yazı 0", `yazı ${MOST - 1}`, "full"]);
+    // Başka hesabın bekleyenleri bu hesabın yerini doldurmaz.
+    expect(await texts(open("ikincinin", "iki"))).toEqual(["ikincinin"]);
     await shares.erase();
     expect(await shares.any()).toBe(false);
+  });
+  it("başka yerden çıkış o hesabın bekleyenlerini siler, sahipsizine ve öbür hesabınkine dokunmaz", async () => {
+    await open("birin", "bir").waiting();
+    await open("ikinin", "iki").waiting();
+    await open("sahipsiz").any();
+    await tab().leave("bir", true);
+    expect([...disk.values()].flatMap((each) => [...each.values()]).map((each) => (each as { text: string }).text).sort()).toEqual(["ikinin", "sahipsiz"]);
+  });
+  it("süresi dolan oturum yeni paylaşılanı bir saat bekletir, eskisini siler", async () => {
+    await open("eski", "bir").waiting();
+    clock += FRESH + 1;
+    await open("yeni", "bir").waiting();
+    await tab().leave("bir", false);
+    expect([await tab().kept(), await texts(tab("iki"))]).toEqual([{ known: clock + AGE.nobody }, []]);
+    expect(await texts(tab("bir"))).toEqual(["yeni"]);
+    clock += AGE.nobody + 1;
+    expect(await texts(tab("bir"))).toEqual([]);
+  });
+  it("giriş ekranı sahibini ve süreyi bilir", async () => {
+    await open("a", "bir").waiting();
+    const at = clock;
+    clock += 1000;
+    await open("b").any();
+    expect(await tab().kept()).toEqual({ known: at + AGE.known, nobody: clock + AGE.nobody });
+  });
+  it("düzeltilen yazı taslak hâliyle bekler; aynısı yeniden paylaşılırsa taslak kalır; silinen geri gelmez", async () => {
+    const shares = open("süt", "bir");
+    const { id } = (await shares.waiting())[0]!;
+    await shares.draft(id, "süt ve ekmek");
+    clock += 1000;
+    expect(await open("s%C3%BCt", "bir").waiting()).toEqual([{ id, text: "süt ve ekmek", cut: false }]);
+    await shares.drop(id);
+    expect(await shares.draft(id, "x")).toBe(false);
+    expect(await texts(shares)).toEqual([]);
+  });
+  it("sunucunun ve çalışanın söyledikleri adresten okunur", () => {
+    for (const [path, news] of [["/gonder/uzun", "long"], ["/gonder/yogun", "busy"], ["/gonder/dolu", "full"], ["/gonder", "empty"], ["/gonder/baska", undefined]] as const) {
+      history.replaceState(null, "", path);
+      const shares = tab("bir");
+      shares.arrive();
+      expect([shares.news, location.pathname]).toEqual([news, news ? "/" : path]);
+    }
   });
   it("tarayıcı saklama yeri vermezse yazı bu sekmede yine sorulur", async () => {
     vi.stubGlobal("indexedDB", { open: () => { throw new Error("yok"); } });
