@@ -69,7 +69,7 @@ export function writeNotebook(space: Workspace, commands: Commands, language: La
   ]);
 
   write(plants, [
-    p(say("Balkondaki dört saksının notları. Her bitkinin kendi sayfası var.", "Notes on the pots on the balcony. Each plant has its own page.")),
+    p(say("Balkondaki saksıların notları. Her bitkinin kendi sayfası var.", "Notes on the pots on the balcony. Each plant has its own page.")),
     see(mint, say(": en hızlı büyüyen", ": the fastest grower")),
     see(fern, say(": gölge ister", ": wants shade")),
     see(geranium, say(": kışın içeri girer", ": comes inside for winter")),
@@ -214,7 +214,7 @@ export function writeNotebook(space: Workspace, commands: Commands, language: La
       icon: { name: "board", color: "orange" },
       content: toStoredBoard([
         box("balcony", "oval", 0, 0, 190, 110, say("Balkon", "Balcony"), "green"),
-        box("sunny", "note", 300, -150, 210, 110, say("Korkuluk, bütün gün güneş. Sardunya, nane.", "Railing, sun all day. Geranium, mint."), "amber"),
+        box("sunny", "note", 300, -150, 210, 110, say("Korkuluk, bütün gün güneş. Sardunya.", "Railing, sun all day. Geranium."), "amber"),
         box("shade", "note", 300, 0, 210, 110, say("Kapının yanı, gölge. Eğrelti.", "By the door, shade. Fern."), "teal"),
         box("shelf", "note", 300, 150, 210, 110, say("Duvardaki raf. Fideler ve aletler.", "Shelf on the wall. Seedlings and tools."), "blue"),
         arrow("balcony", "sunny"),
