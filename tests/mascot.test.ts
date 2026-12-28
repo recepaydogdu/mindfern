@@ -298,7 +298,7 @@ describe("sözler", () => {
       }
   });
 
-  it("biri seçiliyse yalnız o konuşur; Ferni'nin tek başına söyleyecek sözü olmayan iki yerde susulur", () => {
+  it("biri seçiliyse yalnız o konuşur ve her yerde söyleyecek sözü vardır", () => {
     const silent: string[] = [];
     for (const moment of moments)
       for (const who of MASCOTS)
@@ -307,9 +307,19 @@ describe("sözler", () => {
           if (talk) expect(talk.turns.map((turn) => turn.who)).toEqual([who]);
           else if (!i) silent.push(`${moment} ${who}`);
         }
-    expect(silent).toEqual(["back ferni", "mute ferni"]);
+    expect(silent).toEqual([]);
+    // Vedasını az önce ettiyse yalnız not söylenir.
     expect(farewell("tr", ["ferni"], "not")).toEqual([{ id: "mute", turns: [{ who: "ferni", text: "not" }] }, ""]);
     expect(farewell("tr", MASCOTS, "not")[0].turns).toHaveLength(2);
+  });
+
+  it("yalnız biri seçiliyken söylenen söz, ikisi birlikteyken çıkmaz", () => {
+    for (const moment of ["back", "mute"] as const) {
+      const solo = LINES[moment].flatMap((entry) => ("solo" in entry ? [entry.tr[0].slice(3)] : []));
+      expect(solo).toHaveLength(1);
+      expect(pickTalk(moment, "tr", ["ferni"])?.turns.map(({ text }) => text)).toEqual(solo);
+      for (let i = 0; i < 6; i++) expect(pickTalk(moment, "tr", MASCOTS)?.turns.map(({ text }) => text) ?? []).not.toContain(solo[0]);
+    }
   });
 
   it("söylenecek tek söz az önce söylendiyse susulur", () => {

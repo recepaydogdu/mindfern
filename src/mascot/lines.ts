@@ -7,6 +7,7 @@ import type { Mascot } from "./settings";
  * "P:" Potto (kibar, bilmiş, süslü), "F:" Ferni (sabırsız, açık sözlü, lafı ters anlar). Bir satırdaki sözler arka arkaya
  * söylenir ve iki dilde de aynı sırayla konuşurlar. İngilizcesi çeviri değildir, kendi şakasını yapar.
  * `alone`: yalnız biri seçiliyken, atışmanın tek başına da anlam taşıyan sözünü kimin söyleyebileceği.
+ * `solo`: yalnız biri seçiliyken söylenir; ikisi birlikteyken atışmaları yeter.
  * Sözleri kullanıcı onayladı; değişiklik ve yeni söz yine sorulur.
  */
 type Written = `${"P" | "F"}: ${string}`;
@@ -14,6 +15,7 @@ interface Entry {
   tr: readonly Written[];
   en: readonly Written[];
   alone?: readonly ("P" | "F")[];
+  solo?: true;
 }
 
 export const LINES = {
@@ -60,6 +62,7 @@ export const LINES = {
   /** Geri dönünce. */
   back: [
     { tr: ["P: Teşrifinizle şenlendik.", "F: Neredeydin? Potto anlattı da anlattı, kulağım soldu."], en: ["P: Your return delights us.", "F: Where were you? He talked till my leaves wilted."], alone: ["P"] },
+    { tr: ["F: Neredeydin? Sıkıntıdan yaprak saydım!"], en: ["F: Where were you? I was counting leaves!"], solo: true },
   ],
   /** Gece geç saatte. */
   night: [
@@ -73,6 +76,7 @@ export const LINES = {
   /** Susturunca. */
   mute: [
     { tr: ["P: Hay hay, sustuk.", "F: Ben susmadım, o sustu. Peki, tamam."], en: ["P: As you wish, not a word.", "F: He's quiet, I'm not. Fine, fine."], alone: ["P"] },
+    { tr: ["F: İyi be, sustum! Sonra yalvarma ama."], en: ["F: Fine, I'm quiet! Don't come begging later."], solo: true },
   ],
 } as const satisfies Record<string, readonly Entry[]>;
 
@@ -91,6 +95,7 @@ const speaker = (line: string): Mascot => (line[0] === "P" ? "potto" : "ferni");
 /** O an söylenebilecek sözler. Sahnede biri varsa atışmalardan yalnız onun sözü alınır; `lead` verilirse sözü o açar. */
 function fitting(moment: Moment, language: Language, cast: readonly Mascot[], lead?: Mascot): Talk[] {
   return (LINES[moment] as readonly Entry[]).flatMap((entry, i) => {
+    if (entry.solo && cast.length > 1) return [];
     const turns = entry[language].map((line) => ({ who: speaker(line), text: line.slice(3) }));
     const id = `${moment} ${i}`;
     if (turns.every(({ who }) => cast.includes(who))) return !lead || turns[0]!.who === lead ? [{ id, turns }] : [];
