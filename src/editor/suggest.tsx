@@ -1,5 +1,5 @@
 import { SuggestionMenu } from "@blocknote/core/extensions";
-import { SuggestionMenuController, type SuggestionMenuProps, useExtension } from "@blocknote/react";
+import { SuggestionMenuController, type SuggestionMenuProps, useBlockNoteEditor, useExtension } from "@blocknote/react";
 import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, GridNine, MagicWand, Microphone, PencilLine, PenNib, Plant, Plus, Presentation, TextAlignLeft } from "@phosphor-icons/react";
 import { type ReactNode, useContext, useEffect, useRef, type ReactElement } from "react";
 import { LanguageContext, type MessageKey, type Translate, useTranslate } from "../i18n";
@@ -44,6 +44,30 @@ export function filterSuggestions<T extends { label: string; words?: string }>(i
     .filter(({ score }) => Number.isFinite(score))
     .sort((a, b) => a.score - b.score)
     .map(({ item }) => item);
+}
+
+/** Seçileni Tab da ekler. IME yazımı, kısayollar ve boş liste tuşu kendi işine bırakır. */
+export const picksWithTab = ({ key, shiftKey, ctrlKey, altKey, metaKey, isComposing, keyCode }: KeyboardEvent) =>
+  key === "Tab" && !shiftKey && !ctrlKey && !altKey && !metaKey && !isComposing && keyCode !== 229;
+
+/** Yazının yanında açılan liste. Enter'ı kitaplık dinler, Tab'ı biz. */
+function Suggested(props: SuggestionMenuProps<Suggestion>) {
+  const field = useBlockNoteEditor().domElement;
+  const { items, selectedIndex, onItemClick, loadingState } = props;
+  const chosen = loadingState === "loading-initial" || selectedIndex === undefined ? undefined : items[selectedIndex];
+  useEffect(() => {
+    if (!field || !chosen) return;
+    const pick = (event: KeyboardEvent) => {
+      if (!picksWithTab(event)) return;
+      // Editörün kendi Tab'ı satırı içeri alır, tabloda öbür hücreye geçer.
+      event.preventDefault();
+      event.stopPropagation();
+      onItemClick?.(chosen);
+    };
+    field.addEventListener("keydown", pick, true);
+    return () => field.removeEventListener("keydown", pick, true);
+  }, [field, chosen, onItemClick]);
+  return <SuggestList {...props} />;
 }
 
 function SuggestList({ items, selectedIndex, onItemClick, loadingState }: SuggestionMenuProps<Suggestion>) {
@@ -294,7 +318,7 @@ export function Suggestions({ editor, host, onWrite }: { editor: Editor; host: H
     return [...dateItems(query), ...found];
   };
 
-  const menu = { suggestionMenuComponent: SuggestList, onItemClick: (item: Suggestion) => item.run() };
+  const menu = { suggestionMenuComponent: Suggested, onItemClick: (item: Suggestion) => item.run() };
   return (
     <>
       <SuggestionMenuController<Source>
