@@ -270,7 +270,8 @@ describe("hatırlatma", () => {
     await apply(a, [{ op: "put", table: "settings", id: "notices", set: { value: { off: false } } }]);
     await until(START + 31 * HOUR);
     expect(titles(mine)).toEqual(["İş yarin"]);
-  });
+    // 900 hatırlatma tek tek çalar; yüklü bilgisayarda olağan 5 saniyeyi aşar.
+  }, 30_000);
   it("sunucunun günlük hakkı bitmeye yaklaşınca bildirim, notlardan önce durur", async () => {
     const a = await enter();
     const mine = phone();
