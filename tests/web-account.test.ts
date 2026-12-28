@@ -5,6 +5,7 @@ import { readZip } from "../src/import/zip";
 import type { Everything } from "../src/store/backend";
 import type { Op } from "../src/store/types";
 import { Browser, cloud, type Cloud, SITE } from "./cloud";
+import { type Disk, fakeIdb } from "./idb";
 import { PEOPLE } from "./worker/google";
 
 /* "Her şeyi indir" ve "Hesabımı sil"in tarayıcı tarafı, gerçek sunucuya karşı. Notlar uydurmadır. */
@@ -248,4 +249,28 @@ it("yanıt vermeyen ağda gönderme de okuma da süresiz beklemez", async () => 
   expect(waits.length).toBeGreaterThanOrEqual(3);
   // Tarayıcıların bir kısmı kesirli süreyi kabul etmez.
   expect(waits.every((ms) => Number.isInteger(ms) && ms >= 12_000)).toBe(true);
+});
+
+it("oturum başka yerden kapanınca o hesabın bekleyen paylaşması silinir; süresi dolunca yeni paylaşılan durur", async () => {
+  // Yalnız paylaşılan yazıların yeri taklit edilir; öbürleri saklama yeri yokmuş gibi sürer.
+  const disk: Disk = new Map();
+  const idb = fakeIdb(disk);
+  vi.stubGlobal("indexedDB", { open: (name: string) => { if (name !== "mindfern-gonder") throw new Error("yok"); return idb.open(name); } });
+  const web = await filled(["ilk"]);
+  const texts = () => [...(disk.get("mindfern-gonder/shares")?.values() ?? [])].map((each) => (each as { text: string }).text);
+  await web.shares.put({ text: "bekleyen" });
+  await web.shares.waiting();
+  (web.sync as unknown as { hear: (news: object) => void }).hear({ signedOut: true });
+  await vi.waitFor(() => expect(texts()).toEqual([]));
+
+  // Oturumun bittiği ancak bir istek reddedilince anlaşılırsa az önce paylaşılan yutulmaz.
+  vi.resetModules();
+  const again = await import("../src/store/backend.web");
+  await again.backend.open();
+  await again.shares.put({ text: "az önce" });
+  await again.shares.waiting();
+  one.cookies.clear();
+  await expect(again.backend.open()).rejects.toMatchObject({ kind: "signedOut" });
+  await new Promise((done) => setTimeout(done, 30));
+  expect(texts()).toEqual(["az önce"]);
 });

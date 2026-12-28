@@ -1,5 +1,6 @@
 import { ChatCircleText, CaretLeft, DotsThree, ImageSquare, Lock, Plant, Smiley } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Commands } from "../commands";
 import { useTranslate } from "../i18n";
 import { Picture } from "../ui/Picture";
@@ -149,6 +150,7 @@ export function PageTools({ page, commands, onMenu, notes }: { page: Page; comma
           <path d="M0 0H16V46L8 39L0 46Z" />
         </svg>
       </button>
+      <span className="add-place" />
       <button
         type="button"
         className="icon-button notes-button"
@@ -245,7 +247,18 @@ export function PageView({ page, notes, info, plain, paper, commands, focusTitle
                 </button>
               )}
               {!cover && (
-                <button type="button" onClick={() => commands.setCover(id, newCover() as Json)}>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    // Kapak hemen gelir; beğenmeyen, yanında açılan kutudan başkasını seçer.
+                    const { left, bottom } = event.currentTarget.getBoundingClientRect();
+                    const paper = event.currentTarget.closest(".paper-scroll");
+                    // Bu düğme kapakla birlikte gider; kutu kapanınca odak, onun yerine gelene dönsün.
+                    flushSync(() => commands.setCover(id, newCover() as Json));
+                    (paper?.querySelector<HTMLElement>(".cover-change") ?? [...(paper?.querySelectorAll<HTMLElement>(".topbar .icon-button") ?? [])].at(-1))?.focus({ preventScroll: true });
+                    onCover({ x: left, y: bottom + 6 });
+                  }}
+                >
                   <ImageSquare aria-hidden />
                   {t("cover.add")}
                 </button>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { everything } from "../export/everything";
 import { type Language, translate } from "../i18n";
 import { LeaveAccount } from "../settings/LeaveAccount";
+import { RefusedShare } from "../share/WaitingShare";
 import { CONTACT } from "../spaces/contact";
 import { account } from "../store/backend";
 import { Mark } from "../ui/Mark";
@@ -20,6 +21,7 @@ export function ClosedAccount({ language, onExpired }: { language: Language; onE
         <Mark />
         <h1>{translate(language, "closed.title")}</h1>
         <p>{translate(language, "closed.body")}</p>
+        <RefusedShare language={language} />
         <p>{translate(language, "closed.ask", { address: CONTACT })}</p>
         <div>
           <LeaveAccount account={account!} onDownload={() => account!.download(about)} onWaiting={() => account!.waiting(about.nameOf)} onExpired={onExpired} />

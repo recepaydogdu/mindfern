@@ -38,12 +38,13 @@ const MOVED: [&str; 8] = [
 ];
 
 /// Listede olmayan ayar yalnız kendi alanında geçerlidir.
-const SHARED_SETTINGS: [&str; 33] = [
+const SHARED_SETTINGS: [&str; 34] = [
     "language",
     "clock",
     "week",
     "mode",
     "look",
+    "mascots",
     "zoom",
     "shortcuts",
     "spellcheck",

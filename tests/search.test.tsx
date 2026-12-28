@@ -123,8 +123,9 @@ describe("iki soruyla bulma", () => {
     act(() => button.click());
     await settle();
   };
-  const who = () => (guide()!.querySelector(".potto") ? "potto" : "ferni");
-  const happy = () => guide()!.querySelector(".mascot")!.hasAttribute("data-happy");
+  const duo = () => document.body.querySelector<HTMLElement>("dialog > .duo")!;
+  /** Bulunamayınca öbürü de gelir; sözü açan hep sorunun selamından bellidir. */
+  const who = () => (["potto", "ferni"] as const).find((each) => guide()!.textContent!.includes(tr[`guide.hello.${each}`]))!;
   const status = () => document.body.querySelector("[role=status]")!.textContent;
 
   it("bulunamayınca maskot sorar; yanıt listeyi daraltır, sözcük geçmiyorsa söylenir", async () => {
@@ -133,8 +134,8 @@ describe("iki soruyla bulma", () => {
     expect(guide()).toBeNull();
     await type("zeytin");
     expect(guide()!.textContent).toContain("Ne zaman yazmıştın?");
-    expect(guide()!.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
-    expect(happy()).toBe(false);
+    expect(duo().getAttribute("aria-hidden")).toBe("true");
+    expect(duo().querySelector(`.mascot.${who()}`)).not.toBeNull();
     await choose("Bu ay");
     const { since } = spanOf("month", new Date(), "tr");
     // Önce sözcükle, sonra sözcüğe bakmadan aranır.
@@ -142,7 +143,6 @@ describe("iki soruyla bulma", () => {
     expect(rows()).toEqual(["Bahçe", "“zeytin” sayfasını oluştur"]);
     expect(status()).toBe("“zeytin” geçen yok. Seçimine uyanlar: 1 sonuç");
     expect(document.body.querySelector("[role=option] time")!.textContent).toMatch(/^Oluşturma: /);
-    expect(happy()).toBe(true);
     // Yalnız bu defterde olan türler sorulur ve odak yeni sorudadır.
     expect(choices()).toEqual(["Sayfa", "Sesli not", "Bilmiyorum"]);
     expect(document.activeElement!.textContent).toBe("Sayfa");

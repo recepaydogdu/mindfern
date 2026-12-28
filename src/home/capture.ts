@@ -9,6 +9,7 @@ import type { Language, Translate } from "../i18n";
 import type { TagColor } from "../store/look";
 import type { Json } from "../store/types";
 import type { Workspace } from "../store/workspace";
+import { toRow } from "../share/text";
 import { type Planned, TODO, todoKey } from "./agenda";
 import { type Kind, understand, type Understood } from "./understand";
 
@@ -20,7 +21,7 @@ export const readTarget = (value: unknown): CaptureTarget => TARGETS.find((targe
 export const HOMES = "homes";
 /** Günlük sayfaların yeri; yoksa kendi "Günlük" sayfası açılır. */
 export const DAILY_PARENT = "dailyParent";
-type Home = Kind | "daily";
+type Home = Kind | "daily" | "inbox";
 
 const HOME_ICONS: Record<Home, { name: string; color: TagColor }> = {
   event: { name: "calendar", color: "red" },
@@ -29,7 +30,14 @@ const HOME_ICONS: Record<Home, { name: string; color: TagColor }> = {
   idea: { name: "idea", color: "amber" },
   note: { name: "notebook", color: "blue" },
   daily: { name: "sun", color: "orange" },
+  inbox: { name: "mail", color: "purple" },
 };
+
+/**
+ * İlk Gelenler'in ve parçalarının kimlikleri hep aynıdır: iki sekme ya da iki cihaz onu aynı anda açarsa tek yer olur.
+ * Bir kez açılmış, sonra çöpe atılmışsa yenisi kendi kimliğini alır.
+ */
+const INBOX = { page: "7b0d1f52-3c1e-4a86-9d47-5e2f8a6c9014", link: "inbox-link", created: "inbox-created", list: "inbox-list", table: "inbox-table" };
 
 const SIGNS = { try: "₺", usd: "$", eur: "€", gbp: "£" };
 
@@ -85,6 +93,36 @@ export class Capture {
     const page = this.commands.addRow(home, { title: found.title, values: this.values(home, type, found, now) });
     if (found.body) this.space.putContent(page, toContent(lines(found.body)));
     return { page, place };
+  }
+
+  /** Telefondan gönderilenlerin durduğu yerin adı; kişi değiştirmiş olabilir. */
+  inboxName(): string {
+    const { inbox } = homesOf(this.space);
+    return (inbox && this.space.isLive(inbox) && this.space.page(inbox)!.title) || this.t("capture.inbox");
+  }
+  /** Aynı yazı Gelenler'de zaten duruyorsa onun satırı. İçeriği okunamayan satır başka sayılır. */
+  async received(text: string): Promise<string | undefined> {
+    const { inbox } = homesOf(this.space);
+    if (!inbox || !this.space.isLive(inbox)) return undefined;
+    const bare = (blocks: StoredBlock[] = []) => JSON.stringify(blocks.map(({ content }) => content ?? []));
+    const { title, blocks } = toRow("", text);
+    const alike = this.space.children(inbox).filter((row) => row.title === title).sort((a, b) => b.created_at - a.created_at).slice(0, 10);
+    for (const { id } of alike) {
+      const content = await Promise.race([this.space.content(id).catch(() => undefined), new Promise<undefined>((done) => setTimeout(done, 1500))]);
+      if (content !== undefined && bare((content as unknown as StoredContent | null)?.blocks) === bare(blocks)) return id;
+    }
+    return undefined;
+  }
+  /** Telefondan gönderilen yazıyı, geldiği gibi, Gelenler'e koyar. `id` satırın kimliği olur; ikinci kez çağrılırsa yenisi açılmaz. */
+  receive(id: string, text: string): Captured {
+    if (!this.space.page(id)) {
+      const home = this.home("inbox");
+      const { title, link, blocks } = toRow(id, text);
+      const field = link && readFields(this.space.page(home)!.fields).find(({ type }) => type === "url");
+      this.commands.addRow(home, { id, title, index: 0, values: field ? { [field.id]: link } : {} });
+      if (blocks.length) this.space.putContent(id, toContent(blocks));
+    }
+    return { page: id, place: this.inboxName() };
   }
 
   /** Sayfadaki yapılacağı, saatiyle birlikte işlere ekler. Satırın içinde yazıldığı sayfaya bağlantı durur. */
@@ -144,17 +182,21 @@ export class Capture {
 
   /** Bu türün sayfası. Silinmişse ya da türü değişmişse yenisi açılır. */
   private home(home: Home): string {
-    const known = homesOf(this.space)[home];
-    const rows = home === "event" || home === "task" || home === "budget";
+    const known = homesOf(this.space)[home] ?? (home === "inbox" ? INBOX.page : undefined);
+    const rows = home === "event" || home === "task" || home === "budget" || home === "inbox";
     if (known && this.space.isLive(known) && (this.space.page(known)!.kind === "database") === rows && !this.space.page(known)!.locked) return known;
     const look = { title: this.t(`capture.${home}`), icon: HOME_ICONS[home] };
-    const id = rows ? this.commands.createDatabase({ ...look, ...this.shape(home) }) : this.commands.createPage(look);
+    const id = rows ? this.commands.createDatabase({ ...look, ...this.shape(home), ...(home === "inbox" && !this.space.page(INBOX.page) && { id: INBOX.page }) }) : this.commands.createPage(look);
     this.space.putSetting(HOMES, { ...homesOf(this.space), [home]: id });
     return id;
   }
 
-  private shape(home: "event" | "task" | "budget") {
+  private shape(home: "event" | "task" | "budget" | "inbox") {
     const { t } = this;
+    if (home === "inbox") {
+      const [link, created] = [newField("url", t, { id: INBOX.link }), newField("created", t, { id: INBOX.created })];
+      return { fields: [link, created], views: [{ ...newView("list"), id: INBOX.list, sorts: [{ field: INBOX.created, desc: true }] }, { ...newView("table"), id: INBOX.table }] };
+    }
     const date = newField("date", t);
     if (home === "event") return { fields: [date], views: [newView("calendar", date.id), newView("table")] };
     if (home === "task") {

@@ -101,6 +101,10 @@ function rings(pick: Random): ReactNode[] {
 }
 
 const SCENES = [ferns, hills, leaves, rings];
+export const SCENE_NAMES = ["ferns", "hills", "leaves", "rings"] as const;
+
+/** Bu sayının hangi çizimi verdiği: `SCENE_NAMES` içindeki sırası. */
+export const sceneOf = (seed: number) => Math.floor(random(seed)(0, SCENES.length));
 
 export const CoverArt = memo(function CoverArt(props: { seed: number; first: TagColor; second: TagColor }) {
   const pick = random(props.seed);

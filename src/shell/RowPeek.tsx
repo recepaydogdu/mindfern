@@ -46,6 +46,7 @@ export function RowPeek({ page, commands, focusTitle, onEnter, onExpand, onMenu,
           <ArrowsOutSimple />
         </button>
         <span />
+        <span className="add-place" />
         <button
           type="button"
           className="icon-button"

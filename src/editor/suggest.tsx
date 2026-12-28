@@ -1,10 +1,12 @@
 import { SuggestionMenu } from "@blocknote/core/extensions";
-import { SuggestionMenuController, type SuggestionMenuProps, useExtension } from "@blocknote/react";
+import { SuggestionMenuController, type SuggestionMenuProps, useBlockNoteEditor, useExtension, useSuggestionMenuKeyboardHandler } from "@blocknote/react";
 import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, GridNine, MagicWand, Microphone, PencilLine, PenNib, Plant, Plus, Presentation, TextAlignLeft } from "@phosphor-icons/react";
-import { type ReactNode, useContext, useEffect, useRef, type ReactElement } from "react";
+import { type ReactNode, useContext, useEffect, useRef, type ReactElement, useState } from "react";
 import { LanguageContext, type MessageKey, type Translate, useTranslate } from "../i18n";
-import { fold } from "../ui/Menu";
+import { Layer } from "../ui/Layer";
+import { type Anchor, fold, usePlace } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
+import { PLAIN_TYPING } from "../ui/plain";
 import { type BlockKind, newBlock, OTHER_KINDS, PAGE_KINDS, putBlock, RICH_KINDS, TEXT_KINDS } from "./blocks";
 import { addDays, dayId, dayLabel } from "./dates";
 import type { EditorHost } from "./host";
@@ -46,6 +48,38 @@ export function filterSuggestions<T extends { label: string; words?: string }>(i
     .map(({ item }) => item);
 }
 
+/** Seçileni Tab da ekler. IME yazımı, kısayollar ve boş liste tuşu kendi işine bırakır. */
+export const picksWithTab = ({ key, shiftKey, ctrlKey, altKey, metaKey, isComposing, keyCode }: KeyboardEvent) =>
+  key === "Tab" && !shiftKey && !ctrlKey && !altKey && !metaKey && !isComposing && keyCode !== 229;
+
+/** İmleçten önceki son "@" bir sözcüğün içinde mi? E-posta adresi öyledir. */
+const inAddress = (before: string) => /\S@[^@]*$/.test(before);
+
+/** Yazının yanında açılan liste. Enter'ı kitaplık dinler, Tab'ı biz. */
+function Suggested({ mention = false, ...props }: SuggestionMenuProps<Suggestion> & { mention?: boolean }) {
+  const editor = useBlockNoteEditor();
+  const field = editor.domElement;
+  const { items, selectedIndex, onItemClick, loadingState } = props;
+  const chosen = loadingState === "loading-initial" || selectedIndex === undefined ? undefined : items[selectedIndex];
+  useEffect(() => {
+    if (!field || !chosen) return;
+    const pick = (event: KeyboardEvent) => {
+      if (!picksWithTab(event)) return;
+      const { parent, parentOffset } = editor.prosemirrorState.selection.$from;
+      if (mention && inAddress(parent.textBetween(0, parentOffset, undefined, "\ufffc"))) return;
+      // Editörün kendi Tab'ı satırı içeri alır, tabloda öbür hücreye geçer.
+      event.preventDefault();
+      event.stopPropagation();
+      onItemClick?.(chosen);
+    };
+    field.addEventListener("keydown", pick, true);
+    return () => field.removeEventListener("keydown", pick, true);
+  }, [editor, field, chosen, onItemClick, mention]);
+  return <SuggestList {...props} />;
+}
+
+const Mentioned = (props: SuggestionMenuProps<Suggestion>) => <Suggested {...props} mention />;
+
 function SuggestList({ items, selectedIndex, onItemClick, loadingState }: SuggestionMenuProps<Suggestion>) {
   const t = useTranslate();
   const list = useRef<HTMLDivElement>(null);
@@ -54,12 +88,13 @@ function SuggestList({ items, selectedIndex, onItemClick, loadingState }: Sugges
   }, [selectedIndex]);
   if (loadingState === "loading-initial") return null;
   return (
-    <div ref={list} role="listbox" className="suggest" aria-label={t("editor.suggestions")}>
+    <div ref={list} id={LIST} role="listbox" className="suggest" aria-label={t("editor.suggestions")}>
       {items.map((item, i) => (
         <div key={item.id} role="presentation">
           {item.group && item.group !== items[i - 1]?.group && <p>{item.group}</p>}
           <button
             type="button"
+            id={optionId(i)}
             role="option"
             tabIndex={-1}
             aria-selected={i === selectedIndex}
@@ -78,6 +113,70 @@ function SuggestList({ items, selectedIndex, onItemClick, loadingState }: Sugges
   );
 }
 
+// Kitaplık, yazı alanını listeye bu adlarla bağlar.
+const LIST = "bn-suggestion-menu";
+const optionId = (i: number) => `${LIST}-item-${i}`;
+
+interface AddMenuProps {
+  lists: ReturnType<typeof useLists>;
+  anchor: Anchor;
+  /** Yalnız bir şey seçilince çağrılır; `inline` ise seçilen, satırın içine yazılır. */
+  onPick: (item: Suggestion, inline: boolean) => void;
+  onClose: () => void;
+}
+
+/** "Ekle" düğmesinin listesi: "/" ile aynı satırlar, üstte arama kutusu. Seçilene kadar sayfaya dokunmaz. */
+export function AddMenu({ lists, anchor, onPick, onClose }: AddMenuProps) {
+  const t = useTranslate();
+  const box = useRef<HTMLDivElement>(null);
+  const place = usePlace(box, anchor);
+  const [query, setQuery] = useState("");
+  const [links, setLinks] = useState(false);
+  const items = links ? lists.linkItems(query) : filterSuggestions(lists.blockItems(), query);
+  const search = (text: string) => {
+    setQuery(text);
+    setSelectedIndex(0);
+  };
+  const pick = (item: Suggestion) => {
+    // "[[" listesi yazının içinde açılır ve vazgeçilince iz bırakabilir; sayfa da bu kutuda seçilir.
+    if (!links && item.id === "link") {
+      setLinks(true);
+      search("");
+    } else {
+      onClose();
+      onPick(item, links);
+    }
+  };
+  const { selectedIndex, setSelectedIndex, handler } = useSuggestionMenuKeyboardHandler(items, pick);
+  const label = t(links ? "block.link" : "editor.add");
+  return (
+    <Layer label={label} className="menu" style={{ left: place.x, top: place.y }} onClose={onClose}>
+      <div ref={box} className="add-menu">
+        <input
+          data-autofocus
+          className="field"
+          role="combobox"
+          aria-expanded
+          aria-controls={LIST}
+          aria-activedescendant={items.length ? optionId(selectedIndex) : undefined}
+          aria-label={t("menu.search")}
+          {...PLAIN_TYPING}
+          placeholder={t(links ? "block.link" : "menu.search")}
+          value={query}
+          onChange={(event) => search(event.target.value)}
+          onKeyDown={(event) => {
+            if (picksWithTab(event.nativeEvent) && items.length) {
+              event.preventDefault();
+              pick(items[selectedIndex]!);
+            } else handler(event);
+          }}
+        />
+        <SuggestList items={items} selectedIndex={selectedIndex} onItemClick={pick} loadingState="loaded" />
+      </div>
+    </Layer>
+  );
+}
+
 type Source = (query: string) => Promise<Suggestion[]>;
 
 type Host = Pick<EditorHost, "linkable" | "createPage" | "createDatabase" | "createBoard" | "createSheet" | "createInk" | "openPage" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside" | "assistant">;
@@ -90,7 +189,8 @@ const DATABASES = [
 const PAGES_IN_LINKS = 9;
 const PAGES_IN_MENTIONS = 8;
 
-export function Suggestions({ editor, host, onWrite }: { editor: Editor; host: Host; onWrite: (what: "continue" | "compose" | "summary") => void }) {
+/** Listelerin satırları; "/", "[[", "@" ve "Ekle" düğmesi buradan alır. */
+export function useLists({ editor, host, onWrite }: { editor: Editor; host: Host; onWrite: (what: "continue" | "compose" | "summary") => void }) {
   const t = useTranslate();
   const language = useContext(LanguageContext);
   const menus = useExtension(SuggestionMenu, { editor });
@@ -294,7 +394,12 @@ export function Suggestions({ editor, host, onWrite }: { editor: Editor; host: H
     return [...dateItems(query), ...found];
   };
 
-  const menu = { suggestionMenuComponent: SuggestList, onItemClick: (item: Suggestion) => item.run() };
+  return { blockItems, linkItems, mentions };
+}
+
+/** Yazarken açılan listeler. */
+export function Suggestions({ blockItems, linkItems, mentions }: ReturnType<typeof useLists>) {
+  const menu = { suggestionMenuComponent: Suggested, onItemClick: (item: Suggestion) => item.run() };
   return (
     <>
       <SuggestionMenuController<Source>
@@ -303,7 +408,7 @@ export function Suggestions({ editor, host, onWrite }: { editor: Editor; host: H
         {...menu}
       />
       <SuggestionMenuController<Source> triggerCharacter="[[" getItems={async (query) => linkItems(query)} {...menu} />
-      <SuggestionMenuController<Source> triggerCharacter="@" getItems={async (query) => mentions(query)} {...menu} />
+      <SuggestionMenuController<Source> triggerCharacter="@" getItems={async (query) => mentions(query)} {...menu} suggestionMenuComponent={Mentioned} />
     </>
   );
 }

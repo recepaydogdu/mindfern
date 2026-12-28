@@ -44,7 +44,7 @@ export function readCover(value: Json): Cover | null {
   return typeof seed === "number" ? { seed, first: readColor(first), second: readColor(second) } : null;
 }
 
-const randomInt = (limit: number) => Math.floor(Math.random() * limit);
+export const randomInt = (limit: number) => Math.floor(Math.random() * limit);
 
 export function newCover(): Cover {
   const colors = TAG_COLORS.slice(1);

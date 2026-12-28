@@ -251,7 +251,8 @@ body {
   height: min(440px, 100vh - 120px);
   margin-top: 88px;
   padding: 0;
-  overflow: hidden;
+  /* Maskotlar kutunun üst kenarında, dışında durur. */
+  overflow: visible;
 }
 
 .finder-field {
@@ -395,11 +396,6 @@ body {
   padding: 12px 18px;
   border-bottom: 1px solid var(--line);
   outline: none;
-}
-
-.guide .mascot {
-  width: 64px;
-  height: 65px;
 }
 
 .guide > .icon-button {
@@ -1169,7 +1165,7 @@ img.page-icon {
 }
 
 /* Düğmeler fotoğrafın üstünde de seçilsin. */
-.topbar[data-over-cover] .icon-button {
+.topbar[data-over-cover] :is(.icon-button, .add-button) {
   background: color-mix(in srgb, var(--paper) 74%, transparent);
 }
 
@@ -1611,6 +1607,44 @@ dialog {
   max-height: calc(100vh - 16px);
   padding: 12px;
   overflow-y: auto;
+}
+
+.cover-grid {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.cover-grid button {
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: none;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.cover-grid button:hover {
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.cover-grid button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--ink);
+}
+
+.cover-grid svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  mask: none;
+}
+
+.cover-others {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
 }
 
 .cover-picker h3 {

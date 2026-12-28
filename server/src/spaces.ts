@@ -12,7 +12,7 @@ const LONGEST_ICON = 20_000;
 
 /** Listede olmayan ayar yalnız kendi alanında geçerlidir. */
 const SHARED = new Set([
-  "language", "clock", "week", "mode", "look", "zoom", "shortcuts", "spellcheck", "profile", "mail", "notices", "speechLanguage", "assistant", "assistantWide",
+  "language", "clock", "week", "mode", "look", "mascots", "zoom", "shortcuts", "spellcheck", "profile", "mail", "notices", "speechLanguage", "assistant", "assistantWide",
   "assistantUsage", "ink", "prompter", "wordCount", "sidebar", "sidebarWidth", "sidebarView", "sidebarHidden", "opening", "newPage", "rowsOpen", "backup",
   "welcomed", "samples", "updates", "seenVersion", "peekWidth", "panelWidth", "sideWidth",
 ]);

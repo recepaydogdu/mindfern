@@ -431,17 +431,42 @@
   overscroll-behavior: contain;
 }
 
-/* Maskot sorusunun yanında, düğmeler altta bütün enine durur; liste de görünsün. */
-:root[data-narrow] .guide {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 8px 12px;
-  padding: 10px 16px 12px;
+/* Bütün ekranı kaplayan kutunun dışı yoktur: maskotlar yazma alanının altında, boyu hiç değişmeyen bir şeritte durur. */
+:root[data-narrow] .finder > .duo {
+  --mascot: 50px;
+
+  position: relative;
+  inset: auto;
+  flex: none;
+  gap: 8px;
+  height: 62px;
+  padding-inline: 12px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
 }
 
-:root[data-narrow] .guide .mascot {
-  width: 50px;
-  height: 51px;
+:root[data-narrow] .finder > .duo .duo-says {
+  align-self: center;
+  padding: 0;
+}
+
+:root[data-narrow] .finder > .duo .duo-bubble {
+  max-width: 100%;
+  padding: 4px 10px 5px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+:root[data-narrow] .finder > .duo .duo-bubble[data-old] {
+  display: none;
+}
+
+/* Kapatma düğmesi sorunun yanında, seçenekler altta bütün enine durur; liste de görünsün. */
+:root[data-narrow] .guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  padding: 10px 16px 12px;
 }
 
 :root[data-narrow] .guide-talk {
@@ -453,7 +478,7 @@
 }
 
 :root[data-narrow] .guide > .icon-button {
-  grid-area: 1 / 3;
+  grid-area: 1 / 2;
 }
 
 :root[data-narrow] .guide-talk > :not(p) {

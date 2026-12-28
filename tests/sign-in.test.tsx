@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const account = vi.hoisted(() => ({ leftovers: vi.fn(async () => true), discard: vi.fn(async () => true) }));
-vi.mock("../src/store/backend", () => ({ account, backend: {}, sync: undefined }));
+vi.mock("../src/store/backend", () => ({ account, backend: {}, sync: undefined, shares: undefined }));
 const { SignIn } = await import("../src/shell/SignIn");
 
 let box: HTMLElement;

@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { compose, decode, LONGEST } from "../src/share/text";
+import { type Disk, fakeIdb } from "./idb";
 
 /* `server/sw.js` tarayıcı olmadan: sahte ağ, sahte önbellek. Gerçek tarayıcıdaki hâli ayrıca denenir. */
 
@@ -160,5 +162,51 @@ describe("bildirimler", () => {
     await click({ space: "ilk", page: "sayfa-1" });
     expect(near.postMessage).toHaveBeenCalledWith({ open: { space: "ilk", page: "sayfa-1" } });
     expect([near.focus.mock.calls.length, far.focus.mock.calls.length, openWindow.mock.calls.length]).toEqual([1, 0, 0]);
+  });
+});
+
+describe("Android'de paylaşılan yazı", () => {
+  const share = async (parts: Record<string, string>, idb: object | undefined, origin = ORIGIN) => {
+    serve("1");
+    const worker = await install("1");
+    browser.asked.length = 0;
+    vi.stubGlobal("indexedDB", idb);
+    // Node göreli adresi tanımaz; tarayıcı çalışanın adresine göre çözer.
+    vi.spyOn(Response, "redirect").mockImplementation((to, status) => new Response(null, { status, headers: { location: String(to) } }));
+    const form = new FormData();
+    for (const [name, value] of Object.entries(parts)) form.set(name, value);
+    const answer = await worker.run("fetch", { request: { url: `${origin}/gonder/al`, mode: "navigate", method: "POST", formData: async () => form } });
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    return answer;
+  };
+  it("cihazda bekler; ağa ve adrese yazı çıkmaz", async () => {
+    const disk: Disk = new Map();
+    const answer = await share({ title: "Başlık", text: "https://a.test", url: "" }, fakeIdb(disk));
+    expect([answer!.status, answer!.headers.get("location"), browser.asked]).toEqual([303, "/gonder", []]);
+    expect([...disk.get("mindfern-gonder/shares")!.values()]).toMatchObject([{ title: "Başlık", text: "https://a.test" }]);
+  });
+  it("cihaz saklayamazsa yazı adresin # sonrasıyla, yine ağa çıkmadan geçer", async () => {
+    const answer = await share({ text: "şu & bu 🍲" }, undefined);
+    expect(answer!.headers.get("location")).toBe(`/gonder#${encodeURIComponent("şu & bu 🍲")}`);
+    expect(browser.asked).toEqual([]);
+  });
+  it("saklanamayan uzun yazının kesildiği anlaşılır, emoji bölünmez", async () => {
+    for (const text of ["a".repeat(30_000), `${"a".repeat(LONGEST - 1)}🍲 son`, `\r\n${"a\r\n".repeat(LONGEST)}`]) {
+      const to = (await share({ text }, undefined))!.headers.get("location")!;
+      const got = compose({ text: decode(to.slice("/gonder#".length)) });
+      expect([got.cut, !/[\ud800-\udbff](?![\udc00-\udfff])/.test(got.text)]).toEqual([true, true]);
+    }
+  });
+  it("yer dolduysa yenisi alınmaz ve söylenir", async () => {
+    const disk: Disk = new Map([["mindfern-gonder/shares", new Map(Array.from({ length: 40 }, (_, i) => [`k${i}`, { id: `k${i}`, at: i, text: `${i}` }]))]]);
+    expect((await share({ text: "yeni" }, fakeIdb(disk)))!.headers.get("location")).toBe("/gonder/dolu");
+    expect(disk.get("mindfern-gonder/shares")!.size).toBe(40);
+  });
+  it("boş paylaşma saklanmaz, başka sitenin isteğine karışılmaz", async () => {
+    const disk: Disk = new Map();
+    expect((await share({ text: " " }, fakeIdb(disk)))!.headers.get("location")).toBe("/gonder");
+    expect(disk.size).toBe(0);
+    expect(await share({ text: "x" }, fakeIdb(disk), "https://baska.test")).toBeUndefined();
   });
 });

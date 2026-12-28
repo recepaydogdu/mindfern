@@ -12,6 +12,7 @@ import { listen } from "./live";
 import { Outbox, partsOf } from "./outbox";
 import type { Links } from "./cloud";
 import { Push } from "../reminders/push";
+import { Shares } from "../share/shares";
 import { fileShelf, forget, tabShelf } from "./shelf";
 import { type Contents, limitOf, type Received, type Sync } from "./sync";
 import { errorKind, type FileInfo, type Hit, type Json, type Mention, type Note, type Op, type OpenTask, type RecentNote, type Snapshot, type SpaceList, type Task, type Version, type What } from "./types";
@@ -123,14 +124,17 @@ async function goodbye() {
   await push.forget();
   uploads.abandon();
   await copy.erase();
+  await shares.erase();
   await forget(person!.who).catch((error) => console.error("Tarayıcıdaki kopya silinemedi", (error as Error).name));
   sessionStorage.clear();
   location.replace(`/?giris=${person!.closed ? "kapali-silindi" : "silindi"}`);
 }
 outbox.onErased = () => void goodbye();
 // Oturumu kapanan hesabın notları bu cihazda okunur kalmasın: başka yerden "her yerden çık" denmiş olabilir.
-outbox.onSignOut = () => {
+outbox.onSignOut = (told) => {
   void copy.erase(person?.who);
+  const who = person?.who ?? guest;
+  if (who) void shares.leave(who, told);
   void push.forget();
 };
 
@@ -234,6 +238,7 @@ addEventListener("visibilitychange", () => document.visibilityState === "hidden"
 export const sync: Sync = outbox;
 export const links: Links | undefined = undefined;
 export const push = new Push(<T>(work: string, body?: object) => post<T>(work, body, { space: "" }), () => person?.who);
+export const shares = new Shares(() => person?.who);
 export const FILES_CAME = "mindfern-files";
 /** Sayfa kapanıyor ya da arkaya geçiyor. */
 export const leave = () => outbox.leave();
@@ -241,10 +246,15 @@ export const leave = () => outbox.leave();
 export const wouldLose = () => outbox.wouldLose();
 
 let listening = false;
+/** Bu cihazda en son açık olan hesap; oturumu bitmişse `person` hiç öğrenilmez. */
+let guest: string | undefined;
 /** Açılış sürerken giden isteklerin süresi; kopya varsa yavaş ağda bekletilmez. */
 let hurry = 0;
 async function open(): Promise<Snapshot> {
   const owner = await copy.owner();
+  // Yazı, bu cihazda açık olan hesap için paylaşıldı; oturumu kapanmışsa da başka hesaba sorulmasın.
+  guest = owner?.who;
+  if (owner) await shares.claim(owner.who);
   if (owner && Date.now() - owner.seen > COPY_AGE) await copy.erase();
   else if (owner) hurry = OPEN_WAIT;
   try {
@@ -313,6 +323,7 @@ export const account: Account = {
     await post("signOut", { everywhere });
     await uploads.leave();
     await copy.erase();
+    await shares.erase();
     await push.forget();
     outbox.signOut();
     // Açık sayfaların listesi sonraki hesaba kalmasın.

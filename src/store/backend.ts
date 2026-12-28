@@ -5,6 +5,7 @@ import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type CloudNews, CloudSync, type Fresh, type Links, type LinkStatus } from "./cloud";
 import type { Push } from "../reminders/push";
+import type { Shares } from "../share/shares";
 import type { Sync } from "./sync";
 import type { ChatRecord, FileInfo, Hit, Json, Mention, Narrow, Note, Op, OpenTask, RecentNote, Snapshot, Space, SpaceList, Version, What } from "./types";
 
@@ -134,6 +135,11 @@ export const cloud: Cloud | undefined = {
 
 /** Uygulama kapalıyken gelen hatırlatmalar; Mac ve Windows uygulamasında bunları sistem kurar. */
 export const push: Push | undefined = undefined as Push | undefined;
+
+/** Telefonda başka uygulamadan paylaşılan yazılar; yalnız web sürümünde. */
+export const shares: Shares | undefined = undefined as Shares | undefined;
+/** Sayfa şimdi kapanırsa yazılan bir şey kaybolur mu? Yalnız web sürümünde sorulur. */
+export const wouldLose = () => false;
 
 /** Çalışma alanlarını web'e bağlama. Web sürümünde yoktur. */
 export const links: Links | undefined = {

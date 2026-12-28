@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const account = vi.hoisted(() => ({ email: "ayse@ornek.test", leftovers: async () => false, signOut: vi.fn(async () => true), download: vi.fn(async () => ({ waiting: [] as string[], missing: [] as string[], deleted: [] as string[] })), waiting: vi.fn(async () => [] as string[]), remove: vi.fn(async () => {}) }));
 const open = vi.hoisted(() => vi.fn(async () => Promise.reject({ kind: "accountClosed", message: "" })));
-vi.mock("../src/store/backend", () => ({ account, backend: { open }, sync: undefined }));
+vi.mock("../src/store/backend", () => ({ account, backend: { open }, sync: undefined, shares: undefined }));
 vi.mock("../src/shell/system", () => ({ system: { onMenu: async () => () => {} } }));
 vi.mock("../src/shell/Shell", () => ({ Shell: () => "defter" }));
 const { App } = await import("../src/App");

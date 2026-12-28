@@ -8,6 +8,12 @@
   "lang": "tr",
   "background_color": "#f7f5ec",
   "theme_color": "#f7f5ec",
+  "share_target": {
+    "action": "/gonder/al",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  },
   "icons": [
     {
       "src": "/simge-192.png",

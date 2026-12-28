@@ -311,5 +311,8 @@ footer a { display: inline-flex; align-items: center; min-height: 44px; } footer
 .up-far { fill: var(--f-far); } .up-near { fill: #4db56e; } .up-stem { fill: var(--spine); } .up-clay { fill: #e58a5c; } .up-rim { fill: #f5ab80; } .up-arrow { fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
 .up-plant { transform-origin: 0 -78px; transition: transform .35s cubic-bezier(.3, 1.4, .5, 1); } .up:hover .up-plant { transform: scale(.97, 1.07); } .up:active .up-plant { transform: scale(1.08, .82); } .up.go .up-plant { transform: scale(.88, 1.16); }
 @media (min-width: 900px) { .up { right: 28px; bottom: calc(28px + var(--lift, 0px)); width: 66px; height: 66px; } }
+/* Sayfanın sonunda düğme alt satırların üstüne oturur; son yazıyla arasında ona yetecek boşluk kalır. */
+main > section:last-of-type, .guide .topic:last-of-type { padding-bottom: 104px; }
+@media (max-width: 899px) { .page { padding-bottom: 152px; } }
 @media print { .up { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

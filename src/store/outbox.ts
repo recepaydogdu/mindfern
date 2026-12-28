@@ -187,8 +187,8 @@ export class Outbox implements Sync {
   onNews: () => void = () => {};
   /** Hesap silindi. */
   onErased: () => void = () => {};
-  /** Oturum kapandı. */
-  onSignOut: () => void = () => {};
+  /** Oturum kapandı. `told`: başka yerden çıkıldığını sunucu söyledi; değilse bir istek reddedildi, süresi dolmuş da olabilir. */
+  onSignOut: (told: boolean) => void = () => {};
   /** Sunucudan öğrenilen hâl değişti (`base`). */
   onBase: () => void = () => {};
   /** Kopan bağlantı geri geldi. */
@@ -272,11 +272,11 @@ export class Outbox implements Sync {
     this.who = who;
   }
   /** Oturum kapandı ya da bu tarayıcıda başka hesap açıldı. */
-  signOut() {
+  signOut(told = false) {
     if (this.signedOut) return;
     this.signedOut = true;
     clearTimeout(this.timer);
-    this.onSignOut();
+    this.onSignOut(told);
     this.changed();
   }
 
@@ -793,7 +793,7 @@ export class Outbox implements Sync {
   /** Bağlantıdan gelen haber. */
   hear(news: Changes | { rev: number } | { gone: true } | { signedOut: true } | { accountGone: true }) {
     if ("accountGone" in news) return this.onErased();
-    if ("signedOut" in news) return this.signOut();
+    if ("signedOut" in news) return this.signOut(true);
     if ("gone" in news) {
       this.gone = true;
       this.changed();
