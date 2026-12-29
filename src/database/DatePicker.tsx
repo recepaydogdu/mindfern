@@ -239,7 +239,7 @@ export function DatePicker({ value, language, onChange: save, repeats, onCalenda
                 <option value="">{t("date.repeatNone")}</option>
                 {REPEAT_UNITS.map((unit) => (
                   <option key={unit} value={unit}>
-                    {t(`date.unit.${unit}`)}
+                    {t(`date.unit.${unit}`, { count: String(repeat?.every ?? 2) })}
                   </option>
                 ))}
               </select>

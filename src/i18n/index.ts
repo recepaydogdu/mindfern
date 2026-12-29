@@ -4,6 +4,7 @@ import tr from "./tr.json";
 import sample from "./sample.json";
 import web from "./web.json";
 import windows from "./windows.json";
+import { fill } from "./fill";
 import { abilities, WEB, WINDOWS } from "../shell/abilities";
 
 export const messages = { tr, en };
@@ -23,9 +24,8 @@ export function pickLanguage(preferred: readonly string[]): Language {
 const others: Record<Language, Partial<Record<MessageKey, string>>> | null = abilities.sample ? { tr: { ...web.tr, ...sample.tr }, en: { ...web.en, ...sample.en } } : WEB ? web : WINDOWS ? windows : null;
 const words = (language: Language, key: MessageKey): string => others?.[language][key] || messages[language][key];
 
-/** `{ad}` biçimindeki yerlere verilen değerler konur. */
 export function translate(language: Language, key: MessageKey, values: Record<string, string> = {}): string {
-  return words(language, key).replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
+  return fill(words(language, key), values);
 }
 
 export const LanguageContext = createContext<Language>("en");

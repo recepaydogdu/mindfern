@@ -1,3 +1,4 @@
+import { fill } from "../../src/i18n/fill";
 import type { Language, MessageKey, Translate } from "../../src/i18n";
 
 /** Bildirimlerde geçen yazılar. Bütün yazıları taşımamak için yalnız gerekenler; `tr.json` ve `en.json` ile aynı olduklarını sınama denetler. */
@@ -18,8 +19,8 @@ export const WORDS = {
     "notice.testBody": "This is how your reminders will arrive.",
     "push.hidden": "Something is due",
     "push.hiddenBody": "Tap to see it.",
-    "push.more": "{count} more things are due",
+    "push.more": "{count} more {count|thing is|things are} due",
   },
 } as const satisfies Record<Language, Partial<Record<MessageKey, string>>>;
 
-export const wordsIn = (language: Language): Translate => (key, values = {}) => ((WORDS[language] as Partial<Record<MessageKey, string>>)[key] ?? "").replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
+export const wordsIn = (language: Language): Translate => (key, values = {}) => fill((WORDS[language] as Partial<Record<MessageKey, string>>)[key] ?? "", values);

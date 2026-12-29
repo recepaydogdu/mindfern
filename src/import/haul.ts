@@ -1,4 +1,5 @@
 import { generateNKeysBetween } from "fractional-indexing";
+import { fill } from "../i18n/fill";
 import type { StoredBlock, StoredInline } from "../editor/format";
 import { newId } from "../database/model";
 import { MAX_FILE_SIZE } from "../store/backend";
@@ -98,7 +99,7 @@ export class Haul {
   list(frame: SeedPage | undefined, more: string) {
     if (!frame) return;
     const under = this.pages.filter(({ parent }) => parent === frame.id);
-    setBlocks(frame, [...under.slice(0, LISTED).map(({ id }) => block("page", undefined, { page: id })), ...(under.length > LISTED ? [block("text", more.replace("{count}", String(under.length - LISTED)))] : [])]);
+    setBlocks(frame, [...under.slice(0, LISTED).map(({ id }) => block("page", undefined, { page: id })), ...(under.length > LISTED ? [block("text", fill(more, { count: String(under.length - LISTED) }))] : [])]);
   }
 
   /** Notun eki: alınır ya da neden alınmadığı söylenir. */
