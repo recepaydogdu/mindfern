@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { timeLabel } from "../src/database/values";
 import { describe as summary } from "../src/home/describe";
@@ -40,4 +41,14 @@ it("İngilizce saat başta sıfırsız, Türkçe saat iki haneli yazılır", () 
   const read = (clock: string, language: string) => timeLabel(clock, language).replaceAll("\u202f", " ");
   expect(["13:00", "09:05", "00:30", "12:00"].map((clock) => read(clock, "en"))).toEqual(["1:00 PM", "9:05 AM", "12:30 AM", "12:00 PM"]);
   expect(["13:00", "09:05", "00:30"].map((clock) => read(clock, "tr"))).toEqual(["13:00", "09:05", "00:30"]);
+});
+
+describe("görünüm kuralları", () => {
+  const css = (file: string) => readFileSync(`src/${file}`, "utf8");
+  it("tarih seçicide imleç seçili günün rengini bozmaz", () => {
+    expect(css("database/database.css").match(/\.month-grid button[^{]*:hover/g)).toEqual([".month-grid button:not([data-edge]):hover"]);
+  });
+  it("saat kutusunun eni sabit değildir; “02:00 PM” sığar", () => {
+    for (const file of ["database/database.css", "shell/phone.css"]) expect(css(file).match(/\.date-options input\[type="time"\] \{[^}]*\}/)![0]).not.toMatch(/[^-]width:/);
+  });
 });

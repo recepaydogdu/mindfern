@@ -55,7 +55,8 @@
 
 .home h1 {
   color: var(--ink);
-  font: 380 60px / 1.05 var(--font-display);
+  /* Dar telefonda uzun gün adı ("Wednesday,") ortasından bölünmez. */
+  font: 380 min(60px, 16vw) / 1.05 var(--font-display);
   letter-spacing: -0.036em;
 }
 

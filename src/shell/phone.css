@@ -1138,7 +1138,7 @@
 }
 
 :root[data-touch] .date-options input[type="time"] {
-  width: 104px;
+  min-width: 104px;
   height: 44px;
 }
 

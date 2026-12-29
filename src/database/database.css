@@ -1044,7 +1044,7 @@
   background: none;
 }
 
-.month-grid button:hover {
+.month-grid button:not([data-edge]):hover {
   background: var(--wash-strong);
 }
 
@@ -1101,8 +1101,8 @@
 }
 
 .date-options input[type="time"] {
-  /* Windows'un saat simgesi de sığar. */
-  width: 90px;
+  /* Eni yazısından gelir: "02:00 PM" ve Windows'un saat simgesi de sığar. */
+  min-width: 90px;
   height: 27px;
   padding: 0 5px;
   border: 0;
@@ -1110,6 +1110,21 @@
   background: var(--wash-strong);
   color: inherit;
   font: inherit;
+}
+
+/* İki saat yan yana sığmaz; adın ve düğmenin altına geçer. */
+.date-options li:has(input[type="time"] ~ input[type="time"]) {
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+}
+
+.date-options li:has(input[type="time"] ~ input[type="time"]) > span {
+  flex-basis: calc(100% - 60px);
+}
+
+.date-options li:has(input[type="time"] ~ input[type="time"]) > input[type="time"] {
+  flex: 1;
+  order: 1;
 }
 
 .date-options .push-offer {
