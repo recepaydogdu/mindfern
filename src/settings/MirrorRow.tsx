@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
-import { clockTag } from "../i18n/region";
+import { clockTag, hourStyle } from "../i18n/region";
 import type { MirrorControl } from "../mirror/useMirror";
 import { SettingRow } from "../ui/Controls";
 
@@ -40,7 +40,7 @@ export function MirrorRow({ mirror, language }: { mirror: MirrorControl; languag
           }
         </SettingRow>
       </ul>
-      {folder && !problem && last && <p role="status" className="settings-about">{t("mirror.last", { time: new Date(last).toLocaleTimeString(clockTag(language), { hour: "2-digit", minute: "2-digit" }) })}</p>}
+      {folder && !problem && last && <p role="status" className="settings-about">{t("mirror.last", { time: new Date(last).toLocaleTimeString(clockTag(language), { hour: hourStyle(clockTag(language)), minute: "2-digit" }) })}</p>}
       {(problem || bad) && <p role="alert" className="problem">{t(bad ? "mirror.unfit" : problem!)}</p>}
       {folder && stopped && <button type="button" className="button" onClick={mirror.rewrite}>{t("mirror.rewrite")}</button>}
     </>

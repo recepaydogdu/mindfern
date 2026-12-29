@@ -67,5 +67,5 @@ it("sınır yazısı nedeni ve yerel saati söyler", async () => {
   expect(await show({ kind: "dayFull", until })).toMatch(/ortak kullandığı günlük hak doldu.*03:00/);
   expect(await show({ kind: "dayLimit", until, files: true })).toMatch(/dosya yükleme hakkı doldu.*03:00/);
   await act(async () => root.render(<Recovery language="en" kind="dayLimit" until={until} onRetry={() => {}} onStartFresh={() => {}} />));
-  expect(box.textContent).toMatch(/reached today's usage limit.*03:00/);
+  expect(box.textContent).toMatch(/reached today's usage limit.* 3:00/);
 });

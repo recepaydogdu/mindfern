@@ -166,7 +166,7 @@ describe("hatırlatma", () => {
     await turnOn(a, mine, { zone: "America/New_York", lang: "en" });
     expect(alarms()).toEqual([Date.UTC(2027, 0, 5, 23)]);
     await until(START + 24 * HOUR);
-    expect(mine.got.map(({ body }) => body)).toEqual(["Today 06:00 PM · İşler"]);
+    expect(mine.got.map(({ body }) => body)).toEqual(["Today 6:00 PM · İşler"]);
   });
   it("sonradan eklenen, öne alınan, ertelenen, biten, çöpe atılan ve silinen iş", async () => {
     const a = await enter();

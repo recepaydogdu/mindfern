@@ -1,3 +1,4 @@
+import { hourStyle } from "../i18n/region";
 import type { StoredBlock, StoredContent } from "../editor/format";
 import { ASSISTANT, levelsOf, readAccess } from "../mcp/access";
 import { blocksFrom } from "../mcp/text";
@@ -101,7 +102,7 @@ export class Routines {
       const { assistant, commands, language, newLook } = given;
       const words = await assistant.work(`${RESULT}\n\nTask: ${routine.prompt}`, this.readers(routine.prompt), stopper);
       const now = readRoutines(space).find((each) => each.id === id) ?? routine;
-      const title = new Date().toLocaleString(language, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      const title = new Date().toLocaleString(language, { day: "numeric", month: "long", year: "numeric", hour: hourStyle(language), minute: "2-digit" });
       const goal = now.page === TODAY ? await given.today() : now.end ? now.page : undefined;
       // Kilitli ya da silinmiş sayfaya yazılmaz; sonuç kendi sayfasına gider.
       if (goal && space.isLive(goal) && space.page(goal)!.kind === "page" && !space.page(goal)!.locked) {

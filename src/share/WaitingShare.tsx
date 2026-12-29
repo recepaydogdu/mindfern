@@ -1,3 +1,4 @@
+import { hourStyle } from "../i18n/region";
 import { useEffect, useState } from "react";
 import { type Language, translate } from "../i18n";
 import { shares } from "../store/backend";
@@ -15,7 +16,7 @@ export function WaitingShare({ language }: { language: Language }) {
       }),
     [],
   );
-  const time = (at: number) => new Date(at).toLocaleString(language, { ...(new Date(at).toDateString() !== new Date().toDateString() && { day: "numeric", month: "long" }), hour: "2-digit", minute: "2-digit" });
+  const time = (at: number) => new Date(at).toLocaleString(language, { ...(new Date(at).toDateString() !== new Date().toDateString() && { day: "numeric", month: "long" }), hour: hourStyle(language), minute: "2-digit" });
   const { known, nobody } = until;
   const waits = known !== undefined || nobody !== undefined;
   const missed = news && news !== "empty";

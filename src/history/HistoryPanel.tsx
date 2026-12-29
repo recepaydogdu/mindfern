@@ -2,7 +2,7 @@ import { ClockCounterClockwise, X } from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { StoredContent } from "../editor/format";
 import { type Language, useTranslate } from "../i18n";
-import { clockTag } from "../i18n/region";
+import { clockTag, hourStyle } from "../i18n/region";
 import { backend } from "../store/backend";
 import type { Json, Page, Version } from "../store/types";
 import type { Workspace } from "../store/workspace";
@@ -124,11 +124,11 @@ export function HistoryPanel({ space, page, language, onRestore, onClose, resize
     await onRestore(content);
     setRound((count) => count + 1);
   };
-  const day = (time: number) => new Date(time).toLocaleString(clockTag(language), { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  const day = (time: number) => new Date(time).toLocaleString(clockTag(language), { day: "numeric", month: "long", hour: hourStyle(clockTag(language)), minute: "2-digit" });
   const short = (time: number) => {
     const date = new Date(time);
     const today = date.toDateString() === new Date().toDateString();
-    return date.toLocaleString(today ? clockTag(language) : language, today ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short" });
+    return date.toLocaleString(today ? clockTag(language) : language, today ? { hour: hourStyle(clockTag(language)), minute: "2-digit" } : { day: "numeric", month: "short" });
   };
   const different = changes.some(({ kind }) => kind !== "same");
   const moved = readable && now && !different && order(old!.blocks) !== order(now.blocks);

@@ -1,3 +1,4 @@
+import { hourStyle } from "../i18n/region";
 import { Question } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { formatSize } from "../editor/media";
@@ -45,7 +46,7 @@ export function lineOf(status: LinkStatus, t: Translate, language: Language): st
   if (state === "filling" || state === "taking") return t("link.filling", pages);
   if (waiting) return t("link.sending");
   if (files.waiting) return t("link.files", { count: number(files.waiting) });
-  return last ? t("link.even", { time: new Date(last).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" }) }) : t("link.even.new");
+  return last ? t("link.even", { time: new Date(last).toLocaleTimeString(language, { hour: hourStyle(language), minute: "2-digit" }) }) : t("link.even.new");
 }
 
 function Named({ names, t, language }: { names: string[]; t: Translate; language: Language }) {

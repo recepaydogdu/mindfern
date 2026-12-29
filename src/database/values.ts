@@ -1,5 +1,5 @@
 import { dayDate, dayId, dayLabel } from "../editor/dates";
-import { clockTag } from "../i18n/region";
+import { clockTag, hourStyle } from "../i18n/region";
 import { type DateValue, type Field, type FileValue, newOption, optionOf, type Option, type Value, valueOf } from "./model";
 import type { Page } from "../store/types";
 import { fold } from "../ui/fold";
@@ -55,7 +55,7 @@ const times = new Map<string, Intl.DateTimeFormat>();
 export function timeLabel(clock: string, language: string): string {
   const tag = clockTag(language);
   let format = times.get(tag);
-  if (!format) times.set(tag, (format = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" })));
+  if (!format) times.set(tag, (format = new Intl.DateTimeFormat(tag, { hour: hourStyle(tag), minute: "2-digit" })));
   return format.format(new Date(`2000-01-01T${clock}`));
 }
 

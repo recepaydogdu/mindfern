@@ -1,4 +1,4 @@
-import { clockTag } from "../i18n/region";
+import { clockTag, hourStyle } from "../i18n/region";
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 
@@ -8,7 +8,7 @@ export function dayLabelShort(date: Date, language: string, timed: boolean): str
   const key = `${tag} ${timed}`;
   let format = formats.get(key);
   if (!format) {
-    format = new Intl.DateTimeFormat(tag, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric", ...(timed && { hour: "2-digit", minute: "2-digit" }) });
+    format = new Intl.DateTimeFormat(tag, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric", ...(timed && { hour: hourStyle(tag), minute: "2-digit" }) });
     formats.set(key, format);
   }
   return format.format(date);

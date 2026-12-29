@@ -1,3 +1,4 @@
+import { hourStyle } from "../i18n/region";
 import "./assistant.css";
 import { ArrowClockwise, ArrowsInSimple, ArrowsOutSimple, ArrowUp, CaretDown, CaretRight, CheckCircle, CircleNotch, ClockCounterClockwise, Copy, FileArrowDown, FilePlus, GearSix, Laptop, Microphone, NotePencil, Paperclip, Plant, Quotes, Stop, Trash, WarningCircle, X } from "@phosphor-icons/react";
 import { type KeyboardEvent, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -430,7 +431,7 @@ function Composer({ assistant, language, busy, attached, attachable, onAttach, o
       {counting && allowance && (
         <p className="chat-count" role="status">
           <strong>{t("assistant.usage", { used: String(allowance.limit - allowance.left), limit: String(allowance.limit) })}</strong>
-          {allowance.left < allowance.limit && ` ${t("assistant.usage.full", { time: new Date(allowance.full).toLocaleString(language, { ...(new Date(allowance.full).toDateString() !== new Date().toDateString() && { weekday: "long" }), hour: "2-digit", minute: "2-digit" }) })}`} {t("assistant.usage.help")}
+          {allowance.left < allowance.limit && ` ${t("assistant.usage.full", { time: new Date(allowance.full).toLocaleString(language, { ...(new Date(allowance.full).toDateString() !== new Date().toDateString() && { weekday: "long" }), hour: hourStyle(language), minute: "2-digit" }) })}`} {t("assistant.usage.help")}
         </p>
       )}
       <div className="chat-bar">

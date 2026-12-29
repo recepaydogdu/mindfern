@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { timeLabel } from "../src/database/values";
 import { describe as summary } from "../src/home/describe";
 import { understand } from "../src/home/understand";
 import { type Language, type MessageKey, translate, type Translate } from "../src/i18n";
@@ -33,4 +34,10 @@ describe("tekil ve çoğul", () => {
     expect(["every week water plants", "every 2 weeks backup", "every day walk", "every 3 months filter", "every weekday standup"].map((text) => read(text, "en"))).toEqual(["every week", "every 2 weeks", "every day", "every 3 months", "every weekday"]);
     expect(["her hafta sula", "iki haftada bir yedek"].map((text) => read(text, "tr"))).toEqual(["her hafta", "2 hafta arayla"]);
   });
+});
+
+it("İngilizce saat başta sıfırsız, Türkçe saat iki haneli yazılır", () => {
+  const read = (clock: string, language: string) => timeLabel(clock, language).replaceAll("\u202f", " ");
+  expect(["13:00", "09:05", "00:30", "12:00"].map((clock) => read(clock, "en"))).toEqual(["1:00 PM", "9:05 AM", "12:30 AM", "12:00 PM"]);
+  expect(["13:00", "09:05", "00:30"].map((clock) => read(clock, "tr"))).toEqual(["13:00", "09:05", "00:30"]);
 });

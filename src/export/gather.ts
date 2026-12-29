@@ -5,7 +5,7 @@ import { textOf } from "../database/values";
 import { readPageLink, type StoredBlock, type StoredContent, type StoredInline } from "../editor/format";
 import { toSvg } from "../ink/draw";
 import { bottomOf, isInk, readInk } from "../ink/model";
-import { clockTag } from "../i18n/region";
+import { clockTag, hourStyle } from "../i18n/region";
 import { Calc, usedSize } from "../sheet/calc";
 import { isSheets, readSheets, type Sheet } from "../sheet/model";
 import { show } from "../sheet/value";
@@ -37,7 +37,7 @@ export interface PaperNames {
 /** Kâğıtta "bugün" anlamsızdır; tarih hep açık yazılır. */
 export const longDate = (value: string, language: string) => {
   const timed = value.includes("T");
-  return new Date(timed ? value : `${value}T12:00`).toLocaleString(clockTag(language), { day: "numeric", month: "long", year: "numeric", ...(timed && { hour: "2-digit", minute: "2-digit" }) });
+  return new Date(timed ? value : `${value}T12:00`).toLocaleString(clockTag(language), { day: "numeric", month: "long", year: "numeric", ...(timed && { hour: hourStyle(clockTag(language)), minute: "2-digit" }) });
 };
 
 const cell = (text: string, more: Partial<Extract<StoredInline, { text: string }>> = {}) => ({ content: text ? [{ text, ...more }] : [] });

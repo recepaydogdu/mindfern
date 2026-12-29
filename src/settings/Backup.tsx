@@ -1,3 +1,4 @@
+import { hourStyle } from "../i18n/region";
 import { useEffect, useState } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
 import { abilities } from "../shell/abilities";
@@ -45,7 +46,7 @@ export function Backup({ language, space, daily, onDaily, onRestore, onExport, o
   // Günün başı yerel saatle okunur; yoksa batıdaki saat dilimlerinde bir gün geri kayardı. Web'de yedeğin saati de bilinir.
   const dayName = (value: string) =>
     /^\d+$/.test(value)
-      ? new Date(Number(value)).toLocaleString(language, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })
+      ? new Date(Number(value)).toLocaleString(language, { day: "numeric", month: "long", year: "numeric", hour: hourStyle(language), minute: "2-digit" })
       : new Date(`${value}T00:00`).toLocaleDateString(language, { day: "numeric", month: "long", year: "numeric" });
   const work = async (job: () => Promise<void>, failed: MessageKey) => {
     setBusy(true);

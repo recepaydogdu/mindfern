@@ -18,6 +18,9 @@ export const setRegion = (next: Region) => void (region = next);
 /** Saat yazan biçimlere verilecek dil etiketi. */
 export const clockTag = (language: string): string => (region.clock === "auto" ? language : `${language}-u-hc-${region.clock === "24" ? "h23" : "h12"}`);
 
+/** İngilizcenin öğleden önce/sonra düzeninde saat başta sıfırsız yazılır: "1:00 PM". Türkçede ve 24 saatte iki hanelidir. */
+export const hourStyle = (tag: string) => (tag.startsWith("en") && !tag.endsWith("h23") ? "numeric" : "2-digit");
+
 /** Haftanın ilk günü: 1 pazartesi, 6 cumartesi, 7 pazar. */
 export function firstDayOfWeek(language: string): number {
   if (region.week !== "auto") return { monday: 1, saturday: 6, sunday: 7 }[region.week];

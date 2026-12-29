@@ -30,7 +30,7 @@ afterEach(() => setRegion({ clock: "auto", week: "auto" }));
 describe("dil ve bölge", () => {
   const time = (language: string) => timeLabel("15:05", language).replaceAll("\u202f", " ");
   it("saat biçimi dile uyar ya da seçime göre yazılır", () => {
-    expect([time("tr"), time("en")]).toEqual(["15:05", "03:05 PM"]);
+    expect([time("tr"), time("en")]).toEqual(["15:05", "3:05 PM"]);
     setRegion({ clock: "12", week: "auto" });
     expect(time("tr")).toContain("3:05");
     expect(time("tr")).not.toContain("15");

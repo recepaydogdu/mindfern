@@ -1,3 +1,4 @@
+import { hourStyle } from "../i18n/region";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Documents } from "../editor/documents";
 import { clock } from "../editor/media";
@@ -152,4 +153,4 @@ export function useVoice(needs: Needs) {
 
 /** Dosya adında iki nokta olmaz; saat noktayla yazılır. */
 export const voiceName = (t: Translate, language: string, at = new Date()) =>
-  t("voice.name", { date: at.toLocaleString(language, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).replaceAll(":", ".") });
+  t("voice.name", { date: at.toLocaleString(language, { day: "numeric", month: "long", year: "numeric", hour: hourStyle(language), minute: "2-digit" }).replaceAll(":", ".") });
