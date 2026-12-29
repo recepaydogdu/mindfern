@@ -135,8 +135,19 @@ export const OWN: Record<Mascot, { alone: readonly string[]; together: readonly 
   ferni: { alone: ["hop", "stomp", "wave", "stretch"], together: ["hop", "stomp", "wave", "stretch", "poke", "poke"] },
 };
 
-/** Yavaş nefes: gövde biraz kabarır, yapraklar salınır. İkisi aynı anda nefes almaz. */
-export const breath = (kind: Mascot, t: number): Partial<Pose> => (kind === "potto" ? { squash: 0.02 * sin(t * 1.7), bend: 4.5 * sin(t * 1.1) } : { squash: 0.026 * sin(t * 2.3 + 1), bend: 5.5 * sin(t * 1.7 + 2) });
+/**
+ * Bir nefes: gövde kabarır, yapraklar bir o yana bir bu yana salınır, sonra dururlar. Aradaki duruşta çizilecek bir şey
+ * yoktur; pili asıl koruyan odur. İkisi aynı anda nefes almaz: Ferni sonra başlar.
+ */
+export const BREATH = 4.2;
+export function breath(kind: Mascot, t: number): Partial<Pose> {
+  const late = kind === "potto" ? 0 : 0.6;
+  if (t <= late || t >= BREATH) return {};
+  const u = (t - late) / (BREATH - late);
+  // Uçlarında yavaşlar; başlarken ve biterken sıçramaz.
+  const sway = 1.3 * sin(2 * PI * u) * sin(PI * u);
+  return kind === "potto" ? { squash: 0.02 * sway, bend: 4.5 * sway } : { squash: 0.026 * sway, bend: -5.5 * sway };
+}
 
 /** Konuşan ağzın açılıp kapanması ve ellerin kişiye göre katılması. `side`: dinleyenin olduğu yan, yoksa 0. */
 export function talking(kind: Mascot, t: number, side: number): Partial<Pose> {
