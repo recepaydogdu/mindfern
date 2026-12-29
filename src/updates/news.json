@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.5.1",
+    "date": "2026-12-30",
+    "tr": [
+      "İngilizce kısa ay adları da anlaşılır: \"jan 15\" gibi.",
+      "Bütçe, ilk yazdığın para biriminin sütunuyla açılır. Yeni açılan dolar, euro ve sterlin sütunlarının da toplamı görünür.",
+      "Tarih seçerken seçili gün, imleç üstündeyken de okunur; saatler ve uzun tarihler kutuya sığar.",
+      "İngilizce kullanımda saatler ve tekil/çoğul yazılar düzeltildi.",
+      "Potto ile Ferni daha az pil harcar.",
+      "Windows'ta örnek defter penceresinin kaydırma çubuğu inceldi; yeni sayfa, sekme ve pencere kısayolları orada da çalışır."
+    ],
+    "en": [
+      "Short month names now work when you type a date, like \"jan 15\".",
+      "Budget opens with a column for the first currency you type. New dollar, euro and pound columns show their totals too.",
+      "When you pick a date, the selected day stays readable under the pointer, and times and long dates fit in their boxes.",
+      "Times now read 1:00 PM instead of 01:00 PM, and counts of one are worded correctly.",
+      "Potto and Ferni use less battery.",
+      "On Windows, the sample notebook window has a slim scroll bar, and the shortcuts for new pages, tabs and windows work there too."
+    ]
+  },
+  {
     "version": "0.5.0",
     "date": "2026-12-29",
     "tr": [
