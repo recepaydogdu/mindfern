@@ -172,9 +172,18 @@ export class Capture {
     if (found.amount !== undefined) {
       // Her para birimi kendi sütununda durur; toplamları birbirine karışmaz.
       const format = found.currency ?? "try";
-      const amount = need(fields().find((field) => field.type === "number" && field.format === format), () =>
+      const amounts = fields().filter((field) => field.type === "number" && field.format && field.format in SIGNS);
+      const amount = need(amounts.find((field) => field.format === format), () =>
         newField("number", this.t, { name: `${this.t("quick.amount")} (${SIGNS[format]})`, format }),
       );
+      // Yeni açılan sütunun da toplamı görünür. Kişinin öbür tutarların toplamını kaldırdığı görünüme eklenmez.
+      if (!amounts.includes(amount)) {
+        this.commands.setViews(home, (views) =>
+          views.map((view) =>
+            view.type === "table" && (!amounts.length || amounts.some(({ id }) => view.sums[id] === "sum")) ? { ...view, sums: { ...view.sums, [amount.id]: "sum" } } : view,
+          ),
+        );
+      }
       values[amount.id] = found.amount;
     }
     return values;

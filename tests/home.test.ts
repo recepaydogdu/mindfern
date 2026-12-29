@@ -1,7 +1,7 @@
 import { seedOf } from "../src/templates/seed";
 import { describe, expect, it } from "vitest";
 import { Commands } from "../src/commands";
-import { type DateValue, newView, readFields, valueOf } from "../src/database/model";
+import { type DateValue, newView, readFields, readViews, valueOf } from "../src/database/model";
 import { newField } from "../src/database/menus";
 import { Documents } from "../src/editor/documents";
 import type { StoredContent } from "../src/editor/format";
@@ -75,6 +75,36 @@ describe("hızlı not", () => {
     expect(dollar.parent).toBe(lira.parent);
     expect(numbers.map(({ format }) => format)).toEqual(["try", "usd"]);
     expect(numbers.map((field) => [valueOf(lira, field), valueOf(dollar, field)])).toEqual([[250, undefined], [undefined, 12]]);
+  });
+
+  it("yeni para biriminin sütunu da toplamıyla açılır", async () => {
+    const { space, capture } = open();
+    const save = async (note: string) => space.page((await capture.save(note, "auto", { now: NOW })).page)!.parent!;
+    const home = await save("coffee $4");
+    for (const note of ["book 20 euro", "tea £3", "market 250 tl", "domain $12"]) expect(await save(note)).toBe(home);
+    const { fields, views } = space.page(home)!;
+    const numbers = readFields(fields).filter(({ type }) => type === "number");
+    expect(numbers.map(({ format }) => format)).toEqual(["try", "usd", "eur", "gbp"]);
+    expect(readViews(views).map(({ sums }) => sums)).toEqual([Object.fromEntries(numbers.map(({ id }) => [id, "sum"]))]);
+  });
+
+  it("kişinin değiştirdiği toplamlara ve görünümlere dokunulmaz", async () => {
+    const { space, commands, capture } = open();
+    const home = space.page((await capture.save("coffee $4", "auto", { now: NOW })).page)!.parent!;
+    const [lira, dollar] = readFields(space.page(home)!.fields).filter(({ type }) => type === "number").map(({ id }) => id) as [string, string];
+    const sums = () => readViews(space.page(home)!.views).map((view) => view.sums);
+    commands.setViews(home, ([table]) => [{ ...table!, sums: { [lira]: "average" } }, newView("table"), newView("calendar")]);
+    // Var olan sütuna yazmak kaldırılan toplamı geri getirmez.
+    await capture.save("domain $12", "auto", { now: NOW });
+    expect(sums()).toEqual([{ [lira]: "average" }, {}, {}]);
+    // Toplamı hiç kalmamış görünüme yeni sütunun toplamı da eklenmez.
+    await capture.save("book 20 euro", "auto", { now: NOW });
+    expect(sums()).toEqual([{ [lira]: "average" }, {}, {}]);
+    // Bir tutarın toplamı duruyorsa yenisi yanına eklenir, eskiler aynı kalır.
+    commands.setViews(home, ([table, ...rest]) => [{ ...table!, sums: { [lira]: "average", [dollar]: "sum" } }, ...rest]);
+    await capture.save("tea £3", "auto", { now: NOW });
+    const pound = readFields(space.page(home)!.fields).find(({ format }) => format === "gbp")!.id;
+    expect(sums()).toEqual([{ [lira]: "average", [dollar]: "sum", [pound]: "sum" }, {}, {}]);
   });
 
   it("çok satırlı notun ilk satırı ad, kalanı yazı olur", async () => {

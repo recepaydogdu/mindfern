@@ -43,7 +43,10 @@ const MONTHS: Record<string, number> = {};
 );
 const SHORT: Record<string, number> = {};
 ["oca sub mar nis may haz tem agu eyl eki kas ara", "jan feb mar apr may jun jul aug sep oct nov dec"].forEach((names) => names.split(" ").forEach((name, month) => (SHORT[name] = month)));
+SHORT.sept = 8;
 const MONTH = `(${Object.keys(MONTHS).join("|")})`;
+/** Yanında gün sayısı olunca başka söz sanılmayan İngilizce kısaltmalar. "3 mar" bunlardan değildir, aşağıda daha sıkı koşulla okunur; "may" zaten tam addır. */
+const CLEAR_SHORT = "jan|feb|apr|jun|jul|aug|sept|sep|oct|nov|dec";
 
 const UNITS: Record<string, Exclude<Repeat["unit"], "weekday">> = { gun: "day", hafta: "week", ay: "month", yil: "year", sene: "year", day: "day", days: "day", week: "week", weeks: "week", month: "month", months: "month", year: "year", years: "year" };
 const UNIT = `(${Object.keys(UNITS).sort((a, b) => b.length - a.length).join("|")})`;
@@ -150,13 +153,19 @@ export function understand(given: string, now = new Date()): Understood {
     } else if (
       (match =
         take(String.raw`\b(\d{1,2})\s+${MONTH}${ENDING}(?:\s+(\d{4}))?${DAY_ENDING}`) ??
-        take(String.raw`\b(\d{1,2})\s+(${Object.keys(SHORT).join("|")})\b(?=\s*(?:\d|$))(?:\s+(\d{4})\b)?`))
+        take(String.raw`\b(\d{1,2})\s+(${CLEAR_SHORT})\b\.?(?:,?\s+(\d{4})\b)?`) ??
+        take(String.raw`\b(\d{1,2})\s+(${Object.keys(SHORT).join("|")})\b(?=\s*(?:\d|$|at\s+\d))(?:\s+(\d{4})\b)?`))
     ) {
       const found = inMonth(Number(match[1]), MONTHS[match[2]!] ?? SHORT[match[2]!]!, match[3] ? Number(match[3]) : undefined);
       if (found) on(found);
       else putBack();
-    } else if ((match = take(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4})\b)?/))) {
-      const found = inMonth(Number(match[2]), MONTHS[match[1]!]!, match[3] ? Number(match[3]) : undefined);
+    } else if (
+      (match =
+        take(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4})\b)?/) ??
+        // Kısaltmanın yanındaki sayı saat, ondalık ya da yüzde ise ("jan 10 am", "dec 3.25") gün değildir.
+        take(String.raw`\b(${CLEAR_SHORT}|mar)\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?![.:,/]\d|\s?%|\s?(?:am|pm)\b)(?:,?\s+(\d{4})\b)?`))
+    ) {
+      const found = inMonth(Number(match[2]), MONTHS[match[1]!] ?? SHORT[match[1]!]!, match[3] ? Number(match[3]) : undefined);
       if (found) on(found);
       else putBack();
     } else if ((match = take(/(?<!saat\s)(?<![\d.:/])\b(0?[1-9]|[12]\d|3[01])([./])(0?[1-9]|1[0-2])(?:\2(\d{4}))?(?:'?(?:ya|ye|a|e|te|ta|de|da))?\b(?![.:/]?\d)/))) {

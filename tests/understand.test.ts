@@ -82,10 +82,48 @@ describe("yazıdan tarih, saat, tekrar ve tutar", () => {
     ["tomorrow at 3pm dentist", ["event", "dentist", "2026-12-26T15:00"]],
     ["call mom on friday", ["event", "call mom", "2027-01-01"]],
     ["every monday water plants", ["task", "water plants", "2026-12-28", "1 week"]],
-    ["submit report by jan 5", ["note", "submit report by jan 5"]],
     ["submit report January 5th", ["task", "submit report", "2027-01-05"]],
     ["in 2 weeks renew pass", ["task", "renew pass", "2027-01-08"]],
   ])("İngilizce: %s", (text, expected) => expect(read(text)).toEqual(expected));
+
+  it.each([
+    ["math exam jan 15 at 10:00", ["event", "math exam", "2027-01-15T10:00"]],
+    ["math exam 15 jan at 10:00", ["event", "math exam", "2027-01-15T10:00"]],
+    ["Math exam Jan. 15th, 2028 at 10:00", ["event", "Math exam", "2028-01-15T10:00"]],
+    ["dentist 15 Sept. 2027", ["task", "dentist", "2027-09-15"]],
+    ["trip mar 5", ["task", "trip", "2027-03-05"]],
+    ["trip 5 mar at 9:30", ["event", "trip", "2027-03-05T09:30"]],
+    ["rent dec 31", ["task", "rent", "2026-12-31"]],
+  ])("kısa ay adı: %s", (text, expected) => expect(read(text)).toEqual(expected));
+
+  it("kısa ay adı uzunuyla aynı günü verir", () => {
+    const long = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+    const same = (short: string, name: string) => {
+      const expected = read(`trip ${name} 9 at 10:00`);
+      for (const text of [`trip ${short} 9 at 10:00`, `trip ${short}. 9 at 10:00`, `trip 9 ${short} at 10:00`]) if (short !== "may" || !text.includes(".")) expect(read(text), text).toEqual(expected);
+    };
+    long.forEach((name) => same(name.slice(0, 3), name));
+    same("sept", "september");
+  });
+
+  it.each([
+    "ask jan about the keys",
+    "jan 2027 plan",
+    "may the best win",
+    "you may call 3 people",
+    "dec to hex",
+    "dec 3.25 release",
+    "growth apr 5%",
+    "feb 30 party",
+    "3 mar hazırla",
+    "mart 5 kitap",
+    "oca 5 kitap",
+    "2 ara öğün hazırla",
+    "decor 5 rooms",
+    "jun2 build",
+  ])("kısa ay adı değil: %s", (text) => expect(read(text)).toEqual(["note", text]));
+
+  it("adı Jan olan kişiyi saatten önce ay sanmaz", () => expect(read("call jan 10 am")).toEqual(["event", "call jan", "2026-12-26T10:00"]));
 
   it("ilk satır ad, kalanı yazı olur", () => {
     expect(understand("yarın 15:00 toplantı\ngündem: bütçe 250 tl\nikinci", NOW)).toEqual({ kind: "event", title: "toplantı", body: "gündem: bütçe 250 tl\nikinci", start: "2026-12-26T15:00" });
