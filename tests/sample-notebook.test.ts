@@ -60,7 +60,8 @@ describe.each(["tr", "en"] as const)("örnek defterin yazıları (%s)", (languag
 
   it("adres, e-posta ve telefon geçmez; parmakla kullanana tıklama ve sürükleme tuşu anlatılmaz", async () => {
     const { all } = await notebook(language);
-    expect(all).not.toMatch(/https?:|www\.|\w@\w|\+?\d[\d ]{9,}\d(?!\d*["},])/);
+    // Rastgele kimliklerde art arda gelen rakamlar telefon sanılmasın.
+    expect(all.replace(/[\da-f]{8}(-?[\da-f]{4}){3}-?[\da-f]{12}/g, "")).not.toMatch(/https?:|www\.|\w@\w|\+?\d[\d ]{9,}\d(?!\d*["},])/);
     const { all: touched } = await notebook(language, true);
     expect(touched).not.toMatch(/çift tıkla|satıra tıkla|Double-click|Click the empty/);
   });
