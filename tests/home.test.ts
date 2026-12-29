@@ -84,13 +84,25 @@ describe("hızlı not", () => {
     for (const note of ["book 20 euro", "tea £3", "market 250 tl", "domain $12"]) expect(await save(note)).toBe(home);
     const { fields, views } = space.page(home)!;
     const numbers = readFields(fields).filter(({ type }) => type === "number");
-    expect(numbers.map(({ format }) => format)).toEqual(["try", "usd", "eur", "gbp"]);
+    expect(numbers.map(({ format }) => format)).toEqual(["usd", "eur", "gbp", "try"]);
     expect(readViews(views).map(({ sums }) => sums)).toEqual([Object.fromEntries(numbers.map(({ id }) => [id, "sum"]))]);
+  });
+
+  it("yeni Bütçe ilk yazılan para birimiyle açılır, boş ₺ sütunu gelmez; tutarsız açılırsa ₺ gelir", async () => {
+    const formats = async (note: string, kind?: "budget") => {
+      const { space, capture } = open();
+      const home = space.page((await capture.save(note, "auto", { now: NOW, kind })).page)!.parent!;
+      return readFields(space.page(home)!.fields).map(({ type, name, format }) => (type === "number" ? `${name} ${format}` : type));
+    };
+    expect(await formats("coffee $4")).toEqual(["Tutar ($) usd", "date"]);
+    expect(await formats("market 250 tl")).toEqual(["Tutar (₺) try", "date"]);
+    expect(await formats("market", "budget")).toEqual(["Tutar (₺) try", "date"]);
   });
 
   it("kişinin değiştirdiği toplamlara ve görünümlere dokunulmaz", async () => {
     const { space, commands, capture } = open();
-    const home = space.page((await capture.save("coffee $4", "auto", { now: NOW })).page)!.parent!;
+    const home = space.page((await capture.save("market 250 tl", "auto", { now: NOW })).page)!.parent!;
+    await capture.save("coffee $4", "auto", { now: NOW });
     const [lira, dollar] = readFields(space.page(home)!.fields).filter(({ type }) => type === "number").map(({ id }) => id) as [string, string];
     const sums = () => readViews(space.page(home)!.views).map((view) => view.sums);
     commands.setViews(home, ([table]) => [{ ...table!, sums: { [lira]: "average" } }, newView("table"), newView("calendar")]);

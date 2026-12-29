@@ -83,7 +83,7 @@ export class Capture {
       return { page: this.page(null, title.trim(), rest.join("\n").trim()), place: this.t("quick.page") };
     }
     const type = target === "tasks" ? "task" : (kind ?? found.kind);
-    const home = this.home(type);
+    const home = this.home(type, found.currency);
     const place = this.space.page(home)!.title || this.t("page.untitled");
     if (type === "note" || type === "idea") {
       // Tür elle seçildiyse yazıdaki tarih ve tutar kaybolmasın.
@@ -190,17 +190,17 @@ export class Capture {
   }
 
   /** Bu türün sayfası. Silinmişse ya da türü değişmişse yenisi açılır. */
-  private home(home: Home): string {
+  private home(home: Home, currency?: Understood["currency"]): string {
     const known = homesOf(this.space)[home] ?? (home === "inbox" ? INBOX.page : undefined);
     const rows = home === "event" || home === "task" || home === "budget" || home === "inbox";
     if (known && this.space.isLive(known) && (this.space.page(known)!.kind === "database") === rows && !this.space.page(known)!.locked) return known;
     const look = { title: this.t(`capture.${home}`), icon: HOME_ICONS[home] };
-    const id = rows ? this.commands.createDatabase({ ...look, ...this.shape(home), ...(home === "inbox" && !this.space.page(INBOX.page) && { id: INBOX.page }) }) : this.commands.createPage(look);
+    const id = rows ? this.commands.createDatabase({ ...look, ...this.shape(home, currency), ...(home === "inbox" && !this.space.page(INBOX.page) && { id: INBOX.page }) }) : this.commands.createPage(look);
     this.space.putSetting(HOMES, { ...homesOf(this.space), [home]: id });
     return id;
   }
 
-  private shape(home: "event" | "task" | "budget" | "inbox") {
+  private shape(home: "event" | "task" | "budget" | "inbox", currency: keyof typeof SIGNS = "try") {
     const { t } = this;
     if (home === "inbox") {
       const [link, created] = [newField("url", t, { id: INBOX.link }), newField("created", t, { id: INBOX.created })];
@@ -212,7 +212,7 @@ export class Capture {
       const status = newField("status", t);
       return { fields: [status, date], views: [newView("table"), newView("board", status.id), newView("calendar", date.id)] };
     }
-    const amount = newField("number", t, { name: `${t("quick.amount")} (₺)`, format: "try" });
+    const amount = newField("number", t, { name: `${t("quick.amount")} (${SIGNS[currency]})`, format: currency });
     return { fields: [amount, date], views: [{ ...newView("table"), sums: { [amount.id]: "sum" } }] };
   }
 }
