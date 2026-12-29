@@ -44,6 +44,18 @@ export interface Pose {
 }
 export const REST: Pose = { x: 0, y: 0, rot: 0, squash: 0, turn: 0, bend: 0, curl: 1, l: [-13, 24], r: [13, 24], lw: [0, 0, 0], rw: [0, 0, 0], step: 0, walk: 0, open: 1, happy: 0, gaze: [0, 0], brow: 0, mouth: [6, 5, 0] };
 
+/** Bir duruştan öbürüne en çok kayan yerin yolu, çizim birimiyle. Sayılar, o değerin 1 değişince oynattığı yoldur. */
+const REACHES = { x: 1, y: 1, rot: 1.7, squash: 100, turn: 9, bend: 1.3, curl: 70, step: 10, walk: 10, open: 9, happy: 9, brow: 7 };
+export function shift(from: Partial<Pose>, to: Partial<Pose>): number {
+  const [a, b] = [{ ...REST, ...from }, { ...REST, ...to }];
+  let most = 0;
+  for (const key of Object.keys(REACHES) as (keyof typeof REACHES)[]) most = max(most, abs(a[key] - b[key]) * REACHES[key]);
+  for (const [key, by] of [["l", 1], ["r", 1], ["gaze", 5], ["mouth", 1]] as const) a[key].forEach((n, i) => (most = max(most, abs(n - b[key][i]!) * by)));
+  // Elin gideceği yer, ancak oraya gittiği kadar görünür.
+  for (const key of ["lw", "rw"] as const) most = max(most, abs(a[key][2] - b[key][2]) * 60, hypot(a[key][0] - b[key][0], a[key][1] - b[key][1]) * min(a[key][2], b[key][2]));
+  return most;
+}
+
 const KIND = {
   potto: { leg: 20, hip: 13, face: -47, eye: 13, top: -82, shoulder: [31, -57], bone: 23, slide: 9 },
   ferni: { leg: 17, hip: 15, face: -54, eye: 16.5, top: -98, shoulder: [47, -62], bone: 25, slide: 13 },
