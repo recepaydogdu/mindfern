@@ -11,8 +11,11 @@ use mindfern_lib::{
 use serde_json::{json, Value};
 use std::{
     path::PathBuf,
-    sync::{atomic::AtomicBool, Mutex},
-    time::{Duration, Instant},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    time::Duration,
 };
 
 struct Folder(PathBuf);
@@ -125,14 +128,18 @@ fn writing_does_not_wait_for_a_slow_network() {
     let place = Mutex::new(store);
     std::thread::scope(|scope| {
         let (asked, waiting) = std::sync::mpsc::channel();
+        let (wrote, written) = std::sync::mpsc::channel();
         let place = &place;
-        scope.spawn(move || {
+        // Ağ, yazmalar bitene kadar yanıt vermez. Süre yalnız takılan sınamayı bitirir, hızı ölçmez.
+        let network = scope.spawn(move || {
+            let in_time = AtomicBool::new(false);
             let wire = Fake(
                 |work, body| {
                     greet(work, body).map_or_else(
                         || {
                             asked.send(()).unwrap();
-                            std::thread::sleep(Duration::from_millis(1500));
+                            let said = written.recv_timeout(Duration::from_secs(60));
+                            in_time.store(said.is_ok(), Ordering::Relaxed);
                             Err(Fault::Offline)
                         },
                         Ok,
@@ -141,17 +148,18 @@ fn writing_does_not_wait_for_a_slow_network() {
                 Mutex::default(),
             );
             assert_eq!(pass(place, &wire), End::Failed(Fault::Offline));
+            in_time.into_inner()
         });
         waiting.recv().unwrap();
-        let start = Instant::now();
         for i in 0..20 {
             let write = json!([{ "op": "put", "table": "pages", "id": "a", "set": { "title": format!("A{i}") } }]);
             place.lock().unwrap().apply(&ops(write)).unwrap();
         }
+        // Süre dolduysa karşıda dinleyen kalmamıştır; sonucu aşağıdaki satır söyler.
+        let _ = wrote.send(());
         assert!(
-            start.elapsed() < Duration::from_millis(1000),
-            "{:?}",
-            start.elapsed()
+            network.join().unwrap(),
+            "yazmalar ağın yanıtını bekledi: kilit istek boyunca tutuluyor"
         );
     });
 }
