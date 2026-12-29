@@ -397,6 +397,7 @@ describe("kabukta", () => {
     expect(dialog()!.querySelector("nav")!.textContent).toContain("Sonuç yok");
   });
 
+  // Yüzlerce satıra tek tek basar; bilgisayar yüklüyken beş saniyeyi aşabilir.
   it("aramada çıkan her ayarın gidilecek bir satırı vardır", async () => {
     await open();
     await click("Ayarlar");
@@ -410,7 +411,7 @@ describe("kabukta", () => {
       }
     }
     expect([...new Set(missed)]).toEqual([]);
-  });
+  }, 20_000);
 
   it("ayarların her sekmesinde her denetimin adı vardır", async () => {
     await open();
