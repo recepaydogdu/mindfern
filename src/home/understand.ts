@@ -45,6 +45,7 @@ const SHORT: Record<string, number> = {};
 ["oca sub mar nis may haz tem agu eyl eki kas ara", "jan feb mar apr may jun jul aug sep oct nov dec"].forEach((names) => names.split(" ").forEach((name, month) => (SHORT[name] = month)));
 SHORT.sept = 8;
 const MONTH = `(${Object.keys(MONTHS).join("|")})`;
+const ENGLISH_MONTH = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/;
 /** Yanında gün sayısı olunca başka söz sanılmayan İngilizce kısaltmalar. "3 mar" bunlardan değildir, aşağıda daha sıkı koşulla okunur; "may" zaten tam addır. */
 const CLEAR_SHORT = "jan|feb|apr|jun|jul|aug|sept|sep|oct|nov|dec";
 
@@ -117,6 +118,11 @@ export function understand(given: string, now = new Date()): Understood {
     if (year === undefined && dayId(found) < dayId(today)) found.setFullYear(found.getFullYear() + 1);
     return found;
   };
+  /** "by jan 5", "on january 15": günün başındaki söz de adda kalmaz. */
+  const dropLead = ({ 0: words, index }: RegExpExecArray) => {
+    const lead = ENGLISH_MONTH.test(words) && /\b(?:on|by)\s+$/.exec(look.slice(0, index));
+    if (lead) [left, look] = [left, look].map((text) => text.slice(0, lead.index) + " ".repeat(lead[0].length) + text.slice(index)) as [string, string];
+  };
   let match: RegExpExecArray | null;
 
   // Tekrar
@@ -157,8 +163,10 @@ export function understand(given: string, now = new Date()): Understood {
         take(String.raw`\b(\d{1,2})\s+(${Object.keys(SHORT).join("|")})\b(?=\s*(?:\d|$|at\s+\d))(?:\s+(\d{4})\b)?`))
     ) {
       const found = inMonth(Number(match[1]), MONTHS[match[2]!] ?? SHORT[match[2]!]!, match[3] ? Number(match[3]) : undefined);
-      if (found) on(found);
-      else putBack();
+      if (found) {
+        on(found);
+        dropLead(match);
+      } else putBack();
     } else if (
       (match =
         take(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4})\b)?/) ??
@@ -166,8 +174,10 @@ export function understand(given: string, now = new Date()): Understood {
         take(String.raw`\b(${CLEAR_SHORT}|mar)\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?![.:,/]\d|\s?%|\s?(?:am|pm)\b)(?:,?\s+(\d{4})\b)?`))
     ) {
       const found = inMonth(Number(match[2]), MONTHS[match[1]!] ?? SHORT[match[1]!]!, match[3] ? Number(match[3]) : undefined);
-      if (found) on(found);
-      else putBack();
+      if (found) {
+        on(found);
+        dropLead(match);
+      } else putBack();
     } else if ((match = take(/(?<!saat\s)(?<![\d.:/])\b(0?[1-9]|[12]\d|3[01])([./])(0?[1-9]|1[0-2])(?:\2(\d{4}))?(?:'?(?:ya|ye|a|e|te|ta|de|da))?\b(?![.:/]?\d)/))) {
       const found = inMonth(Number(match[1]), Number(match[3]) - 1, match[4] ? Number(match[4]) : undefined);
       if (found) on(found);

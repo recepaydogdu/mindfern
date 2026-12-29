@@ -42,6 +42,7 @@ describe("yazıdan tarih, saat, tekrar ve tutar", () => {
     ["hafta sonu bahçe", ["task", "bahçe", "2026-12-26"]],
     ["ay sonuna kadar kira", ["task", "kira", "2026-12-31"]],
     ["matematik sınavı 8 ocak", ["event", "matematik sınavı", "2027-01-08"]],
+    ["bölüm on 15 ocak", ["task", "bölüm on", "2027-01-15"]],
     ["2027-02-03 deneme", ["task", "deneme", "2027-02-03"]],
   ])("gün: %s", (text, expected) => expect(read(text)).toEqual(expected));
 
@@ -94,6 +95,12 @@ describe("yazıdan tarih, saat, tekrar ve tutar", () => {
     ["trip mar 5", ["task", "trip", "2027-03-05"]],
     ["trip 5 mar at 9:30", ["event", "trip", "2027-03-05T09:30"]],
     ["rent dec 31", ["task", "rent", "2026-12-31"]],
+    ["submit report by jan 5", ["task", "submit report", "2027-01-05"]],
+    ["math exam on jan 15 at 1:00 pm", ["event", "math exam", "2027-01-15T13:00"]],
+    ["By January 5 submit report", ["task", "submit report", "2027-01-05"]],
+    ["on 15 january pay rent", ["task", "pay rent", "2027-01-15"]],
+    ["stand by me jan 5", ["task", "stand by me", "2027-01-05"]],
+    ["log on again by may 3", ["task", "log on again", "2027-05-03"]],
   ])("kısa ay adı: %s", (text, expected) => expect(read(text)).toEqual(expected));
 
   it("kısa ay adı uzunuyla aynı günü verir", () => {
@@ -108,6 +115,9 @@ describe("yazıdan tarih, saat, tekrar ve tutar", () => {
 
   it.each([
     "ask jan about the keys",
+    "stand by me",
+    "lights on",
+    "submit by feb 30",
     "jan 2027 plan",
     "may the best win",
     "you may call 3 people",
