@@ -134,6 +134,23 @@ describe("örnek kipte", () => {
     expect([...listed("OF_THE_APP"), ...listed("OF_THE_WINDOW"), "closeWindow"].sort()).toEqual([...absent].sort());
   });
 
+  it("ince kaydırma çubuğu yalnız Windows'ta, uygulamanın içindeki pencerede gelir", async () => {
+    const thin = async (app: boolean, system: string) => {
+      vi.resetModules();
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(`Mozilla/5.0 (${system}) Chrome/150.0.0.0`);
+      document.documentElement.toggleAttribute("data-app", app);
+      const { THIN_SCROLL, WINDOWS } = await import("../src/shell/abilities");
+      document.documentElement.removeAttribute("data-app");
+      vi.restoreAllMocks();
+      // Örnek, yazılarında ve tuşlarında yine tarayıcıdaki gibidir.
+      expect(WINDOWS).toBe(false);
+      return THIN_SCROLL;
+    };
+    expect(await thin(true, "Windows NT 10.0; Win64; x64")).toBe(true);
+    expect(await thin(false, "Windows NT 10.0; Win64; x64")).toBe(false);
+    expect(await thin(true, "Macintosh; Intel Mac OS X 10_15_7")).toBe(false);
+  });
+
   it("değişen yazılar iki dilde de vardır", async () => {
     const { default: sample } = await import("../src/i18n/sample.json");
     const { messages, translate } = await import("../src/i18n");

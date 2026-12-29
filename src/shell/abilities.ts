@@ -7,8 +7,11 @@ export const WEB = import.meta.env.MODE === "web" || SAMPLE;
 /** Tarayıcıdaki asıl defter: hesabı ve sunucusu vardır. */
 const online = WEB && !SAMPLE;
 const desktop = !WEB;
+const onWindows = () => /Windows NT/.test(globalThis.navigator?.userAgent ?? "");
 /** Windows'a kurulan uygulama mı? Yalnız yazılar ve tuşlar için sorulur. */
-export const WINDOWS = desktop && /Windows NT/.test(globalThis.navigator?.userAgent ?? "");
+export const WINDOWS = desktop && onWindows();
+/** Windows'un kalın kaydırma çubuğu yerine incesi mi çizilsin? Uygulamanın pencerelerinde; tarayıcıda karışılmaz. */
+export const THIN_SCROLL = (desktop || inApp()) && onWindows();
 
 /*
  * Bu sürümde neyin olduğunu söyleyen tek liste. Olmayan özelliğin düğmesi, menüsü ve ayarı gösterilmez.

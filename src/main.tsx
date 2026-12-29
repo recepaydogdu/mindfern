@@ -12,7 +12,7 @@ import { App } from "./App";
 import "./shell/phone.css";
 import { Quick } from "./home/Quick";
 import { pickLanguage } from "./i18n";
-import { abilities, WINDOWS } from "./shell/abilities";
+import { abilities, THIN_SCROLL, WINDOWS } from "./shell/abilities";
 import { followDevice } from "./shell/device";
 import { system } from "./shell/system";
 import { arrival } from "./spaces/spaces";
@@ -28,7 +28,7 @@ document.documentElement.lang = language;
 // Mac pencere düğmelerine ayrılan yer tarayıcıda ve Windows'ta boş kalmasın.
 if (!abilities.window || WINDOWS) document.documentElement.dataset.browser = "";
 if (abilities.sample) document.documentElement.dataset.sample = "";
-if (WINDOWS) document.documentElement.dataset.windows = "";
+if (THIN_SCROLL) document.documentElement.dataset.windows = "";
 followDevice(document.documentElement);
 // Notlar okunana kadar öntanımlı görünüm durur.
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
