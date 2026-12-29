@@ -35,7 +35,9 @@ function scene(mood: Partial<Mood> = {}) {
     return drawn.size;
   };
   const eye = (i: number, name: string) => svgs[i]!.svg.querySelector('[data-part="eyeL"]')!.getAttribute(name);
-  return { stage, count, drawn, eye };
+  /** Potto'nun sağ elinin yeri. */
+  const arm = () => svgs[0]!.svg.querySelector('[data-part="armR"]')!.getAttribute("d")!.split(" ").slice(-2).map(Number);
+  return { stage, count, drawn, eye, arm };
 }
 const MINUTES = 5 * 60_000;
 
@@ -111,4 +113,22 @@ it("uyuklayınca durur, uyanınca gözünü açar", () => {
   stage.doze(false);
   count(400);
   expect(eye(0, "visibility")).toBe("inherit");
+});
+
+it("söz bitince konuşanın kolu bir karede inmez", () => {
+  const { stage, arm } = scene();
+  vi.advanceTimersByTime(1000);
+  let most = 0;
+  for (let n = 0; n < 12; n++) {
+    stage.talk("potto", 1500);
+    vi.advanceTimersByTime(1400);
+    let last = arm();
+    for (let ms = 0; ms < 900; ms += 8) {
+      vi.advanceTimersByTime(8);
+      const now = arm();
+      most = Math.max(most, Math.hypot(now[0]! - last[0]!, now[1]! - last[1]!));
+      last = now;
+    }
+  }
+  expect(most).toBeLessThan(18);
 });

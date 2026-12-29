@@ -1036,7 +1036,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   useEffect(() => {
     // macOS ⌃Tab'ı menüye vermez, tablo ile editör de Tab'ı kendine alır; bu yüzden önce burada bakılır.
     const pressed = (event: KeyboardEvent) => {
-      if (event.code !== "Tab" || !event.ctrlKey || document.querySelector("dialog[open]")) return;
+      if (event.defaultPrevented || event.code !== "Tab" || !event.ctrlKey || document.querySelector("dialog[open]")) return;
       const combo = { code: event.code, cmd: mainKey(event), ctrl: otherKey(event), alt: event.altKey, shift: event.shiftKey };
       const id = (["nextTab", "previousTab"] as const).find((each) => {
         const wanted = keys.current.shortcuts[each];

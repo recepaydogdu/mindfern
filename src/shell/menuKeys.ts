@@ -8,7 +8,8 @@ let commands: Command[] = [];
 const listeners = new Set<(id: string) => void>();
 
 function pressed(event: KeyboardEvent) {
-  if (event.isComposing) return;
+  // Kabuk ⌃Tab'ı kendi de dinler; tuşu hangisi önce aldıysa öbürü karışmaz.
+  if (event.isComposing || event.defaultPrevented) return;
   const [cmd, ctrl, key] = [mainKey(event), otherKey(event), event.key.toLowerCase()];
   if (!cmd && !ctrl) return;
   const held = commands.filter(({ shortcut: each }) => each && each.cmd === cmd && each.ctrl === ctrl && each.alt === event.altKey && each.shift === event.shiftKey);

@@ -100,6 +100,8 @@ export function Corner({ settings, language, moving, paused, quiet, onMute }: Pr
       looksAt = Date.now() + wait;
       timer = window.setTimeout(speak, wait);
     };
+    // Uyurken pencereden gidilmiş olabilir; dönen kişiyi uyanık karşılarlar.
+    duo.current?.doze(false);
     listen();
     sleepy = window.setTimeout(rest, 30_000);
 

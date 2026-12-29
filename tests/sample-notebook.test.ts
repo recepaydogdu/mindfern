@@ -168,6 +168,25 @@ describe("örnek kipte", () => {
     for (const platform of ["Win32", "MacIntel"]) expect(await open(false, platform)).toEqual({ text: ids.map(() => null), ran: [], held: ran.map(() => false) });
   });
 
+  it("kabuğun önce aldığı tuşu menü bir daha çalıştırmaz", async () => {
+    vi.resetModules();
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    const { onMenuKey, setMenuKeys } = await import("../src/shell/menuKeys");
+    const first = (event: Event) => event.preventDefault();
+    addEventListener("keydown", first, true);
+    const run = vi.fn();
+    const stop = onMenuKey(run);
+    setMenuKeys([{ title: "", items: [{ type: "command", id: "nextTab", enabled: true, shortcut: { key: "tab", code: "Tab", cmd: false, ctrl: true, alt: false, shift: false } }] }] as never);
+    const press = () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", code: "Tab", ctrlKey: true, metaKey: false, bubbles: true, cancelable: true }));
+    press();
+    expect(run).not.toHaveBeenCalled();
+    removeEventListener("keydown", first, true);
+    press();
+    stop();
+    vi.restoreAllMocks();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("pencereyi kapatma tuşu yalnız uygulamanın içindeki örneği kapatır", async () => {
     const closeSample = vi.fn();
     let app = true;

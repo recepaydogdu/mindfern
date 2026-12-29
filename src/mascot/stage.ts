@@ -198,6 +198,14 @@ export class Stage {
     const { pause, blinks } = PACE[lively ? "lively" : "calm"];
     if (this.spot && now >= this.spot.until) this.spot = undefined;
     if (this.spot) this.measure(now);
+    for (const { talks } of this.actors) {
+      if (still || !talks || now < talks.to) continue;
+      // Kol bir karede inmesin: son çizimden beri geçen süre geçişe sayılmaz.
+      for (const actor of this.actors) {
+        actor.talks = undefined;
+        actor.drawn = Math.max(actor.drawn, now - FAST);
+      }
+    }
     const speaker = this.actors.find(({ talks }) => talks && now < talks.to);
     // Nefes biter ya da araya bir oyun, söz girerse sıradaki yeniden beklenir.
     const breathed = (now - this.breath) / 1000;
@@ -205,7 +213,7 @@ export class Stage {
     this.actors.forEach((actor, i) => {
       if (!jump && now < actor.due && now < actor.may) return;
       const { kind } = actor;
-      const dt = jump ? 0 : Math.min(0.12, (now - actor.drawn) / 1000);
+      const dt = jump ? 0 : Math.min(0.12, Math.max(0, now - actor.drawn) / 1000);
       actor.drawn = now;
       actor.due = actor.may = Number.POSITIVE_INFINITY;
       const until = (at: number) => void (actor.due = Math.min(actor.due, at));
@@ -281,6 +289,7 @@ export class Stage {
               if (other && !other.move) {
                 other.move = { name: "flinch", from: now };
                 other.due = 0;
+                other.drawn = Math.max(other.drawn, now - FAST);
               }
             }
           }

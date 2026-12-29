@@ -240,3 +240,20 @@ it("ayarlar: her seçenek yazılır, deneme sahnesi hemen değişir", () => {
     expect(MASCOT_CHOICES.talk).toContain(settings.talk);
   })();
 });
+
+it("uyurken pencereden gidilip dönülünce uyanık karşılarlar", () => {
+  corner({ motion: "calm", talk: "never" });
+  const asleep = () => [...document.querySelectorAll('[data-part="eyeL"]')].every((eye) => eye.getAttribute("visibility") === "hidden");
+  pass(8 * 60_000);
+  expect(asleep()).toBe(true);
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  act(() => void dispatchEvent(new Event("blur")));
+  pass(60_000);
+  focus.mockReturnValue(true);
+  act(() => void dispatchEvent(new Event("focus")));
+  pass(2000);
+  expect(asleep()).toBe(false);
+  // Dönen kişi yine kalkıp giderse yeniden uyuklarlar.
+  pass(8 * 60_000);
+  expect(asleep()).toBe(true);
+});
