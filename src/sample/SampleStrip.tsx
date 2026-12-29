@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { type Language, translate } from "../i18n";
 import { runMenu } from "../shell/menuKeys";
-import { ADDRESS_OWN, inApp } from "./tryOut";
+import { ADDRESS_OWN, closeSample, inApp } from "./tryOut";
 
 /** Örnek defterin üstünde hep duran şerit: yazılanların kalmadığını söyler. */
 export function SampleStrip({ language }: { language: Language }) {
@@ -23,7 +23,7 @@ export function SampleStrip({ language }: { language: Language }) {
         <span className="sample-strip-short">{translate(language, "sampleBook.short")}</span>
       </p>
       {app ? (
-        <button type="button" onClick={() => location.assign("/kapat")}>
+        <button type="button" onClick={closeSample}>
           {translate(language, "sampleBook.close")}
           <X aria-hidden />
         </button>

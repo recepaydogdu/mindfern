@@ -21,6 +21,8 @@ export const abilities = {
   // Yalnız bilgisayara kurulan uygulamada:
   /** Yerel menü, pencereyi kapatma, uygulamadan çıkma. */
   window: desktop,
+  /** Kendi penceresi: tuşlarını tarayıcı almaz, oradan kapatılabilir. Uygulamanın içindeki örnekte de böyledir. */
+  ownWindow: desktop || (SAMPLE && inApp()),
   /** Tarayıcı kendi yakınlaştırır. */
   zoom: desktop,
   quickNote: desktop,

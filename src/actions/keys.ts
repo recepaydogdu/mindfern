@@ -56,7 +56,8 @@ const taken = ({ code, ctrl, alt }: Combo, key: string) => code === "Tab" || (!c
 export function isReserved(combo: Combo, keymap: Keymap): boolean {
   const key = (keymap[combo.code] ?? "").toLowerCase();
   const { cmd, ctrl, alt, shift } = combo;
-  if (!abilities.window && (!key || taken(combo, key))) return true;
+  if (!abilities.window && !key) return true;
+  if (!abilities.ownWindow && taken(combo, key)) return true;
   if (!cmd) return !ctrl;
   // Windows'ta AltGr ile yazılan işaretler Ctrl+Alt gibi gelir; kısayol onların yerini alamaz.
   if (WINDOWS && alt) return true;

@@ -1,6 +1,7 @@
 import type { MessageKey } from "../i18n";
 import { abilities, WINDOWS } from "../shell/abilities";
 import { type Combo, codeOf, isCombo, isReserved, type Keymap, sameCombo } from "./keys";
+import { MAC } from "./modifier";
 
 export type ActionId =
   | "settings"
@@ -53,7 +54,7 @@ interface Action {
 }
 
 /** Sekme değiştirme Mac'te ⌃, Windows'ta Ctrl iledir. */
-const OTHER = WINDOWS ? {} : { cmd: false, ctrl: true };
+const OTHER = MAC ? { cmd: false, ctrl: true } : {};
 
 export const ACTIONS: Record<ActionId, Action> = {
   settings: { label: "action.settings", keys: [{ char: "," }] },
@@ -101,7 +102,7 @@ export const ACTIONS: Record<ActionId, Action> = {
 
 /** Bu komut hangi özelliğe bağlı? Yazılmayanlar her sürümde vardır. */
 const NEEDS: Partial<Record<ActionId, keyof typeof abilities>> = {
-  quit: "window", closeWindow: "window", updates: "updates", quickNote: "quickNote", newVoice: "voice", assistant: "assistant",
+  quit: "window", closeWindow: "ownWindow", updates: "updates", quickNote: "quickNote", newVoice: "voice", assistant: "assistant",
   actualSize: "zoom", zoomIn: "zoom", zoomOut: "zoom", print: "print",
 };
 export const isOffered = (id: ActionId) => !NEEDS[id] || abilities[NEEDS[id]];

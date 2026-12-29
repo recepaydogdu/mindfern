@@ -1,5 +1,5 @@
 import { US_KEYMAP } from "../actions/keys";
-import { sampleAddress } from "../sample/tryOut";
+import { closeSample, inApp, sampleAddress } from "../sample/tryOut";
 import { never, only } from "../store/absent";
 import { leave, wouldLose } from "../store/backend.web";
 import { onMenuKey, setMenuKeys } from "./menuKeys";
@@ -49,7 +49,9 @@ export const system: System = only<System>({
     };
   },
   showWindow: async () => {},
-  hideWindow: async () => {},
+  hideWindow: async () => {
+    if (inApp()) closeSample();
+  },
   stay: async () => {},
   edit: async (action) => {
     if (action !== "paste") return void document.execCommand(action);

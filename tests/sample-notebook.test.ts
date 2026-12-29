@@ -130,8 +130,57 @@ describe("örnek kipte", () => {
     const rust = readFileSync("src-tauri/src/sample.rs", "utf8");
     const listed = (name: string) => [...new RegExp(`const ${name}: [^=]+= \\[([^\\]]+)\\]`).exec(rust)![1]!.matchAll(/"(\w+)"/g)].map(([, id]) => id!);
     const absent = (Object.keys(ACTIONS) as (keyof typeof ACTIONS)[]).filter((id) => !isOffered(id));
-    // "closeWindow" örneğin kendi penceresini kapatır.
-    expect([...listed("OF_THE_APP"), ...listed("OF_THE_WINDOW"), "closeWindow"].sort()).toEqual([...absent].sort());
+    // "closeWindow" örnekte de vardır, kendi penceresini kapatır.
+    expect([...listed("OF_THE_APP"), ...listed("OF_THE_WINDOW")].sort()).toEqual([...absent].sort());
+  });
+
+  it("tarayıcının vermediği tuşlar uygulamanın içindeki pencerede çalışır, tarayıcıda boş kalır", async () => {
+    const ids = ["newPage", "templates", "newTab", "closeTab", "nextTab", "previousTab", "closeWindow", "quickNote", "quit"] as const;
+    const open = async (app: boolean, platform: string) => {
+      vi.resetModules();
+      vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+      document.documentElement.toggleAttribute("data-app", app);
+      const { resolveShortcuts } = await import("../src/actions/actions");
+      const { formatCombo, US_KEYMAP } = await import("../src/actions/keys");
+      const { menuSpec } = await import("../src/actions/menu");
+      const { onMenuKey, setMenuKeys } = await import("../src/shell/menuKeys");
+      document.documentElement.removeAttribute("data-app");
+      const keys = resolveShortcuts(US_KEYMAP, {});
+      setMenuKeys(menuSpec((key) => key, keys, US_KEYMAP, () => true, "tr"));
+      const ran: string[] = [];
+      const stop = onMenuKey((id) => ran.push(id));
+      const taken = [["n", false], ["n", true], ["t", false], ["w", false], ["w", true]] as const;
+      const held = taken.map(([key, shiftKey]) => {
+        const event = new KeyboardEvent("keydown", { key, code: `Key${key.toUpperCase()}`, shiftKey, [platform === "Win32" ? "ctrlKey" : "metaKey"]: true, bubbles: true, cancelable: true });
+        document.body.dispatchEvent(event);
+        return event.defaultPrevented;
+      });
+      stop();
+      vi.restoreAllMocks();
+      return { text: ids.map((id) => (keys[id] ? formatCombo(keys[id], US_KEYMAP, "tr") : null)), ran, held };
+    };
+    const ran = ["newPage", "templates", "newTab", "closeTab", "closeWindow"];
+    // Tuşu sayfa alınca Mac'in menüsüne gitmez; komut iki kez çalışmaz.
+    const held = ran.map(() => true);
+    expect(await open(true, "Win32")).toEqual({ text: ["Ctrl+N", "Ctrl+Shift+N", "Ctrl+T", "Ctrl+W", "Ctrl+⇥", "Ctrl+Shift+⇥", "Ctrl+Shift+W", null, null], ran, held });
+    expect(await open(true, "MacIntel")).toEqual({ text: ["⌘N", "⇧⌘N", "⌘T", "⌘W", "⌃⇥", "⌃⇧⇥", "⇧⌘W", null, null], ran, held });
+    for (const platform of ["Win32", "MacIntel"]) expect(await open(false, platform)).toEqual({ text: ids.map(() => null), ran: [], held: ran.map(() => false) });
+  });
+
+  it("pencereyi kapatma tuşu yalnız uygulamanın içindeki örneği kapatır", async () => {
+    const closeSample = vi.fn();
+    let app = true;
+    // Örneğin deposu sınamada web'inkidir; kilit ister, jsdom'da yoktur.
+    Object.defineProperty(navigator, "locks", { configurable: true, value: { request: async () => {}, query: async () => ({}) } });
+    vi.doMock("../src/sample/tryOut", async (real) => ({ ...(await real<object>()), closeSample, inApp: () => app }));
+    const { system } = await import("../src/shell/system.web");
+    vi.doUnmock("../src/sample/tryOut");
+    await system.hideWindow();
+    expect(closeSample).toHaveBeenCalledTimes(1);
+    app = false;
+    await system.hideWindow();
+    expect(closeSample).toHaveBeenCalledTimes(1);
+    Reflect.deleteProperty(navigator, "locks");
   });
 
   it("ince kaydırma çubuğu yalnız Windows'ta, uygulamanın içindeki pencerede gelir", async () => {
