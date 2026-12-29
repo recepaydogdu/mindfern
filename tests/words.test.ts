@@ -48,6 +48,11 @@ describe("görünüm kuralları", () => {
   it("tarih seçicide imleç seçili günün rengini bozmaz", () => {
     expect(css("database/database.css").match(/\.month-grid button[^{]*:hover/g)).toEqual([".month-grid button:not([data-edge]):hover"]);
   });
+  it("başlangıç ve bitiş düğmesindeki uzun tarih kesilmez, alt satıra geçer", () => {
+    const rule = css("database/database.css").match(/\.date-picker \.segments span,[^{]*\{[^}]*\}/)![0];
+    expect(rule).toContain("white-space: normal");
+    expect(rule).not.toContain("overflow: hidden");
+  });
   it("saat kutusunun eni sabit değildir; “02:00 PM” sığar", () => {
     for (const file of ["database/database.css", "shell/phone.css"]) expect(css(file).match(/\.date-options input\[type="time"\] \{[^}]*\}/)![0]).not.toMatch(/[^-]width:/);
   });
