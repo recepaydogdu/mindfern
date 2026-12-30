@@ -17,7 +17,7 @@ import type { OpenTask, Page, RecentNote } from "../store/types";
 import { firstDayOfWeek } from "../i18n/region";
 import type { Workspace } from "../store/workspace";
 import { readIcon } from "../ui/icons";
-import { duePages } from "../study/cards";
+import { duePages } from "../study/exam";
 import { PageIcon } from "../ui/PageIcon";
 import { timeAgo } from "../ui/time";
 import { Buddy } from "../welcome/Buddy";

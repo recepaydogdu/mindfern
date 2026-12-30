@@ -569,7 +569,7 @@ export async function readAppBackup(backup: AppBackup, box: string | undefined, 
     });
     made.set(id, seed);
     const progress = progressIn(page.study, blocks);
-    if (Object.keys(progress).length) study[seed.id] = progress;
+    if (Object.keys(progress).length) study[seed.id] = progress as Json;
   }
   Object.assign(haul.study, readStudy(study));
 

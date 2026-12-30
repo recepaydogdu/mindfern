@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StoredBlock } from "../src/editor/format";
 import { linesOf, slidesOf } from "../src/present/slides";
-import { answered, canTest, cardsOf, learned, makeTest, type Progress, readStudy } from "../src/study/cards";
+import { answered, asked, canTest, cardsOf, isMissed, isWaiting, learned, makeTest, type Progress, readStudy } from "../src/study/cards";
 import { clock, leftOf, nextPhase, startTimer, toggleTimer } from "../src/study/timer";
 
 let count = 0;
@@ -47,6 +47,12 @@ describe("aralıklı tekrar", () => {
     expect(answered([5, "2026-12-25"], "forgot", "2026-12-25")).toEqual([0, "2026-12-25"]);
     expect(answered([3, "2026-12-25"], "hard", "2026-12-25")).toEqual([3, "2026-12-28"]);
     expect(answered(undefined, "hard", "2026-12-25")).toEqual([1, "2026-12-26"]);
+  });
+  it("bir güne konmuş ama sorulmamış kart, bilinemeyenden ayrılır", () => {
+    const saved = readStudy({ p: { a: [0, "2027-01-05", ""], b: [0, "2027-01-02", "2027-01-02"], c: [0, "2027-01-02"], d: [2, "2027-01-08", "2027-01-05"] } }).p!;
+    expect(Object.values(saved).map((each) => [isWaiting(each), isMissed(each)])).toEqual([[true, false], [false, true], [false, true], [false, false]]);
+    expect([isWaiting(undefined), isMissed(undefined)]).toEqual([false, false]);
+    expect(Object.keys(asked(saved))).toEqual(["b", "c", "d"]);
   });
   it("öğrenilme yüzdesi ve bozuk kayıt", () => {
     const cards = [{ id: "a", front: "", back: "" }, { id: "b", front: "", back: "" }];
