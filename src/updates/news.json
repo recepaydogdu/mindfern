@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.6.0",
+    "date": "2026-12-31",
+    "tr": [
+      "Sınav günü: Kartlarla çalış'ta sınav tarihini ver, sayfanın ve alt sayfalarının kartları günlere dağılsın. Ana sayfa kalan günü ve bugünkü kart sayısını gösterir.",
+      "Kart çalışması iki cihazda daha güvenli: yeni yazılmış kartların yanıtı öbür cihazda silinmez, silinen kartlar da artık sayılmaz.",
+      "Sadelik isteyene \"Yalnız not\": Ayarlar'dan seçince kenar çubuğu sadeleşir, gerisi Daha fazlası'nda durur. Yeni başlayanlara ilk açılışta sorulur.",
+      "Panoda kartın menüsünden başka sütuna, yukarı ya da aşağı taşıyabilirsin. Çok uzun sütunda kart bıraktığın yerde kalır.",
+      "Windows'ta eklenti komutuna yazılan yollardaki \\ işaretleri silinmez."
+    ],
+    "en": [
+      "Exam date: set it in Study cards, and the cards on the page and its subpages are spread over the days you have. Home shows the days left and how many cards are due today.",
+      "Studying on two devices is safer: answers to newly written cards are no longer erased by the other device, and deleted cards are no longer counted.",
+      "For a calmer screen, choose \"Just notes\" in Settings: the sidebar gets simpler and the rest waits under More. New users are asked the first time they open Mindfern.",
+      "On a board, you can move a card to another column, up or down from its menu. In very long columns, a card stays where you drop it.",
+      "On Windows, \\ characters in plugin command paths are no longer removed."
+    ]
+  },
+  {
     "version": "0.5.1",
     "date": "2026-12-30",
     "tr": [
