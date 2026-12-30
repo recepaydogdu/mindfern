@@ -62,6 +62,8 @@ export function Drawer({ open, onOpen, onClose, blocked, label, children }: Prop
       const width = box.offsetWidth;
       let [by, last, speed, pulling] = [0, { x, at: event.timeStamp }, 0, false];
       const move = (event: TouchEvent) => {
+        // Parmak panoda bir kart taşıyor.
+        if (event.defaultPrevented) return stop();
         const { clientX, clientY } = event.touches[0]!;
         by = clientX - x;
         if (!pulling) {

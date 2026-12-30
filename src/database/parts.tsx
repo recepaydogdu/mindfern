@@ -30,6 +30,7 @@ import {
 } from "@phosphor-icons/react";
 import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MessageKey } from "../i18n";
+import { onTouch } from "../shell/device";
 import type { Field, FieldType, Option, ViewType } from "./model";
 
 export const FIELD_ICONS: Record<FieldType, Icon> = {
@@ -139,74 +140,129 @@ export function useVisible(box: RefObject<HTMLElement | null>, count: number, he
 
 const DRAG_START = 5;
 const EDGE = 44;
+/** Bu kadar (ms) kıpırdamadan duran parmak tuttuğunu kaldırır; daha önce kayan parmak kaydırır. */
+const HOLD = 340;
+/** Kaldırdığını oynatmadan bırakan parmak bu kadar durduysa menü ister; daha azı dokunmadır. */
+const LONG = 500;
+/** Duran parmak da bu kadar oynar. */
+const SLOP = 9;
 
 export interface Dragging<T> {
   x: number;
   y: number;
+  touch: boolean;
   target: T | undefined;
 }
 
 /**
  * Fareyle sürükleme. `find` imlecin altındaki yeri bulur; bırakınca `drop` çağrılır.
  * Esc vazgeçirir; kenara yaklaşınca kaydırılan alan kayar.
+ * `hold` verilirse o alanda parmakla da, basılı tutunca başlar; ikinci parmak vazgeçirir, oynatmadan bırakmak `menu`yü açar.
  */
-export function useDrag<T>(find: (x: number, y: number, id: string) => T | undefined, drop: (id: string, target: T) => void) {
+export function useDrag<T>(
+  find: (x: number, y: number, id: string, touch: boolean) => T | undefined,
+  drop: (id: string, target: T, touch: boolean) => void,
+  hold?: { area: RefObject<HTMLElement | null>; menu: (id: string, at: { x: number; y: number }) => void },
+) {
   const [drag, setDrag] = useState<Dragging<T> & { id: string }>();
-  const latest = useRef({ find, drop });
-  latest.current = { find, drop };
+  const latest = useRef({ find, drop, hold });
+  latest.current = { find, drop, hold };
   const cancel = useRef<() => void>(undefined);
   useEffect(() => () => cancel.current?.(), []);
+  /** Parmak bir şey kaldırdı; ekrandan çekilene dek sayfa onunla kaymaz, dokunma da sayılmaz. */
+  const lifted = useRef(false);
+  const area = hold?.area;
+  useEffect(() => {
+    const box = onTouch() ? area?.current : undefined;
+    if (!box) return;
+    // WebKit kaydırmayı yalnız parmak değmeden önce konmuş dinleyiciye durdurtur; bu yüzden hep durur.
+    const keep = (e: TouchEvent) => {
+      if (e.type !== "touchstart" && lifted.current && e.cancelable) e.preventDefault();
+      if (e.type === "touchmove") return;
+      // Alanda önceden kalan parmak yoksa taşıma bitmiştir; yeni değen parmaklarla sayfa kaydırılır, yakınlaştırılır.
+      const fresh = e.type === "touchstart" ? [...e.changedTouches].map(({ identifier }) => identifier) : [];
+      lifted.current &&= [...e.touches].some(({ identifier, target }) => !fresh.includes(identifier) && box.contains(target as Node));
+    };
+    const names = ["touchstart", "touchmove", "touchend", "touchcancel"] as const;
+    for (const name of names) box.addEventListener(name, keep, { passive: name === "touchstart" });
+    return () => names.forEach((name) => box.removeEventListener(name, keep));
+  }, [area]);
 
   const start = (event: ReactPointerEvent, id: string) => {
     if (event.button !== 0 || (event.target as Element).closest("button:not([data-drag]), input, a, dialog")) return;
     const from = { x: event.clientX, y: event.clientY };
     const element = event.currentTarget as HTMLElement;
     // Parmakla kaydırırken kart yerinden oynamasın; parmak yalnız bunun için ayrılmış tutamaçlardan tutar.
-    if (event.pointerType === "touch" && getComputedStyle(element).touchAction !== "none") return;
+    const touch = event.pointerType === "touch";
+    const held = touch && getComputedStyle(element).touchAction !== "none";
+    if (held && !(hold && onTouch() && event.isPrimary)) return;
     let now: (Dragging<T> & { id: string }) | undefined;
+    let moved = false;
     let frame = 0;
-    const update = (x: number, y: number) => setDrag((now = { id, x, y, target: latest.current.find(x, y, id) }));
+    const update = (x: number, y: number) => setDrag((now = { id, x, y, touch, target: latest.current.find(x, y, id, touch) }));
+    let last = from;
+    const lift = () => {
+      lifted.current = true;
+      navigator.vibrate?.(12);
+      update(last.x, last.y);
+    };
+    const timer = held ? setTimeout(lift, HOLD) : undefined;
     const scroll = () => {
       if (now) {
-        let moved = false;
+        let scrolled = false;
         for (const [selector, side] of [[".paper-scroll", "y"], ["[data-scroll-x]", "x"]] as const) {
           const area = element.closest<HTMLElement>(selector);
           if (!area) continue;
           const box = area.getBoundingClientRect();
           const [at, low, high] = side === "y" ? [now.y, box.top, box.bottom] : [now.x, box.left, box.right];
-          const by = at < low + EDGE ? -10 : at > high - EDGE ? 10 : 0;
+          const deep = at < low + EDGE ? at - low - EDGE : at > high - EDGE ? at - high + EDGE : 0;
+          // Dar ekranda sütun kaçmasın: parmak kenara ne kadar yakınsa o kadar hızlı.
+          const by = touch ? Math.max(-10, Math.min(10, Math.trunc(deep / 4))) : Math.sign(deep) * 10;
           if (!by) continue;
           const key = side === "y" ? "scrollTop" : "scrollLeft";
           const before = area[key];
           area[key] += by;
-          moved ||= area[key] !== before;
+          scrolled ||= area[key] !== before;
         }
-        if (moved) update(now.x, now.y);
+        if (scrolled) update(now.x, now.y);
       }
       frame = requestAnimationFrame(scroll);
     };
     const move = (e: PointerEvent) => {
-      if (!now) {
-        if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < DRAG_START) return;
+      if (!moved) {
+        last = { x: e.clientX, y: e.clientY };
+        if (Math.hypot(last.x - from.x, last.y - from.y) < (held ? SLOP : DRAG_START)) return;
+        // Kaldırmadan kayan parmak sayfayı kaydırıyordur.
+        if (held && !now) return stop();
+        moved = true;
         frame = requestAnimationFrame(scroll);
       }
       e.preventDefault();
       update(e.clientX, e.clientY);
     };
     const stop = () => {
+      clearTimeout(timer);
       cancelAnimationFrame(frame);
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
       removeEventListener("pointercancel", stop);
       removeEventListener("blur", stop);
       removeEventListener("keydown", escape, true);
+      removeEventListener("pointerdown", stop, true);
+      removeEventListener("contextmenu", ask, true);
       cancel.current = undefined;
       setDrag(undefined);
     };
-    const up = () => {
+    const up = (e: PointerEvent) => {
       const done = now;
       stop();
       if (!done) return;
+      if (!moved) {
+        if (e.timeStamp - event.timeStamp >= LONG) latest.current.hold?.menu(id, last);
+        // Biraz uzun süren dokunma da kartı açar.
+        else lifted.current = false;
+        return;
+      }
       // Bırakmanın ardından gelen tıklama satırı açmasın.
       const swallow = (e: MouseEvent) => {
         e.stopPropagation();
@@ -214,7 +270,7 @@ export function useDrag<T>(find: (x: number, y: number, id: string) => T | undef
       };
       addEventListener("click", swallow, { capture: true, once: true });
       setTimeout(() => removeEventListener("click", swallow, true));
-      if (done.target !== undefined) latest.current.drop(id, done.target);
+      if (done.target !== undefined) latest.current.drop(id, done.target, touch);
     };
     const escape = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || !now) return;
@@ -222,19 +278,30 @@ export function useDrag<T>(find: (x: number, y: number, id: string) => T | undef
       e.stopPropagation();
       stop();
     };
+    // Android basılı tutunca kendisi de menü ister; kalkan kartınki bırakınca açılır.
+    const ask = (e: Event) => {
+      if (!now) return stop();
+      e.preventDefault();
+      e.stopPropagation();
+    };
     cancel.current = stop;
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
     addEventListener("pointercancel", stop);
     addEventListener("blur", stop);
     addEventListener("keydown", escape, true);
+    if (!held) return;
+    addEventListener("pointerdown", stop, true);
+    addEventListener("contextmenu", ask, true);
   };
   return { drag, start };
 }
 
-export function Ghost({ x, y, children }: { x: number; y: number; children: React.ReactNode }) {
+/** Taşınanın adı; parmağın altında kalmasın diye onun üstünde, ekranın dışına taşmadan durur. */
+export function Ghost({ x, y, touch = false, children }: { x: number; y: number; touch?: boolean; children: React.ReactNode }) {
+  const style = touch ? { left: x, top: y - 64, transform: `translateX(${(-100 * x) / innerWidth}%)` } : { left: x + 10, top: y + 6 };
   return (
-    <div className="drag-ghost" style={{ left: x + 10, top: y + 6 }} aria-hidden>
+    <div className="drag-ghost" style={style} aria-hidden>
       {children}
     </div>
   );

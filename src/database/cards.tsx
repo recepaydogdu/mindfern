@@ -1,10 +1,11 @@
-import { Plus } from "@phosphor-icons/react";
-import { memo, type ReactNode, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowsLeftRight, ArrowUp, Plus } from "@phosphor-icons/react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import { Picture } from "../ui/Picture";
 import { type Cover, readCover, TAG_COLORS } from "../store/look";
 import type { Page } from "../store/types";
 import { CoverArt } from "../ui/CoverArt";
+import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 import { useDatabase } from "./host";
 import { anchorOf, groundOf } from "./menus";
@@ -53,6 +54,8 @@ interface CardProps {
   moving?: boolean;
   onGrab?: (event: React.PointerEvent, id: string) => void;
   before?: ReactNode;
+  /** Menüsüne eklenecekler. */
+  more?: (anchor: Anchor) => MenuItem[] | undefined;
   /** Alt görevler içeriden başlar. */
   depth?: number;
   /** Alt görev sayısı ve bitenleri. */
@@ -74,9 +77,10 @@ function useCounts(database: string, fields: Field[]) {
 }
 
 /** Tıklanınca satırı yanda açan kart ya da liste satırı. */
-export function RowCard({ row, fields, shown, className = "card", moving, onGrab, before, depth, all, done, tick }: CardProps) {
+export function RowCard({ row, fields, shown, className = "card", moving, onGrab, before, more, depth, all, done, tick }: CardProps) {
   const t = useTranslate();
   const { commands, peek, rowMenu } = useDatabase();
+  const openMenu = (anchor: Anchor) => rowMenu(row.id, anchor, more?.(anchor));
   const ticked = tick ? isDone(row, fields) : undefined;
   const values = shown.filter((field) => filled(row, field)).slice(0, FIELDS_ON_CARD);
   return (
@@ -92,12 +96,12 @@ export function RowCard({ row, fields, shown, className = "card", moving, onGrab
       onContextMenu={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        rowMenu(row.id, { x: event.clientX, y: event.clientY });
+        openMenu({ x: event.clientX, y: event.clientY });
       }}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.key === "Enter" || event.key === " ") peek(row.id);
-        else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) rowMenu(row.id, anchorOf(event.currentTarget));
+        else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) openMenu(anchorOf(event.currentTarget));
         else return;
         event.preventDefault();
       }}
@@ -145,7 +149,8 @@ function More({ left, onMore }: { left: number; onMore: () => void }) {
   );
 }
 
-type Drop = { column: string; before?: string };
+/** Bırakılacak yer: sütundaki sırası ve çizilen komşuları. Komşular bu arada giderse sırasına bakılır. */
+type Drop = { column: string; at: number; before?: string; after?: string };
 
 /** İkinci düzeyde bölünen panoda her bölümün kendi sütunları olur. */
 export function BoardView(props: ViewProps) {
@@ -172,7 +177,7 @@ export function BoardView(props: ViewProps) {
 
 function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = false }: ViewProps & { fixed?: boolean }) {
   const t = useTranslate();
-  const { space, commands, peek } = useDatabase();
+  const { space, commands, peek, rowMenu, notify } = useDatabase();
   const board = useRef<HTMLDivElement>(null);
   const [limits, setLimits] = useState<Record<string, number>>({});
   const by = groundOf(view, fields)!;
@@ -193,39 +198,107 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
     const others = ((row && (valueOf(row, by) as string[] | undefined)) ?? []).filter((id) => id !== from && id !== column);
     return column ? [...others, column] : others.length ? others : undefined;
   };
+  const nameOf = (column: string) =>
+    check ? t(column === "true" ? "board.checked" : "board.unchecked", { name: by.name }) : (optionOf(by, column)?.name ?? t("board.none", { name: by.name }));
+  /** Boş sütunlar da durur; yalnız değeri olmayanlarınki boşken gizlenir. */
+  const seen = [...groups.keys()].filter((id) => check || optionOf(by, id) || groups.get(id)!.length || !options.length);
+  const limitOf = (column: string) => limits[column] ?? STEP;
+  // Kart eldeyken ya da menüsü açıkken başka yerden kilitlenmiş, silinmiş olabilir.
+  const canMove = (row: Page | undefined): row is Page => !!row && editable && !space.page(database.id)?.locked && !row.locked && row.trashed_at === null && canPlace(by);
+  /** Taşınan kart: çizilen kartların sonunda kalırsa liste ona kadar uzar; menüden taşındıysa odak onunla gider. */
+  const follow = useRef<{ id: string; column: string; focus: boolean }>(undefined);
+  useEffect(() => {
+    if (!follow.current) return;
+    const { id, column, focus } = follow.current;
+    const at = groups.get(column)?.findIndex((row) => row.id === id) ?? -1;
+    const limit = limitOf(column);
+    // Sıralı görünümde kart çok aşağıya düşebilir; binlerce kart birden çizilmez.
+    if (at >= limit && at < limit + STEP) return setLimits({ ...limits, [column]: at + 1 });
+    follow.current = undefined;
+    if (focus) board.current!.querySelector<HTMLElement>(`[data-column="${CSS.escape(column)}"] [data-row="${CSS.escape(id)}"]`)?.focus();
+  });
+  /** `aloud`, parmakla ve menüden taşımadır: ⌘Z olmayan yerde de geri alınır, ekran okuyucu yeni yerini söyler. */
+  const place = (id: string, from: string, { column, at: wanted, before, after }: Drop, aloud?: "touch" | "menu") => {
+    const group = groups.get(column);
+    const row = space.page(id);
+    // Sütun taşırken silinmiş olabilir.
+    if (!group || !canMove(row)) return;
+    const others = group.filter((row) => row.id !== id);
+    const [next, last] = [before, after].map((other) => others.findIndex((row) => row.id === other));
+    const at = next! >= 0 ? next! : last! >= 0 ? last! + 1 : Math.min(wanted, others.length);
+    const sorted = view.sorts.length > 0;
+    if (aloud && column === from) {
+      const was = group.findIndex((row) => row.id === id);
+      if (was === at) return;
+      if (was >= 0 && sorted) return notify(t("row.sorted"));
+    }
+    // Sıralama açıkken kartın yeri değil yalnız değeri değişir; boş sütunda da yeri aynı kalır.
+    const index = sorted || !others.length ? undefined : placeBefore(space.children(database.id), id, others[at]?.id, others[at - 1]?.id);
+    if (aloud === "menu" || !sorted) follow.current = { id, column, focus: aloud === "menu" };
+    const { revert } = commands.group(() => commands.setValue(id, by.id, valueIn(column, row, from), index));
+    if (!aloud) return;
+    const words = { name: row.title || t("page.untitled"), place: nameOf(column), at: String(at + 1) };
+    notify(t(sorted ? "board.moved" : "board.movedTo", words), () => void revert());
+  };
+  /** Kartın durduğu sütun; menüsü açıkken başka yerden taşınmış olabilir. */
+  const homeOf = (id: string, from: string) => [from, ...groups.keys()].find((column) => groups.get(column)?.some((row) => row.id === id));
+  const step = (id: string, from: string, by: 1 | -1) => {
+    const column = homeOf(id, from);
+    if (column === undefined) return;
+    const group = groups.get(column)!;
+    const at = group.findIndex((row) => row.id === id) + by;
+    if (at >= 0 && at < group.length) place(id, column, { column, at }, "menu");
+  };
+  /** Menü açıkken gelen değişiklikler de görülsün. */
+  const live = useRef(step);
+  live.current = step;
+  const [picking, setPicking] = useState<{ id: string; from: string; anchor: Anchor }>();
+  const home = picking && (homeOf(picking.id, picking.from) ?? picking.from);
+  /** Sürüklemeden taşıma. */
+  const moves = (id: string, from: string, anchor: Anchor): MenuItem[] | undefined => {
+    if (!canMove(space.page(id))) return undefined;
+    const group = groups.get(from) ?? [];
+    const at = group.findIndex((row) => row.id === id);
+    return [
+      ...(seen.length > 1 ? [{ id: "column", icon: <ArrowsLeftRight />, label: t("board.moveTo"), run: () => setPicking({ id, from, anchor }) }] : []),
+      ...(at > 0 && !view.sorts.length ? [{ id: "up", icon: <ArrowUp />, label: t("editor.moveUp"), run: () => live.current(id, from, -1) }] : []),
+      ...(at < group.length - 1 && !view.sorts.length ? [{ id: "down", icon: <ArrowDown />, label: t("editor.moveDown"), run: () => live.current(id, from, 1) }] : []),
+    ];
+  };
   const grabbed = useRef("");
   const others = shown.filter(({ id }) => id !== by.id);
 
   const { drag, start } = useDrag<Drop>(
-    (x, y, id) => {
+    (x, y, id, touch) => {
       const columns = [...board.current!.querySelectorAll<HTMLElement>("[data-column]")];
-      const column = columns.find((each) => {
+      const area = board.current!.getBoundingClientRect();
+      // Telefonda parmak ekranın kenarında, panonun dışında kalabilir; görünen en yakın sütuna bırakır.
+      const inside = touch ? Math.max(area.left, Math.min(area.right - 1, x)) : x;
+      const away = (each: HTMLElement) => {
         const box = each.getBoundingClientRect();
-        return x >= box.left - 9 && x < box.right + 9;
-      });
-      if (!column) return undefined;
-      const next = [...column.querySelectorAll<HTMLElement>("[data-row]")].find((card) => {
+        return Math.max(box.left - inside, inside - box.right, 0);
+      };
+      const column = columns.length ? columns.reduce((best, each) => (away(each) < away(best) ? each : best)) : undefined;
+      if (!column || (!touch && away(column) > 9)) return undefined;
+      const cards = [...column.querySelectorAll<HTMLElement>("[data-row]")].filter((card) => card.dataset.row !== id);
+      const next = cards.findIndex((card) => {
         const box = card.getBoundingClientRect();
-        return card.dataset.row !== id && y < box.top + box.height / 2;
+        return y < box.top + box.height / 2;
       });
-      return { column: column.dataset.column!, before: next?.dataset.row };
+      const at = next < 0 ? cards.length : next;
+      return { column: column.dataset.column!, at, before: cards[at]?.dataset.row, after: cards[at - 1]?.dataset.row };
     },
-    (id, { column, before }) => {
-      const group = groups.get(column)!.filter((row) => row.id !== id);
-      const last = group.at(-1)?.id;
-      // Sıralama açıkken kartın yeri değil yalnız değeri değişir; boş sütunda da yeri aynı kalır.
-      const index = view.sorts.length || !(before || last) ? undefined : placeBefore(space.children(database.id), id, before, last);
-      commands.setValue(id, by.id, valueIn(column, space.page(id), grabbed.current), index);
-    },
+    (id, drop, touch) => place(id, grabbed.current, drop, touch ? "touch" : undefined),
+    { area: board, menu: (id, at) => rowMenu(id, at, moves(id, grabbed.current, at)) },
   );
 
   return (
     <div ref={board} className="board" data-scroll-x>
-      {[...groups].map(([id, group]) => {
+      {seen.map((id) => {
+        const group = groups.get(id)!;
         const option = check ? undefined : optionOf(by, id);
-        if (!check && !option && !group.length && options.length) return null;
-        const limit = limits[id] ?? STEP;
-        const name = check ? t(id === "true" ? "board.checked" : "board.unchecked", { name: by.name }) : (option?.name ?? t("board.none", { name: by.name }));
+        const limit = limitOf(id);
+        const name = nameOf(id);
         return (
           <section key={id} className="board-column" data-column={id} data-over={drag?.target?.column === id ? "" : undefined} aria-label={name}>
             <h3>
@@ -252,7 +325,7 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
                   moving={drag?.id === row.id}
                   {...counts.get(row.id)}
                   onGrab={
-                    editable && !row.locked && canPlace(by)
+                    canMove(row)
                       ? (event, grabbedRow) => {
                           grabbed.current = id;
                           start(event, grabbedRow);
@@ -260,6 +333,7 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
                       : undefined
                   }
                   before={view.covers !== false && readCover(row.cover) && <CardCover row={row} />}
+                  more={(anchor) => moves(row.id, id, anchor)}
                 />
               </div>
             ))}
@@ -267,7 +341,22 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
           </section>
         );
       })}
-      {drag && <Ghost x={drag.x} y={drag.y}>{space.page(drag.id)?.title || t("page.untitled")}</Ghost>}
+      {drag && <Ghost x={drag.x} y={drag.y} touch={drag.touch}>{space.page(drag.id)?.title || t("page.untitled")}</Ghost>}
+      {picking && (
+        <Menu
+          label={t("board.moveTo")}
+          items={seen
+            .filter((id) => id !== home)
+            .map((id) => ({
+              id,
+              label: nameOf(id),
+              // Çok uzun sütunda çizilen kartların sonuna gider.
+              run: () => place(picking.id, home!, { column: id, at: limitOf(id) }, "menu"),
+            }))}
+          anchor={picking.anchor}
+          onClose={() => setPicking(undefined)}
+        />
+      )}
     </div>
   );
 }
