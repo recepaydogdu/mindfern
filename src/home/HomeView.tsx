@@ -17,7 +17,7 @@ import type { OpenTask, Page, RecentNote } from "../store/types";
 import { firstDayOfWeek } from "../i18n/region";
 import type { Workspace } from "../store/workspace";
 import { readIcon } from "../ui/icons";
-import { duePages } from "../study/exam";
+import { duePages, leftText } from "../study/exam";
 import { PageIcon } from "../ui/PageIcon";
 import { timeAgo } from "../ui/time";
 import { Buddy } from "../welcome/Buddy";
@@ -281,17 +281,21 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
 /** Bugün tekrar edilecek kartlar; yoksa hiç görünmez. */
 function Review({ space, now, language, onStudy }: { space: Workspace; now: Date; language: Language; onStudy: (page: string) => void }) {
   const t = useTranslate();
-  const due = duePages(space, dayId(now));
+  const today = dayId(now);
+  const due = duePages(space, today);
   if (!due.length) return null;
   return (
     <Part title={t("home.study", { count: due.reduce((sum, { count }) => sum + count, 0).toLocaleString(language) })}>
       <ul className="home-notes">
-        {due.slice(0, SHOWN).map(({ page, count }) => (
+        {due.slice(0, SHOWN).map(({ page, count, exam }) => (
           <li key={page}>
             <button type="button" className="row icon-row" onClick={() => onStudy(page)}>
               <CardsIcon aria-hidden />
               <span className="row-title">{space.page(page)!.title || t("page.untitled")}</span>
-              <small>{t("home.studyPage", { count: count.toLocaleString(language) })}</small>
+              <small data-exam={exam ? "" : undefined}>
+                {exam && `${leftText(t, exam, today)} · `}
+                {t("home.studyPage", { count: count.toLocaleString(language) })}
+              </small>
             </button>
           </li>
         ))}

@@ -386,6 +386,11 @@
   text-overflow: ellipsis;
 }
 
+/* Sınava kalan gün ile kart sayısı telefonda da kesilmez. */
+.home-notes small[data-exam] {
+  max-width: 72%;
+}
+
 .home-new {
   max-width: 560px;
 }

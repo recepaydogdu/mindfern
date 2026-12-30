@@ -274,3 +274,28 @@ it("oturum başka yerden kapanınca o hesabın bekleyen paylaşması silinir; s�
   await new Promise((done) => setTimeout(done, 30));
   expect(texts()).toEqual(["az önce"]);
 });
+
+it("sınavın sayfaları tek tek değil 50'şer okunur; bağlantı yoksa okunamayan söylenir, ikinci kez sorulmaz", async () => {
+  await one.enter("a");
+  await one.post("open");
+  const card = (id: string): Op => ({ op: "content", id, content: { v: 1, blocks: [{ id: "b1", type: "text", content: [{ text: `Terim ${id}: anlam` }] }] }, text: "", links: [], tasks: [] });
+  const ids = Array.from({ length: 120 }, (_, i) => `s${String(i).padStart(3, "0")}`);
+  for (let at = 0; at < ids.length; at += 40) expect((await one.post("apply", batch(ids.slice(at, at + 40).flatMap((id) => [page(id, id), ...(id === "s007" ? [] : [card(id)])])), { space: "ilk" })).status).toBe(200);
+  const { backend } = await import("../src/store/backend.web");
+  const { Workspace } = await import("../src/store/workspace");
+  const { readCards } = await import("../src/study/exam");
+  const space = new Workspace(await backend.open(), backend);
+  const asked: string[] = [];
+  const { fetch } = one;
+  one.fetch = (path, init) => (asked.push(path.split("?")[0]!), fetch.call(one, path, init));
+  const first = await readCards(space, ids.slice(0, 110), () => "");
+  expect(asked.filter((path) => path.startsWith("/api/content"))).toEqual(["/api/contents", "/api/contents", "/api/contents"]);
+  expect([Object.keys(first.cards).length, first.failed, first.cards.s007, first.cards.s109!.map(({ front }) => front)]).toEqual([110, [], [], ["Terim s109"]]);
+  asked.length = 0;
+  await readCards(space, ids.slice(0, 110), () => "");
+  expect(asked.filter((path) => path.startsWith("/api/content"))).toEqual([]);
+  one.fetch = async (path) => (asked.push(path.split("?")[0]!), Promise.reject(new TypeError("bağlantı yok")));
+  const { failed, cards } = await readCards(space, ids, () => "");
+  expect([failed, Object.keys(cards).length]).toEqual([ids.slice(110), 110]);
+  expect(asked.filter((path) => path.startsWith("/api/content"))).toEqual(["/api/contents"]);
+});

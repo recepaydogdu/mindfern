@@ -4,6 +4,7 @@ import { isFileId } from "../store/look";
 import { withoutSample } from "../samples/mark";
 import type { Json, Page } from "../store/types";
 import { SYNCED, type Workspace } from "../store/workspace";
+import { withoutExam } from "../study/exam";
 
 /** Şablonun bir sayfası. Kimliği yalnız şablonun içinde geçerlidir; açılırken yenisini alır. */
 export type SeedPage = Pick<Page, "id" | "kind" | "title" | "icon" | "cover" | "parent" | "position" | "props" | "fields" | "views" | "style" | "template"> & Partial<Pick<Page, "created_at" | "edited_at" | "pinned" | "locked">> & { content: Json };
@@ -62,7 +63,7 @@ export async function seedOf(space: Workspace, id: string, below = space.below(i
       id: pages[i]!.id, kind, title, icon, cover, position, views, style: withoutSample(style),
       parent: top || kind === SYNCED ? null : parent,
       // Günlük sayfanın günü ya da satırın değerleri şablona ait değildir.
-      props: top ? null : props,
+      props: top ? null : withoutExam(props),
       fields: kind === DATABASE ? (readFields(fields).filter(({ mirror, to }) => !mirror || (to && known.has(to))) as unknown as Json) : fields,
       template: !top && template,
       content: content && withoutNotes(content),

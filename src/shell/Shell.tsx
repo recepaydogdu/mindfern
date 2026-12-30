@@ -2135,7 +2135,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         <Present space={space} page={overlayPage} host={host} language={language} onFullscreen={system.fullscreen} onClose={closeOverlay} />
       )}
       {overlay?.name === "prompter" && overlayPage && <Prompter space={space} page={overlayPage} onClose={closeOverlay} />}
-      {overlay?.name === "study" && overlayPage && <StudyView space={space} page={overlayPage} assistant={overlayPage.locked || !abilities.assistant ? undefined : helper.host} onAdd={(blocks) => helper.add(overlayPage.id, blocks)} onClose={closeOverlay} />}
+      {overlay?.name === "study" && overlayPage && <StudyView key={overlayPage.id} space={space} commands={commands} page={overlayPage} language={language} say={setToast} onStudy={(id) => setOverlay({ name: "study", id })} assistant={overlayPage.locked || !abilities.assistant ? undefined : helper.host} onAdd={(blocks) => helper.add(overlayPage.id, blocks)} onClose={closeOverlay} />}
       {timer && (
         <FocusTimer
           timer={timer}

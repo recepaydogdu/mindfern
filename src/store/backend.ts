@@ -187,6 +187,8 @@ export const backend = {
     erase: (id?: string) => invoke<SpaceList>("space_erase", { id: id ?? null }),
   },
   content: (id: string) => mac.content(id),
+  /** Yalnız web'de: birçok sayfanın içeriği birkaç istekle. Okunamayan dönmez. */
+  contents: undefined as ((ids: string[]) => Promise<Map<string, Json>>) | undefined,
   addImage: async (image: Blob) => invoke<FileInfo>("image_add", new Uint8Array(await image.arrayBuffer())),
   fetchImage: (url: string) => invoke<FileInfo>("image_fetch", { url }),
   addFile: async (file: File) => {

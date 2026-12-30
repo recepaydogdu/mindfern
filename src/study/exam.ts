@@ -1,5 +1,6 @@
 import { dayDate } from "../editor/dates";
 import type { StoredContent } from "../editor/format";
+import type { Translate } from "../i18n";
 import { isSample } from "../samples/mark";
 import type { Json, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
@@ -33,15 +34,26 @@ export function readExam(page: Page | undefined): Exam | undefined {
   const [day, from] = saved as [string, unknown];
   return { page: page!.id, day, from: isDay(from) && from < day ? from : later(day, -1) };
 }
-/** Sayfanın sınav konmuş ya da (gün verilmezse) kaldırılmış değerleri. */
-export function withExam(page: Page, today: string, day?: string): Json {
-  const { [EXAM]: _, ...props } = propsOf(page);
-  if (day) return { ...props, [EXAM]: [day, today] };
-  return Object.keys(props).length ? props : null;
+/** Sınav günü olmadan sayfanın değerleri. Sınav sayfanın kendisinindir; kopyasına ve şablonuna geçmez. */
+export function withoutExam(props: Json): Json {
+  if (typeof props !== "object" || props === null || Array.isArray(props) || !(EXAM in props)) return props;
+  const { [EXAM]: _, ...rest } = props;
+  return Object.keys(rest).length ? rest : null;
 }
+const putExam = (page: Page, exam: Json | undefined): Json => {
+  const rest = withoutExam(page.props);
+  return exam ? { ...(rest as object | null), [EXAM]: exam } : rest;
+};
+/** Sayfanın sınav konmuş ya da (gün verilmezse) kaldırılmış değerleri. */
+export const withExam = (page: Page, today: string, day?: string): Json => putExam(page, day && [day, today]);
 
 /** Sınava kalan gün; sınav günü 0. */
 export const daysLeft = ({ day }: Exam, today: string) => between(today, day);
+/** "Sınava 7 gün"; yarınsa ve bugünse kendi sözüyle. */
+export function leftText(t: Translate, exam: Exam, today: string): string {
+  const days = daysLeft(exam, today);
+  return t(days === 0 ? "exam.today" : days === 1 ? "exam.tomorrow" : "exam.left", { days: String(days) });
+}
 const isActive = (exam: Exam | undefined, today: string): exam is Exam => !!exam && exam.day >= today;
 /** Şablonun ve dokunulmamış örneğin kartları, üstteki sayfanın sınavına girmez. */
 const isApart = (page: Page) => page.template || isSample(page);
@@ -76,19 +88,11 @@ export function pagesIn(space: Workspace, root: string, today: string): string[]
   return found;
 }
 
-const AT_ONCE = 8;
 /** Sayfaların kartları. Okunamayan sayfa öbürlerini durdurmaz; adı `failed` içinde döner. */
 export async function readCards(space: Workspace, pages: readonly string[], titles: (page: string) => string): Promise<{ cards: Cards; failed: string[] }> {
-  const found = new Map<string, Card[]>();
-  const left = [...pages];
-  const work = async () => {
-    for (let page; (page = left.shift()) !== undefined; ) {
-      const content = await space.content(page).catch(() => undefined);
-      if (content !== undefined) found.set(page, cardsOf((content as unknown as StoredContent | null)?.blocks ?? [], titles));
-    }
-  };
-  await Promise.all(Array.from({ length: AT_ONCE }, work));
-  return { cards: Object.fromEntries(pages.flatMap((page) => (found.has(page) ? [[page, found.get(page)!]] : []))), failed: pages.filter((page) => !found.has(page)) };
+  const found = await space.contentsOf(pages);
+  const cards = pages.flatMap((page) => (found.has(page) ? [[page, cardsOf((found.get(page) as unknown as StoredContent | null)?.blocks ?? [], titles)] as const] : []));
+  return { cards: Object.fromEntries(cards), failed: pages.filter((page) => !found.has(page)) };
 }
 
 const MOST_FINAL = 3;
@@ -183,6 +187,33 @@ export function dropPlan(space: Workspace, pages: readonly string[], today: stri
   const study = studyOf(space);
   const changed = pages.filter((page) => study[page] && Object.values(study[page]).some(isWaiting) && !examOf(space, page, today));
   if (changed.length) saveStudy(space, {}, Object.fromEntries(changed.map((page) => [page, asked(study[page]!)])));
+}
+
+/** Sınavı koyan, değiştiren ya da (gün verilmezse) kaldıran iş ve geri alınması. Sorulmamış kartların günleri de birlikte gelir gider; öğrenilenlere dokunmaz. */
+export function examStep(space: Workspace, id: string, today: string, day: string | undefined, cards: Cards) {
+  const before = propsOf(space.page(id)!)[EXAM];
+  const pages = pagesIn(space, id, today);
+  const placed = (): Study => {
+    const study = studyOf(space);
+    return Object.fromEntries(pages.map((page) => [page, Object.fromEntries(Object.entries(study[page] ?? {}).filter(([, each]) => isWaiting(each)))]));
+  };
+  const old = placed();
+  const put = (exam: Json | undefined) => space.putPages([{ id, set: { props: putExam(space.page(id)!, exam) } }]);
+  return {
+    redo: () => {
+      if (!space.page(id)) return;
+      put(day && [day, today]);
+      if (day) savePlan(space, cards, planExam(space, readExam(space.page(id))!, today, cards, true));
+      else dropPlan(space, pages, today);
+    },
+    undo: () => {
+      if (!space.page(id)) return;
+      put(before);
+      // Dönülen sınavın, varsa üstteki sayfanınkinin, eski günleri geri gelir.
+      if (examOf(space, id, today)) savePlan(space, {}, old);
+      else dropPlan(space, pages, today);
+    },
+  };
 }
 
 export interface Forecast {

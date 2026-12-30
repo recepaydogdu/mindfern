@@ -43,6 +43,15 @@ const dropSample = (style: Json): Json => {
 
 type PageChange = { id: string; set: PagePatch };
 
+/** Sayfaların içeriğini veren yer. `contents` varsa birçoğu birden istenir; okunamayan dönmez. */
+interface Io {
+  apply: (ops: Op[]) => Promise<void>;
+  content: (id: string) => Promise<Json>;
+  contents?: ((ids: string[]) => Promise<ReadonlyMap<string, Json>>) | undefined;
+}
+/** Topluca verilemiyorsa aynı anda okunan sayfa. */
+const AT_ONCE = 8;
+
 /** Çöpe birlikte atılanlar: en üstteki sayfa ve onunla giden alt sayfaları. */
 export type TrashItem = { page: Page; inside: Page[] };
 
@@ -68,7 +77,7 @@ export class Workspace {
 
   constructor(
     snapshot: Snapshot,
-    private readonly io: { apply: (ops: Op[]) => Promise<void>; content: (id: string) => Promise<Json> },
+    private readonly io: Io,
   ) {
     for (const page of snapshot.pages) this.pages.set(page.id, page);
     this.settings = { ...snapshot.settings };
@@ -269,9 +278,30 @@ export class Workspace {
     const draft = this.drafts.get(id);
     if (draft) return draft();
     if (this.contents.has(id)) return this.contents.get(id)!;
-    const going = this.reading.get(id);
-    if (going) return going;
-    const reading: Promise<Json> = this.io.content(id).then(
+    return this.reading.get(id) ?? this.read(id, this.io.content(id));
+  }
+  /** Birçok sayfanın içeriği. Okunamayan sayfa öbürlerini durdurmaz, sonuçta bulunmaz. */
+  async contentsOf(ids: readonly string[]): Promise<Map<string, Json>> {
+    const { contents } = this.io;
+    const asked = contents ? ids.filter((id) => !this.drafts.has(id) && !this.contents.has(id) && !this.reading.has(id)) : [];
+    if (asked.length) {
+      const all = contents!(asked);
+      for (const id of asked) void this.read(id, all.then((found) => (found.has(id) ? found.get(id)! : Promise.reject(new Error("Sayfa okunamadı")))));
+    }
+    const found = new Map<string, Json>();
+    const left = [...ids];
+    const work = async () => {
+      for (let id; (id = left.shift()) !== undefined; ) {
+        const content = await this.content(id).catch(() => undefined);
+        if (content !== undefined) found.set(id, content);
+      }
+    };
+    // Topluca istenenler zaten yoldadır; hepsi birden beklenir.
+    await Promise.all(Array.from({ length: contents ? ids.length : AT_ONCE }, work));
+    return found;
+  }
+  private read(id: string, content: Promise<Json>): Promise<Json> {
+    const reading: Promise<Json> = content.then(
       (loaded) => {
         // Okuma sürerken başka yerde değişmiş (`drop`).
         if (this.reading.get(id) !== reading) return this.content(id);

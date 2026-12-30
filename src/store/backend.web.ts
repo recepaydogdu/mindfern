@@ -643,6 +643,37 @@ export const backend: Backend = only<Backend>({
     outbox.readContent(id, found.rev, found === kept);
     return found.content;
   },
+  contents: async (ids) => {
+    const found = new Map<string, Json>();
+    const space = shown;
+    const take = (id: string, { content, rev }: Content, copied = false) => {
+      outbox.readContent(id, rev, copied);
+      found.set(id, content);
+      if (!copied) void keepContent(id, { content, rev }, space);
+    };
+    const asked = ids.filter((id) => {
+      const waiting = outbox.contentOf(id);
+      if (waiting) found.set(id, waiting.content);
+      return !waiting;
+    });
+    try {
+      while (asked.length) {
+        const now = asked.slice(0, ASKED);
+        const { pages, none, left } = await post<Contents>("contents", { ids: now }, { space, wait: outbox.away ? AWAY_WAIT : LONG_WAIT });
+        asked.splice(0, now.length, ...left);
+        for (const { page, content, rev } of pages) take(page, { content: JSON.parse(content) as Json, rev });
+        for (const id of none) take(id, { content: null, rev: 0 });
+      }
+    } catch (error) {
+      if (!isOut(error)) console.error("Sayfalar okunamadı", errorKind(error));
+      // Bağlantı yoksa bu cihazdaki kopyalarla sürer; kopyası olmayan okunamamış sayılır.
+      for (const id of isOut(error) ? asked : []) {
+        const kept = await copy.get<Content>(contentKey(space, id));
+        if (kept) take(id, kept, true);
+      }
+    }
+    return found;
+  },
   search: (query, narrow) => settled<Hit[]>("search", { query, narrow }),
   held: () => settled<What[]>("held"),
   pageStart: async (id) => {

@@ -146,6 +146,81 @@
   font: 450 18px / 1.5 var(--font-text);
 }
 
+.study-card small {
+  color: var(--text-2);
+}
+
+/* Sınav günü */
+.study-exam {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  border-radius: var(--card-radius);
+  background: var(--wash);
+}
+
+.study-exam:not(:has(strong)) {
+  padding: 0;
+  background: none;
+}
+
+.study-exam > div:first-child:not(.study-choices) {
+  flex: 1 1 220px;
+}
+
+.study-exam .study-choices {
+  justify-content: flex-start;
+}
+
+.study-exam p {
+  margin: 2px 0 0;
+  color: var(--text-2);
+}
+
+.study-reading {
+  margin: auto;
+  color: var(--text-2);
+}
+
+.study-pick {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  margin: auto;
+  text-align: center;
+}
+
+.study-pick :is(h2, p) {
+  margin: 0;
+}
+
+.study-pick h2 {
+  font: 680 24px / 1.2 var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+/* Sınav yalnız gündür: saat, bitiş ve temizleme burada yoktur. */
+.study-pick .date-options {
+  display: none;
+}
+
+.study-pick [role="status"] {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  max-width: 440px;
+  min-height: 62px;
+  color: var(--text-2);
+}
+
+.study-pick [role="status"] strong {
+  color: var(--text);
+  font-weight: 560;
+}
+
 .study-options {
   display: grid;
   grid-template-columns: 1fr 1fr;

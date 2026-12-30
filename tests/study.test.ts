@@ -56,8 +56,8 @@ describe("aralıklı tekrar", () => {
   });
   it("öğrenilme yüzdesi ve bozuk kayıt", () => {
     const cards = [{ id: "a", front: "", back: "" }, { id: "b", front: "", back: "" }];
-    expect(learned(cards, { a: [6, "2026-12-25"] })).toBe(50);
-    expect(learned([], {})).toBe(0);
+    expect(learned(cards, ({ id }) => (id === "a" ? [6, "2026-12-25"] : undefined))).toBe(50);
+    expect(learned([], () => undefined)).toBe(0);
     expect(readStudy({ p: { a: [2, "2026-12-25"], b: [99, "2026-12-25"], c: "x" }, q: null })).toEqual({ p: { a: [2, "2026-12-25"] }, q: {} });
   });
 });

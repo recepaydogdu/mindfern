@@ -126,6 +126,7 @@ export const backend: Backend = only<Backend>({
     }
   },
   content: async (id) => store.content(id),
+  contents: async (ids) => new Map(ids.map((id) => [id, store.content(id)])),
   search: async (query, narrow) => find.search(store.sql, query, narrow),
   held: async () => find.held(store.sql),
   pageStart: async (id) => find.pageStart(store.sql, id),

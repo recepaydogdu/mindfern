@@ -139,8 +139,8 @@ export const isMissed = (progress: Progress | undefined) => progress?.[0] === 0 
 export const isDue = (progress: Progress | undefined, today: string) => !progress || progress[1] <= today;
 
 /** Yüzde kaçı öğrenildi: her basamak yolun bir parçasıdır. */
-export const learned = (cards: Card[], progress: PageProgress) =>
-  cards.length ? Math.round((cards.reduce((sum, { id }) => sum + (progress[id]?.[0] ?? 0), 0) / (cards.length * TOP)) * 100) : 0;
+export const learned = <C extends Card>(cards: C[], progress: (card: C) => Progress | undefined) =>
+  cards.length ? Math.round((cards.reduce((sum, card) => sum + (progress(card)?.[0] ?? 0), 0) / (cards.length * TOP)) * 100) : 0;
 
 const STUDY = "study";
 
@@ -184,8 +184,8 @@ export function shuffle<T>(items: readonly T[], random = Math.random): T[] {
   return mixed;
 }
 
-export interface Question {
-  card: Card;
+export interface Question<C extends Card = Card> {
+  card: C;
   choices: string[];
 }
 const QUESTIONS = 10;
@@ -194,7 +194,7 @@ const CHOICES = 4;
 const answersOf = (cards: Card[]) => [...new Map(cards.map(({ back }) => [fold(back), back])).values()];
 export const canTest = (cards: Card[]) => answersOf(cards).length >= CHOICES;
 
-export function makeTest(cards: Card[], random = Math.random): Question[] {
+export function makeTest<C extends Card>(cards: C[], random = Math.random): Question<C>[] {
   const answers = answersOf(cards);
   return shuffle(cards, random)
     .slice(0, QUESTIONS)

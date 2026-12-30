@@ -9,6 +9,7 @@ import type { Json, Page, PagePatch } from "../store/types";
 import { type PageStyle, readStyle } from "../store/look";
 import { SYNCED, type Workspace } from "../store/workspace";
 import { fold } from "../ui/Menu";
+import { type Cards, examStep, withoutExam } from "../study/exam";
 import { type Seed, type SeedPage, swapIds } from "../templates/seed";
 
 type Changes = Parameters<Workspace["putPages"]>[0];
@@ -88,7 +89,7 @@ export class Commands {
 
   private newRow(id: string, parent: string, title: string, position: string, props: object, look: Partial<Page> = {}): Changes[number] {
     const now = Date.now();
-    const kept = Object.keys(props).length ? (props as Json) : null;
+    const kept = Object.keys(props).length ? withoutExam(props as Json) : null;
     return { id, set: { kind: "page", title, parent, position, ...look, props: kept, created_at: now, edited_at: now, trashed_at: null } };
   }
 
@@ -399,7 +400,7 @@ export class Commands {
             ? {
                 title: name(page.title),
                 position: this.space.positionAt(source.parent, place),
-                ...(change.length && { props: { ...(page.props as object), ...serials(0) } as Json }),
+                ...(change.length && { props: { ...(withoutExam(page.props) as object), ...serials(0) } as Json }),
               }
             : { parent: ids.get(page.parent!)! }),
         },
@@ -440,6 +441,12 @@ export class Commands {
   setLocked(id: string, locked: boolean) {
     this.requireLive(id);
     this.run([{ id, set: { locked } }]);
+  }
+
+  /** Sınav gününü koyar, değiştirir ya da (gün verilmezse) kaldırır. `cards`: okunmuş kartlar, günlere hemen dağılır. Yazıya dokunmaz; kilitli sayfada da çalışır. */
+  setExam(id: string, today: string, day?: string, cards: Cards = {}): Revert {
+    this.requireLive(id);
+    return this.aside(examStep(this.space, id, today, day, cards));
   }
 
   movePage(id: string, parent: string | null, index: number): Revert {
@@ -650,7 +657,8 @@ export class Commands {
  * ilişki, bağlar aslına ait olduğu için kopyaya geçmez.
  */
 function copiedData(root: Page, id: string, page: Omit<Page, "id">, ids: ReadonlyMap<string, string>): Pick<Page, "props" | "fields"> {
-  const { props, fields } = page;
+  const { fields } = page;
+  const props = withoutExam(page.props);
   if (page.kind === DATABASE) {
     const kept = readFields(fields)
       .filter(({ mirror, to }) => !mirror || to === id)
