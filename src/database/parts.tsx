@@ -160,7 +160,7 @@ export interface Dragging<T> {
  * `hold` verilirse o alanda parmakla da, basılı tutunca başlar; ikinci parmak vazgeçirir, oynatmadan bırakmak `menu`yü açar.
  */
 export function useDrag<T>(
-  find: (x: number, y: number, id: string) => T | undefined,
+  find: (x: number, y: number, id: string, touch: boolean) => T | undefined,
   drop: (id: string, target: T, touch: boolean) => void,
   hold?: { area: RefObject<HTMLElement | null>; menu: (id: string, at: { x: number; y: number }) => void },
 ) {
@@ -177,10 +177,13 @@ export function useDrag<T>(
     if (!box) return;
     // WebKit kaydırmayı yalnız parmak değmeden önce konmuş dinleyiciye durdurtur; bu yüzden hep durur.
     const keep = (e: TouchEvent) => {
-      if (e.type === "touchstart") lifted.current &&= e.touches.length > 1;
-      else if (lifted.current && e.cancelable) e.preventDefault();
+      if (e.type !== "touchstart" && lifted.current && e.cancelable) e.preventDefault();
+      if (e.type === "touchmove") return;
+      // Alanda önceden kalan parmak yoksa taşıma bitmiştir; yeni değen parmaklarla sayfa kaydırılır, yakınlaştırılır.
+      const fresh = e.type === "touchstart" ? [...e.changedTouches].map(({ identifier }) => identifier) : [];
+      lifted.current &&= [...e.touches].some(({ identifier, target }) => !fresh.includes(identifier) && box.contains(target as Node));
     };
-    const names = ["touchstart", "touchmove", "touchend"] as const;
+    const names = ["touchstart", "touchmove", "touchend", "touchcancel"] as const;
     for (const name of names) box.addEventListener(name, keep, { passive: name === "touchstart" });
     return () => names.forEach((name) => box.removeEventListener(name, keep));
   }, [area]);
@@ -196,7 +199,7 @@ export function useDrag<T>(
     let now: (Dragging<T> & { id: string }) | undefined;
     let moved = false;
     let frame = 0;
-    const update = (x: number, y: number) => setDrag((now = { id, x, y, touch, target: latest.current.find(x, y, id) }));
+    const update = (x: number, y: number) => setDrag((now = { id, x, y, touch, target: latest.current.find(x, y, id, touch) }));
     let last = from;
     const lift = () => {
       lifted.current = true;

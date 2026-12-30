@@ -149,7 +149,8 @@ function More({ left, onMore }: { left: number; onMore: () => void }) {
   );
 }
 
-type Drop = { column: string; before?: string };
+/** Bırakılacak yer: sütundaki sırası ve çizilen komşuları. Komşular bu arada giderse sırasına bakılır. */
+type Drop = { column: string; at: number; before?: string; after?: string };
 
 /** İkinci düzeyde bölünen panoda her bölümün kendi sütunları olur. */
 export function BoardView(props: ViewProps) {
@@ -201,65 +202,91 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
     check ? t(column === "true" ? "board.checked" : "board.unchecked", { name: by.name }) : (optionOf(by, column)?.name ?? t("board.none", { name: by.name }));
   /** Boş sütunlar da durur; yalnız değeri olmayanlarınki boşken gizlenir. */
   const seen = [...groups.keys()].filter((id) => check || optionOf(by, id) || groups.get(id)!.length || !options.length);
-  const place = (id: string, from: string, { column, before }: Drop) => {
-    const last = groups.get(column)!.findLast((row) => row.id !== id)?.id;
-    // Sıralama açıkken kartın yeri değil yalnız değeri değişir; boş sütunda da yeri aynı kalır.
-    const index = view.sorts.length || !(before || last) ? undefined : placeBefore(space.children(database.id), id, before, last);
-    commands.setValue(id, by.id, valueIn(column, space.page(id), from), index);
-  };
-  /** Parmakla ve menüden taşıma: ⌘Z olmayan yerde de geri alınsın, ekran okuyucu yeni yerini söylesin. */
-  const placeAloud = (id: string, from: string, { column, before }: Drop) => {
-    const group = groups.get(column)!;
-    if (column === from && before === group[group.findIndex((row) => row.id === id) + 1]?.id) return;
-    if (column === from && view.sorts.length) return notify(t("row.sorted"));
-    const left = group.filter((row) => row.id !== id);
-    const at = before ? left.findIndex((row) => row.id === before) : left.length;
-    const words = { name: space.page(id)!.title || t("page.untitled"), place: nameOf(column), at: String(at + 1) };
-    const { revert } = commands.group(() => place(id, from, { column, before }));
-    notify(t(view.sorts.length ? "board.moved" : "board.movedTo", words), () => void revert());
-  };
-  const canMove = (row: Page | undefined): row is Page => !!row && editable && !row.locked && row.trashed_at === null && canPlace(by);
-  const [picking, setPicking] = useState<{ id: string; from: string; anchor: Anchor }>();
-  /** Menüden başka sütuna giden kart yeniden çizilir; odak onunla gider. */
-  const follow = useRef<string>(undefined);
+  const limitOf = (column: string) => limits[column] ?? STEP;
+  // Kart eldeyken ya da menüsü açıkken başka yerden kilitlenmiş, silinmiş olabilir.
+  const canMove = (row: Page | undefined): row is Page => !!row && editable && !space.page(database.id)?.locked && !row.locked && row.trashed_at === null && canPlace(by);
+  /** Taşınan kart: çizilen kartların sonunda kalırsa liste ona kadar uzar; menüden taşındıysa odak onunla gider. */
+  const follow = useRef<{ id: string; column: string; focus: boolean }>(undefined);
   useEffect(() => {
     if (!follow.current) return;
-    board.current!.querySelector<HTMLElement>(follow.current)?.focus();
+    const { id, column, focus } = follow.current;
+    const at = groups.get(column)?.findIndex((row) => row.id === id) ?? -1;
+    if (at >= limitOf(column)) return setLimits({ ...limits, [column]: at + 1 });
     follow.current = undefined;
+    if (focus) board.current!.querySelector<HTMLElement>(`[data-column="${CSS.escape(column)}"] [data-row="${CSS.escape(id)}"]`)?.focus();
   });
+  /** `aloud`, parmakla ve menüden taşımadır: ⌘Z olmayan yerde de geri alınır, ekran okuyucu yeni yerini söyler. */
+  const place = (id: string, from: string, { column, at: wanted, before, after }: Drop, aloud?: "touch" | "menu") => {
+    const group = groups.get(column);
+    const row = space.page(id);
+    // Sütun taşırken silinmiş olabilir.
+    if (!group || !canMove(row)) return;
+    const others = group.filter((row) => row.id !== id);
+    const [next, last] = [before, after].map((other) => others.findIndex((row) => row.id === other));
+    const at = next! >= 0 ? next! : last! >= 0 ? last! + 1 : Math.min(wanted, others.length);
+    const sorted = view.sorts.length > 0;
+    if (aloud && column === from) {
+      const was = group.findIndex((row) => row.id === id);
+      if (was === at) return;
+      if (was >= 0 && sorted) return notify(t("row.sorted"));
+    }
+    // Sıralama açıkken kartın yeri değil yalnız değeri değişir; boş sütunda da yeri aynı kalır.
+    const index = sorted || !others.length ? undefined : placeBefore(space.children(database.id), id, others[at]?.id, others[at - 1]?.id);
+    if (aloud === "menu" || !sorted) follow.current = { id, column, focus: aloud === "menu" };
+    const { revert } = commands.group(() => commands.setValue(id, by.id, valueIn(column, row, from), index));
+    if (!aloud) return;
+    const words = { name: row.title || t("page.untitled"), place: nameOf(column), at: String(at + 1) };
+    notify(t(sorted ? "board.moved" : "board.movedTo", words), () => void revert());
+  };
+  /** Kartın durduğu sütun; menüsü açıkken başka yerden taşınmış olabilir. */
+  const homeOf = (id: string, from: string) => [from, ...groups.keys()].find((column) => groups.get(column)?.some((row) => row.id === id));
+  const step = (id: string, from: string, by: 1 | -1) => {
+    const column = homeOf(id, from);
+    if (column === undefined) return;
+    const group = groups.get(column)!;
+    const at = group.findIndex((row) => row.id === id) + by;
+    if (at >= 0 && at < group.length) place(id, column, { column, at }, "menu");
+  };
+  /** Menü açıkken gelen değişiklikler de görülsün. */
+  const live = useRef(step);
+  live.current = step;
+  const [picking, setPicking] = useState<{ id: string; from: string; anchor: Anchor }>();
+  const home = picking && (homeOf(picking.id, picking.from) ?? picking.from);
   /** Sürüklemeden taşıma. */
   const moves = (id: string, from: string, anchor: Anchor): MenuItem[] | undefined => {
     if (!canMove(space.page(id))) return undefined;
     const group = groups.get(from) ?? [];
     const at = group.findIndex((row) => row.id === id);
-    const step = (to: number) => () => placeAloud(id, from, { column: from, before: group[to]?.id });
     return [
       ...(seen.length > 1 ? [{ id: "column", icon: <ArrowsLeftRight />, label: t("board.moveTo"), run: () => setPicking({ id, from, anchor }) }] : []),
-      ...(at > 0 && !view.sorts.length ? [{ id: "up", icon: <ArrowUp />, label: t("editor.moveUp"), run: step(at - 1) }] : []),
-      ...(at < group.length - 1 && !view.sorts.length ? [{ id: "down", icon: <ArrowDown />, label: t("editor.moveDown"), run: step(at + 2) }] : []),
+      ...(at > 0 && !view.sorts.length ? [{ id: "up", icon: <ArrowUp />, label: t("editor.moveUp"), run: () => live.current(id, from, -1) }] : []),
+      ...(at < group.length - 1 && !view.sorts.length ? [{ id: "down", icon: <ArrowDown />, label: t("editor.moveDown"), run: () => live.current(id, from, 1) }] : []),
     ];
   };
   const grabbed = useRef("");
   const others = shown.filter(({ id }) => id !== by.id);
 
   const { drag, start } = useDrag<Drop>(
-    (x, y, id) => {
+    (x, y, id, touch) => {
       const columns = [...board.current!.querySelectorAll<HTMLElement>("[data-column]")];
-      const column = columns.find((each) => {
+      const area = board.current!.getBoundingClientRect();
+      // Telefonda parmak ekranın kenarında, panonun dışında kalabilir; görünen en yakın sütuna bırakır.
+      const inside = touch ? Math.max(area.left, Math.min(area.right - 1, x)) : x;
+      const away = (each: HTMLElement) => {
         const box = each.getBoundingClientRect();
-        return x >= box.left - 9 && x < box.right + 9;
-      });
-      if (!column) return undefined;
-      const next = [...column.querySelectorAll<HTMLElement>("[data-row]")].find((card) => {
+        return Math.max(box.left - inside, inside - box.right, 0);
+      };
+      const column = columns.length ? columns.reduce((best, each) => (away(each) < away(best) ? each : best)) : undefined;
+      if (!column || (!touch && away(column) > 9)) return undefined;
+      const cards = [...column.querySelectorAll<HTMLElement>("[data-row]")].filter((card) => card.dataset.row !== id);
+      const next = cards.findIndex((card) => {
         const box = card.getBoundingClientRect();
-        return card.dataset.row !== id && y < box.top + box.height / 2;
+        return y < box.top + box.height / 2;
       });
-      return { column: column.dataset.column!, before: next?.dataset.row };
+      const at = next < 0 ? cards.length : next;
+      return { column: column.dataset.column!, at, before: cards[at]?.dataset.row, after: cards[at - 1]?.dataset.row };
     },
-    (id, drop, touch) => {
-      // Taşırken başka yerden kilitlenmiş ya da silinmiş olabilir.
-      if (canMove(space.page(id))) (touch ? placeAloud : place)(id, grabbed.current, drop);
-    },
+    (id, drop, touch) => place(id, grabbed.current, drop, touch ? "touch" : undefined),
     { area: board, menu: (id, at) => rowMenu(id, at, moves(id, grabbed.current, at)) },
   );
 
@@ -268,7 +295,7 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
       {seen.map((id) => {
         const group = groups.get(id)!;
         const option = check ? undefined : optionOf(by, id);
-        const limit = limits[id] ?? STEP;
+        const limit = limitOf(id);
         const name = nameOf(id);
         return (
           <section key={id} className="board-column" data-column={id} data-over={drag?.target?.column === id ? "" : undefined} aria-label={name}>
@@ -317,15 +344,12 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
         <Menu
           label={t("board.moveTo")}
           items={seen
-            .filter((id) => id !== picking.from)
+            .filter((id) => id !== home)
             .map((id) => ({
               id,
               label: nameOf(id),
-              run: () => {
-                if (!canMove(space.page(picking.id))) return;
-                follow.current = `[data-column="${CSS.escape(id)}"] [data-row="${CSS.escape(picking.id)}"]`;
-                placeAloud(picking.id, picking.from, { column: id });
-              },
+              // Çok uzun sütunda çizilen kartların sonuna gider.
+              run: () => place(picking.id, home!, { column: id, at: limitOf(id) }, "menu"),
             }))}
           anchor={picking.anchor}
           onClose={() => setPicking(undefined)}

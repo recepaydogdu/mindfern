@@ -67,11 +67,12 @@ type Actions = {
   menu: (row: string, anchor: Anchor) => void;
 };
 
-/** Satırın gösterilen sıradaki komşusuna göre, veritabanındaki gerçek yeri. */
+/** Satırın gösterilen sıradaki komşusuna göre, veritabanındaki gerçek yeri. Komşu bu arada silindiyse öbürüne bakılır. */
 export function placeBefore(siblings: readonly Page[], moving: string, before: string | undefined, after: string | undefined) {
   const others = siblings.filter(({ id }) => id !== moving);
-  if (before) return others.findIndex(({ id }) => id === before);
-  return after ? others.findIndex(({ id }) => id === after) + 1 : others.length;
+  const next = others.findIndex(({ id }) => id === before);
+  if (next >= 0) return next;
+  return others.findIndex(({ id }) => id === after) + 1 || others.length;
 }
 
 export function TableView({ database, view, fields, shown, rows, editable, naming, onAdd, onFilter }: ViewProps) {
