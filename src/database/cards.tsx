@@ -211,7 +211,9 @@ function Lane({ database, view, fields, shown, rows, editable, onAdd, fixed = fa
     if (!follow.current) return;
     const { id, column, focus } = follow.current;
     const at = groups.get(column)?.findIndex((row) => row.id === id) ?? -1;
-    if (at >= limitOf(column)) return setLimits({ ...limits, [column]: at + 1 });
+    const limit = limitOf(column);
+    // Sıralı görünümde kart çok aşağıya düşebilir; binlerce kart birden çizilmez.
+    if (at >= limit && at < limit + STEP) return setLimits({ ...limits, [column]: at + 1 });
     follow.current = undefined;
     if (focus) board.current!.querySelector<HTMLElement>(`[data-column="${CSS.escape(column)}"] [data-row="${CSS.escape(id)}"]`)?.focus();
   });
