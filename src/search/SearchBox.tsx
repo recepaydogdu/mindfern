@@ -15,6 +15,7 @@ import { PageIcon } from "../ui/PageIcon";
 import { PLAIN_TYPING } from "../ui/plain";
 import { timeAgo } from "../ui/time";
 import { abilities } from "../shell/abilities";
+import type { Extra } from "../shell/extras";
 import { useDevice } from "../shell/device";
 import { type Answers, Guide } from "./Guide";
 import { searchHere } from "./here";
@@ -67,6 +68,8 @@ interface Props {
   onOpen: (id: string) => void;
   onCreate: (title: string) => void;
   onClose: () => void;
+  /** Kenar çubuğunda durmayan özellikler; adı yazılınca sayfaların üstünde çıkar. */
+  extras?: Extra[];
   meaning?: Meaning;
   mascots?: MascotSettings;
   /** Uygulamanın "Canlandırmalar" ayarı. */
@@ -88,10 +91,15 @@ interface Answer {
 }
 const BLANK: Answer = { key: "", query: "", hits: [] };
 
-type Entry = { page: Page; hit?: Hit; near?: boolean } | "create" | "offer";
+type Entry = { page: Page; hit?: Hit; near?: boolean } | { extra: Extra } | "create" | "offer";
+/** Yazılan her sözcük, özelliğin bir sözcüğünün başı mı? */
+const fits = ({ label, words }: Extra, wanted: string) => {
+  const names = fold(`${label} ${words}`).split(/\s+/);
+  return wanted.length > 1 && fold(wanted).split(/\s+/).every((word) => names.some((name) => name.startsWith(word)));
+};
 
 /** Bütün sayfalarda arama. Boşken son sayfaları gösterir. */
-export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning = sharedMeaning(), mascots = DEFAULT_MASCOTS, moving = true, onMute = () => {} }: Props) {
+export function SearchBox({ space, language, onOpen, onCreate, onClose, extras = [], meaning = sharedMeaning(), mascots = DEFAULT_MASCOTS, moving = true, onMute = () => {} }: Props) {
   const { narrow: phone } = useDevice();
   const t = useTranslate();
   const [query, setQuery] = useState("");
@@ -115,7 +123,8 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
     [],
   );
   const [starts, setStarts] = useState<Record<string, string[]>>({});
-  const [at, setAt] = useState(0);
+  /** Oklarla ya da fareyle gelinen satır; yoksa ilk sayfa seçilidir. */
+  const [moved, setMoved] = useState<number>();
   const [close, setClose] = useState<{ query: string; hits: Hit[] }>({ query: "", hits: [] });
   const [asking, setAsking] = useState<"load" | "remove">();
   const list = useRef<HTMLUListElement>(null);
@@ -154,7 +163,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
       (found) => {
         if (!current) return;
         setAnswer(found);
-        setAt(0);
+        setMoved(undefined);
       },
       (error) => {
         if (!current) return;
@@ -163,7 +172,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
         const hits = searchHere(space, wanted, narrow);
         const loose = !hits.length && !!wanted && !!narrow;
         setAnswer({ ...answer, hits: loose ? searchHere(space, "", narrow) : hits, loose, failed: "offline" });
-        setAt(0);
+        setMoved(undefined);
       },
     );
     return () => void (current = false);
@@ -210,17 +219,19 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
     .slice(0, NEAR_SHOWN)
     .map((hit) => ({ page: space.page(hit.id)!, hit, near: true }));
   const canOffer = abilities.meaning && canNear && meaning.ready === false && meaning.loading === undefined;
-  const rows: Entry[] = [...found, ...(canCreate ? ["create" as const] : []), ...near, ...(canOffer ? ["offer" as const] : [])];
+  const features = narrow ? [] : extras.filter((extra) => fits(extra, wanted)).map((extra) => ({ extra }));
+  const rows: Entry[] = [...features, ...found, ...(canCreate ? ["create" as const] : []), ...near, ...(canOffer ? ["offer" as const] : [])];
   const count = rows.length;
+  const at = moved ?? (found.length ? features.length : 0);
   // Hiçbir şey bulunamadıysa maskot kendiliğinden gelir; bu açılışta hep aynısı kalır.
   // Yanıt ya da yakın sayfalar beklenirken olduğu gibi durur; her harfte kaybolup gelmez.
   const nearing = none && canNear && meaning.ready === true && close.query !== wanted;
-  if (settled && !nearing) empty.current = none && !near.length;
+  if (settled && !nearing) empty.current = none && !near.length && !features.length;
   const guided = lost || !!narrow || (!!key && empty.current);
   /** Sorulara verilen yanıtla bir şey bulundu. */
   const answered = !!narrow && settled && found.length > 0;
   const picked = rows[at];
-  const chosen = typeof picked === "object" ? picked : undefined;
+  const chosen = typeof picked === "object" && "page" in picked ? picked : undefined;
   const chosenId = chosen?.page.id;
   const lines = chosen?.hit?.lines ?? (chosenId ? starts[chosenId] : undefined);
 
@@ -252,13 +263,14 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
     if (row === "offer") return setAsking("load");
     onClose();
     if (row === "create") onCreate(wanted);
+    else if ("extra" in row) row.extra.run();
     else onOpen(row.page.id);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter") pick(at);
-    else if (count && event.key === "ArrowDown") setAt((at + 1) % count);
-    else if (count && event.key === "ArrowUp") setAt((at - 1 + count) % count);
+    else if (count && event.key === "ArrowDown") setMoved((at + 1) % count);
+    else if (count && event.key === "ArrowUp") setMoved((at - 1 + count) % count);
     else return;
     event.preventDefault();
   };
@@ -281,7 +293,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
           onChange={(event) => {
             setQuery(event.target.value);
             if (!event.target.value.trim() && !narrow) setAnswer(BLANK);
-            setAt(0);
+            setMoved(undefined);
           }}
           onKeyDown={onKeyDown}
         />
@@ -337,7 +349,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
           {searching && answer.loose && found.length > 0 && <h2 aria-hidden>{t("guide.loose", { word: answer.query })}</h2>}
           <ul ref={list} id="finder-list" role="listbox" aria-label={t(key ? "search.results" : "search.recent")}>
             {rows.map((row, i) => {
-              const option = { id: `finder-${i}`, role: "option", "aria-selected": i === at, className: "finder-row", onPointerMove: () => i !== at && setAt(i), onClick: () => pick(i) };
+              const option = { id: `finder-${i}`, role: "option", "aria-selected": i === at, className: "finder-row", onPointerMove: () => i !== at && setMoved(i), onClick: () => pick(i) };
               if (typeof row === "string")
                 return (
                   <li key={row} {...option}>
@@ -345,6 +357,16 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, meaning 
                     <span className="finder-text">
                       <b>{row === "create" ? t("search.create", { title: wanted }) : t("meaning.offer")}</b>
                       {row === "offer" && <small>{t("meaning.offerHelp")}</small>}
+                    </span>
+                  </li>
+                );
+              if ("extra" in row)
+                return (
+                  <li key={`extra ${row.extra.id}`} {...option}>
+                    {row.extra.icon}
+                    <span className="finder-text">
+                      <b>{row.extra.label}</b>
+                      <small>{t("more.feature")}</small>
                     </span>
                   </li>
                 );

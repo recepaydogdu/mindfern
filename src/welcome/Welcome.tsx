@@ -26,7 +26,7 @@ interface Props {
   onLook: (change: Partial<Look>) => void;
   onMode: (mode: ModeChoice) => void;
   /** Son adım bitti ya da ilk açılış atlandı. */
-  onDone: (answers: { name: string; topics: Shelf[]; bringing: boolean; skipped: boolean }) => void;
+  onDone: (answers: { name: string; topics: Shelf[]; notesOnly: boolean; bringing: boolean; skipped: boolean }) => void;
 }
 
 /** İlk açılış: ad ve konular, görünüm, notların yeri. Uygulamayı ardından gelen `Meet` anlatır. */
@@ -35,12 +35,13 @@ export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDon
   const [at, setAt] = useState(0);
   const [name, setName] = useState("");
   const [topics, setTopics] = useState<Shelf[]>([]);
+  const [notesOnly, setNotesOnly] = useState(false);
   const [bringing, setBringing] = useState(false);
   const step = STEPS[at]!;
   const form = useRef<HTMLFormElement>(null);
   // Yeni adım klavyeyle ve ekran okuyucuyla başından başlar.
   useEffect(() => form.current!.querySelector<HTMLElement>("input.field, h2")!.focus(), [at]);
-  const done = (skipped: boolean) => onDone({ name: name.trim(), topics, bringing, skipped });
+  const done = (skipped: boolean) => onDone({ name: name.trim(), topics: notesOnly ? [] : topics, notesOnly, bringing, skipped });
   const next = () => (at < STEPS.length - 1 ? setAt(at + 1) : done(false));
   const templates = suggested(topics).map((template) => template.name[language === "tr" ? 0 : 1]);
   return (
@@ -66,6 +67,13 @@ export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDon
           {step === "name" && (
             <>
               <input className="field" data-autofocus aria-labelledby="welcome-title" maxLength={60} placeholder={t("welcome.name.example")} value={name} onChange={({ target }) => setName(target.value)} />
+              <div className="welcome-pair welcome-screen">
+                <span id="welcome-screen">{t("screen.ask")}</span>
+                <Segments labelId="welcome-screen" value={notesOnly ? "notes" : "all"} options={(["all", "notes"] as const).map((value) => ({ value, label: t(`screen.${value}`) }))} onChange={(value) => setNotesOnly(value === "notes")} />
+              </div>
+              <p className="hint" role="status">{t(notesOnly ? "screen.notes.help" : "screen.all.help")}</p>
+              {/* Konular hazır şablon kurar; yalnız not isteyene sorulmaz. */}
+              {!notesOnly && <>
               <h3 id="welcome-topics">{t("welcome.topics")}</h3>
               <div className="welcome-topics" role="group" aria-labelledby="welcome-topics">
                 {SHELVES.map((topic) => (
@@ -78,6 +86,7 @@ export function Welcome({ language, look, mode, shownMode, onLook, onMode, onDon
               <p className="hint" role="status">
                 {templates.length ? t("welcome.templates", { names: new Intl.ListFormat(language).format(templates) }) : t("welcome.noTemplates")}
               </p>
+              </>}
             </>
           )}
           {step === "look" && (

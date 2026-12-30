@@ -100,6 +100,8 @@ interface Props {
   language: Language;
   blocks: OpenTask[];
   hidden: ReadonlySet<HomePart>;
+  /** Boş "Bitmemiş işler" ve "Yaklaşanlar" görünmesin. */
+  quiet: boolean;
   style: Style;
   /** Bitki görünsün mü? Gölgelik'te filiz, öbürlerinde yılın eğreltisi. */
   plant: boolean;
@@ -114,7 +116,7 @@ interface Props {
 
 const greeting = (hour: number) => (hour < 5 ? "home.night" : hour < 12 ? "home.morning" : hour < 18 ? "home.day" : hour < 23 ? "home.evening" : "home.night");
 
-export function HomeView({ space, commands, documents, language, blocks, hidden, style, plant, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
+export function HomeView({ space, commands, documents, language, blocks, hidden, quiet, style, plant, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
   const t = useTranslate();
   const now = useNow();
   const [all, setAll] = useState(false);
@@ -197,7 +199,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
       ) : (
         <>
           <div className="home-pair">
-            {shows("tasks") && (
+            {shows("tasks") && !(quiet && !tasks.length) && (
               <Part
                 title={t("home.part.tasks")}
                 action={
@@ -241,7 +243,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
                 )}
               </Part>
             )}
-            {shows("upcoming") && (
+            {shows("upcoming") && !(quiet && !next.length) && (
               <Part title={t("home.part.upcoming")}>
                 {next.length === 0 && <p className="home-none">{t("home.noUpcoming")}</p>}
                 <ul className="home-coming">

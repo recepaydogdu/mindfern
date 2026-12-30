@@ -5,9 +5,9 @@ import { abilities } from "../shell/abilities";
 
 /**
  * İlk açılışta kurulan "Buradan başla" sayfası; kutuları bekleyen iş sayılmaz. `search` arama kısayolunun yazılışıdır.
- * `touch`: parmakla kullanılıyor; tutamak ve kısayol yerine alttaki araç çubuğu anlatılır.
+ * `touch`: parmakla kullanılıyor; tutamak ve kısayol yerine alttaki araç çubuğu anlatılır. `notesOnly`: takvim yerine Daha fazlası söylenir.
  */
-export function buildStart(turkish: boolean, search: string | undefined, touch = false, now = new Date()): Seed {
+export function buildStart(turkish: boolean, search: string | undefined, touch = false, notesOnly = false, now = new Date()): Seed {
   const kit = new Kit(turkish, now);
   const { say, h, p, todo, li, tip, fold } = kit;
   const root = kit.add({ kind: "page", title: say("Buradan başla", "Start here"), icon: { name: "compass", color: "green" }, style: { uncounted: true } });
@@ -27,7 +27,9 @@ export function buildStart(turkish: boolean, search: string | undefined, touch =
           todo(say("Satırın solundaki tutamağı sürükleyip yerini değiştir", "Drag the handle on the left of a line to move it")),
           ...(search ? [todo(say(`**${search}** ile ara: sayfa adı ya da içindeki bir sözcük yeter`, `Search with **${search}**: a page name or any word inside it will do`))] : []),
         ]),
-    todo(say("Ana sayfadaki kutuya “yarın 20.00 berber” yaz; takvimine düşsün", "Type “barber tomorrow 8pm” in the box on the home page and see it land in your calendar")),
+    notesOnly
+      ? todo(say("Aradığın bir şeyi göremezsen kenar çubuğunda **Daha fazlası**'na bas", "If you can't find something, press **More** in the sidebar"))
+      : todo(say("Ana sayfadaki kutuya “yarın 20.00 berber” yaz; takvimine düşsün", "Type “barber tomorrow 8pm” in the box on the home page and see it land in your calendar")),
     h(say("Bilmek isteyebileceklerin", "Good to know")),
     li(say("Yazdıkların kendiliğinden kaydedilir, her gün bir yedek alınır.", "What you write is saved by itself, and a backup is made every day.")),
     li(say("Sildiğin sayfa önce çöpe gider; oradan geri alabilirsin.", "A page you delete goes to the trash first, and you can bring it back.")),

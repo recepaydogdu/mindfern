@@ -38,12 +38,12 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function show(content: StoredContent, { editable = true, inside = false } = {}) {
+async function show(content: StoredContent, { editable = true, inside = false, brief = false } = {}) {
   const editor = createEditor(fromStored(content as unknown as Json), "tr", () => {});
   const space = new Workspace({ pages: [], settings: {} }, { apply: async () => {}, content: async () => null });
   const host = {
     language: "tr", subscribe: () => () => {}, page: () => undefined, linkable: () => [{ id: "kamp", title: "Kamp listesi", icon: null }],
-    createPage: vi.fn(() => "yeni"), openNew: vi.fn(), openPage: vi.fn(), notify: vi.fn(), copy: vi.fn(), documents: new Documents(space, "tr"), notes: {}, spellcheck: true,
+    createPage: vi.fn(() => "yeni"), openNew: vi.fn(), openPage: vi.fn(), notify: vi.fn(), copy: vi.fn(), documents: new Documents(space, "tr"), notes: {}, spellcheck: true, brief,
   } as unknown as Omit<EditorHost, "edit" | "inside">;
   await act(async () => root.render(<LanguageContext value="tr"><EditorSurface editor={editor} pageId="p" editable={editable} inside={inside} host={host} /></LanguageContext>));
   return editor;
@@ -216,4 +216,42 @@ it("işaretsiz yapılacakta görünmez bir üst çizgi bile bulunmaz", () => {
   const css = readFileSync("src/editor/editor.css", "utf8");
   // Chrome, yazım hatası saydığı sözcükte saydam çizgiyi de çiziyor.
   expect(css).not.toMatch(/line-through\s+transparent/);
+});
+
+describe("yalnız not isteyende", () => {
+  const rows = (at = "") => [...document.querySelectorAll(`${at} [role=option]`)].map((each) => each.querySelector(".menu-label")!.textContent);
+  it("Ekle kısa açılır, yazınca hepsinde arar, Hepsini göster kalanı getirir", async () => {
+    await show(page(text("a", "Bir")), { brief: true });
+    await act(async () => button()!.click());
+    expect(rows()).toHaveLength(18);
+    const left = Number(/\d+/.exec(rows().at(-1)!)![0]);
+    await search("verit");
+    expect(rows()).toHaveLength(3);
+    await search("");
+    await press(input(), "ArrowUp");
+    await press(input(), "Enter");
+    expect(rows()).toHaveLength(17 + left);
+    expect(rows()).not.toContain("Hepsini göster");
+  });
+  it("/ kısa açılır; Hepsini göster yazıda iz bırakmaz", async () => {
+    const editor = await show(page(text("a", "")), { brief: true });
+    editor.setTextCursorPosition("a", "end");
+    await type(editor, "/");
+    await settle();
+    expect(rows()).toHaveLength(18);
+    await act(async () => [...document.querySelectorAll<HTMLElement>("[role=option]")].at(-1)!.click());
+    await settle();
+    expect(rows().length).toBeGreaterThan(30);
+    await type(editor, "alıntı");
+    await settle();
+    expect(rows()).toEqual(["Alıntı"]);
+    await act(async () => document.querySelector<HTMLElement>("[role=option]")!.click());
+    expect(kinds(editor)[0]).toEqual(["quote", ""]);
+  });
+  it("öbürlerinde liste baştan uzundur", async () => {
+    await show(page(text("a", "Bir")));
+    await act(async () => button()!.click());
+    expect(rows().length).toBeGreaterThan(30);
+    expect(rows().some((each) => each!.startsWith("Hepsini göster"))).toBe(false);
+  });
 });

@@ -1,4 +1,4 @@
-import { ArrowsClockwise, CalendarBlank, CaretDown, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
+import { ArrowsClockwise, CalendarBlank, CaretDown, DotsThree, Eye, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { useTranslate } from "../i18n";
 import { type Drag, PageTree } from "./PageTree";
@@ -12,6 +12,7 @@ import type { Profile } from "../settings/profile";
 import { NoteList } from "./NoteList";
 import type { Language } from "../i18n";
 import type { SidebarPart, SidebarView } from "./sidebarParts";
+import type { Extra } from "./extras";
 
 interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" | "drag" | "setDrag"> {
   /** Açık alan ve alanlar menüsü. */
@@ -44,16 +45,19 @@ interface Props extends Omit<ComponentProps<typeof PageTree>, "part" | "label" |
   update?: { version: string; ready: boolean; open: () => void };
   profile: Profile;
   hidden: ReadonlySet<SidebarPart>;
+  /** "Yalnız not" seçiliyse gizli özellikler ve hepsini geri getiren düğme. */
+  more?: { extras: Extra[]; onAll: () => void };
   view: SidebarView;
   language: Language;
   /** Ayarlar'ın üstünde duran Potto ile Ferni. */
   corner?: ReactNode;
 }
 
-export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, onAddNew, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, update, profile, hidden, view, language, corner, ...tree }: Props) {
+export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, onAddNew, onHome, homeOpen, waiting, onToday, todayOpen, onAssistant, assistantOpen, onMap, mapOpen, onTemplates, templatesOpen, onTrash, trashOpen, onSettings, update, profile, hidden, more, view, language, corner, ...tree }: Props) {
   const t = useTranslate();
   const [drag, setDrag] = useState<Drag>();
   const [adding, setAdding] = useState<Anchor>();
+  const [showing, setShowing] = useState<Anchor>();
   const split = !hidden.has("pinned") && tree.space.pinned().length > 0;
   return (
     <>
@@ -99,6 +103,20 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
             </span>
           )}
         </button>
+        {more && (
+          <button
+            type="button"
+            className="row icon-row"
+            aria-haspopup="menu"
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              setShowing({ x: box.left, y: box.bottom + 2 });
+            }}
+          >
+            <DotsThree aria-hidden />
+            {t("more.title")}
+          </button>
+        )}
         {!hidden.has("today") && (
           <button type="button" className="row icon-row" aria-current={todayOpen ? "page" : undefined} onClick={onToday}>
             <CalendarBlank aria-hidden />
@@ -200,6 +218,14 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
           </button>
         )}
       </footer>
+      {more && showing && (
+        <Menu
+          label={t("more.title")}
+          anchor={showing}
+          onClose={() => setShowing(undefined)}
+          items={[...more.extras, ...(more.extras.length ? ["-" as const] : []), { id: "all", icon: <Eye />, label: t("more.all"), run: more.onAll }]}
+        />
+      )}
       {adding && (
         <Menu
           label={t("sidebar.add")}
