@@ -1,3 +1,4 @@
+import { WINDOWS } from "../shell/abilities";
 import type { PlugTarget } from "../store/backend";
 import type { Json } from "../store/types";
 import type { Workspace } from "../store/workspace";
@@ -35,14 +36,26 @@ export const writePlugs = (space: Workspace, servers: readonly PlugServer[]) => 
 
 export const targetOf = ({ id, kind, command, args, url }: PlugServer): PlugTarget => ({ id, kind, command, args, url });
 
-/** Yazılan komutu sözcüklere ayırır. Tırnak kapanmadıysa `undefined`. Kabuk kuralları (`$`, `|`, `*`) işlemez. */
-export function splitWords(line: string): string[] | undefined {
+/**
+ * Yazılan komutu sözcüklere ayırır. Tırnak kapanmadıysa `undefined`. Kabuk kuralları (`$`, `|`, `*`) işlemez.
+ * Windows'ta `\` yolun parçasıdır; yalnız çift tırnağın önünde, Windows'un kendi kuralıyla kaçış sayılır.
+ */
+export function splitWords(line: string, windows = WINDOWS): string[] | undefined {
   const words: string[] = [];
   let word: string | undefined;
   let quote = "";
   for (let i = 0; i < line.length; i++) {
     const char = line[i]!;
-    if (char === "\\" && quote !== "'" && i + 1 < line.length) word = (word ?? "") + line[++i];
+    if (char === "\\" && quote !== "'" && windows) {
+      let end = i;
+      while (line[end] === "\\") end++;
+      const count = end - i;
+      const quoted = line[end] === '"';
+      word = (word ?? "") + "\\".repeat(quoted ? count >> 1 : count);
+      if (quoted && count % 2) word += '"';
+      else end--;
+      i = end;
+    } else if (char === "\\" && quote !== "'" && i + 1 < line.length) word = (word ?? "") + line[++i];
     else if (quote) {
       if (char === quote) quote = "";
       else word += char;
@@ -58,8 +71,10 @@ export function splitWords(line: string): string[] | undefined {
   return word === undefined ? words : [...words, word];
 }
 
-/** Komutun okunur hâli; boşluklu sözcükler tırnaklıdır. */
-export const lineOf = ({ command, args }: Pick<PlugTarget, "command" | "args">) => [command, ...args].map((word) => (/^[\w@%+=:,./~-]+$/.test(word) ? word : `'${word.replace(/'/g, "'\\''")}'`)).join(" ");
+const quoted = (word: string, windows: boolean) => (windows ? `"${word.replace(/(\\*)("|$)/g, (_, slashes: string, end: string) => slashes + slashes + (end && '\\"'))}"` : `'${word.replace(/'/g, "'\\''")}'`);
+
+/** Komutun okunur hâli; boşluklu sözcükler tırnaklıdır. `splitWords` aynı sözcükleri geri verir. */
+export const lineOf = ({ command, args }: Pick<PlugTarget, "command" | "args">, windows = WINDOWS) => [command, ...args].map((word) => ((windows ? /^[\w@%+=:,./~\\-]+$/ : /^[\w@%+=:,./~-]+$/).test(word) ? word : quoted(word, windows))).join(" ");
 
 /** Sunucunun nerede olduğu. */
 export const whereOf = (server: PlugTarget) => (server.kind === "address" ? server.url : lineOf(server));
