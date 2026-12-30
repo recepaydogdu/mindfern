@@ -260,6 +260,20 @@ describe("biçimler", () => {
     expect(exact({ a: "\u{e0041}é" })).toBe('{\n  "a": "\\udb40\\udc41é"\n}');
   });
 
+  it("Windows'ta yollardaki ters bölüler silinmez", () => {
+    const split = (line: string) => splitWords(line, true);
+    expect(split(String.raw`C:\Tools\new\srv.exe --root D:\Notlar\ \\sunucu\pay`)).toEqual([String.raw`C:\Tools\new\srv.exe`, "--root", "D:\\Notlar\\", String.raw`\\sunucu\pay`]);
+    expect(split(String.raw`"C:\Program Files\a b.exe" 'D:\iki söz'`)).toEqual([String.raw`C:\Program Files\a b.exe`, String.raw`D:\iki söz`]);
+    expect(split(String.raw`x "{\"a\":\"b c\"}" "C:\a b\\"`)).toEqual(["x", '{"a":"b c"}', "C:\\a b\\"]);
+    expect(split(String.raw`"C:\a b\"`)).toBeUndefined();
+    expect(lineOf({ command: String.raw`C:\Tools\srv.exe`, args: [String.raw`C:\Program Files\x`] }, true)).toBe(String.raw`C:\Tools\srv.exe "C:\Program Files\x"`);
+    // Onay penceresinde görünen satır, çalışacak sözcüklerin aynısıdır.
+    const parts = ["a", " ", "\\", '"', "'", "ç"];
+    const words = [""];
+    for (let from = 0, size = 0; size < 5; size++) for (const end = words.length; from < end; from++) for (const part of parts) words.push(words[from]! + part);
+    for (const windows of [true, false]) expect(words.filter((word) => splitWords(lineOf({ command: word, args: ["son"] }, windows), windows)?.join("\0") !== `${word}\0son`)).toEqual([]);
+  });
+
   it("komut satırı kabuk kuralları olmadan ayrılır", () => {
     expect(splitWords(`npx -y "a b" 'c "d' e\\ f "" $HOME|x`)).toEqual(["npx", "-y", "a b", 'c "d', "e f", "", "$HOME|x"]);
     expect(splitWords(`a "b`)).toBeUndefined();
