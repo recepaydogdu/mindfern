@@ -335,3 +335,23 @@ it("yanıt vermeyen ağda, bu cihazda kopyası olan sayfanın kartları uzun bek
   expect([Object.keys(all.cards), all.failed]).toEqual([["s0", "s1"], ["s2"]]);
   expect(waits).toEqual({ s0: 12_000, "s0 s1": 12_000, s2: 60_000 });
 });
+
+it("yedekten dönünce kartların yanıtı, sınavın planı ve silinmiş kartın işareti olduğu gibi gelir", async () => {
+  const { account } = await filled(["ilk"]);
+  const study = { s0: { k0: [2, "2027-01-08", "2027-01-05"], "plan k1": [0, "2027-01-06", "", 3683927824], k2: [1, "2027-01-07"], "gone k2": [0, "9999-12-31", "2027-01-05", 1, "2027-01-07"] } };
+  expect((await one.post("apply", batch([{ op: "put", table: "settings", id: "study", set: { value: study } }, { op: "put", table: "pages", id: "s0", set: { props: { exam: ["2027-01-12", "2027-01-02"] } } }]), { space: "ilk" })).status).toBe(200);
+  await account.download(about);
+  vi.resetModules();
+  one = new Browser(world);
+  await one.enter("b");
+  const other = await import("../src/store/backend.web");
+  await other.backend.open();
+  await other.backend.restoreFile(saved[0]!.file as File);
+  const { Workspace } = await import("../src/store/workspace");
+  const { studyOf } = await import("../src/study/cards");
+  const { duePages } = await import("../src/study/exam");
+  const space = new Workspace(await other.backend.open(), other.backend);
+  expect(space.setting("study")).toEqual(study);
+  expect(Object.keys(studyOf(space).s0!).sort()).toEqual(["k0", "k1"]);
+  expect(duePages(space, "2027-01-06")).toMatchObject([{ page: "s0", count: 1 }]);
+});

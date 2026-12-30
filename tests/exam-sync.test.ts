@@ -27,17 +27,17 @@ async function two() {
   await b.sync();
   return { a, b, page };
 }
-const read = (web: Web, page: string, today: string) => readCards(web.notes, pagesIn(web.notes, page, today), () => "");
+const read = (web: Web, page: string, today: string) => readCards(web.notes, pagesIn(web.notes, page, today), () => "", today);
 const setExam = async (web: Web, page: string, today: string, day?: string) => {
-  const { cards, gone } = await read(web, page, today);
-  new Commands(web.notes).setExam(page, today, day, cards, gone);
+  const { cards } = await read(web, page, today);
+  new Commands(web.notes).setExam(page, today, day, cards);
 };
 /** Çalışma ekranı açılır: kartlar okunur, plan yazılır. */
 async function open(web: Web, page: string, today: string) {
-  const { cards, gone } = await read(web, page, today);
+  const { cards } = await read(web, page, today);
   const plan = () => planExam(web.notes, examOf(web.notes, page, today)!, today, cards);
-  savePlan(web.notes, plan(), gone);
-  const answer = (id: string) => saveAnswer(web.notes, plan(), page, id, "knew", today, gone);
+  savePlan(web.notes, plan());
+  const answer = (id: string) => saveAnswer(web.notes, plan(), page, id, "knew", today);
   return { answer, due: () => Object.entries(plan()[page]!).filter(([, [, due]]) => due <= today).map(([id]) => id) };
 }
 async function work(web: Web, page: string, today: string) {
@@ -106,5 +106,34 @@ describe("geride kalan cihaz", () => {
     const known = await meet(b, a, page);
     expect(["k0", "k12", "k13", "k14"].map((id) => known[id]?.[0])).toEqual([1, 1, 1, 1]);
     expect(Object.keys(studyOf(a.notes)[page]!)).toHaveLength(15);
+  });
+  it("yanıtlar gelmiş, sayfanın yeni yazısı daha gelmemişken başka kartı yanıtlarsa hiçbiri kaybolmaz", async () => {
+    for (const exam of [undefined, EXAM]) {
+      const { a, b, page } = await two();
+      if (exam) await setExam(a, page, FIRST, exam);
+      for (const web of [a, b]) await web.sync();
+      await b.notes.content(page);
+      a.notes.putContent(page, lesson(15));
+      const answer = (web: Web, ids: string[]) => saveStudy(web.notes, { [page]: { ...studyOf(web.notes)[page], ...Object.fromEntries(ids.map((id) => [id, answered(undefined, "knew", FIRST)])) } });
+      answer(a, ["k12", "k13", "k14"]);
+      await a.sync();
+      // Yazı yolda kalır.
+      const { fresh } = b.outbox;
+      let arrive = () => {};
+      const road = new Promise<void>((done) => (arrive = done));
+      b.outbox.fresh = async (id) => (await road, fresh.call(b.outbox, id));
+      b.outbox.hear({ rev: Number.MAX_SAFE_INTEGER });
+      await b.outbox.send();
+      const { cards } = await read(b, page, FIRST);
+      expect([cards[page]!.length, Object.keys(progressOf(b.notes, page))]).toEqual([12, ["k12", "k13", "k14"]]);
+      answer(b, ["k0"]);
+      arrive();
+      const known = await meet(b, a, page);
+      expect(Object.keys(known).sort()).toEqual(["k0", "k12", "k13", "k14"]);
+      // Yazı gelince ekran da ana sayfa da onları yine sayar.
+      await read(b, page, FIRST);
+      await meet(b, a, page);
+      expect(Object.keys(studyOf(a.notes)[page]!).filter((id) => known[id]).sort()).toEqual(["k0", "k12", "k13", "k14"]);
+    }
   });
 });

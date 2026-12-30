@@ -80,7 +80,7 @@ export function StudyView({ space, commands, page, language, assistant, onAdd, o
   const plan = useMemo(() => exam && read && planExam(space, exam, today, read.cards), [space, space.version, exam?.page, exam?.day, exam?.from, today, read]);
   // Yeni yazılan ve günü kaçan kartların yeni günleri kaydedilir; ana sayfa onları oradan sayar.
   useEffect(() => {
-    if (plan && ready) savePlan(space, plan, read!.gone);
+    if (plan && ready) savePlan(space, plan);
   }, [plan, ready]);
   const progress = useMemo(() => progressOf(space, id), [space, space.version, id]);
   const recordOf = (card: Held): Progress | undefined => (plan ? plan[card.page]?.[card.id] : progress[card.id]);
@@ -95,9 +95,9 @@ export function StudyView({ space, commands, page, language, assistant, onAdd, o
 
   const due = cards?.filter((card) => isDue(recordOf(card), today)) ?? [];
   const save = (card: Held, given: Answer) => {
-    if (plan) return saveAnswer(space, plan, card.page, card.id, given, today, read!.gone);
+    if (plan) return saveAnswer(space, plan, card.page, card.id, given, today);
     const old = progressOf(space, card.page);
-    saveStudy(space, { [card.page]: { ...old, [card.id]: answered(old[card.id], given, today) } }, read!.gone);
+    saveStudy(space, { [card.page]: { ...old, [card.id]: answered(old[card.id], given, today) } });
   };
   const study = (chosen: Held[]) => setStage({ name: "cards", queue: shuffle(chosen), total: chosen.length, open: false, missed: [] });
   const begin = () => cards?.length && study(due.length ? due : cards);
@@ -128,7 +128,7 @@ export function StudyView({ space, commands, page, language, assistant, onAdd, o
   };
 
   const setExam = (day?: string, found?: Read) => {
-    const undo = commands.setExam(id, today, day, found?.cards, found?.gone);
+    const undo = commands.setExam(id, today, day, found?.cards);
     if (found) setRead(found);
     setStage({ name: "start" });
     // Basılan düğme ekrandan kalktı.

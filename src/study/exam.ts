@@ -1,10 +1,10 @@
-import { dayDate } from "../editor/dates";
+import { dayDate, dayId } from "../editor/dates";
 import type { StoredContent } from "../editor/format";
 import type { Translate } from "../i18n";
 import { isSample } from "../samples/mark";
 import type { Json, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
-import { type Answer, answered, asked, type Card, cardsOf, type Gone, isDue, isWaiting, later, type PageProgress, type Progress, saveStudy, STEPS, studyOf } from "./cards";
+import { type Answer, answered, asked, type Card, cardsOf, isDue, isWaiting, later, type PageProgress, type Progress, saveStudy, settleStudy, STEPS, studyOf } from "./cards";
 
 /*
  * Sınav günü: sayfanın ve altındakilerin kartları sınava kadarki günlere dağılır. Tekrar düzeninin yerine geçmez, üstüne konur:
@@ -88,17 +88,13 @@ export function pagesIn(space: Workspace, root: string, today: string): string[]
   return found;
 }
 
-/** Sayfaların kartları ve artık olmayanlar. Okunamayan sayfa öbürlerini durdurmaz; adı `failed` içinde döner. */
-export async function readCards(space: Workspace, pages: readonly string[], titles: (page: string) => string): Promise<{ cards: Cards; gone: Gone; failed: string[] }> {
-  // Okumaya başlarken bilinenlere bakılır; sonradan gelen kayıt, bu okumada görünmeyen yeni bir kartın olabilir.
-  const study = studyOf(space);
+/** Sayfaların kartları. Kayıtlar da okunanla uyuşur: silinen kart ana sayfada da sayılmaz. Okunamayan sayfa öbürlerini durdurmaz; adı `failed` içinde döner. */
+export async function readCards(space: Workspace, pages: readonly string[], titles: (page: string) => string, today = dayId(new Date())): Promise<{ cards: Cards; failed: string[] }> {
+  const known = studyOf(space);
   const found = await space.contentsOf(pages);
-  const cards = pages.flatMap((page) => (found.has(page) ? [[page, cardsOf((found.get(page) as unknown as StoredContent | null)?.blocks ?? [], titles)] as const] : []));
-  const gone = cards.map(([page, each]) => {
-    const ids = new Set(each.map(({ id }) => id));
-    return [page, new Set(Object.keys(study[page] ?? {}).filter((id) => !ids.has(id)))] as const;
-  });
-  return { cards: Object.fromEntries(cards), gone: Object.fromEntries(gone), failed: pages.filter((page) => !found.has(page)) };
+  const cards = Object.fromEntries(pages.flatMap((page) => (found.has(page) ? [[page, cardsOf((found.get(page) as unknown as StoredContent | null)?.blocks ?? [], titles)] as const] : [])));
+  settleStudy(space, cards, known, today);
+  return { cards, failed: pages.filter((page) => !found.has(page)) };
 }
 
 const MOST_FINAL = 3;
@@ -130,7 +126,8 @@ const daysFrom = (from: string, to: string) => Array.from({ length: Math.max(0, 
  */
 export function planExam(space: Workspace, exam: Exam, today: string, cards: Cards = {}, anew = false): Study {
   const shape = shapeOf(exam);
-  const study = studyOf(space);
+  // Bu cihazın gördüğü kart, başka cihaz onu bulamamış olsa da kaydıyla girer.
+  const [study, all] = [studyOf(space), studyOf(space, true)];
   const sign = mix(exam.page);
   const plan: Study = {};
   const loose: { page: string; id: string; due: string }[] = [];
@@ -138,7 +135,7 @@ export function planExam(space: Workspace, exam: Exam, today: string, cards: Car
   const days = daysFrom(today, today <= shape.lastFresh ? shape.lastFresh : shape.last);
   const load = new Map(days.map((day) => [day, 0]));
   for (const page of pagesIn(space, exam.page, today)) {
-    const saved = study[page] ?? {};
+    const saved = (cards[page] ? all : study)[page] ?? {};
     const mine: PageProgress = (plan[page] = {});
     for (const id of cards[page]?.map((card) => card.id) ?? Object.keys(saved)) {
       const old = saved[id];
@@ -162,7 +159,7 @@ export function planExam(space: Workspace, exam: Exam, today: string, cards: Car
 }
 
 /** Planda bir güne konan kartları yazar; değişen yoksa yazmaz. Öne çekilen tekrarın asıl günü de, bu arada başka yerde yanıtlanan kart da kayıttaki gibi kalır. */
-export function savePlan(space: Workspace, plan: Study, gone?: Gone) {
+export function savePlan(space: Workspace, plan: Study) {
   const study = studyOf(space);
   const changed = Object.entries(plan).flatMap(([page, each]) => {
     const placed = Object.entries(each).filter(([id, now]) => {
@@ -171,7 +168,7 @@ export function savePlan(space: Workspace, plan: Study, gone?: Gone) {
     });
     return placed.length ? [[page, { ...study[page], ...Object.fromEntries(placed) }] as const] : [];
   });
-  if (changed.length) saveStudy(space, Object.fromEntries(changed), gone);
+  if (changed.length) saveStudy(space, Object.fromEntries(changed));
 }
 
 /** Yanıtlanan kartın yeni kaydı. `old` kayıttaki, `due` planda gösterilen günüdür. */
@@ -183,10 +180,10 @@ export function answeredFor(old: Progress | undefined, due: string | undefined, 
   return [level, next, today];
 }
 /** Yanıtı, planla birlikte yazar; başka cihazdan bu arada gelen kayıtların üstüne yazmaz. */
-export function saveAnswer(space: Workspace, plan: Study, page: string, id: string, answer: Answer, today: string, gone?: Gone) {
-  savePlan(space, plan, gone);
-  const saved = studyOf(space)[page] ?? {};
-  saveStudy(space, { [page]: { ...saved, [id]: answeredFor(saved[id], plan[page]?.[id]?.[1], answer, today) } }, gone);
+export function saveAnswer(space: Workspace, plan: Study, page: string, id: string, answer: Answer, today: string) {
+  savePlan(space, plan);
+  const saved = studyOf(space, true)[page] ?? {};
+  saveStudy(space, { [page]: { ...saved, [id]: answeredFor(saved[id], plan[page]?.[id]?.[1], answer, today) } });
 }
 
 /** Sınavı kalkan sayfalarda, sorulmamış kartların planını siler. Üstteki sayfanın sınavına geçenlerinki kalır. */
@@ -197,7 +194,7 @@ export function dropPlan(space: Workspace, pages: readonly string[], today: stri
 }
 
 /** Sınavı koyan, değiştiren ya da (gün verilmezse) kaldıran iş ve geri alınması. Sorulmamış kartların günleri de birlikte gelir gider; öğrenilenlere dokunmaz. */
-export function examStep(space: Workspace, id: string, today: string, day: string | undefined, cards: Cards, gone?: Gone) {
+export function examStep(space: Workspace, id: string, today: string, day: string | undefined, cards: Cards) {
   const before = propsOf(space.page(id)!)[EXAM];
   const pages = pagesIn(space, id, today);
   const study = studyOf(space);
@@ -207,7 +204,7 @@ export function examStep(space: Workspace, id: string, today: string, day: strin
     redo: () => {
       if (!space.page(id)) return;
       put(day && [day, today]);
-      if (day) savePlan(space, planExam(space, readExam(space.page(id))!, today, cards, true), gone);
+      if (day) savePlan(space, planExam(space, readExam(space.page(id))!, today, cards, true));
       else dropPlan(space, pages, today);
     },
     undo: () => {

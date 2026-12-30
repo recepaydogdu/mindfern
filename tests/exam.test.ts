@@ -4,7 +4,7 @@ import type { StoredBlock } from "../src/editor/format";
 import type { Json, Page } from "../src/store/types";
 import { merge } from "../src/store/merge";
 import { Workspace } from "../src/store/workspace";
-import { type Answer, type Card, isDue, isWaiting, later, type PageProgress, progressOf, readStudy, saveStudy, studyOf } from "../src/study/cards";
+import { type Answer, type Card, isDue, isWaiting, later, type PageProgress, progressOf, readStudy, saveStudy, settleStudy, studyOf } from "../src/study/cards";
 import { answeredFor, type Cards, daysLeft, dropPlan, duePages, type Exam, examOf, forecast, isFinalLook, nextDay, pagesIn, planExam, readCards, readExam, saveAnswer, savePlan, type Study, withExam } from "../src/study/exam";
 
 const FROM = "2027-01-02";
@@ -85,7 +85,8 @@ describe("dağıtma", () => {
   it("sonradan yazılan kart en boş güne girer, silinen kart plandan düşer", () => {
     const { space, page, cards, exam } = ready(60, 10);
     const now: Cards = { [page]: [...cards[page]!.slice(1), ...cardsNamed(6, "yeni")] };
-    savePlan(space, planExam(space, exam(), FROM, now), { [page]: new Set(["k0"]) });
+    savePlan(space, planExam(space, exam(), FROM, now));
+    settleStudy(space, now, studyOf(space), FROM);
     expect(studyOf(space)[page]!.k0).toBeUndefined();
     expect(Object.values(counts(studyOf(space))).sort()).toEqual([10, 11, 11, 11, 11, 11]);
   });
@@ -308,6 +309,82 @@ describe("alt sayfalar", () => {
       undo();
       expect(studyOf(space)).toEqual({});
     }
+  });
+  /** Sayfaları yazılabilen, on günlük sınavı olan ders. */
+  async function lesson() {
+    const contents: Record<string, Json> = {};
+    const made = open(contents);
+    const root = made.add("Tarih");
+    const sub = made.add("Alt", root);
+    const write = (page: string, count: number) => {
+      contents[page] = { v: 1, blocks: cardsNamed(count).map(({ id }) => ({ id, type: "text", content: [{ text: `${id}: anlam` }] })) } as unknown as Json;
+      made.space.drop(page);
+    };
+    write(root, 10);
+    write(sub, 10);
+    const exam = { page: root, day: "2027-01-12", from: FROM };
+    /** Çalışma ekranı açılır; bugün sorulacakların sayısı. */
+    const look = async (today: string, answer = false) => {
+      const { cards } = await readCards(made.space, pagesIn(made.space, root, today), () => "", today);
+      const plan = planExam(made.space, exam, today, cards);
+      savePlan(made.space, plan);
+      const count = dueOn(plan, today).length;
+      if (answer) work(made.space, exam, cards, today);
+      return count;
+    };
+    made.setExam(root, exam.day);
+    await look(FROM, true);
+    await look("2027-01-03", true);
+    return { ...made, root, sub, write, look };
+  }
+  const counted = (space: Workspace, today: string) => duePages(space, today).reduce((sum, { count }) => sum + count, 0);
+  it("bütün kartları silinen sayfa, çalışma açılınca ana sayfadan da düşer; kartlar dönerse yanıtlarıyla döner", async () => {
+    const { space, root, sub, write, look, setExam } = await lesson();
+    const known = progressOf(space, sub);
+    expect(Object.keys(known).length).toBeGreaterThan(0);
+    write(sub, 0);
+    for (const today of ["2027-01-04", "2027-01-05"]) {
+      const shown = await look(today);
+      expect([shown > 0, counted(space, today)]).toEqual([true, shown]);
+    }
+    expect(studyOf(space)[sub]).toEqual({});
+    setExam(root);
+    expect(duePages(space, "2027-02-20").map(({ page }) => page)).toEqual([root]);
+    // Eski sürüm işareti kart saymaz.
+    expect(Object.entries(readStudy(space.setting("study"))[sub]!).filter(([key, [, due]]) => key.startsWith("gone ") && due <= "2027-12-31")).toEqual([]);
+    setExam(root, "2027-01-12");
+    write(sub, 10);
+    await look("2027-01-05");
+    expect(progressOf(space, sub)).toEqual(known);
+    expect(counted(space, "2027-01-05")).toBe(await look("2027-01-05"));
+    expect(Object.keys(readStudy(space.setting("study"))[sub]!).some((key) => key.startsWith("gone "))).toBe(false);
+  });
+  it("dönmeyen kartın yanıtı doksan gün saklanır", async () => {
+    const { space, sub, write } = await lesson();
+    const known = progressOf(space, sub);
+    write(sub, 0);
+    for (const [today, kept] of [["2027-01-04", known], ["2027-04-04", known], ["2027-04-05", {}]] as const) {
+      await readCards(space, [sub], () => "", today);
+      expect(progressOf(space, sub)).toEqual(kept);
+    }
+    expect((space.setting("study") as Record<string, Json>)[sub]).toBeUndefined();
+  });
+  it("başka cihazın bulamadığı kart bu ekranda kaydıyla sürer; yanıtlanınca işareti düşer", async () => {
+    const { space, root, sub } = await lesson();
+    const cards = { [root]: cardsNamed(10), [sub]: cardsNamed(10) };
+    const known = progressOf(space, sub);
+    const [id, old] = Object.entries(known)[0]!;
+    settleStudy(space, { [sub]: [] }, studyOf(space), "2027-01-04");
+    const exam = readExam(space.page(root))!;
+    const plan = planExam(space, exam, "2027-01-04", cards);
+    expect(plan[sub]![id]![0]).toBe(old[0]);
+    savePlan(space, plan);
+    // Yazacak yeni bir şey kalmaz; yoksa ekran kendini durmadan yenilerdi.
+    const { version } = space;
+    savePlan(space, planExam(space, exam, "2027-01-04", cards));
+    expect(space.version).toBe(version);
+    saveAnswer(space, plan, sub, id, "knew", "2027-01-04");
+    expect([studyOf(space)[sub]![id]![0], progressOf(space, sub)]).toEqual([old[0] + 1, { ...known, [id]: studyOf(space)[sub]![id] }]);
   });
   it("okunamayan sayfa öbürlerini durdurmaz ve kartları silinmez", async () => {
     const block = (id: string): StoredBlock => ({ id, type: "text", content: [{ text: `${id}: anlam` }] });

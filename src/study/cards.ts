@@ -148,6 +148,15 @@ const STUDY = "study";
  * aynı yere yazılsaydı geride kalan cihazın planı, öbüründe verilen yanıtın yerine geçerdi.
  */
 const PLAN = "plan ";
+/**
+ * Yanıtı olup sayfada bulunamayan kartın işareti; bu da kendi anahtarındadır, yanıta dokunmaz. Bulunamadığı gün ve o andaki yanıtı yazar:
+ * yanıt değiştiyse işaret geçmez. Günü hiç gelmez ki eski sürüm onu kart diye saymasın.
+ */
+const GONE = "gone ";
+type Mark = [level: 0, due: typeof NEVER, since: string, was: number, wasDue: string];
+const NEVER = "9999-12-31";
+/** Sayfaya geri dönmeyen kartın yanıtı bu kadar gün saklanır. */
+const KEEP_GONE = 90;
 
 const isProgress = (value: unknown): value is Progress =>
   Array.isArray(value) && Number.isInteger(value[0]) && value[0] >= 0 && value[0] <= TOP && /^\d{4}-\d{2}-\d{2}$/.test(String(value[1]));
@@ -159,42 +168,85 @@ export function readStudy(value: Json | undefined): Record<string, PageProgress>
   );
 }
 
-/** Kartların kayıtları, kimlikleriyle. Yanıtı olan kartın planı yok sayılır. */
-export const studyOf = (space: Workspace): Record<string, PageProgress> =>
+const isGone = (saved: PageProgress, id: string) => {
+  const [mark, now] = [saved[GONE + id] as Mark | undefined, saved[id]];
+  return !!mark && !!now && mark[3] === now[0] && mark[4] === now[1];
+};
+/** Sayfalardaki kartların kayıtları, kimlikleriyle. Yanıtı olan kartın planı, sayfada bulunamayan kartın da bütünü dışarıda kalır; `all` ile o da gelir. */
+export const studyOf = (space: Workspace, all = false): Record<string, PageProgress> =>
   Object.fromEntries(
     Object.entries(readStudy(space.setting(STUDY))).map(([page, saved]) => {
       const each: PageProgress = {};
       for (const [key, now] of Object.entries(saved)) {
-        const planned = key.startsWith(PLAN);
-        const id = planned ? key.slice(PLAN.length) : key;
-        if (planned === isWaiting(now) && (!each[id] || isWaiting(each[id]))) each[id] = now;
+        if (key.startsWith(GONE) || (!all && isGone(saved, key))) continue;
+        const id = key.startsWith(PLAN) ? key.slice(PLAN.length) : key;
+        if (key.startsWith(PLAN) === isWaiting(now) && (id === key || !saved[id])) each[id] = now;
       }
       return [page, each];
     }),
   );
+/** Silinmiş sayfaların ve boşalanların kaydı kalmaz. */
 const write = (space: Workspace, study: Record<string, PageProgress>) =>
-  space.putSetting(
-    STUDY,
-    Object.fromEntries(Object.entries(study).map(([page, each]) => [page, Object.fromEntries(Object.entries(each).map(([id, now]) => [isWaiting(now) ? PLAN + id : id, now]))])) as NonNullable<Json>,
-  );
+  space.putSetting(STUDY, Object.fromEntries(Object.entries(study).filter(([page, each]) => space.page(page) && Object.keys(each).length)) as NonNullable<Json>);
 /** Sorulmuş kartlar; sınavdan kalan plan, sınav yoksa yok sayılır. */
 export const asked = (progress: PageProgress): PageProgress => Object.fromEntries(Object.entries(progress).filter(([, each]) => !isWaiting(each)));
-export const progressOf = (space: Workspace, page: string): PageProgress => asked(studyOf(space)[page] ?? {});
+export const progressOf = (space: Workspace, page: string): PageProgress => asked(studyOf(space, true)[page] ?? {});
 
-/** Sayfa sayfa, sayfası okunurken kaydı olup kendisi artık olmayan kartlar. */
-export type Gone = Record<string, ReadonlySet<string>>;
+/** Verilen sayfaların yanıtlarını ekler, planlarını değiştirir. Buraya verilmeyen yanıt silinmez: başka cihazda yazılmış yeni bir kartın olabilir. */
+export function saveStudy(space: Workspace, progress: Record<string, PageProgress>) {
+  const study = readStudy(space.setting(STUDY));
+  for (const [page, each] of Object.entries(progress)) {
+    const next: PageProgress = Object.fromEntries(Object.entries(study[page] ?? {}).filter(([key, now]) => !key.startsWith(PLAN) && !isWaiting(now)));
+    for (const [id, now] of Object.entries(each)) {
+      if (!isWaiting(now)) {
+        if (next[id] === now) continue;
+        next[id] = now;
+        delete next[GONE + id];
+      } else if (!next[id]) next[PLAN + id] = now;
+    }
+    study[page] = next;
+  }
+  write(space, study);
+}
+
 /**
- * Verilen sayfaların kayıtlarını yazar; artık olmayan kartlarınki (`gone`) ve silinmiş sayfalarınki temizlenir.
- * Tanımadığı kaydı silmez: başka cihazda yeni yazılmış kartın yanıtı olabilir.
+ * Okunan sayfalarda bulunmayan kartları ayırır. Planları silinir; yanıtları yerinde durur, yalnız işaretlenir ve sayılmaz.
+ * Yazı bu cihazda eski kalmış olabilir: kart yeniden görülünce ya da başka yerde yanıtlanınca işaret düşer. Uzun süre dönmeyenin yanıtı da silinir.
+ * `known`: okumaya başlanırken bilinen kayıtlar; o sırada gelenlere bakılmaz.
  */
-export function saveStudy(space: Workspace, progress: Record<string, PageProgress>, gone: Gone = {}) {
-  const kept = Object.entries(progress).map(([page, each]) => [page, Object.fromEntries(Object.entries(each).filter(([id]) => !gone[page]?.has(id)))] as const);
-  write(space, Object.fromEntries(Object.entries({ ...studyOf(space), ...Object.fromEntries(kept) }).filter(([id, each]) => space.page(id) && Object.keys(each).length)));
+export function settleStudy(space: Workspace, cards: Record<string, Card[]>, known: Record<string, PageProgress>, today: string) {
+  const study = readStudy(space.setting(STUDY));
+  let changed = false;
+  for (const [page, list] of Object.entries(cards)) {
+    const saved = study[page];
+    if (!saved) continue;
+    const ids = new Set(list.map(({ id }) => id));
+    const next = { ...saved };
+    for (const key of Object.keys(saved)) {
+      if (key.startsWith(GONE)) {
+        const id = key.slice(GONE.length);
+        if (ids.has(id) || !saved[id]) delete next[key];
+      } else if (key.startsWith(PLAN)) {
+        if (!ids.has(key.slice(PLAN.length)) && known[page]?.[key.slice(PLAN.length)]) delete next[key];
+      } else if (ids.has(key)) continue;
+      else if (!isGone(saved, key)) {
+        if (known[page]?.[key]) next[GONE + key] = [0, NEVER, today, saved[key]![0], saved[key]![1]] satisfies Mark as unknown as Progress;
+      } else if (saved[GONE + key]![2]! < later(today, -KEEP_GONE)) {
+        delete next[key];
+        delete next[GONE + key];
+      }
+    }
+    const count = Object.keys(next).length;
+    if (count === Object.keys(saved).length && Object.keys(next).every((key) => next[key] === saved[key])) continue;
+    study[page] = next;
+    changed = true;
+  }
+  if (changed) write(space, study);
 }
 
 /** Başka uygulamadan gelen kartların ilerlemesini ekler. */
 export function bringProgress(space: Workspace, brought: Record<string, PageProgress>) {
-  if (Object.keys(brought).length) write(space, { ...studyOf(space), ...brought });
+  if (Object.keys(brought).length) saveStudy(space, brought);
 }
 
 export function shuffle<T>(items: readonly T[], random = Math.random): T[] {
