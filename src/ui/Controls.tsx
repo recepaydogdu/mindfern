@@ -30,7 +30,8 @@ interface ChoiceProps<T> {
   onChange: (value: T) => void;
 }
 
-export function Segments<T extends string | number>({ labelId, value, options, onChange }: ChoiceProps<T>) {
+/** Değer yoksa hiçbiri seçili görünmez. */
+export function Segments<T extends string | number>({ labelId, value, options, onChange }: Omit<ChoiceProps<T>, "value"> & { value: T | undefined }) {
   return (
     <div className="segments" role="radiogroup" aria-labelledby={labelId}>
       {options.map((option) => (

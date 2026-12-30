@@ -152,7 +152,7 @@ import { useIntent, useScrollMemory } from "./gestures";
 import { LinkPreview } from "./LinkPreview";
 import { Resizer } from "./Resizer";
 import { extrasOf } from "./extras";
-import { isNotesOnly, readHidden, readSidebarView, SIDEBAR_HIDDEN, SIDEBAR_VIEW, withHidden, withNotesOnly } from "./sidebarParts";
+import { isNotesOnly, readHidden, readSidebarView, screenOf, SIDEBAR_HIDDEN, SIDEBAR_VIEW, withHidden, withNotesOnly } from "./sidebarParts";
 import { TabBar } from "./TabBar";
 import { activeTab, closeOthers, closeTab, mapTabs, MOST_TABS, moveTab, nextTab, openTab, readTabs, storeTabs, type Tabs } from "./tabs";
 import { PageView, Paper } from "./PageView";
@@ -1945,7 +1945,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
                       extras,
                       onAll: () => {
                         setNotesOnly(false);
-                        setToast({ text: t("more.shown"), action: { label: t("action.undo"), run: () => space.putSetting(SIDEBAR_HIDDEN, savedHidden!) } });
+                        setToast({ text: t(withNotesOnly(savedHidden, false).length ? "more.shown.own" : "more.shown"), action: { label: t("action.undo"), run: () => space.putSetting(SIDEBAR_HIDDEN, savedHidden!) } });
                       },
                     }
                   : undefined
@@ -2456,7 +2456,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             onSidebarView: (view) => space.putSetting(SIDEBAR_VIEW, view),
             sidebarHidden: hiddenParts,
             onSidebarHidden: (parts) => space.putSetting(SIDEBAR_HIDDEN, withHidden(savedHidden, parts)),
-            notesOnly,
+            screen: screenOf(savedHidden),
             onNotesOnly: setNotesOnly,
             trashDays,
             expired: (days) => commands.expired(days).reduce((sum, { inside }) => sum + 1 + inside.length, 0),

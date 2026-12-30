@@ -95,7 +95,13 @@ type Entry = { page: Page; hit?: Hit; near?: boolean } | { extra: Extra } | "cre
 /** Yazılan her sözcük, özelliğin bir sözcüğünün başı mı? */
 const fits = ({ label, words }: Extra, wanted: string) => {
   const names = fold(`${label} ${words}`).split(/\s+/);
-  return wanted.length > 1 && fold(wanted).split(/\s+/).every((word) => names.some((name) => name.startsWith(word)));
+  // İki harf pek çok sözcüğün başıdır; özellikler aranan sayfaların üstüne yığılmasın.
+  if (fold(wanted).length < 3) return false;
+  return fold(wanted).split(/\s+/).every((word) => {
+    // "Tahtalar", "veritabanları", "databases": çoğulu da aynı özelliği bulur.
+    const single = word.replace(/^(.{4,}?)(l[ae]r.*|s)$/, "$1");
+    return names.some((name) => name.startsWith(word) || name.startsWith(single));
+  });
 };
 
 /** Bütün sayfalarda arama. Boşken son sayfaları gösterir. */

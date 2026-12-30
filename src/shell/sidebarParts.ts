@@ -18,10 +18,29 @@ export const readHidden = (value: Json | undefined): ReadonlySet<SidebarPart> =>
 
 /** "Yalnız not" seçildi: gizlenenler Daha fazlası'nda toplanır, "/" listesi kısa açılır. Bir bölüm değildir; eski sürümler tanımaz, atlar. */
 const REST = "rest";
-const NOTES_ONLY: readonly string[] = ["today", "assistant", "map", "templates", "create", REST];
+/** Seçimden önce kişinin kendi gizlediği bölümün işareti: seçim bitince o bölüm gizli kalır. */
+const OWN = "own:";
+const FEATURES: readonly string[] = ["today", "assistant", "map", "templates", "create"];
 const saved = (value: Json | undefined) => (Array.isArray(value) ? value.filter((each) => typeof each === "string") : []);
-export const isNotesOnly = (value: Json | undefined) => saved(value).includes(REST);
-/** Kişinin kendi gizlediği çöp ve sabitlenenler iki yönde de olduğu gibi kalır. */
-export const withNotesOnly = (value: Json | undefined, on: boolean): string[] => [...saved(value).filter((part) => !NOTES_ONLY.includes(part)), ...(on ? NOTES_ONLY : [])];
-/** Tek tek açıp kapatmak "Yalnız not" seçimini bozmaz. */
-export const withHidden = (value: Json | undefined, parts: readonly SidebarPart[]): string[] => [...parts, ...(isNotesOnly(value) ? [REST] : [])];
+/** Gizli özellik kalmadıysa Daha fazlası boş olurdu; o zaman seçim de bitmiş sayılır. */
+export const isNotesOnly = (value: Json | undefined) => saved(value).includes(REST) && SIDEBAR_PARTS.some((part) => FEATURES.includes(part) && saved(value).includes(part));
+/** Ayarlar'da seçili görünen; bölümlerin bir kısmı gizliyse hiçbiri. */
+export const screenOf = (value: Json | undefined): "all" | "notes" | undefined => {
+  const hidden = SIDEBAR_PARTS.filter((part) => saved(value).includes(part));
+  if (!hidden.length) return "all";
+  return isNotesOnly(value) && SIDEBAR_PARTS.every((part) => !FEATURES.includes(part) || hidden.includes(part)) ? "notes" : undefined;
+};
+/** Kapatınca yalnız bu seçimin gizledikleri açılır. Seçim zaten yoksa "Her şey" kişinin gizlediklerini de açar; yoksa düğme hiçbir iş yapmazdı. */
+export const withNotesOnly = (value: Json | undefined, on: boolean): string[] => {
+  const already = isNotesOnly(value);
+  if (!on && !already) return [];
+  const parts = saved(value).filter((part) => part !== REST && !part.startsWith(OWN));
+  const own = already ? saved(value).filter((part) => part.startsWith(OWN)) : parts.filter((part) => FEATURES.includes(part)).map((part) => OWN + part);
+  const others = parts.filter((part) => !FEATURES.includes(part));
+  return on ? [...others, ...FEATURES, REST, ...own] : [...others, ...own.map((part) => part.slice(OWN.length))];
+};
+/** Tek tek açıp kapatmak "Yalnız not" seçimini bozmaz; kişinin açtığı bölümün işareti kalkar. */
+export const withHidden = (value: Json | undefined, parts: readonly SidebarPart[]): string[] => {
+  const next = [...parts, ...saved(value).filter((each) => each === REST || parts.some((part) => each === OWN + part))];
+  return isNotesOnly(value) && isNotesOnly(next) ? next : [...parts];
+};

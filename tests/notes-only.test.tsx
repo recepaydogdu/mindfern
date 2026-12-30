@@ -3,13 +3,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { US_KEYMAP } from "../src/actions/keys";
 import { Commands } from "../src/commands";
-import { readHidden, SIDEBAR_PARTS, withHidden, withNotesOnly } from "../src/shell/sidebarParts";
+import { bring } from "../src/import/bring";
+import { saveHaul } from "../src/import/save";
+import { isNotesOnly, readHidden, screenOf, SIDEBAR_PARTS, withHidden, withNotesOnly } from "../src/shell/sidebarParts";
 import { extrasOf } from "../src/shell/extras";
 import { Shell } from "../src/shell/Shell";
 import type { system } from "../src/shell/system";
 import type { Json, Page } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 import { fakeMachine, fakeNotices } from "./notices";
+import { source } from "./zips";
 
 const NOTES = withNotesOnly(undefined, true);
 
@@ -21,12 +24,31 @@ describe("kayıt", () => {
     expect([...readHidden(["today", "rest", 5, "yarın"])]).toEqual(["today"]);
   });
   it("kişinin gizlediği çöp iki yönde de gizli kalır, bölümler oynayınca seçim bozulmaz", () => {
-    const on = withNotesOnly(["trash", "map"], true);
+    const on = withNotesOnly(["trash"], true);
     expect(on).toEqual(["trash", ...NOTES]);
     expect(withNotesOnly(on, false)).toEqual(["trash"]);
     expect(withHidden(on, ["today"])).toEqual(["today", "rest"]);
     expect(withHidden(["map"], ["today"])).toEqual(["today"]);
     expect(withNotesOnly("bozuk", false)).toEqual([]);
+  });
+  it("önceden elle gizlenen bölüm seçim bitince de gizli kalır; 0.5.1 yeni işareti de atlar", () => {
+    const on = withNotesOnly(["trash", "map"], true);
+    expect(withNotesOnly(on, true)).toEqual(on);
+    expect(withNotesOnly(on, false)).toEqual(["trash", "map"]);
+    const old = ["today", "assistant", "map", "templates", "pinned", "create", "trash"].filter((part) => on.includes(part));
+    expect(old).toEqual(["today", "assistant", "map", "templates", "create", "trash"]);
+    // Kişi haritayı kendisi açtıysa artık gizli kalması gerekmez; başka bölümle oynamak işareti silmez.
+    expect(withNotesOnly(withHidden(on, ["today", "create"]), false)).toEqual([]);
+    expect(withNotesOnly(withHidden(on, ["map", "create"]), false)).toEqual(["map"]);
+  });
+  it("karışık hâlde ne Her şey ne Yalnız not seçilidir; gizli özellik kalmayınca seçim biter", () => {
+    expect(screenOf(undefined)).toBe("all");
+    expect(screenOf(NOTES)).toBe("notes");
+    expect(screenOf(["trash", ...NOTES])).toBe("notes");
+    for (const mixed of [["map"], ["trash"], ["map", "rest"], NOTES.filter((part) => part !== "rest")]) expect(screenOf(mixed), String(mixed)).toBeUndefined();
+    expect(withHidden(NOTES, [])).toEqual([]);
+    expect(withHidden(["trash", ...NOTES], ["trash"])).toEqual(["trash"]);
+    expect(isNotesOnly(["rest"])).toBe(false);
   });
   it("gizlenebilen her bölümün Daha fazlası'nda bir karşılığı vardır", () => {
     const none = () => {};
@@ -140,6 +162,66 @@ describe("ekranda", () => {
     expect(space.setting("sidebarHidden")).toEqual(["trash"]);
     await click("Geri al");
     expect(space.setting("sidebarHidden")).toEqual(["trash", ...NOTES]);
+  });
+
+  it("Her şeyi göster elle gizleneni açmaz, bunu söyler", async () => {
+    await open({ ...on, sidebarHidden: withNotesOnly(["map"], true) });
+    await click("Daha fazlası");
+    await click("Her şeyi göster");
+    expect(side()).toEqual(FULL.filter((label) => label !== "Zihin haritası"));
+    expect(document.body.textContent).toContain("Senin gizlediklerin dışında her şey görünüyor");
+  });
+
+  it("Her şeyi göster'den sonra odak Ana sayfa'ya geçer", async () => {
+    await open(on);
+    await act(async () => [...document.querySelectorAll<HTMLElement>(".sidebar-scroll > button.row")].find(({ textContent }) => textContent === "Daha fazlası")!.focus());
+    await click("Daha fazlası");
+    await click("Her şeyi göster");
+    expect(document.activeElement!.textContent).toBe("Ana sayfa");
+  });
+
+  it("Ayarlar'da karışık hâl: hiçbiri seçili değildir, iki düğme de işe yarar", async () => {
+    const chosen = () => [...document.querySelectorAll<HTMLInputElement>("dialog .segments input:checked")].map(nameOf).filter((label) => label === "Her şey" || label === "Yalnız not");
+    await open({ welcomed: true, sidebarHidden: ["map", "today"] });
+    await click("Ayarlar");
+    await click("Yazı ve sayfalar");
+    expect(chosen()).toEqual([]);
+    expect(dialog()!.textContent).toContain("Kenar çubuğundaki bazı satırlar gizli.");
+    expect(dialog()!.textContent).not.toContain("elinin altında durur");
+    await click("Yalnız not");
+    expect(chosen()).toEqual(["Yalnız not"]);
+    // Yalnız bu seçimin gizledikleri açılır; ikinci basış elle gizlenenleri de açar.
+    await click("Her şey");
+    expect(chosen()).toEqual([]);
+    expect(space.setting("sidebarHidden")).toEqual(["map", "today"]);
+    await click("Her şey");
+    expect(chosen()).toEqual(["Her şey"]);
+    expect(side()).toEqual(FULL);
+  });
+
+  it("bölümler tek tek açılınca Daha fazlası boş kalmaz, kalkar", async () => {
+    await open({ ...on, sidebarHidden: ["map", "rest"] });
+    await click("Ayarlar");
+    await click("Yazı ve sayfalar");
+    await act(async () => {
+      const row = [...document.querySelectorAll("dialog li")].find(({ textContent }) => textContent === "Kenar çubuğunda zihin haritası")!;
+      row.querySelector<HTMLElement>("button, input")!.click();
+    });
+    expect(side()).toEqual(FULL);
+    expect(space.setting("sidebarHidden")).toEqual([]);
+  });
+
+  it("içe aktarılanların hepsi görünür", async () => {
+    await open(on);
+    expect(space.livePages()).toHaveLength(0);
+    await act(async () => {
+      const haul = await bring([source("Defter.md", "# Defter\n\nyazı"), source("Liste.csv", "Ad,Sayı\nElma,3\n"), source("Notlar.txt", "yazı")], { language: "tr", words: { tags: "Etiketler", from: "Kaynak", untitled: "Adsız", archive: "Arşiv", more: "{count}" } });
+      await saveHaul(haul, space, commands);
+    });
+    expect(space.children(null).map(({ kind }) => kind)).toContain("database");
+    expect(document.querySelectorAll("[role=treeitem]")).toHaveLength(space.children(null).length);
+    expect(space.children(null)).toHaveLength(3);
+    expect(space.setting("sidebarHidden")).toEqual(NOTES);
   });
 
   it("Ayarlar'dan seçilir; tek bölüm açılınca seçim sürer", async () => {

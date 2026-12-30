@@ -3,8 +3,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Commands } from "../src/commands";
-import { LanguageContext } from "../src/i18n";
-import type { Extra } from "../src/shell/extras";
+import { LanguageContext, translate } from "../src/i18n";
+import { type Extra, extrasOf } from "../src/shell/extras";
 import { matchesOf, SearchBox } from "../src/search/SearchBox";
 import tr from "../src/i18n/tr.json";
 import { spanOf } from "../src/search/when";
@@ -281,4 +281,29 @@ it("gizli özellik aramada çıkar; aynı adlı not varken Enter notu açar", as
   hits = [];
   await type("ritası");
   expect(rows()).not.toContain("Zihin haritası");
+});
+
+describe("özelliklerin adı", () => {
+  const none = () => {};
+  const extras = extrasOf(new Set(["map", "create", "templates"]), (key, values) => translate("tr", key, values), { today: none, assistant: none, map: none, templates: none }, none);
+  it.each([
+    ["Yeni veritabanı", ["veritabanı", "veri tabanı", "VERİ TABANLARI", "veritabanları", "databases", "data base", "data bases", "tablolar"]],
+    ["Zihin haritası", ["haritalar", "zihin haritaları", "zihinharitası", "mind maps", "mindmaps"]],
+    ["Yeni tahta", ["tahtalar", "tahtaları", "beyaz tahtalar", "whiteboards", "white boards", "canvases"]],
+    ["Yeni hesap tablosu", ["hesap tabloları", "hesap tablosu", "spreadsheets", "spread sheets"]],
+    ["Şablonlar", ["şablonlar", "sablonları", "templates"]],
+  ])("%s çoğul ve ayrı yazılınca da bulunur", async (label, all) => {
+    await show(() => [], [], extras);
+    for (const words of all) {
+      await type(words);
+      expect(rows(), words).toContain(label);
+    }
+  });
+  it("iki harfte ve benzer sözcüklerde sayfaların üstüne çıkmaz", async () => {
+    await show(() => [], [], extras);
+    for (const words of ["ta", "ha", "ye", "ma ", "news", "kararlar"]) {
+      await type(words);
+      expect(extras.map(({ label }) => label).filter((label) => rows().includes(label)), words).toEqual([]);
+    }
+  });
 });

@@ -1,5 +1,5 @@
 import { ArrowsClockwise, CalendarBlank, CaretDown, DotsThree, Eye, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import { type Drag, PageTree } from "./PageTree";
 import { type Anchor, Menu } from "../ui/Menu";
@@ -58,6 +58,13 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
   const [drag, setDrag] = useState<Drag>();
   const [adding, setAdding] = useState<Anchor>();
   const [showing, setShowing] = useState<Anchor>();
+  // "Her şeyi göster" kendi düğmesini de kaldırır; odak sayfanın başına düşmesin.
+  const home = useRef<HTMLButtonElement>(null);
+  const folded = useRef(false);
+  useEffect(() => {
+    if (folded.current && !more && document.activeElement === document.body) home.current?.focus();
+    folded.current = !!more;
+  }, [!!more]);
   const split = !hidden.has("pinned") && tree.space.pinned().length > 0;
   return (
     <>
@@ -94,7 +101,7 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
         </button>
       </div>
       <div className="sidebar-scroll" data-scroll>
-        <button type="button" className="row icon-row" aria-current={homeOpen ? "page" : undefined} onClick={onHome}>
+        <button ref={home} type="button" className="row icon-row" aria-current={homeOpen ? "page" : undefined} onClick={onHome}>
           <House aria-hidden />
           {t("home.title")}
           {waiting && (
