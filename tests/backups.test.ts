@@ -381,3 +381,18 @@ it("çok dosya birden silinince iç çağrı sınırı aşılmaz; kalanı günl�
   expect([depot("held").length, depot("files").length]).toEqual([count, 0]);
   expect(stored().filter((key) => key.includes("yedek/dosya/"))).toHaveLength(count);
 });
+
+it("Yalnız not seçiliyken geri yüklenen bütün sayfalar gelir, seçim değişmez", async () => {
+  const kinds = ["page", "database", "board", "sheet"];
+  const hidden = ["today", "assistant", "map", "templates", "create", "rest", "own:map"];
+  await write(kinds.map((kind) => page(kind, { kind })));
+  await ring();
+  const [backup] = await day((await list())[0]!.at);
+  for (const kind of kinds) await erase(kind);
+  await write([{ op: "put", table: "settings", id: "sidebarHidden", set: { value: hidden } } as Op]);
+  await json(a.post("restore", { backup }, { space: "ilk" }));
+  const opened = JSON.stringify(await json(a.post("open", {}, { space: "ilk" })));
+  const { pages, settings } = (JSON.parse(opened).workspace ?? JSON.parse(opened)) as { pages: { kind: string; trashed_at: number | null }[]; settings: Record<string, Json> };
+  expect(pages.filter(({ trashed_at }) => !trashed_at).map(({ kind }) => kind).sort()).toEqual([...kinds].sort());
+  expect(settings.sidebarHidden).toEqual(hidden);
+});

@@ -1,6 +1,6 @@
 import { SuggestionMenu } from "@blocknote/core/extensions";
 import { SuggestionMenuController, type SuggestionMenuProps, useBlockNoteEditor, useExtension, useSuggestionMenuKeyboardHandler } from "@blocknote/react";
-import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, GridNine, MagicWand, Microphone, PencilLine, PenNib, Plant, Plus, Presentation, TextAlignLeft } from "@phosphor-icons/react";
+import { ArrowsClockwise, BookmarkSimple, Browser, CalendarBlank, DotsThree, GridNine, MagicWand, Microphone, PencilLine, PenNib, Plant, Plus, Presentation, TextAlignLeft } from "@phosphor-icons/react";
 import { type ReactNode, useContext, useEffect, useRef, type ReactElement, useState } from "react";
 import { LanguageContext, type MessageKey, type Translate, useTranslate } from "../i18n";
 import { Layer } from "../ui/Layer";
@@ -132,7 +132,8 @@ export function AddMenu({ lists, anchor, onPick, onClose }: AddMenuProps) {
   const place = usePlace(box, anchor);
   const [query, setQuery] = useState("");
   const [links, setLinks] = useState(false);
-  const items = links ? lists.linkItems(query) : filterSuggestions(lists.blockItems(), query);
+  const [all, setAll] = useState(false);
+  const items = links ? lists.linkItems(query) : lists.addItems(query, all);
   const search = (text: string) => {
     setQuery(text);
     setSelectedIndex(0);
@@ -141,6 +142,9 @@ export function AddMenu({ lists, anchor, onPick, onClose }: AddMenuProps) {
     // "[[" listesi yazının içinde açılır ve vazgeçilince iz bırakabilir; sayfa da bu kutuda seçilir.
     if (!links && item.id === "link") {
       setLinks(true);
+      search("");
+    } else if (item.id === ALL) {
+      setAll(true);
       search("");
     } else {
       onClose();
@@ -177,9 +181,13 @@ export function AddMenu({ lists, anchor, onPick, onClose }: AddMenuProps) {
   );
 }
 
+const ALL = "all";
+/** Yalnız not isteyenin, bir şey yazmadan gördükleri. */
+const BRIEF = new Set(["text", "h1", "h2", "h3", "todo", "bullet", "number", "toggle", "quote", "callout", "divider", "page", "link", "ink", "image", "file", "table"]);
+
 type Source = (query: string) => Promise<Suggestion[]>;
 
-type Host = Pick<EditorHost, "linkable" | "createPage" | "createDatabase" | "createBoard" | "createSheet" | "createInk" | "openPage" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside" | "assistant">;
+type Host = Pick<EditorHost, "brief" | "linkable" | "createPage" | "createDatabase" | "createBoard" | "createSheet" | "createInk" | "openPage" | "openNew" | "createSynced" | "documents" | "notify" | "edit" | "inside" | "assistant">;
 
 const DATABASES = [
   { view: "table", label: "block.databaseTable", words: "veritabanı tablo liste database table" },
@@ -347,6 +355,19 @@ export function useLists({ editor, host, onWrite }: { editor: Editor; host: Host
         ]
       : []),
   ];
+  /** "Hepsini göster"e bir kez basılınca bu sayfada uzun kalır. */
+  const [whole, setWhole] = useState(false);
+  /** Kısa liste yalnız boş aramada görünür; yazılan her zaman hepsinde aranır. */
+  const addItems = (query: string, all = whole): Suggestion[] => {
+    const items = blockItems();
+    if (!host.brief || all || query.trim()) return filterSuggestions(items, query);
+    const few = items.filter(({ id }) => BRIEF.has(id));
+    const showAll = () => {
+      setWhole(true);
+      menus.openSuggestionMenu("/");
+    };
+    return [...few, { id: ALL, label: t("editor.all", { count: String(items.length - few.length) }), icon: <DotsThree />, run: showAll }];
+  };
   const pageItems = (query: string, most: number): Suggestion[] =>
     filterSuggestions(
       host.linkable().map((page) => ({ page, label: page.title || t("page.untitled") })),
@@ -398,17 +419,17 @@ export function useLists({ editor, host, onWrite }: { editor: Editor; host: Host
     return [...dateItems(query), ...found];
   };
 
-  return { blockItems, linkItems, mentions };
+  return { addItems, linkItems, mentions };
 }
 
 /** Yazarken açılan listeler. */
-export function Suggestions({ blockItems, linkItems, mentions }: ReturnType<typeof useLists>) {
+export function Suggestions({ addItems, linkItems, mentions }: ReturnType<typeof useLists>) {
   const menu = { suggestionMenuComponent: Suggested, onItemClick: (item: Suggestion) => item.run() };
   return (
     <>
       <SuggestionMenuController<Source>
         triggerCharacter="/"
-        getItems={async (query) => filterSuggestions(blockItems(), query)}
+        getItems={async (query) => addItems(query)}
         {...menu}
       />
       <SuggestionMenuController<Source> triggerCharacter="[[" getItems={async (query) => linkItems(query)} {...menu} />

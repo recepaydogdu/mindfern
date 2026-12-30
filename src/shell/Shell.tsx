@@ -151,7 +151,8 @@ import { type PageFacts, PageInfo, PageLinks, usePageFacts } from "./PageLinks";
 import { useIntent, useScrollMemory } from "./gestures";
 import { LinkPreview } from "./LinkPreview";
 import { Resizer } from "./Resizer";
-import { readHidden, readSidebarView, SIDEBAR_HIDDEN, SIDEBAR_VIEW } from "./sidebarParts";
+import { extrasOf } from "./extras";
+import { isNotesOnly, readHidden, readSidebarView, screenOf, SIDEBAR_HIDDEN, SIDEBAR_VIEW, withHidden, withNotesOnly } from "./sidebarParts";
 import { TabBar } from "./TabBar";
 import { activeTab, closeOthers, closeTab, mapTabs, MOST_TABS, moveTab, nextTab, openTab, readTabs, storeTabs, type Tabs } from "./tabs";
 import { PageView, Paper } from "./PageView";
@@ -212,7 +213,9 @@ interface Props {
 
 type Overlay =
   | { name: "settings"; first?: Tab; next?: Overlay }
-  | { name: "welcome" | "meet" }
+  | { name: "welcome" }
+  /** `brief`: yalnız not isteyene kısa tanıtım. */
+  | { name: "meet"; brief?: boolean }
   | { name: "spaces"; anchor: Anchor }
   | { name: "space"; id?: string; next?: Overlay }
   | { name: "spaceDelete"; id: string }
@@ -389,6 +392,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const rowsOpen = readRowsOpen(space.setting(ROWS_OPEN));
   const newPageLook = () => lookOfNew(readNewPage(space.setting(NEW_PAGE)));
   const login = useLogin(system, overlay?.name === "settings");
+  const savedHidden = space.setting(SIDEBAR_HIDDEN);
+  const notesOnly = isNotesOnly(savedHidden);
   const savedMascots = space.setting(MASCOTS_SETTING);
   const mascots = useMemo(() => readMascots(savedMascots), [savedMascots]);
   const setMascots = (change: Partial<MascotSettings>) => space.putSetting(MASCOTS_SETTING, { ...mascots, ...change });
@@ -477,17 +482,19 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       },
     );
   };
+  const setNotesOnly = (on: boolean) => space.putSetting(SIDEBAR_HIDDEN, withNotesOnly(savedHidden, on));
   /** Tanıtımı atlayana, onu sonra nerede bulacağı söylenir. */
   const sayWhereMeet = () => setToast({ text: t("meet.later"), action: { label: t("settings.show"), run: () => setOverlay({ name: "meet" }) } });
-  const finishWelcome = ({ name, topics, bringing, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
+  const finishWelcome = ({ name, topics, notesOnly, bringing, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
     space.putSetting(WELCOMED, true);
     if (name) space.putSetting(PROFILE, { ...readProfile(space.setting(PROFILE)), name });
+    if (notesOnly) setNotesOnly(true);
     closeOverlay();
     if (skipped) return sayWhereMeet();
-    const start = commands.plant(buildStart(language === "tr", shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined, touch));
+    const start = commands.plant(buildStart(language === "tr", shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined, touch, notesOnly));
     for (const seed of buildSuggested(topics, language === "tr")) commands.plant(seed);
     openPage(start);
-    const meet: Overlay = { name: "meet" };
+    const meet: Overlay = { name: "meet", brief: notesOnly };
     setOverlay(bringing ? { name: "import", next: meet } : meet);
   };
   const { voice, asking: askingModel, setAsking: setAskingModel } = useVoice({
@@ -1222,6 +1229,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     notes,
     language,
     spellcheck,
+    brief: notesOnly,
     linkable: () => actionsForEditor.linkableFrom(id),
     createBoard: () => actionsForEditor.createBoardIn(id ?? null),
     createSheet: () => actionsForEditor.createSheetIn(id ?? null),
@@ -1229,9 +1237,9 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     createPage: (title: string, beside = false) => actionsForEditor.createIn((beside ? besideOf(id) : id) ?? null, title),
     createDatabase: (view: "table" | "board" | "calendar") => actionsForEditor.createDatabaseIn(id ?? null, view),
   });
-  const host = useMemo(() => hostFor(page?.id), [actionsForEditor, documents, language, regionKey, spellcheck, page?.id]);
-  const sideHost = useMemo(() => hostFor(side?.id), [actionsForEditor, documents, language, regionKey, spellcheck, side?.id]);
-  const peekHost = useMemo(() => hostFor(peek?.id), [actionsForEditor, documents, language, regionKey, spellcheck, peek?.id]);
+  const host = useMemo(() => hostFor(page?.id), [actionsForEditor, documents, language, regionKey, spellcheck, notesOnly, page?.id]);
+  const sideHost = useMemo(() => hostFor(side?.id), [actionsForEditor, documents, language, regionKey, spellcheck, notesOnly, side?.id]);
+  const peekHost = useMemo(() => hostFor(peek?.id), [actionsForEditor, documents, language, regionKey, spellcheck, notesOnly, peek?.id]);
   const rowActions = useStable({
     peek: openRow,
     follow: (id: string) => {
@@ -1879,6 +1887,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         {children}
       </aside>
     );
+  const hiddenParts = readHidden(savedHidden);
+  const extras = notesOnly ? extrasOf(hiddenParts, t, run, addNew) : [];
   const overlayPage = overlay && "id" in overlay && overlay.id && space.isLive(overlay.id) ? space.page(overlay.id) : undefined;
 
   return (
@@ -1930,7 +1940,18 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               onSettings={() => (closeDrawer(), run.settings())}
               update={updates.state.found && { version: updates.state.found.version, ready: updates.state.step === "ready", open: showUpdates }}
               profile={readProfile(space.setting(PROFILE))}
-              hidden={readHidden(space.setting(SIDEBAR_HIDDEN))}
+              hidden={hiddenParts}
+              more={
+                notesOnly
+                  ? {
+                      extras,
+                      onAll: () => {
+                        setNotesOnly(false);
+                        setToast({ text: t(withNotesOnly(savedHidden, false).length ? "more.shown.own" : "more.shown"), action: { label: t("action.undo"), run: () => space.putSetting(SIDEBAR_HIDDEN, savedHidden!) } });
+                      },
+                    }
+                  : undefined
+              }
               view={readSidebarView(space.setting(SIDEBAR_VIEW))}
               language={language}
               corner={
@@ -2014,6 +2035,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
                 blocks={openTasks}
                 calendars={calendars}
                 hidden={homeHidden}
+                quiet={notesOnly}
                 style={look.style}
                 plant={look.buddy}
                 onCapture={(text, kind) => captureNote(text, { kind })}
@@ -2127,6 +2149,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           language={language}
           onOpen={open}
           onCreate={(title) => open(commands.createPage({ title, ...newPageLook() }), true)}
+          extras={extras}
           onClose={() => setOverlay(undefined)}
           mascots={mascots}
           moving={look.motion}
@@ -2433,8 +2456,10 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             onWordCount: (on) => space.putSetting(WORD_COUNT, on),
             sidebarView: readSidebarView(space.setting(SIDEBAR_VIEW)),
             onSidebarView: (view) => space.putSetting(SIDEBAR_VIEW, view),
-            sidebarHidden: readHidden(space.setting(SIDEBAR_HIDDEN)),
-            onSidebarHidden: (parts) => space.putSetting(SIDEBAR_HIDDEN, parts),
+            sidebarHidden: hiddenParts,
+            onSidebarHidden: (parts) => space.putSetting(SIDEBAR_HIDDEN, withHidden(savedHidden, parts)),
+            screen: screenOf(savedHidden),
+            onNotesOnly: setNotesOnly,
             trashDays,
             expired: (days) => commands.expired(days).reduce((sum, { inside }) => sum + 1 + inside.length, 0),
             onTrashDays: (days) => {
@@ -2583,6 +2608,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       )}
       {overlay?.name === "meet" && (
         <Meet
+          brief={overlay.brief}
           onClose={(finished) => {
             closeOverlay();
             if (!finished) sayWhereMeet();

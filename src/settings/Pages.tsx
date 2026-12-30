@@ -19,7 +19,7 @@ export const PAGES_KEYS: MessageKey[] = [
   "settings.newPage.font", "settings.newPage.wide", "settings.newPage.cover", "settings.samples", "settings.template.page", "settings.template.daily", "settings.daily", "settings.rows",
   "settings.spellcheck", "settings.wordCount",
   ...(abilities.login ? (["settings.login"] as const) : []), ...(abilities.keeps ? (["settings.opening", "settings.trash"] as const) : []),
-  "settings.sidebarView",
+  "screen.ask", "settings.sidebarView",
   ...SIDEBAR_PARTS.map((part) => `settings.sidebar.${part}` as const),
 ];
 
@@ -60,6 +60,10 @@ export interface PagesProps {
   expired: (days: TrashDays) => number;
   sidebarView: SidebarView;
   onSidebarView: (view: SidebarView) => void;
+  /** "Yalnız not" seçili mi? */
+  /** Yoksa bölümlerin bir kısmı gizlidir; iki seçenek de seçili görünmez. */
+  screen: "all" | "notes" | undefined;
+  onNotesOnly: (on: boolean) => void;
   sidebarHidden: ReadonlySet<SidebarPart>;
   onSidebarHidden: (parts: SidebarPart[]) => void;
 }
@@ -173,6 +177,9 @@ export function Pages(props: PagesProps) {
       </>}
       <h3 className="settings-group">{t("settings.sidebar")}</h3>
       <ul className="settings-list">
+        <SettingRow label={t("screen.ask")} help={`${t(`screen.${props.screen ?? "some"}.help`)} ${t("screen.safe")}`}>
+          {(id) => <Segments labelId={id} value={props.screen} options={(["all", "notes"] as const).map((value) => ({ value, label: t(`screen.${value}`) }))} onChange={(value) => props.onNotesOnly(value === "notes")} />}
+        </SettingRow>
         <SettingRow label={t("settings.sidebarView")} help={t("settings.sidebarView.help")}>
           {(id) => <Segments labelId={id} value={props.sidebarView} options={SIDEBAR_VIEWS.map((value) => ({ value, label: t(`settings.sidebarView.${value}`) }))} onChange={props.onSidebarView} />}
         </SettingRow>

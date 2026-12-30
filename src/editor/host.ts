@@ -53,6 +53,8 @@ export interface EditorHost {
   /** Birden çok yerde gösterilecek içeriği saklar ve kimliğini döndürür. */
   createSynced: (content: StoredContent) => string;
   spellcheck: boolean;
+  /** "/" ve "Ekle" kısa açılsın; yazınca yine hepsinde arar. */
+  brief?: boolean;
   /** Metni panoya koyar ve verilen bildirimi gösterir. */
   copy: (text: string, done: string) => void;
   notify: (text: string) => void;

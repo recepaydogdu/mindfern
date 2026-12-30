@@ -2799,5 +2799,19 @@
   "link.problem.dayFull": "Mindfern on the web has reached the daily limit everyone shares. Nothing was sent. Try again tomorrow.",
   "link.problem.spaces": "Your account can have up to 20 workspaces on the web. Delete one you don't need and try again.",
   "link.fault.locked": "Syncing stopped because your Mac's keychain couldn't be opened. What you write waits on this Mac.",
-  "link.problem.locked": "Your Mac's keychain couldn't be opened. Nothing was sent. Try again."
+  "link.problem.locked": "Your Mac's keychain couldn't be opened. Nothing was sent. Try again.",
+  "screen.ask": "What should be on screen?",
+  "screen.all": "Everything",
+  "screen.notes": "Just notes",
+  "screen.all.help": "Databases, whiteboards, spreadsheets and the mind map sit right next to your notes.",
+  "screen.notes.help": "You see your pages, to-dos and search. The rest is under More in the sidebar.",
+  "screen.some.help": "Some sidebar rows are hidden. You can see which ones below.",
+  "screen.safe": "None of your notes are hidden or deleted.",
+  "more.title": "More",
+  "more.all": "Show everything",
+  "more.shown": "Everything is showing",
+  "more.shown.own": "Everything is showing except what you hid",
+  "more.feature": "A Mindfern feature",
+  "editor.all": "Show all ({count} more)",
+  "meet.ready.notes": "Databases, whiteboards, the mind map and the rest are under More, whenever you want them."
 }

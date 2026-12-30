@@ -3,7 +3,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Commands } from "../src/commands";
-import { LanguageContext } from "../src/i18n";
+import { LanguageContext, translate } from "../src/i18n";
+import { type Extra, extrasOf } from "../src/shell/extras";
 import { matchesOf, SearchBox } from "../src/search/SearchBox";
 import tr from "../src/i18n/tr.json";
 import { spanOf } from "../src/search/when";
@@ -43,7 +44,7 @@ async function type(text: string) {
 const press = (key: string) => act(() => void field().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
 const rows = () => [...document.body.querySelectorAll("[role=option]")].map((row) => row.querySelector("b")!.textContent);
 
-async function show(answer: (query: string, narrow?: Narrow) => Hit[] | Promise<Hit[]>, held: What[] = []) {
+async function show(answer: (query: string, narrow?: Narrow) => Hit[] | Promise<Hit[]>, held: What[] = [], extras: Extra[] = []) {
   const space = new Workspace({ pages: [], settings: {} }, { apply: async () => {}, content: async () => null });
   const commands = new Commands(space);
   const ids = ["Işıklar", "Bahçe", ""].map((title) => commands.createPage({ title }));
@@ -55,7 +56,7 @@ async function show(answer: (query: string, narrow?: Narrow) => Hit[] | Promise<
   await act(async () =>
     root.render(
       <LanguageContext value="tr">
-        <SearchBox space={space} language="tr" onOpen={onOpen} onCreate={onCreate} onClose={() => {}} />
+        <SearchBox space={space} language="tr" onOpen={onOpen} onCreate={onCreate} onClose={() => {}} extras={extras} />
       </LanguageContext>,
     ),
   );
@@ -254,5 +255,55 @@ describe("iki soruyla bulma", () => {
     expect(spanOf("month", now, "tr")).toEqual({ since: at(2027, 0, 1) });
     expect(spanOf("last", now, "tr")).toEqual({ since: at(2026, 11, 1), until: at(2027, 0, 1) });
     expect(spanOf("older", now, "tr")).toEqual({ until: at(2026, 11, 1) });
+  });
+});
+
+it("gizli özellik aramada çıkar; aynı adlı not varken Enter notu açar", async () => {
+  const run = vi.fn();
+  const map: Extra = { id: "map", label: "Zihin haritası", icon: null, words: "mind map graph", run };
+  let hits: Hit[] = [];
+  const { ids, onOpen } = await show(() => hits, [], [map]);
+  expect(rows()).toHaveLength(3);
+  await type("harita");
+  expect(rows()).toEqual(["Zihin haritası", "“harita” sayfasını oluştur"]);
+  // Bulundu sayılır: "yok" diyen sorular gelmez.
+  expect(document.querySelector(".guide")).toBeNull();
+  press("Enter");
+  expect(run).toHaveBeenCalledOnce();
+  hits = [hit(ids[0]!)];
+  await type("MIND");
+  expect(rows().slice(0, 2)).toEqual(["Zihin haritası", "Işıklar"]);
+  press("Enter");
+  expect(onOpen).toHaveBeenCalledWith(ids[0]);
+  press("ArrowUp");
+  press("Enter");
+  expect(run).toHaveBeenCalledTimes(2);
+  hits = [];
+  await type("ritası");
+  expect(rows()).not.toContain("Zihin haritası");
+});
+
+describe("özelliklerin adı", () => {
+  const none = () => {};
+  const extras = extrasOf(new Set(["map", "create", "templates"]), (key, values) => translate("tr", key, values), { today: none, assistant: none, map: none, templates: none }, none);
+  it.each([
+    ["Yeni veritabanı", ["veritabanı", "veri tabanı", "VERİ TABANLARI", "veritabanları", "databases", "data base", "data bases", "tablolar"]],
+    ["Zihin haritası", ["haritalar", "zihin haritaları", "zihinharitası", "mind maps", "mindmaps"]],
+    ["Yeni tahta", ["tahtalar", "tahtaları", "beyaz tahtalar", "whiteboards", "white boards", "canvases"]],
+    ["Yeni hesap tablosu", ["hesap tabloları", "hesap tablosu", "spreadsheets", "spread sheets"]],
+    ["Şablonlar", ["şablonlar", "sablonları", "templates"]],
+  ])("%s çoğul ve ayrı yazılınca da bulunur", async (label, all) => {
+    await show(() => [], [], extras);
+    for (const words of all) {
+      await type(words);
+      expect(rows(), words).toContain(label);
+    }
+  });
+  it("iki harfte ve benzer sözcüklerde sayfaların üstüne çıkmaz", async () => {
+    await show(() => [], [], extras);
+    for (const words of ["ta", "ha", "ye", "ma ", "news", "kararlar"]) {
+      await type(words);
+      expect(extras.map(({ label }) => label).filter((label) => rows().includes(label)), words).toEqual([]);
+    }
   });
 });
