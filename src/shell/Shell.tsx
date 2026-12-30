@@ -219,7 +219,8 @@ type Overlay =
   | { name: "sample"; kind: SampleKind }
   | { name: "import"; next?: Overlay }
   | { name: "export"; id: string }
-  | { name: "menu" | "pageMenu" | "show" | "rowMenu" | "font" | "paper" | "cover"; id: string; anchor: Anchor }
+  | { name: "menu" | "pageMenu" | "show" | "font" | "paper" | "cover"; id: string; anchor: Anchor }
+  | { name: "rowMenu"; id: string; anchor: Anchor; more?: MenuItem[] }
   | { name: "search" | "week" }
   | { name: "plan"; plan: Planned[] }
   | { name: "present" | "prompter" | "study"; id: string }
@@ -1239,7 +1240,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     },
     notify: (text: string, undo?: () => void) => setToast({ text, action: undo && { label: t("action.undo"), run: undo } }),
     toCalendar: (id: string, field: string) => toCalendar(id, field),
-    rowMenu: (id: string, anchor: Anchor) => setOverlay({ name: "rowMenu", id, anchor }),
+    rowMenu: (id: string, anchor: Anchor, more?: MenuItem[]) => setOverlay({ name: "rowMenu", id, anchor, more }),
     save: (name: string, content: string | TextFile[]) =>
       void (typeof content === "string" ? backend.exportText(name, content) : backend.exportZip(name, content, [], false))
         .then(saved)
@@ -1578,7 +1579,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     { id: "study", icon: <Cards />, label: t("action.study"), keys: keysOf("study"), run: () => setOverlay({ name: "study", id }) },
     { id: "timer", icon: <TimerIcon />, label: t("action.timer"), keys: keysOf("timer"), checked: !!timer, run: run.timer },
   ];
-  const rowMenu = (id: string): MenuItem[] => {
+  const rowMenu = (id: string, more: MenuItem[] = []): MenuItem[] => {
     const row = space.page(id)!;
     const locked = space.parentOf(row) !== null && space.page(row.parent!)!.locked;
     return [
@@ -1589,6 +1590,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       ...(locked
         ? []
         : ([
+            ...more,
             {
               id: "duplicate",
               icon: <Copy />,
@@ -2483,7 +2485,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         <Menu label={t("tabs.label")} items={tabMenu(overlay.id)} anchor={overlay.anchor} onClose={closeOverlay} />
       )}
       {overlay?.name === "rowMenu" && overlayPage && (
-        <Menu label={t("page.menu")} items={rowMenu(overlay.id)} anchor={overlay.anchor} onClose={closeOverlay} />
+        <Menu label={t("page.menu")} items={rowMenu(overlay.id, overlay.more)} anchor={overlay.anchor} onClose={closeOverlay} />
       )}
       {overlay?.name === "show" && overlayPage && <Menu key="show" label={t("page.show")} items={showMenu(overlay.id)} anchor={overlay.anchor} onClose={closeOverlay} />}
       {overlay?.name === "font" && overlayPage && (

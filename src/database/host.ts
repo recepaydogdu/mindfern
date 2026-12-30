@@ -4,7 +4,7 @@ import type { Commands } from "../commands";
 import type { Language } from "../i18n";
 import type { TextFile } from "../store/backend";
 import type { Workspace } from "../store/workspace";
-import type { Anchor } from "../ui/Menu";
+import type { Anchor, MenuItem } from "../ui/Menu";
 import type { Filler } from "./fill";
 
 /** Veritabanı ekranlarının kabuktan istedikleri. */
@@ -29,7 +29,8 @@ export interface DatabaseHost {
   save: (name: string, content: string | TextFile[]) => void;
   /** Satırın tarihini takvim dosyası olarak verir. */
   toCalendar: (row: string, field: string) => void;
-  rowMenu: (id: string, anchor: Anchor) => void;
+  /** `more`: yalnız o görünümde yapılabilenler; satır düzenlenebiliyorsa menüye eklenir. */
+  rowMenu: (id: string, anchor: Anchor, more?: MenuItem[]) => void;
 }
 export const DatabaseContext = createContext<DatabaseHost | null>(null);
 export const useDatabase = () => use(DatabaseContext)!;
