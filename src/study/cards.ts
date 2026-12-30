@@ -111,9 +111,9 @@ const TOP = STEPS.length - 1;
 export type Answer = "forgot" | "hard" | "knew";
 /**
  * Kaçıncı basamakta olduğu ve yeniden sorulacağı gün. Sınav gününe hazırlanırken son sorulduğu gün de yazılır;
- * boşsa kart yalnız o güne konmuştur, daha hiç sorulmamıştır.
+ * boşsa kart yalnız o güne konmuştur, daha hiç sorulmamıştır ve son değer onu koyan sınavdır.
  */
-export type Progress = [level: number, due: string, seen?: string];
+export type Progress = [level: number, due: string, seen?: string, exam?: number];
 export type PageProgress = Record<string, Progress>;
 
 export const later = (today: string, days: number) => {
@@ -143,6 +143,11 @@ export const learned = <C extends Card>(cards: C[], progress: (card: C) => Progr
   cards.length ? Math.round((cards.reduce((sum, card) => sum + (progress(card)?.[0] ?? 0), 0) / (cards.length * TOP)) * 100) : 0;
 
 const STUDY = "study";
+/**
+ * Sorulmamış kartın planı, yanıttan ayrı durur: kartın kimliğinin önünde bu yazı vardır. İki cihazın kayıtları anahtar anahtar birleşir;
+ * aynı yere yazılsaydı geride kalan cihazın planı, öbüründe verilen yanıtın yerine geçerdi.
+ */
+const PLAN = "plan ";
 
 const isProgress = (value: unknown): value is Progress =>
   Array.isArray(value) && Number.isInteger(value[0]) && value[0] >= 0 && value[0] <= TOP && /^\d{4}-\d{2}-\d{2}$/.test(String(value[1]));
@@ -154,25 +159,42 @@ export function readStudy(value: Json | undefined): Record<string, PageProgress>
   );
 }
 
-export const studyOf = (space: Workspace) => readStudy(space.setting(STUDY));
+/** Kartların kayıtları, kimlikleriyle. Yanıtı olan kartın planı yok sayılır. */
+export const studyOf = (space: Workspace): Record<string, PageProgress> =>
+  Object.fromEntries(
+    Object.entries(readStudy(space.setting(STUDY))).map(([page, saved]) => {
+      const each: PageProgress = {};
+      for (const [key, now] of Object.entries(saved)) {
+        const planned = key.startsWith(PLAN);
+        const id = planned ? key.slice(PLAN.length) : key;
+        if (planned === isWaiting(now) && (!each[id] || isWaiting(each[id]))) each[id] = now;
+      }
+      return [page, each];
+    }),
+  );
+const write = (space: Workspace, study: Record<string, PageProgress>) =>
+  space.putSetting(
+    STUDY,
+    Object.fromEntries(Object.entries(study).map(([page, each]) => [page, Object.fromEntries(Object.entries(each).map(([id, now]) => [isWaiting(now) ? PLAN + id : id, now]))])) as NonNullable<Json>,
+  );
 /** Sorulmuş kartlar; sınavdan kalan plan, sınav yoksa yok sayılır. */
 export const asked = (progress: PageProgress): PageProgress => Object.fromEntries(Object.entries(progress).filter(([, each]) => !isWaiting(each)));
 export const progressOf = (space: Workspace, page: string): PageProgress => asked(studyOf(space)[page] ?? {});
 
-/** Okunan sayfalarda artık olmayan kartların ve silinmiş sayfaların günleri de temizlenir. Okunamayan sayfa `cards` içinde olmaz, kartları silinmez. */
-export function saveStudy(space: Workspace, cards: Record<string, Card[]>, progress: Record<string, PageProgress>) {
-  const kept = Object.entries(progress).map(([page, each]) => {
-    const ids = cards[page] && new Set(cards[page].map(({ id }) => id));
-    return [page, ids ? Object.fromEntries(Object.entries(each).filter(([id]) => ids.has(id))) : each] as const;
-  });
-  const all = Object.entries({ ...studyOf(space), ...Object.fromEntries(kept) }).filter(([id, each]) => space.page(id) && Object.keys(each).length);
-  space.putSetting(STUDY, Object.fromEntries(all) as NonNullable<Json>);
+/** Sayfa sayfa, sayfası okunurken kaydı olup kendisi artık olmayan kartlar. */
+export type Gone = Record<string, ReadonlySet<string>>;
+/**
+ * Verilen sayfaların kayıtlarını yazar; artık olmayan kartlarınki (`gone`) ve silinmiş sayfalarınki temizlenir.
+ * Tanımadığı kaydı silmez: başka cihazda yeni yazılmış kartın yanıtı olabilir.
+ */
+export function saveStudy(space: Workspace, progress: Record<string, PageProgress>, gone: Gone = {}) {
+  const kept = Object.entries(progress).map(([page, each]) => [page, Object.fromEntries(Object.entries(each).filter(([id]) => !gone[page]?.has(id)))] as const);
+  write(space, Object.fromEntries(Object.entries({ ...studyOf(space), ...Object.fromEntries(kept) }).filter(([id, each]) => space.page(id) && Object.keys(each).length)));
 }
-export const saveProgress = (space: Workspace, page: string, cards: Card[], progress: PageProgress) => saveStudy(space, { [page]: cards }, { [page]: progress });
 
 /** Başka uygulamadan gelen kartların ilerlemesini ekler. */
 export function bringProgress(space: Workspace, brought: Record<string, PageProgress>) {
-  if (Object.keys(brought).length) space.putSetting(STUDY, { ...studyOf(space), ...brought } as NonNullable<Json>);
+  if (Object.keys(brought).length) write(space, { ...studyOf(space), ...brought });
 }
 
 export function shuffle<T>(items: readonly T[], random = Math.random): T[] {

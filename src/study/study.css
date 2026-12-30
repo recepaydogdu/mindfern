@@ -185,10 +185,13 @@
   color: var(--text-2);
 }
 
+/* Dar ekranda takvim, yanlardaki boşluğa ortalanarak taşar; sütun onunla genişlemez. */
 .study-pick {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   justify-items: center;
+  width: 100%;
   margin: auto;
   text-align: center;
 }

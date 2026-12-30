@@ -9,6 +9,7 @@ import type { Json, Page, PagePatch } from "../store/types";
 import { type PageStyle, readStyle } from "../store/look";
 import { SYNCED, type Workspace } from "../store/workspace";
 import { fold } from "../ui/Menu";
+import type { Gone } from "../study/cards";
 import { type Cards, examStep, withoutExam } from "../study/exam";
 import { type Seed, type SeedPage, swapIds } from "../templates/seed";
 
@@ -444,9 +445,9 @@ export class Commands {
   }
 
   /** Sınav gününü koyar, değiştirir ya da (gün verilmezse) kaldırır. `cards`: okunmuş kartlar, günlere hemen dağılır. Yazıya dokunmaz; kilitli sayfada da çalışır. */
-  setExam(id: string, today: string, day?: string, cards: Cards = {}): Revert {
+  setExam(id: string, today: string, day?: string, cards: Cards = {}, gone?: Gone): Revert {
     this.requireLive(id);
-    return this.aside(examStep(this.space, id, today, day, cards));
+    return this.aside(examStep(this.space, id, today, day, cards, gone));
   }
 
   movePage(id: string, parent: string | null, index: number): Revert {

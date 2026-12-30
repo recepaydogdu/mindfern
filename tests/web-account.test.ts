@@ -299,3 +299,39 @@ it("sınavın sayfaları tek tek değil 50'şer okunur; bağlantı yoksa okunama
   expect([failed, Object.keys(cards).length]).toEqual([ids.slice(110), 110]);
   expect(asked.filter((path) => path.startsWith("/api/content"))).toEqual(["/api/contents"]);
 });
+
+it("yanıt vermeyen ağda, bu cihazda kopyası olan sayfanın kartları uzun beklenmez; kopyası olmayan yavaş ağda da gelir", async () => {
+  await one.enter("a");
+  await one.post("open");
+  const card = (id: string): Op => ({ op: "content", id, content: { v: 1, blocks: [{ id: "b1", type: "text", content: [{ text: `Terim ${id}: anlam` }] }] }, text: "", links: [], tasks: [] });
+  const ids = ["s0", "s1", "s2"];
+  expect((await one.post("apply", batch(ids.flatMap((id) => [page(id, id), card(id)])), { space: "ilk" })).status).toBe(200);
+  const { backend } = await import("../src/store/backend.web");
+  const { Workspace } = await import("../src/store/workspace");
+  const { readCards } = await import("../src/study/exam");
+  const read = async (pages: string[]) => readCards(new Workspace(await backend.open(), backend), pages, () => "");
+  // Sahte veritabanı kopya tutmaz; ikisinin kopyası elle konur.
+  const { Copy, contentKey } = await import("../src/store/copy");
+  const kept = new Map(ids.slice(0, 2).map((id) => [contentKey("ilk", id), { content: (card(id) as { content: unknown }).content, rev: 1 }]));
+  vi.spyOn(Copy.prototype, "get").mockImplementation(async (key) => kept.get(key) as never);
+  // Beklenecek süreler yazılır, gerçekten beklenmez.
+  const waits: Record<string, number> = {};
+  const { fetch } = one;
+  let last = 0;
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    last = ms;
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(new DOMException("süre doldu", "TimeoutError")), 5);
+    return stop.signal;
+  });
+  one.fetch = (path, init) => {
+    if (!path.startsWith("/api/contents")) return fetch.call(one, path, init);
+    waits[(JSON.parse(init!.body as string) as { ids: string[] }).ids.join(" ")] = last;
+    return new Promise((_, fail) => (init as RequestInit).signal!.addEventListener("abort", () => fail(new DOMException("süre doldu", "TimeoutError"))));
+  };
+  const alone = await read(["s0"]);
+  expect([Object.keys(alone.cards), alone.failed]).toEqual([["s0"], []]);
+  const all = await read(ids);
+  expect([Object.keys(all.cards), all.failed]).toEqual([["s0", "s1"], ["s2"]]);
+  expect(waits).toEqual({ s0: 12_000, "s0 s1": 12_000, s2: 60_000 });
+});

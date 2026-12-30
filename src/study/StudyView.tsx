@@ -18,7 +18,7 @@ import { Layer } from "../ui/Layer";
 import type { ToastMessage } from "../ui/Toast";
 import { useKeys } from "../ui/useKeys";
 import { type Answer, answered, canTest, type Card, cardsOf, isDue, isMissed, learned, makeTest, type Progress, progressOf, type Question, saveStudy, shuffle, studyOf } from "./cards";
-import { type Cards, daysLeft, type Exam as ExamDay, examOf, forecast, isFinalLook, leftText, nextDay, pagesIn, planExam, readCards, readExam, saveAnswer, savePlan } from "./exam";
+import { daysLeft, type Exam as ExamDay, examOf, forecast, isFinalLook, leftText, nextDay, pagesIn, planExam, readCards, readExam, saveAnswer, savePlan } from "./exam";
 
 interface Props {
   space: Workspace;
@@ -42,7 +42,7 @@ type Stage =
   | { name: "cards"; queue: Held[]; total: number; open: boolean; missed: Held[] }
   | { name: "test"; questions: Question<Held>[]; at: number; picked?: number; wrong: Held[] }
   | { name: "end"; right: number; total: number; wrong: Held[]; test: boolean };
-type Read = { cards: Cards; failed: string[] };
+type Read = Awaited<ReturnType<typeof readCards>>;
 
 const ANSWERS: Answer[] = ["forgot", "hard", "knew"];
 
@@ -80,7 +80,7 @@ export function StudyView({ space, commands, page, language, assistant, onAdd, o
   const plan = useMemo(() => exam && read && planExam(space, exam, today, read.cards), [space, space.version, exam?.page, exam?.day, exam?.from, today, read]);
   // Yeni yazılan ve günü kaçan kartların yeni günleri kaydedilir; ana sayfa onları oradan sayar.
   useEffect(() => {
-    if (plan && ready) savePlan(space, read!.cards, plan);
+    if (plan && ready) savePlan(space, plan, read!.gone);
   }, [plan, ready]);
   const progress = useMemo(() => progressOf(space, id), [space, space.version, id]);
   const recordOf = (card: Held): Progress | undefined => (plan ? plan[card.page]?.[card.id] : progress[card.id]);
@@ -95,9 +95,9 @@ export function StudyView({ space, commands, page, language, assistant, onAdd, o
 
   const due = cards?.filter((card) => isDue(recordOf(card), today)) ?? [];
   const save = (card: Held, given: Answer) => {
-    if (plan) return saveAnswer(space, read!.cards, plan, card.page, card.id, given, today);
+    if (plan) return saveAnswer(space, plan, card.page, card.id, given, today, read!.gone);
     const old = progressOf(space, card.page);
-    saveStudy(space, read!.cards, { [card.page]: { ...old, [card.id]: answered(old[card.id], given, today) } });
+    saveStudy(space, { [card.page]: { ...old, [card.id]: answered(old[card.id], given, today) } }, read!.gone);
   };
   const study = (chosen: Held[]) => setStage({ name: "cards", queue: shuffle(chosen), total: chosen.length, open: false, missed: [] });
   const begin = () => cards?.length && study(due.length ? due : cards);
@@ -128,7 +128,7 @@ export function StudyView({ space, commands, page, language, assistant, onAdd, o
   };
 
   const setExam = (day?: string, found?: Read) => {
-    const undo = commands.setExam(id, today, day, found?.cards);
+    const undo = commands.setExam(id, today, day, found?.cards, found?.gone);
     if (found) setRead(found);
     setStage({ name: "start" });
     // Basılan düğme ekrandan kalktı.

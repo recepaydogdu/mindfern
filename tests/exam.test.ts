@@ -4,7 +4,7 @@ import type { StoredBlock } from "../src/editor/format";
 import type { Json, Page } from "../src/store/types";
 import { merge } from "../src/store/merge";
 import { Workspace } from "../src/store/workspace";
-import { type Answer, type Card, isDue, isWaiting, later, type PageProgress, progressOf, readStudy, saveProgress, studyOf } from "../src/study/cards";
+import { type Answer, type Card, isDue, isWaiting, later, type PageProgress, progressOf, readStudy, saveStudy, studyOf } from "../src/study/cards";
 import { answeredFor, type Cards, daysLeft, dropPlan, duePages, type Exam, examOf, forecast, isFinalLook, nextDay, pagesIn, planExam, readCards, readExam, saveAnswer, savePlan, type Study, withExam } from "../src/study/exam";
 
 const FROM = "2027-01-02";
@@ -24,8 +24,16 @@ function ready(count: number, days: number, study?: Study) {
   if (study) made.space.putSetting("study", { [page]: Object.values(study)[0]! } as never);
   made.setExam(page, later(FROM, days));
   const exam = () => readExam(made.space.page(page))!;
-  savePlan(made.space, cards, planExam(made.space, exam(), FROM, cards, true));
+  savePlan(made.space, planExam(made.space, exam(), FROM, cards, true));
   return { ...made, page, cards, exam };
+}
+/** Tek sayfanın kayıtlarını yazar. */
+const saveProgress = (space: Workspace, page: string, each: PageProgress) => saveStudy(space, { [page]: each });
+/** 0.5.1'in kaydetmesi: bir sayfada kartı olmayan her kaydı siler, öbür sayfaları okuyabildiği gibi geri yazar. */
+function saveOld(space: Workspace, page: string, cards: Card[], each: PageProgress) {
+  const ids = new Set(cards.map(({ id }) => id));
+  const kept = Object.fromEntries(Object.entries(each).filter(([id]) => ids.has(id)));
+  space.putSetting("study", Object.fromEntries(Object.entries({ ...readStudy(space.setting("study")), [page]: kept }).filter(([id, each]) => space.page(id) && Object.keys(each).length)) as never);
 }
 const dueOn = (plan: Study, today: string) => Object.entries(plan).flatMap(([page, each]) => Object.entries(each).flatMap(([id, now]) => (isDue(now, today) ? [{ page, id, fresh: isWaiting(now) }] : [])));
 const counts = (plan: Study) => Object.values(plan).flatMap(Object.values).filter(isWaiting).reduce<Record<string, number>>((sum, [, due]) => ({ ...sum, [due]: (sum[due] ?? 0) + 1 }), {});
@@ -34,7 +42,7 @@ const counts = (plan: Study) => Object.values(plan).flatMap(Object.values).filte
 function work(space: Workspace, exam: Exam, cards: Cards, today: string, give: () => Answer = () => "knew") {
   const plan = planExam(space, exam, today, cards);
   const due = dueOn(plan, today);
-  for (const { page, id } of due) saveAnswer(space, cards, plan, page, id, give(), today);
+  for (const { page, id } of due) saveAnswer(space, plan, page, id, give(), today);
   return due;
 }
 function dice(seed: number) {
@@ -77,7 +85,7 @@ describe("dağıtma", () => {
   it("sonradan yazılan kart en boş güne girer, silinen kart plandan düşer", () => {
     const { space, page, cards, exam } = ready(60, 10);
     const now: Cards = { [page]: [...cards[page]!.slice(1), ...cardsNamed(6, "yeni")] };
-    savePlan(space, now, planExam(space, exam(), FROM, now));
+    savePlan(space, planExam(space, exam(), FROM, now), { [page]: new Set(["k0"]) });
     expect(studyOf(space)[page]!.k0).toBeUndefined();
     expect(Object.values(counts(studyOf(space))).sort()).toEqual([10, 11, 11, 11, 11, 11]);
   });
@@ -85,8 +93,8 @@ describe("dağıtma", () => {
     const { space, page, cards, exam } = ready(60, 10);
     const plan = planExam(space, exam(), FROM, cards);
     const [first, second, ...rest] = dueOn(plan, FROM);
-    saveAnswer(space, cards, plan, page, first!.id, "knew", FROM);
-    saveAnswer(space, cards, plan, page, second!.id, "forgot", FROM);
+    saveAnswer(space, plan, page, first!.id, "knew", FROM);
+    saveAnswer(space, plan, page, second!.id, "forgot", FROM);
     expect(dueOn(planExam(space, exam(), FROM, cards), FROM).map(({ id }) => id).sort()).toEqual([second!, ...rest].map(({ id }) => id).sort());
     expect(nextDay(plan, FROM)).toBe("2027-01-03");
   });
@@ -147,7 +155,7 @@ describe("asıl kayıt", () => {
     const { space, page, cards, exam, setExam } = ready(60, 10);
     work(space, exam(), cards, FROM);
     setExam(page, "2027-01-23", "2027-01-03");
-    savePlan(space, cards, planExam(space, exam(), "2027-01-03", cards, true));
+    savePlan(space, planExam(space, exam(), "2027-01-03", cards, true));
     expect(counts(studyOf(space))["2027-01-14"]).toBe(4);
     expect(Object.values(studyOf(space)[page]!).filter(([level]) => level === 1)).toHaveLength(10);
   });
@@ -159,19 +167,29 @@ describe("asıl kayıt", () => {
     space.putPages([{ id: page, set: { props: null } }]);
     expect(duePages(space, "2027-01-05")).toEqual([{ page, count: 10 }]);
   });
-  it("eski sürümün okuyup yazması planı bozmaz; onun yanıtladığı kart da tanınır", () => {
-    const { space, page, cards, exam } = ready(20, 10);
-    const old = JSON.parse(JSON.stringify(space.setting("study"))) as Json;
-    expect(readStudy(old)).toEqual(studyOf(space));
-    saveProgress(space, page, cards[page]!, { ...studyOf(space)[page]!, k0: [1, "2027-01-03"] });
-    expect(studyOf(space)[page]).toEqual({ ...(old as Record<string, Json>)[page] as object, k0: [1, "2027-01-03"] });
-    expect(planExam(space, exam(), FROM, cards)[page]!.k0).toEqual([1, "2027-01-03"]);
+  it("eski sürüm bir sayfada yanıt verince yalnız o sayfanın planı düşer; yanıtlar kalır, plan yeniden dağılır", () => {
+    const { space, add, setExam } = open();
+    const root = add("Tarih");
+    const sub = add("Alt", root);
+    const cards: Cards = { [root]: cardsNamed(10), [sub]: cardsNamed(10) };
+    setExam(root, "2027-01-12");
+    const exam = readExam(space.page(root))!;
+    savePlan(space, planExam(space, exam, FROM, cards, true));
+    saveAnswer(space, planExam(space, exam, FROM, cards), root, "k0", "knew", FROM);
+    const old = readStudy(space.setting("study"));
+    expect(old).toEqual(space.setting("study"));
+    // Eski ana sayfa, günü gelen planı kendi kaydı gibi sayar.
+    expect(Object.values(old[sub]!).filter(([, due]) => due <= "2027-01-03").length).toBeGreaterThan(0);
+    saveOld(space, root, cards[root]!, { ...old[root], k1: [1, "2027-01-03"] });
+    expect(studyOf(space)).toEqual({ [root]: { k0: [1, "2027-01-03", FROM], k1: [1, "2027-01-03"] }, [sub]: Object.fromEntries(Object.entries(old[sub]!).map(([id, each]) => [id.slice(5), each])) });
+    const again = planExam(space, exam, FROM, cards);
+    expect([Object.keys(again[root]!).length, Object.values(again).flatMap(Object.values).filter(isWaiting).length]).toEqual([10, 18]);
   });
   it("başka cihazda yanıtlanan kartın üstüne plan yazılmaz", () => {
     const { space, page, cards, exam } = ready(20, 10);
     const plan = planExam(space, exam(), "2027-01-04", cards);
-    space.putSetting("study", { [page]: { ...studyOf(space)[page], k0: [1, "2027-01-05", "2027-01-04"] } } as never);
-    saveAnswer(space, cards, plan, page, "k1", "knew", "2027-01-04");
+    saveProgress(space, page, { ...studyOf(space)[page], k0: [1, "2027-01-05", "2027-01-04"] });
+    saveAnswer(space, plan, page, "k1", "knew", "2027-01-04");
     expect(studyOf(space)[page]!.k0).toEqual([1, "2027-01-05", "2027-01-04"]);
   });
   it("iki cihaz aynı kayıttan aynı planı çıkarır; ayrı yanıtlar birleşir", () => {
@@ -182,9 +200,10 @@ describe("asıl kayıt", () => {
     const plan = planExam(space, exam(), "2027-01-05", cards);
     expect(planExam(other, exam(), "2027-01-05", cards)).toEqual(plan);
     const [a, b] = dueOn(plan, "2027-01-05") as { id: string }[] as [{ id: string }, { id: string }];
-    saveAnswer(space, cards, plan, page, a.id, "knew", "2027-01-05");
-    saveAnswer(other, cards, plan, page, b.id, "forgot", "2027-01-05");
-    const both = readStudy(merge(was, space.setting("study"), other.setting("study")))[page]!;
+    saveAnswer(space, plan, page, a.id, "knew", "2027-01-05");
+    saveAnswer(other, plan, page, b.id, "forgot", "2027-01-05");
+    space.putSetting("study", merge(was, space.setting("study"), other.setting("study")) as never);
+    const both = studyOf(space)[page]!;
     expect([both[a.id], both[b.id]]).toEqual([[1, "2027-01-06", "2027-01-05"], [0, "2027-01-05", "2027-01-05"]]);
     expect(Object.keys(both)).toHaveLength(60);
   });
@@ -236,11 +255,11 @@ describe("alt sayfalar", () => {
     const exam = examOf(space, root, FROM)!;
     // Kopyalanan sayfada blok kimlikleri aynı olabilir.
     const cards: Cards = { [root]: [], [first]: cardsNamed(25), [deep]: cardsNamed(5), [second]: cardsNamed(30) };
-    savePlan(space, cards, planExam(space, exam, FROM, cards, true));
+    savePlan(space, planExam(space, exam, FROM, cards, true));
     expect(Object.values(counts(studyOf(space)))).toEqual([10, 10, 10, 10, 10, 10]);
     expect(Object.keys(studyOf(space)).sort()).toEqual([first, deep, second].sort());
     const other = add("Ayrı");
-    saveProgress(space, other, cardsNamed(90), Object.fromEntries(cardsNamed(90).map(({ id }) => [id, [1, FROM]])));
+    saveProgress(space, other, Object.fromEntries(cardsNamed(90).map(({ id }) => [id, [1, FROM]])));
     expect(duePages(space, FROM)).toEqual([{ page: root, exam, count: 10 }, { page: other, count: 90 }]);
     expect(new Set(work(space, exam, cards, FROM).map(({ page, id }) => `${page} ${id}`)).size).toBe(10);
     expect(duePages(space, FROM).map(({ page }) => page)).toEqual([other]);
@@ -249,7 +268,7 @@ describe("alt sayfalar", () => {
     const { space, root, first, second } = course();
     const exam = examOf(space, root, FROM)!;
     const cards: Cards = { [root]: [], [first]: cardsNamed(30), [second]: cardsNamed(30) };
-    savePlan(space, cards, planExam(space, exam, FROM, cards, true));
+    savePlan(space, planExam(space, exam, FROM, cards, true));
     for (const today of [FROM, "2027-01-05"]) {
       const [whole, part, none] = [cards, { [second]: cards[second]! }, {}].map((read) => planExam(space, exam, today, read)) as [Study, Study, Study];
       expect([part[second], none[first]]).toEqual([whole[second], whole[first]]);
@@ -259,14 +278,36 @@ describe("alt sayfalar", () => {
     const { space, setExam, root, first, second } = course();
     setExam(first, "2027-01-06");
     const cards: Cards = { [first]: cardsNamed(6), [second]: cardsNamed(60) };
-    for (const id of [root, first]) savePlan(space, cards, planExam(space, readExam(space.page(id))!, FROM, cards, true));
+    for (const id of [root, first]) savePlan(space, planExam(space, readExam(space.page(id))!, FROM, cards, true));
     expect(duePages(space, FROM).map(({ page, count }) => [page, count])).toEqual([[first, 2], [root, 10]]);
     setExam(first);
     dropPlan(space, [first], FROM);
-    expect(duePages(space, FROM).map(({ page, count }) => [page, count])).toEqual([[root, 12]]);
+    expect(duePages(space, FROM).map(({ page, count }) => [page, count])).toEqual([[root, 11]]);
     setExam(root);
     dropPlan(space, [root, first, second], FROM);
     expect(space.setting("study")).toEqual({});
+  });
+  it("alt sınav bitince ya da kalkınca sorulmamış kartları üst sınavın günlerine yayılır; ana sayfa aynı sayıyı bulur", () => {
+    for (const removed of [true, false]) {
+      const { space, commands, setExam, root, first } = course();
+      setExam(root, "2027-02-10");
+      const cards: Cards = { [first]: cardsNamed(60) };
+      const undo = commands.setExam(first, FROM, removed ? "2027-01-04" : "2027-01-12", cards);
+      const before = space.setting("study");
+      if (removed) commands.setExam(first, FROM);
+      for (const today of removed ? [FROM, "2027-01-03"] : ["2027-01-13", "2027-01-14"]) {
+        const plan = planExam(space, examOf(space, first, today)!, today, { ...cards, [root]: [] });
+        expect(Math.max(...Object.values(counts(plan)))).toBeLessThanOrEqual(5);
+        expect(plan).toEqual({ ...plan, ...planExam(space, examOf(space, first, today)!, today) });
+        expect(duePages(space, today)).toEqual([{ page: root, exam: examOf(space, root, today), count: dueOn(plan, today).length }]);
+        savePlan(space, plan);
+        expect(planExam(space, examOf(space, first, today)!, today, cards)).toEqual(plan);
+      }
+      if (removed) continue;
+      expect(space.setting("study")).not.toEqual(before);
+      undo();
+      expect(studyOf(space)).toEqual({});
+    }
   });
   it("okunamayan sayfa öbürlerini durdurmaz ve kartları silinmez", async () => {
     const block = (id: string): StoredBlock => ({ id, type: "text", content: [{ text: `${id}: anlam` }] });
@@ -277,7 +318,7 @@ describe("alt sayfalar", () => {
     contents[root] = { v: 1, blocks: [block("k0")] } as unknown as Json;
     contents[sub] = "bozuk";
     made.setExam(root, "2027-01-12");
-    saveProgress(made.space, sub, cardsNamed(2), { k1: [2, FROM] });
+    saveProgress(made.space, sub, { k1: [2, FROM] });
     const { cards, failed } = await readCards(made.space, pagesIn(made.space, root, FROM), () => "");
     expect([Object.keys(cards), cards[root]!.map(({ id }) => id), failed]).toEqual([[root], ["k0"], [sub]]);
     work(made.space, examOf(made.space, root, FROM)!, cards, FROM);

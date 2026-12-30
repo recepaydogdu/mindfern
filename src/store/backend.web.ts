@@ -656,22 +656,24 @@ export const backend: Backend = only<Backend>({
       if (waiting) found.set(id, waiting.content);
       return !waiting;
     });
-    try {
-      while (asked.length) {
-        const now = asked.slice(0, ASKED);
-        const { pages, none, left } = await post<Contents>("contents", { ids: now }, { space, wait: outbox.away ? AWAY_WAIT : LONG_WAIT });
-        asked.splice(0, now.length, ...left);
-        for (const { page, content, rev } of pages) take(page, { content: JSON.parse(content) as Json, rev });
-        for (const id of none) take(id, { content: null, rev: 0 });
+    const copies = new Map((await Promise.all(asked.map(async (id) => [id, await copy.get<Content>(contentKey(space, id))] as const))).flatMap(([id, kept]) => (kept ? [[id, kept] as const] : [])));
+    const ask = async (left: string[], wait: () => number) => {
+      try {
+        while (left.length) {
+          const now = left.slice(0, ASKED);
+          const answer = await post<Contents>("contents", { ids: now }, { space, wait: wait() });
+          left.splice(0, now.length, ...answer.left);
+          for (const { page, content, rev } of answer.pages) take(page, { content: JSON.parse(content) as Json, rev });
+          for (const id of answer.none) take(id, { content: null, rev: 0 });
+        }
+      } catch (error) {
+        if (!isOut(error)) console.error("Sayfalar okunamadı", errorKind(error));
+        // Bağlantı yoksa bu cihazdaki kopyalarla sürer; kopyası olmayan okunamamış sayılır.
+        for (const id of isOut(error) ? left : []) if (copies.has(id)) take(id, copies.get(id)!, true);
       }
-    } catch (error) {
-      if (!isOut(error)) console.error("Sayfalar okunamadı", errorKind(error));
-      // Bağlantı yoksa bu cihazdaki kopyalarla sürer; kopyası olmayan okunamamış sayılır.
-      for (const id of isOut(error) ? asked : []) {
-        const kept = await copy.get<Content>(contentKey(space, id));
-        if (kept) take(id, kept, true);
-      }
-    }
+    };
+    // Tek sayfadaki gibi: kopyası olan çok beklemez, olmayan yavaş ağda da gelir.
+    await Promise.all([ask(asked.filter((id) => copies.has(id)), waitOf), ask(asked.filter((id) => !copies.has(id)), () => (outbox.away && ids.length > 1 ? AWAY_WAIT : LONG_WAIT))]);
     return found;
   },
   search: (query, narrow) => settled<Hit[]>("search", { query, narrow }),
