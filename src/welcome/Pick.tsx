@@ -139,13 +139,6 @@ export function Pick({ language, shownMode, mascots, moving, covered, onLanguage
           </div>
           <section ref={band} className="pick-band" data-area={area} data-paper={PAPER_OF[area]} data-mode={shownMode} aria-label={t("pick.preview")}>
             <ScenePlayer area={area} language={language} mode={shownMode} className="pick-stage">
-              <div ref={start} className="pick-start">
-                <button type="button" className="pick-go" aria-disabled={busy || undefined} onClick={() => void begin()}>
-                  {t(`pick.go.${kind}`)}
-                  <ArrowRight weight="bold" aria-hidden />
-                </button>
-                <p role={problem && "alert"}>{t(problem ?? "pick.note")}</p>
-              </div>
               {kind === "study" && (
                 <div className="pick-roles" role="radiogroup" aria-label={t("pick.role")} onKeyDown={arrows(ROLES, role, pickRole)}>
                   {ROLES.map((each) => (
@@ -155,6 +148,13 @@ export function Pick({ language, shownMode, mascots, moving, covered, onLanguage
                   ))}
                 </div>
               )}
+              <div ref={start} className="pick-start">
+                <button type="button" className="pick-go" aria-disabled={busy || undefined} onClick={() => void begin()}>
+                  {t(`pick.go.${kind}`)}
+                  <ArrowRight weight="bold" aria-hidden />
+                </button>
+                <p role={problem && "alert"}>{t(problem ?? "pick.note")}</p>
+              </div>
             </ScenePlayer>
           </section>
           {other("pick-below")}
