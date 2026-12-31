@@ -11,7 +11,7 @@ export const book: WriteBook = (options) => {
   const group = () => ({ type: "select" as const, name: say("Sınıf", "Class"), choices: [["7A", "blue"], ["7B", "orange"]] as [string, TagColor][] });
   const text = (tr: string, en: string) => ({ type: "text" as const, name: say(tr, en) });
   const [d1, d2, d3, d4, d6, quiz, d9, d10] = kit.workdays(1, 2, 3, 4, 6, 8, 9, 10) as [number, number, number, number, number, number, number, number];
-  const [past1, past2, past3, past5, past8, past10, past12, past15] = before(1, 2, 3, 5, 8, 10, 12, 15) as [number, number, number, number, number, number, number, number];
+  const [past1, past2, past3, past5, past8, past10, past12, past15, ...older] = before(1, 2, 3, 5, 8, 10, 12, 15, 17, 19, 22, 24, 26, 29) as [number, number, number, number, number, number, number, number, ...number[]];
   const parents = workday(7);
   const trip = workday(16);
   const early = (after: number) => at(after, "09:00", "09:40");
@@ -57,6 +57,7 @@ export const book: WriteBook = (options) => {
       [say("Dengelenmiş kuvvetler", "Balanced forces"), { day: later(d9), group: "7B", things: say("İp, iki dinamometre", "String, two spring scales") }],
       [say("Kuvvet nedir", "What is a force"), { day: later(past1), group: "7B", things: say("Yaylı dinamometre", "Spring scale") }],
       [say("Hava direnci, kâğıt paraşüt", "Air resistance, paper parachutes"), { day: early(d10), group: "7A", things: say("Peçete, ip, bant", "Napkins, string, tape") }],
+      [say("Hava direnci, kâğıt paraşüt", "Air resistance, paper parachutes"), { day: later(workday(12)), group: "7B", things: say("Peçete, ip, bant", "Napkins, string, tape") }],
       [say("Veli toplantısı", "Parents' evening"), { day: at(parents, "17:30", "19:00") }, [P("Konuşulacaklar [[parents]] sayfasında.", "What to cover is in [[parents]].")]],
       [say("Bilim merkezi gezisi", "Science centre trip"), { day: day(trip) }, [P("Liste ve saatler [[trip]] sayfasında.", "The list and times are in [[trip]].")]],
       [say("Birim çevirme", "Converting units"), { day: early(past1), group: "7A", things: say("Cetvel, kronometre", "Ruler, stopwatch") }, [P("Dakikayı saniyeye çevirmek oturdu. Kilometreyi bir daha göster.", "Minutes to seconds is fine now. Go over kilometres once more.")]],
@@ -67,20 +68,29 @@ export const book: WriteBook = (options) => {
       [say("Grafik okuma", "Reading graphs"), { day: later(past10), group: "7B", things: say("Kareli kâğıt", "Graph paper") }],
       [say("Laboratuvar kuralları", "Lab rules"), { day: early(past12), group: "7A" }],
       [say("Laboratuvar kuralları", "Lab rules"), { day: later(past15), group: "7B" }],
+      // Ay sonunda takvimin ilk haftaları boş durmasın diye önceki ünitenin dersleri.
+      ...[
+        [say("Hücre, ünite tekrarı", "Cells, unit review"), say("Tekrar soruları", "Review questions")],
+        [say("Hücre modeli", "Cell model"), say("Oyun hamuru, karton", "Modelling clay, cardboard")],
+        [say("Mikroskopta soğan zarı", "Onion skin under the microscope"), say("Mikroskop, lam, lamel", "Microscope, slides, cover slips")],
+      ].flatMap(([title, things], i): [string, { day: ReturnType<typeof at>; group: string; things: string }][] => [
+        [title!, { day: later(older[i * 2]!), group: "7B", things: things! }],
+        [title!, { day: early(older[i * 2 + 1]!), group: "7A", things: things! }],
+      ]),
     ],
   });
 
   const students: [name: string, group: string, reading: boolean, quiz: number, note?: string][] = [
     [say("Elif", "Emma"), "7A", true, 85],
     [say("Can", "Leo"), "7A", false, 70, say("Ödevi yarın getirecek", "Bringing it tomorrow")],
-    [say("Zeynep", "Maya"), "7A", true, 90, say("Deneyi arkadaşlarına anlatabilir", "Could explain the experiment to the others")],
+    [say("Zeynep", "Maya"), "7A", true, 90, say("Deneyleri iyi anlatıyor", "Explains experiments well")],
     [say("Kaan", "Jack"), "7A", true, 75],
-    [say("Defne", "Ruby"), "7A", true, 80, say("Bilim merkezinde rehberlik etmek istiyor", "Wants to help guide the trip")],
+    [say("Defne", "Ruby"), "7A", true, 80, say("Gezide rehber olmak istiyor", "Wants to guide the trip")],
     [say("Ali", "Adam"), "7A", false, 80],
     [say("Mert", "Sam"), "7B", true, 65, say("Birim çevirmeyi tekrar et", "Go over unit conversion")],
     [say("Selin", "Nora"), "7B", false, 80],
     [say("Ece", "Ella"), "7B", true, 95],
-    [say("Umut", "Theo"), "7B", true, 70, say("Soruyu tahtada çözmeyi seviyor", "Likes working at the board")],
+    [say("Umut", "Theo"), "7B", true, 70, say("Tahtada çözmeyi seviyor", "Likes using the board")],
     [say("Duru", "Iris"), "7B", true, 85],
     [say("Arda", "Luke"), "7B", false, 75, say("Kitabını sınıfta unutmuş", "Left the book in class")],
   ];
@@ -92,7 +102,7 @@ export const book: WriteBook = (options) => {
     fields: { group: group(), reading: { type: "check", name: say("Okuma ödevi", "Reading") }, quiz: { type: "number", name: say("Kısa sınav", "Quiz") }, note: text("Not", "Note") },
     views: [{ type: "table", group: "group", sums: { quiz: "average" } }, { type: "board", by: "group" }, { type: "chart", by: "group", chart: "bar", measure: "average", of: "quiz" }],
     rows: students.map(([name, group, reading, quiz, note]) => [name, { group, quiz, ...(reading && { reading }), ...(note && { note }) }]),
-  }, { in: "class", ago: 1 });
+  }, { in: "class", ago: 1 }, [120, 80, 130, 120, 210]);
   kit.finish(kit.idOf("class"), [
     P("Yalnız gereken bilgiyi yaz; ad yerine numara da olur.", "Write only what you need; a number works instead of a name."),
     list,
@@ -112,7 +122,7 @@ export const book: WriteBook = (options) => {
       ...rows.map(([name, first, work], i) => [{ v: name }, { v: first }, null, { v: work }, { f: `=${average}(B${i + 2}:D${i + 2})` }]),
       [{ v: say("Sınıf", "Class"), s: { b: true as const } }, ...["B", null, "D", "E"].map((column) => (column ? { f: `=${average}(${column}2:${column}${rows.length + 1})`, s: { b: true as const, n: "two" as const } } : null))],
       [],
-      [tab ? kit.hint("2. yazılı daha yapılmadı, sütunu o yüzden boş.", "Test 2 hasn't happened yet, so that column is empty.") : kit.hint("Bunu dene: 2. yazılıya bir not yaz, ortalama değişir.", "Try this: type a mark under Test 2 and the average changes.")],
+      [tab ? kit.hint("2. yazılı daha yapılmadı, sütunu o yüzden boş.", "Test 2 hasn't happened yet, so that column is empty.") : kit.hint("Bunu dene: 2. yazılıya bir not yaz, ortalama değişir.", "Try this: type a mark under Test 2.")],
     ],
   })));
   const seats = marks["7A"]!.map(([name]) => name);
@@ -244,7 +254,8 @@ export const book: WriteBook = (options) => {
       [say("12.00", "12:00 pm"), say("Öğle yemeği", "Lunch"), say("Bahçede, yağarsa içeride", "Outside, or indoors if it rains")],
       [say("13.00", "1:00 pm"), say("Planetaryum", "Planetarium"), say("35 dakika", "35 minutes")],
       [say("15.30", "3:30 pm"), say("Dönüş", "Back at school"), ""],
-    ]),
+    // Dar ekranda sözcük ortadan bölünmesin.
+    ], [80, 130, 140]),
     H("Gitmeden", "Before we go"),
     T("Planetaryum için yer ayırt", "Book the planetarium", true),
     T("İzin kâğıtları, 9 geldi 3 kaldı", "Permission slips, 9 in and 3 to go"),

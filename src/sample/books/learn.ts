@@ -104,7 +104,8 @@ export const book: WriteBook = (options) => {
       [say("Geçici işsizlik", "Frictional unemployment"), say("İş değiştirirken ya da ilk işini ararken yaşanan kısa süreli işsizlik", "Short spells between jobs or while looking for a first job")],
       [say("Yapısal işsizlik", "Structural unemployment"), say("Becerilerin ya da yerin açık işlere uymamasından doğan işsizlik", "Skills or location don't match the jobs on offer")],
       [say("Dönemsel işsizlik", "Cyclical unemployment"), say("Ekonomi daralınca artan işsizlik", "Unemployment that rises when the economy shrinks")],
-    ]),
+    // Dar ekranda sözcük ortadan bölünmesin.
+    ], [136, 210]),
     P("İş gücü 200 kişi, işsiz 18 kişiyse oran yüzde 9 olur.", "With 200 people in the labour force and 18 out of work, the rate is 9 percent."),
     T("Dersin son on dakikasını kaçırdım, Zeynep'in notuna bak", "I missed the last ten minutes, check Maya's notes"),
   ]);
@@ -141,11 +142,11 @@ export const book: WriteBook = (options) => {
     fields: { day: date(), place: { type: "text", name: say("Yer", "Place") } },
     views: [{ type: "calendar", by: "day" }, { type: "table", sort: "day" }],
     rows: [
-      [economics, { day: at(kit.next(1) - 35, "10:00", "11:30", "week"), place: room(2) }],
-      [statistics, { day: at(kit.next(3) - 35, "13:00", "14:30", "week"), place: room(5) }],
+      ...kit.weekly(economics, 1, "10:00", "11:30", room(2)),
+      ...kit.weekly(statistics, 3, "13:00", "14:30", room(5)),
       // 10.00'da biter: sınav perşembeye denk gelirse üst üste binmez.
-      [history, { day: at(kit.next(4) - 35, "08:30", "10:00", "week"), place: room(1) }],
-      [language, { day: at(kit.next(5) - 35, "11:00", "12:30", "week"), place: room(3) }],
+      ...kit.weekly(history, 4, "08:30", "10:00", room(1)),
+      ...kit.weekly(language, 5, "11:00", "12:30", room(3)),
       [say("Zeynep ve Can'la çalışma", "Study session with Maya and Leo"), { day: at(workday(4), "17:00", "18:30"), place: library }, [P("Önce [[group]], kalan sürede iktisat.", "[[group]] first, then economics with whatever time is left.")]],
       [say("Tarih sunumum", "My history presentation"), { day: day(talk), place: room(1) }],
       [say("Zeynep'le çalışma", "Study session with Maya"), { day: at(past6, "17:00", "18:00"), place: library }],

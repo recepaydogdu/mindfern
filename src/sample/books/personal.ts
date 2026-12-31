@@ -75,7 +75,7 @@ export const book: WriteBook = (options) => {
       [say("Annemin doğum günü", "Mum's birthday"), { day: { start: day(9), repeat: { every: 1, unit: "year" } } }, [P("Hediye fikri [[ideas]] sayfasında.", "Gift idea is in [[ideas]].")]],
       [say("İzmir'de bir gün", "A day in Vancouver"), { day: day(city) }, [P("Plan [[city]] sayfasında. Vapur saatlerine bak.", "The plan is in [[city]]. Check the ferry times.")]],
       [say("Tatil", "Holiday"), { day: { start: day(30), end: day(33) }, place: say("Kapadokya", "Lisbon") }, [P("[[trip]]", "[[trip]]")]],
-      [say("Yüzme", "Swimming"), { day: kit.at(kit.next(2) - 35, "19:00", "20:00", "week"), place: say("Mahalledeki havuz", "The local pool") }],
+      ...kit.weekly(say("Yüzme", "Swimming"), 2, "19:00", "20:00", say("Mahalledeki havuz", "The local pool")),
       [say("Kombi bakımı", "Boiler service"), { day: { start: day(5, "14:00") }, place: say("Ev", "Home") }],
       [say("Sinema, ablamla", "Cinema with my sister"), { day: { start: day(-6, "19:30") }, place: say("Meydandaki salon", "The one on the square") }],
       [say("Can'ın taşınması", "Helping Leo move"), { day: { start: day(-11, "11:00") } }, [P("Dört kat, asansör yok. Pizza ondan.", "Four floors, no lift. Pizza was on him.")]],
@@ -84,7 +84,8 @@ export const book: WriteBook = (options) => {
   });
 
   const weekday = new Intl.DateTimeFormat(language, { weekday: "long" });
-  const ticks = ["...", "xx.", "x.x", "xxx", "x..", "xx.", ".xx", "xxx", "x.x", "x..", "xx.", "xxx", "..x", "xx."];
+  // İlk kutu satırın bitip bitmediğini söyler; boş kalan geçmiş gün kırmızı görünürdü.
+  const ticks = ["...", "xx.", "x.x", "xxx", "x..", "xx.", "x.x", "xxx", "x.x", "x..", "xx.", "xxx", "x..", "xx."];
   kit.list("habits", {
     name: say("Alışkanlıklar", "Habits"),
     icon: "check",
@@ -102,7 +103,7 @@ export const book: WriteBook = (options) => {
       { day: day(-ago), ...Object.fromEntries(["water", "walk", "read"].filter((_, i) => marks[i] === "x").map((name) => [name, true])) },
     ]),
     // Sayılsaydı bugünün satırı ana sayfada bitmemiş iş gibi dururdu.
-  }, { uncounted: true, ago: 1 });
+  }, { uncounted: true, ago: 1 }, [150, 140, 120, 120, 130, 150]);
 
   kit.note("trip", ["Kapadokya planı", "Lisbon plan"], ["plane", "blue"], { ago: 1 }, [
     P("Dört gün, iki kişi. Acele yok.", "Four days, two of us. No rush."),
@@ -116,7 +117,7 @@ export const book: WriteBook = (options) => {
     N("Erken kalk, balonları izle, sonra açık hava müzesi", "Tram ride in the morning, viewpoint at sunset"),
     N("Ihlara Vadisi'nde yürüyüş", "Belém and the river"),
     N("Kahvaltı ve dönüş", "Breakfast and home"),
-    P("Sırası ve yedekleri [[route]] tahtasında.", "The order and the backups are on the [[route]] board."),
+    P("Sırası ve yedekleri [[route]] tahtasında.", "The order and the backups are on the [[route]]."),
     H("Çanta", "Bag"),
     F("Unutma", "Don't forget", L("Akşam için hırka", "Light jacket"), L("Yürüyüş ayakkabısı", "Walking shoes"), L("Şarj aleti", "Charger"), L("Yolda okunacak kitap", "A book for the journey")),
     H("Daha karar vermedik", "Not decided yet"),
@@ -158,7 +159,7 @@ export const book: WriteBook = (options) => {
       ...lines.map(([plan, spent], i) => [{ v: items[i]! }, { v: plan, s: number }, { v: spent, s: number }, { f: `=B${i + 2}-C${i + 2}`, s: number }]),
       [{ v: say("Toplam", "Total"), s: { b: true as const } }, kit.sum("B", 2, last, number), kit.sum("C", 2, last, number), kit.sum("D", 2, last, number)],
       [],
-      [ago === 0 ? kit.hint("Bunu dene: markete bir şey ekle, kalan kendiliğinden azalır.", "Try this: add to groceries and watch what's left go down.") : ago === 1 ? kit.hint("Market taştı, dışarıda az yedik.", "Groceries went over, but we ate out less.") : kit.hint("Fatura yüksek geldi.", "The bills were high.")],
+      [ago === 0 ? kit.hint("Bunu dene: markete ekle, kalan azalır.", "Try this: spend more on groceries, less is left.") : ago === 1 ? kit.hint("Market taştı, dışarıda az yedik.", "Groceries went over, but we ate out less.") : kit.hint("Fatura yüksek geldi.", "The bills were high.")],
     ],
   })));
 

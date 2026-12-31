@@ -1,5 +1,5 @@
-import type { Box, Item } from "../../board/model";
-import { BOARD, toStoredBoard } from "../../board/model";
+import { BOARD, type Box, type Item, toStoredBoard } from "../../board/model";
+import { type DateValue, TITLE } from "../../database/model";
 import { dayDate } from "../../editor/dates";
 import type { StoredBlock, StoredInline } from "../../editor/format";
 import { type Cell, type CellStyle, newSheet, putCells, SHEET, toStoredSheets } from "../../sheet/model";
@@ -60,12 +60,17 @@ export class BookKit extends StarterKit {
     this.finish(id, blocks);
   };
   /** Veritabanı; satırları son günlerde tek tek eklenmiş görünür. `block`, sayfanın içinde gösterilecekse kullanılır. */
-  list = (key: string, shape: Shape, where: Place = {}): StoredBlock => {
+  /** `widths`, tabloda önce adın sonra alanların genişliğidir. */
+  list = (key: string, shape: Shape, where: Place = {}, widths: number[] = []): StoredBlock => {
     const from = this.pages.length;
     const block = this.base("", shape);
     const [page, ...rows] = this.pages.slice(from);
     Object.assign(page!, this.place(where));
     rows.forEach((row, i) => Object.assign(row, { ...this.seen(1 + (i % 9)), created_at: this.time - 30 * DAY + i * 60_000 }));
+    if (widths.length) {
+      const columns = [TITLE, ...(page!.fields as { id: string }[]).map(({ id }) => id)];
+      for (const view of page!.views as Record<string, Json>[]) if (view.type === "table") view.widths = Object.fromEntries(widths.map((width, i) => [columns[i]!, width]));
+    }
     this.keys.set(key, page!.id);
     return block;
   };
@@ -115,6 +120,13 @@ export class BookKit extends StarterKit {
       days.push(day);
     }
     return days;
+  };
+
+  /** Haftalık etkinlik. Takvim tekrarı yalnız ilk gününde gösterir; geçmiş haftalar kendi satırlarıyla gelir. */
+  weekly = (title: string, weekday: number, from: string, to: string, place: string, weeks = 4): [string, { day: DateValue; place: string }][] => {
+    const next = this.next(weekday);
+    const past = Array.from({ length: weeks }, (_, i): [string, { day: DateValue; place: string }] => [title, { day: this.at(next - 7 * (i + 1), from, to), place }]);
+    return [[title, { day: this.at(next, from, to, "week"), place }], ...past];
   };
 
   private resolve = (value: Json): Json => {

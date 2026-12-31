@@ -60,7 +60,7 @@ export const book: WriteBook = (options) => {
     fields: { day: date(), place: text("Yer", "Place") },
     views: [{ type: "calendar", by: "day" }, { type: "table", sort: "day" }],
     rows: [
-      [monday, { day: at(kit.next(1) - 35, "10:00", "10:45", "week"), place: large }],
+      ...kit.weekly(monday, 1, "10:00", "10:45", large),
       [say("Müşteri görüşmesi", "Client call"), { day: at(workday(1), "14:00", "14:30"), place: say("Telefon", "Phone") }],
       [say("Bütçe sunumu", "Budget presentation"), { day: at(workday(3), "11:00", "11:30"), place: large }, [P("On dakika. Taslağı [[draft]] sayfasında.", "Ten minutes. The draft is in [[draft]].")]],
       [say("Öğle yemeği, Selin'le", "Lunch with Nora"), { day: at(d5, "12:30", "13:30"), place: say("Köşedeki lokanta", "Café on the corner") }],
@@ -222,7 +222,7 @@ export const book: WriteBook = (options) => {
       [say("Nazlı", "Nina"), { job: jobs.photo, day: day(past11), note: say("Ham dosyaları da yollayacak", "Sending the raw files as well") }],
       [say("Emre", "Eric"), { job: jobs.it, day: day(past13), note: say("Yazıcı için üç model önerdi", "Suggested three printer models") }],
     ],
-  }, { uncounted: true, ago: 1 });
+  }, { uncounted: true, ago: 1 }, [150, 130, 150, 300]);
   kit.note("draft", ["Sunum taslağı", "Presentation draft"], ["board", "purple"], { ago: 0 }, [
     P(`[[@${workday(3)}]] için, on dakika. Her başlık bir slayt.`, `For [[@${workday(3)}]], ten minutes. Each heading is a slide.`),
     H("Geçen yıl ne oldu", "What happened last year"),
