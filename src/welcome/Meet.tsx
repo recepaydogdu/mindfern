@@ -2,25 +2,22 @@ import "./welcome.css";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import { Layer } from "../ui/Layer";
-import { BRIEF, Drawing, SCENES } from "./scenes";
+import { Drawing, SCENES } from "./scenes";
 import { commandKey } from "../actions/modifier";
 
 interface Props {
-  /** Yalnız not isteyene birkaç sahne; Ayarlar'dan açılınca hepsi. */
-  brief?: boolean;
   /** `finished` değilse yarıda bırakılmıştır. */
   onClose: (finished: boolean) => void;
 }
 
 /** "Mindfern'i tanı": küçük sahneler. Yalnız gösterir; hiçbir not yazmaz, hiçbir ayarı değiştirmez. */
-export function Meet({ brief = false, onClose }: Props) {
+export function Meet({ onClose }: Props) {
   const t = useTranslate();
-  const scenes = brief ? BRIEF : SCENES;
   const [at, setAt] = useState(0);
-  const scene = scenes[at]!;
-  const last = at === scenes.length - 1;
+  const scene = SCENES[at]!;
+  const last = at === SCENES.length - 1;
   const next = useRef<HTMLButtonElement>(null);
-  const go = (to: number) => setAt(Math.max(0, Math.min(scenes.length - 1, to)));
+  const go = (to: number) => setAt(Math.max(0, Math.min(SCENES.length - 1, to)));
   // İlk sahnede Geri düğmesi yoktur; odak boşta kalırsa Enter çalışmazdı.
   useEffect(() => {
     if (!document.activeElement?.closest(".meet")) next.current?.focus();
@@ -40,10 +37,10 @@ export function Meet({ brief = false, onClose }: Props) {
         <Drawing key={scene} scene={scene} t={t} />
         <div className="meet-words" aria-live="polite">
           <h2>{t(`meet.${scene}`)}</h2>
-          <p>{t(brief && last ? "meet.ready.notes" : `meet.${scene}.body`)}</p>
+          <p>{t(`meet.${scene}.body`)}</p>
         </div>
         <div className="meet-dots" role="group" aria-label={t("meet.scenes")}>
-          {scenes.map((each, i) => (
+          {SCENES.map((each, i) => (
             <button key={each} type="button" aria-label={`${i + 1}. ${t(`meet.${each}`)}`} title={t(`meet.${each}`)} aria-current={i === at ? "step" : undefined} onClick={() => go(i)} />
           ))}
         </div>

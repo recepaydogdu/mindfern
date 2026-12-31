@@ -203,6 +203,12 @@ export const AREA_LINES = {
   },
 } as const satisfies Record<MascotArea, Partial<Record<Moment, readonly Entry[]>>>;
 
+/** Kıyafeti olmayan alan ilk açılınca bir kez söylenen karşılama. */
+export const GREETINGS = {
+  personal: { tr: ["P: Zatıalinizi ağırlamak bir şereftir.", "F: Zati Ali kim? Birlikte mi geldiniz?"], en: ["P: Enchanted to make your acquaintance.", "F: A quaint what? Just say hi, Potto."], alone: ["P"] },
+  blank: LINES.open[0],
+} as const satisfies Record<string, Entry>;
+
 export interface Turn {
   who: Mascot;
   text: string;
@@ -230,6 +236,13 @@ function fitting(moment: Moment, language: Language, cast: readonly Mascot[], le
     const own = turns.find(({ who }) => (whole ? who === lead : cast.includes(who)) && entry.alone?.some((each) => speaker(each) === who));
     return own ? [{ id: `${id} ${own.who}`, turns: [own] }] : [];
   });
+}
+
+/** Kıyafet sözünün yerine; söyleyecek kimse yoksa susulur. */
+export function greeting(space: keyof typeof GREETINGS, language: Language, cast: readonly Mascot[]): Talk | undefined {
+  const turns = GREETINGS[space][language].map((line) => ({ who: speaker(line), text: line.slice(3) }));
+  if (turns.every(({ who }) => cast.includes(who))) return { id: `greet ${space}`, turns };
+  return cast.includes("potto") ? { id: `greet ${space}`, turns: turns.slice(0, 1) } : undefined;
 }
 
 const KEPT = "mascot-said";

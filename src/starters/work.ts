@@ -51,7 +51,7 @@ export function buildWork(options: Options): Starter {
         ? say("Katalog ay sonuna yetişiyor, kapak daha seçilmedi.", "The catalogue is on track for the end of the month. No cover yet.")
         : say("Katalog gelecek ayın ortasına yetişiyor, kapak daha seçilmedi.", "The catalogue is on track for the middle of next month. No cover yet."),
     ),
-    li(say("Fuarda iki kişilik masa bize ayrıldı.", "We have a table for two at the trade fair.")),
+    li(say("Fuarda iki kişilik masa bize ayrıldı.", "We have a small stand at the trade fair.")),
     li(say("Bütçe sunumu on dakikayı geçmeyecek.", "The budget presentation stays under ten minutes.")),
     head("Bana kalan işler", "On my list"),
     todo(say("Kapak için iki seçenek hazırla", "Prepare two options for the cover")),

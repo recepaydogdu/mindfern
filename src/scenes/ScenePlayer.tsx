@@ -1,5 +1,5 @@
 import "./scenes.css";
-import { type AnimationEvent, useEffect, useRef, useState } from "react";
+import { type AnimationEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Area, type Pair, say, type SceneLanguage } from "./draw";
 import { SceneArt, SCENES } from "./scenes";
 
@@ -8,9 +8,9 @@ const WORDS: Record<"play" | "pause" | "scenes", Pair> = { play: ["Oynat", "Play
 /**
  * Alanın sahnelerini sırayla oynatır. Süreyi seçili sahnenin çizgisi tutar: dolunca sıradaki gelir, durdurulunca ikisi birlikte durur.
  * Ekranda değilken ve sekme gizliyken durur. Az hareket isteyende çizgi hiç dolmaz; sahne son karesinde kalır, adına basınca öbürü gelir.
- * Yerleşimi onu kullanan ekran verir: `.s-caption`, `.s-view` ve `.s-names`.
+ * Yerleşimi onu kullanan ekran verir: `.s-caption`, `.s-view` ve `.s-names`. `children`, sekme sırasında sahnelerden önce gelir.
  */
-export function ScenePlayer({ area, language, mode, className = "" }: { area: Area; language: SceneLanguage; mode: "light" | "dark"; className?: string }) {
+export function ScenePlayer({ area, language, mode, className = "", children }: { area: Area; language: SceneLanguage; mode: "light" | "dark"; className?: string; children?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const [turn, setTurn] = useState({ area, at: 0, round: 0 });
   const [paused, setPaused] = useState(false);
@@ -42,6 +42,7 @@ export function ScenePlayer({ area, language, mode, className = "" }: { area: Ar
   };
   return (
     <div ref={root} className={`s-player ${className}`.trim()} data-play="" data-paused={paused || away ? "" : undefined} onAnimationEnd={ended}>
+      {children}
       <p className="s-caption">{say(language, scene.caption)}</p>
       <div className="s-view" key={`${area}.${at}.${turn.round}`}>
         <SceneArt area={area} scene={scene} language={language} mode={mode} />

@@ -389,7 +389,7 @@
 
 /* --- Pencereler --- */
 /* Büyük pencereler telefonda bütün ekrandır; klavye açılınca görünen yere sığar. */
-:root[data-narrow] :is(.settings, .finder, .template-box, .licenses, .study, .welcome, .routine-form, .transfer, .week, .plan)[open] {
+:root[data-narrow] :is(.settings, .finder, .template-box, .licenses, .study, .routine-form, .transfer, .week, .plan)[open] {
   position: fixed;
   inset: var(--screen-top, 0px) 0 auto;
   box-sizing: border-box;

@@ -8,9 +8,9 @@ import { addressOf } from "../shell/address";
 import type { Look } from "../theme/look";
 import type { Mode } from "../theme/mode";
 import { backend } from "../store/backend";
-import type { Json, OpenTask, Space, SpaceList } from "../store/types";
+import type { Json, Op, OpenTask, Space, SpaceList } from "../store/types";
 import { Workspace } from "../store/workspace";
-import { copyLook } from "./own";
+import { copyLook, kindValue, SPACE_KIND, type SpaceKind } from "./own";
 
 /** Şu an açık olmayan alanın, hatırlatmalar ve erişim ayarı için okunmuş hâli. */
 export interface Closed {
@@ -22,6 +22,8 @@ export interface Closed {
 }
 
 type Io = typeof backend.spaces;
+/** Alan açıldı ama içi yazılamadı. */
+export const UNFILLED = "unfilled";
 /** Alan değişirken yeni rengin beklenebileceği süre (ms). */
 const LONGEST_LOOK = 300;
 
@@ -78,11 +80,29 @@ export class Spaces {
     this.changed();
     await this.readClosed();
   }
-  async add(name: string, icon: Json, seen: boolean): Promise<string> {
-    const id = crypto.randomUUID();
-    await this.take(this.io.add(id, name, icon));
-    if (seen) await this.setSeen(id, true);
-    return id;
+  /**
+   * Türü ve hazır sayfalarıyla alan açar. Yarıda kalırsa aynı `id` ve aynı `ops` ile yeniden çağrılır: açılmış alan ikinci kez
+   * açılmaz, yazılmış sayfa ikinci kez gelmez. İçi yazılamayan alan silinmez, `unfilled` hatası verilir.
+   */
+  async addFilled({ id, name, icon, seen, choice, ops }: { id: string; name: string; icon: Json; seen: boolean; choice: SpaceKind; ops: readonly Op[] }) {
+    if (!this.find(id)) {
+      await this.take(this.io.add(id, name, icon)).catch(async (error) => {
+        // Yanıt yolda kaybolmuş, alan açılmış olabilir.
+        const list = await this.io.list().catch(() => undefined);
+        if (!list?.list.some((space) => space.id === id)) throw error;
+        await this.take(Promise.resolve({ ...list, open: this.state.open }));
+      });
+    } else if (this.find(id)!.name !== name || JSON.stringify(this.find(id)!.icon) !== JSON.stringify(icon)) await this.change(id, { name, icon });
+    try {
+      await this.io.apply(id, [{ op: "put", table: "settings", id: SPACE_KIND, set: { value: kindValue(choice) } }, ...ops]);
+      if (seen) {
+        await this.readClosed();
+        await this.setSeen(id, true);
+      }
+    } catch (error) {
+      console.error("Yeni alanın sayfaları yazılamadı", error);
+      throw { kind: UNFILLED, message: "alan açıldı, sayfaları yazılamadı" };
+    }
   }
   change = (id: string, change: { name?: string; icon?: Json }) => this.take(this.io.change(id, change));
   delete = (id: string) => this.take(this.io.delete(id));
@@ -168,6 +188,8 @@ export interface Arrival {
   page?: string;
   /** Gösterilecek kısa bildirim. */
   say?: string;
+  /** Alan yeni kuruldu, ilk kez açılıyor. */
+  fresh?: boolean;
 }
 export function leaveFor(arrival: Arrival, space: string) {
   sessionStorage.setItem(ARRIVE, JSON.stringify(arrival));

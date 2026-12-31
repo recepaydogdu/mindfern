@@ -782,6 +782,11 @@
 
 /* Sahnelerin imleci, kapakların deseni ve etiketi (src/scenes). */
 :root {
+  --pick-ground: #fbfaf4;
+  /* İlk açılışta başlatan düğme; başka yerde kullanılmaz. */
+  --pick-go: #ffc247;
+  --pick-go-over: #ffd06e;
+  --on-pick-go: #2b1c03;
   --scene-hand: #111111;
   --scene-hand-edge: #ffffff;
   --scene-light: #ffffff1f;
@@ -792,6 +797,7 @@
 }
 
 :root[data-mode="dark"] {
+  --pick-ground: #0e1611;
   --scene-label: #ddd3bd;
 }
 

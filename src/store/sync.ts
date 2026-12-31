@@ -148,6 +148,10 @@ export interface Sync {
   readonly away?: number;
   /** Şimdi gönderir ya da reddedilme ve bağlantı uyarısını kapatır. */
   retry(): void;
+  /** Web'de: bekleyenleri şimdi gönderir, görülmemiş değişiklikleri alıp ekrana işler. Sunucuya ulaşılamazsa hata verir. */
+  round?(): Promise<void>;
+  /** Mac'te: gelenler ekrana daha işleniyor. */
+  readonly taking?: boolean;
   /** Başka yerden gelen değişiklikleri ekrandaki notlara bağlar. */
   follow(notes: Followed): () => void;
   /** Sunucudaki yeni içerik; bu sekmede yazılan varsa verilmez. */

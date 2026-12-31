@@ -1,0 +1,398 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { US_KEYMAP } from "../src/actions/keys";
+import { Commands } from "../src/commands";
+import { Documents } from "../src/editor/documents";
+import { hasStarters } from "../src/samples/starter";
+import { Shell } from "../src/shell/Shell";
+import type { system } from "../src/shell/system";
+import { readKind } from "../src/spaces/own";
+import { Spaces, UNFILLED } from "../src/spaces/spaces";
+import { Books } from "../src/sheet/book";
+import { backend, links } from "../src/store/backend";
+import { syncRound } from "../src/store/round";
+import type { Json, Op, Page } from "../src/store/types";
+import { Workspace } from "../src/store/workspace";
+import { fakeMachine, fakeNotices } from "./notices";
+
+/* İlk açılıştaki tek ekran, "Yeni alan" penceresi, örnekleri temizleme ve bir kezlik bilgi; hepsi gerçek kabukta. */
+
+let box: HTMLDivElement;
+let root: Root;
+let space: Workspace;
+let spaces: Spaces | undefined;
+let batches: Op[][];
+let store: Map<string, Json>;
+let refuse: boolean;
+const menu: { run?: (id: string) => void } = {};
+const fake = { ...fakeMachine(), keymap: async () => US_KEYMAP, setMenu: async () => {}, onMenu: async (run: (id: string) => void) => ((menu.run = run), () => {}), onCloseRequested: async () => () => {}, showWindow: async () => {}, setZoom: async () => {}, notices: fakeNotices(), quickKey: async () => {}, emit: async () => {}, listen: async () => () => {} };
+
+const listed = (id: string, name = "", first = false) => ({ id, name, icon: null, first });
+function fakeIo(list = [listed("ilk", "", true)]) {
+  const now = { open: "ilk", list, deleted: [] as never[] };
+  const io = {
+    list: vi.fn(async () => ({ ...now, list: [...now.list] })),
+    add: vi.fn(async (id: string, name: string, icon: Json) => {
+      now.list = [...now.list, { ...listed(id, name), icon: icon as null }];
+      return { ...now, list: [...now.list] };
+    }),
+    change: vi.fn(async (id: string, change: { name?: string }) => {
+      now.list = now.list.map((each) => (each.id === id ? { ...each, ...change } : each));
+      return { ...now, list: [...now.list] };
+    }),
+    look: vi.fn(async (id: string) => ({ space: id, pages: [], settings: {}, tasks: [] })),
+    apply: vi.fn(async (_id: string, _ops: Op[]) => {}),
+    open: vi.fn(async (id: string) => ({ ...now, open: id })),
+    delete: vi.fn(),
+    restore: vi.fn(),
+    erase: vi.fn(),
+  };
+  return { io, state: () => ({ ...now, list: [...now.list] }) };
+}
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  for (const name of ["ResizeObserver", "IntersectionObserver"]) vi.stubGlobal(name, class { observe() {} unobserve() {} disconnect() {} });
+  Element.prototype.scrollIntoView = vi.fn();
+  Object.assign(HTMLDialogElement.prototype, {
+    showModal(this: HTMLDialogElement) { this.open = true; },
+    close(this: HTMLDialogElement) { this.open = false; },
+  });
+  // Bağlantılar ve kenar notları Rust çekirdeğinden okunur; burada yoktur.
+  vi.spyOn(backend, "graph").mockResolvedValue([]);
+  vi.spyOn(backend, "notes").mockResolvedValue([]);
+  vi.spyOn(links!, "watch").mockImplementation((run) => (queueMicrotask(() => run([])), () => {}));
+  Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
+  localStorage.clear();
+  sessionStorage.clear();
+  spaces = undefined;
+  refuse = false;
+  box = document.body.appendChild(document.createElement("div"));
+  root = createRoot(box);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function open(settings: Record<string, Json> = {}, pages: Page[] = []) {
+  batches = [];
+  store = new Map();
+  space = new Workspace(
+    { pages, settings },
+    {
+      apply: async (ops) => {
+        if (refuse) throw { kind: "full", message: "disk dolu" };
+        batches.push(structuredClone(ops));
+        for (const op of ops) if (op.op === "content") store.set(op.id, op.content);
+      },
+      content: async (id) => store.get(id) ?? null,
+    },
+  );
+  await act(async () => root.render(<Shell language="tr" space={space} commands={new Commands(space)} spaces={spaces} system={fake as unknown as typeof system} />));
+  await settle();
+}
+const settle = (ms = 30) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
+const find = (selector: string) => document.querySelector<HTMLElement>(selector);
+const press = (each: Element | null | undefined) => act(async () => (each as HTMLElement).click());
+const button = (text: string) => [...document.querySelectorAll<HTMLElement>("button")].findLast((each) => (each.getAttribute("aria-label") ?? each.textContent)!.trim() === text);
+const key = (name: string) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+const start = async (kind: string, role?: string) => {
+  await press(find(`.pick-tabs [data-choice=${kind}]`));
+  if (role) await press(find(`.pick-roles [data-choice=${role}]`));
+  await press(find(".pick-go"));
+  await settle();
+};
+const old = (id: string) => ({ id, title: "Eski", kind: "page", parent: null, position: "a0", icon: null, trashed_at: null, created_at: 1, edited_at: 1 }) as unknown as Page;
+
+describe("ilk ekran", () => {
+  it.each([
+    ["work", undefined, { kind: "work" }],
+    ["study", "learn", { kind: "study", role: "learn" }],
+    ["study", "teach", { kind: "study", role: "teach" }],
+    ["personal", undefined, { kind: "personal" }],
+    ["blank", undefined, { kind: "blank" }],
+  ])("%s %s: tür, işaret ve sayfalar tek kayıtta yazılır", async (kind, role, expected) => {
+    await open();
+    await start(kind, role);
+    expect(find(".pick")).toBeNull();
+    expect(readKind(space.setting("spaceKind"))).toMatchObject(expected);
+    const first = batches.find((ops) => ops.some((op) => op.op === "put" && op.id === "spaceKind"))!;
+    const ids = first.flatMap((op) => (op.op === "put" ? [op.id] : []));
+    expect(ids).toContain("welcomed");
+    for (const page of space.livePages()) expect(ids).toContain(page.id);
+    expect(space.livePages().length).toBeGreaterThan(0);
+    expect(find("[data-space-button], .sidebar-brand")).not.toBeNull();
+  });
+
+  it("logo çizimi ilk ekranda oynamaz; kabuk arkada basılamaz", async () => {
+    await open();
+    expect(find(".intro")).toBeNull();
+    expect(find(".shell")!.hasAttribute("inert")).toBe(true);
+    await act(async () => menu.run?.("newPage"));
+    expect(space.livePages()).toHaveLength(0);
+    expect(find(".pick")).not.toBeNull();
+  });
+
+  it("yalnız klavye: ok sekmeyi değiştirir, Enter başlatmaz, sonraki durak Başla'dır", async () => {
+    await open();
+    find(".pick-tabs [aria-checked=true]")!.focus();
+    await key("ArrowRight");
+    expect(document.activeElement!.getAttribute("data-choice")).toBe("study");
+    await key("Enter");
+    expect(find(".pick")).not.toBeNull();
+    const stops = [...document.querySelectorAll<HTMLElement>(".pick button")].filter((each) => each.tabIndex >= 0);
+    expect(stops[stops.indexOf(document.activeElement as HTMLElement) + 1]!.className).toBe("pick-go");
+  });
+
+  it("iki kez basmak bir takım kurar", async () => {
+    await open();
+    await act(async () => {
+      find(".pick-go")!.click();
+      find(".pick-go")!.click();
+    });
+    await settle();
+    expect(space.children(null).filter(({ title }) => title === space.children(null)[0]!.title)).toHaveLength(1);
+  });
+
+  it("kaydedilemezse ekrandakiler durur, ikinci takım yazılmaz", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await open();
+    refuse = true;
+    await start("work");
+    const made = space.livePages().length;
+    expect(made).toBeGreaterThan(0);
+    refuse = false;
+    await act(async () => void (await space.saver.flush()));
+    expect(space.livePages()).toHaveLength(made);
+    expect(batches.flat().some((op) => op.op === "put" && op.id === "spaceKind")).toBe(true);
+  });
+
+  it("başka cihazda başlandıysa kapanır, bir şey yazmaz", async () => {
+    await open();
+    await act(async () => space.putSetting("welcomed", true));
+    await settle();
+    expect(find(".pick")).toBeNull();
+    expect(space.livePages()).toHaveLength(0);
+    expect(space.setting("spaceKind")).toBeUndefined();
+  });
+
+  it("notu ya da yedeği olan içe aktarmaya gider; vazgeçince ilk ekrana döner", async () => {
+    await open();
+    await press(button("Notlarımı getir"));
+    expect(find("dialog[open]")!.textContent).toContain("Obsidian");
+    expect(find(".pick")).not.toBeNull();
+    await press(button("Kapat"));
+    expect(find("dialog[open]")).toBeNull();
+    expect(find(".pick")).not.toBeNull();
+    await press(button("Yedeğimi geri yükle"));
+    expect(find("dialog[open]")).not.toBeNull();
+  });
+
+  it("ilk alan seçime göre adlanır; ad verilmişse değişmez", async () => {
+    const { io, state } = fakeIo();
+    spaces = new Spaces(state(), io as never);
+    await open();
+    await start("study", "teach");
+    expect(io.change).toHaveBeenCalledWith("ilk", { name: "Eğitim" });
+    expect(find(".space-tip")).not.toBeNull();
+    await press(button("Tamam"));
+    expect(find(".space-tip")).toBeNull();
+  });
+  it("adı olan alanın adına dokunulmaz", async () => {
+    const { io, state } = fakeIo([listed("ilk", "Defne", true)]);
+    spaces = new Spaces(state(), io as never);
+    await open();
+    await start("work");
+    expect(io.change).not.toHaveBeenCalled();
+  });
+});
+
+describe("yeni alan", () => {
+  const setup = async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fakes = fakeIo();
+    spaces = new Spaces(fakes.state(), fakes.io as never);
+    await open({ welcomed: true, look: { intro: false }, areasTold: true }, [old("a")]);
+    await press(find("[data-space-button]"));
+    await press([...document.querySelectorAll("[role^=menuitem]")].find((each) => each.textContent!.includes("Yeni alan")));
+    return fakes.io;
+  };
+  it("dört kart vardır, sonuncusu Kendim kurarım'dır; ad seçimle dolar", async () => {
+    await setup();
+    const cards = [...document.querySelectorAll(".new-space-kinds [role=radio]")];
+    expect(cards.map((each) => each.getAttribute("data-choice"))).toEqual(["work", "study", "personal", "blank"]);
+    expect(cards.at(-1)!.textContent).toContain("Kendim kurarım");
+    await press(cards[0]);
+    expect(find(".new-space input")).toHaveProperty("value", "İş");
+  });
+  it("sayfalar yazılamazsa aynı alanda aynı sayfalarla yeniden denenir", async () => {
+    const io = await setup();
+    await press(find(".new-space [data-choice=study]"));
+    io.apply.mockRejectedValueOnce({ kind: "offline", message: "yok" });
+    await press(find(".new-space .button-main"));
+    await settle();
+    expect(find(".new-space .problem")!.textContent).toContain("Yeniden dene");
+    expect(find(".new-space input")).toHaveProperty("value", "Eğitim");
+    await press(find(".new-space .button-main"));
+    await settle();
+    expect(io.add).toHaveBeenCalledTimes(1);
+    const fills = io.apply.mock.calls;
+    expect(fills).toHaveLength(2);
+    expect(fills[1]).toEqual(fills[0]);
+    expect(io.open).toHaveBeenCalledWith(io.add.mock.calls[0]![0]);
+  });
+  it("alan açılamazsa hiçbir sayfa yazılmaz, pencere açık kalır", async () => {
+    const io = await setup();
+    io.add.mockRejectedValue({ kind: "full", message: "en çok 20 alan olabilir" });
+    await press(find(".new-space .button-main"));
+    await settle();
+    expect(io.apply).not.toHaveBeenCalled();
+    expect(find(".new-space .problem")).not.toBeNull();
+  });
+  it("yanıtı kaybolan ekleme ikinci alan açmaz", async () => {
+    const { io, state } = fakeIo();
+    const all = new Spaces(state(), io as never);
+    const add = io.add.getMockImplementation()!;
+    io.add.mockImplementationOnce(async (...args) => {
+      await add(...args);
+      throw { kind: "offline", message: "yanıt gelmedi" };
+    });
+    io.apply.mockRejectedValueOnce({ kind: "offline", message: "yok" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const made = { id: "yeni", name: "İş", icon: null, seen: false, choice: { kind: "work" } as const, ops: [] };
+    await expect(all.addFilled(made)).rejects.toMatchObject({ kind: UNFILLED });
+    await all.addFilled(made);
+    expect(io.add).toHaveBeenCalledTimes(1);
+    expect(all.list).toHaveLength(2);
+  });
+});
+
+describe("örnekleri temizleme", () => {
+  it("satır yalnız örnek varken durur; temizlenir, geri alınır", async () => {
+    await open();
+    await start("work");
+    const before = space.livePages().length;
+    await press(find(".home-starter button"));
+    await settle(80);
+    await press(find(".starter-box .button-main"));
+    await settle(300);
+    expect(hasStarters(space)).toBe(false);
+    expect(find(".home-starter")).toBeNull();
+    expect(space.livePages().length).toBeLessThan(before);
+    await press(button("Geri al"));
+    await settle(300);
+    expect(space.livePages()).toHaveLength(before);
+    expect(find(".home-starter")).not.toBeNull();
+  });
+
+  it("temizlerken ekrandaki editöre yazılan, kaydı beklenmeden de korunur", async () => {
+    const opened = vi.spyOn(Documents.prototype, "open");
+    await open();
+    await start("work");
+    const meeting = space.livePages().find(({ title }) => title === "Pazartesi toplantısı")!;
+    await press([...document.querySelectorAll("[role=treeitem]")].find((each) => each.textContent!.includes("Pazartesi toplantısı")));
+    await settle(200);
+    // Kabuğun ekrana koyduğu editörün kendisi.
+    const documents = opened.mock.contexts.at(-1) as Documents;
+    const editor = await documents.open(meeting.id);
+    expect(editor.domElement?.isConnected).toBe(true);
+    await press([...document.querySelectorAll(".sidebar button")].find((each) => each.textContent!.startsWith("Ana sayfa")));
+    await settle();
+    await press(find(".home-starter button"));
+    await settle(80);
+    await act(async () => {
+      editor.insertBlocks([{ type: "paragraph", content: "Benim sözüm" }], editor.document[0]!, "before");
+      find(".starter-box .button-main")!.click();
+    });
+    await settle(500);
+    expect(JSON.stringify(space.inMemory(meeting.id))).toContain("Benim sözüm");
+    expect(hasStarters(space)).toBe(false);
+  });
+
+  it("hesap tablosunda, daha kaydedilmemiş hücreyi temizleme görür", async () => {
+    const got = vi.spyOn(Books.prototype, "get");
+    await open();
+    await start("blank");
+    const sheet = space.livePages().find(({ kind }) => kind === "sheet")!;
+    await press(find("[role=treeitem] button[aria-expanded], [role=treeitem] .tree-caret"));
+    await press([...document.querySelectorAll("[role=treeitem]")].find((each) => each.textContent!.trim().startsWith(sheet.title)));
+    await settle(200);
+    const books = (got.mock.contexts.at(-1) ?? undefined) as Books | undefined;
+    expect(books).toBeDefined();
+    const settled = vi.fn();
+    (await books!.get(sheet.id)).settle = settled;
+    await press([...document.querySelectorAll(".sidebar button")].find((each) => each.textContent!.startsWith("Ana sayfa")));
+    await settle();
+    await press(find(".home-starter button"));
+    await settle(80);
+    await press(find(".starter-box .button-main"));
+    await settle(300);
+    expect(settled).toHaveBeenCalled();
+  });
+});
+
+describe("bir kezlik bilgi", () => {
+  const setup = async (settings: Record<string, Json> = {}, pages = [old("a")]) => {
+    const { io, state } = fakeIo();
+    spaces = new Spaces(state(), io as never);
+    await act(async () => void (await spaces!.readClosed?.()));
+    await open(settings, pages);
+  };
+  const plain = { welcomed: true, look: { intro: false } };
+  it("bugünkü kullanıcıya çıkar, kapanınca bir daha çıkmaz, başka ayar yazmaz", async () => {
+    await setup(plain);
+    expect(find(".areas-note")).not.toBeNull();
+    await press(find(".areas-note .button"));
+    expect(find(".areas-note")).toBeNull();
+    await act(async () => void (await space.saver.flush()));
+    const written = batches.flat().flatMap((op) => (op.op === "put" && op.table === "settings" ? [op.id] : []));
+    expect(written.filter((id) => ["spaceKind", "spaceLook", "look", "sidebarHidden", "homeHidden", "welcomed"].includes(id))).toEqual([]);
+    expect(written).toContain("areasTold");
+    localStorage.clear();
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await setup({ ...plain, areasTold: true });
+    expect(find(".areas-note")).toBeNull();
+  });
+  it("yeni kurana ve türü olan alanda çıkmaz", async () => {
+    await setup({}, []);
+    expect(find(".areas-note")).toBeNull();
+    await start("work");
+    expect(find(".areas-note")).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    localStorage.clear();
+    await setup({ ...plain, spaceKind: { kind: "work" } as Json });
+    expect(find(".areas-note")).toBeNull();
+  });
+});
+
+describe("eşitleme turu", () => {
+  const link = (more: object) => ({ id: "ilk", state: "on", working: false, fault: null, last: 1, ...more }) as never;
+  const links = (steps: object[]) => {
+    let tell = (_: never[]) => {};
+    const stop = vi.fn();
+    return { stop, retry: vi.fn(async () => { for (const step of steps) tell([link(step)]); }), watch: (run: typeof tell) => ((tell = run), queueMicrotask(() => run([link({})])), stop) };
+  };
+  it("bağlı alanda tur bitince biter, dinlemeyi bırakır", async () => {
+    const all = links([{ working: true }, { last: 2 }]);
+    await syncRound("ilk", undefined, all as never);
+    expect(all.retry).toHaveBeenCalledTimes(1);
+    expect(all.stop).toHaveBeenCalled();
+  });
+  it("bağlı olmayan alanda hiçbir şey yapmadan biter", async () => {
+    const all = links([]);
+    await syncRound("baska", undefined, all as never);
+    expect(all.retry).not.toHaveBeenCalled();
+  });
+  it("web'de deponun kendi turu istenir", async () => {
+    const round = vi.fn(async () => {});
+    await syncRound("ilk", { round } as never, undefined);
+    expect(round).toHaveBeenCalled();
+  });
+});

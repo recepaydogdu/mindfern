@@ -144,7 +144,7 @@ const work: Scene[] = [
       <Frame sheet={sheet} open="meeting" waiting={4} then={2.1}>
         <Swap after={2.1} first={
           <Doc sheet={sheet} title={MEETING} blocks={[
-            { h: ["Konuşulanlar", "What we covered"] }, { li: ["Katalog ay sonuna yetişiyor, kapak daha seçilmedi.", "The catalogue is on track for the end of the month. No cover yet."] }, { li: ["Fuarda iki kişilik masa bize ayrıldı.", "We have a table for two at the trade fair."] },
+            { h: ["Konuşulanlar", "What we covered"] }, { li: ["Katalog ay sonuna yetişiyor, kapak daha seçilmedi.", "The catalogue is on track for the end of the month. No cover yet."] }, { li: ["Fuarda iki kişilik masa bize ayrıldı.", "We have a small stand at the trade fair."] },
             { h: ["Bana kalan işler", "On my list"] }, { todo: COVER }, { todo: ASK, typed: 0.3 }, { todo: ["Toplantı notunu temize çek", "Tidy up the meeting notes"], done: true },
             { h: ["Karar", "Decision"] }, { quote: ["Katalog 24 sayfa olacak.", "The catalogue will be 24 pages."] },
           ]} />

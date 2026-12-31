@@ -1,11 +1,10 @@
-import { ArrowsClockwise, CalendarBlank, CaretDown, DotsThree, Eye, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
+import { ArrowsClockwise, CalendarBlank, DotsThree, Eye, GearSix, Graph, GridNine, House, SquaresFour, MagnifyingGlass, NotePencil, Plant, Plus, Presentation, Table, Trash } from "@phosphor-icons/react";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import { type Drag, PageTree } from "./PageTree";
 import { type Anchor, Menu } from "../ui/Menu";
 import { Mark } from "../ui/Mark";
-import { SpaceMark } from "../spaces/SpaceMark";
-import { spaceName } from "../spaces/spaces";
+import { SpaceButton } from "../spaces/SpaceButton";
 import type { SampleKind } from "../samples/build";
 import type { Space } from "../store/types";
 import type { Profile } from "../settings/profile";
@@ -69,21 +68,7 @@ export function Sidebar({ here, onSpaces, onSearch, searchKeys, onNew, newHint, 
   return (
     <>
       {here ? (
-        <button
-          type="button"
-          className="sidebar-brand sidebar-space"
-          aria-label={t("spaces.switch", { name: spaceName(here, t) })}
-          title={t("spaces.title")}
-          aria-haspopup="menu"
-          onClick={(event) => {
-            const box = event.currentTarget.getBoundingClientRect();
-            onSpaces({ x: box.left, y: box.bottom + 2 });
-          }}
-        >
-          <SpaceMark icon={here.icon} />
-          <span>{spaceName(here, t)}</span>
-          <CaretDown weight="bold" aria-hidden />
-        </button>
+        <SpaceButton space={here} className="sidebar-brand" onSpaces={onSpaces} />
       ) : (
         <div className="sidebar-brand" aria-hidden>
           <Mark />

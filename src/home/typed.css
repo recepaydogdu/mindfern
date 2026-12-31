@@ -1,0 +1,221 @@
+/*
+ * Türü olan alanın ana sayfası: uzun adlar kesilmez, yaklaşanlar iki satırdır, sınav ve yaprak takvim öne çıkar.
+ * Türü olmayan alanda bu dosyanın hiçbir kuralı geçerli değildir.
+ */
+.home[data-kind] {
+  gap: 30px;
+}
+
+.home[data-kind] > header p {
+  margin-top: 8px;
+  font-size: 15.5px;
+}
+
+.home[data-kind="work"] .home-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 18px;
+  align-items: center;
+}
+
+.home[data-kind="work"] .home-top > :not(.home-calendar) {
+  grid-column: 2;
+}
+
+.home[data-kind="work"] > header p {
+  margin-top: 4px;
+}
+
+.home[data-kind="work"] .home-exam {
+  justify-self: start;
+}
+
+.home-calendar {
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-template-rows: 22px 1fr;
+  width: 66px;
+  height: 70px;
+  overflow: hidden;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--text);
+  text-align: center;
+}
+
+.home-calendar span {
+  background: var(--late);
+  color: var(--raised);
+  font: 700 13px / 22px var(--font-round);
+}
+
+.home-calendar b {
+  align-self: center;
+  font: 800 32px / 1 var(--font-round);
+}
+
+.home[data-kind] .home-strip {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px 18px;
+  border-radius: 9px;
+  background: var(--field);
+  color: var(--on-field);
+  text-align: start;
+}
+
+.home-strip:hover {
+  box-shadow: inset 0 0 0 1.5px var(--on-field);
+}
+
+.home-strip > b {
+  font: 620 46px / 1 var(--font-display);
+  letter-spacing: -0.04em;
+}
+
+.home-strip > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.home-strip svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.home[data-kind] .home-task {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.home[data-kind] .home-from {
+  max-width: 40%;
+  font-size: 13.5px;
+}
+
+.home[data-kind] .home-coming button > span:last-child {
+  display: grid;
+  gap: 0;
+  padding: 3px 0 4px;
+}
+
+.home[data-kind] .home-coming strong {
+  font-size: 15.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.home[data-kind] .home-coming small {
+  font-size: 13px;
+}
+
+.home[data-kind] .capture-save {
+  flex: none;
+  min-height: 40px;
+  color: var(--text);
+  font-size: 16px;
+}
+
+.home[data-kind] .capture-save:hover:enabled {
+  color: var(--ink);
+}
+
+.home-starter {
+  display: flex;
+  gap: 4px 12px;
+  align-items: baseline;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.home .home-starter button {
+  flex: none;
+  min-height: 28px;
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@container (max-width: 480px) {
+  /* Listenin tamamı bugünündür; dar ekranda yer görevin adına kalır. */
+  .home[data-kind] small[data-today] {
+    display: none;
+  }
+
+  .home .home-starter button {
+    max-width: 88px;
+    text-align: start;
+  }
+
+  .home[data-kind] .home-strip {
+    padding-inline: 14px;
+  }
+
+  .home-strip > b {
+    font-size: 36px;
+  }
+
+  .home-calendar {
+    width: 56px;
+    height: 62px;
+  }
+}
+
+/* "My notebook" 1280 genişlikte de bütün görünsün. */
+.shell[data-kind] .sidebar-space > span:not(.space-mark) {
+  letter-spacing: -0.024em;
+}
+
+/* Telefonda üst çubuk alanın rengindedir: solda alanın adı, sağ uçta çekmece düğmesi. */
+:root[data-narrow] .shell[data-kind] .topbar {
+  background: var(--paper);
+}
+
+:root[data-narrow] .shell[data-kind] .topbar-space {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  max-width: 60%;
+  height: 40px;
+  margin: 0;
+  padding-inline: 6px 2px;
+  color: inherit;
+  font: 700 17px / 1.2 var(--font-display);
+}
+
+:root[data-narrow] .shell[data-kind] .topbar-title {
+  margin: 0;
+}
+
+:root[data-narrow] .shell[data-kind] .topbar-space :is(svg, .page-icon) {
+  color: inherit;
+}
+
+:root[data-narrow] .shell[data-kind] .topbar > [aria-expanded][data-drawer-button] {
+  order: 9;
+}
+
+:root[data-narrow][data-style="herbarium"]:is([data-paper="work"], [data-paper="study"], [data-paper="personal"]) .shell[data-kind] .topbar:not([data-over-cover]) {
+  --text-2: var(--on-side);
+  --text-3: var(--on-side);
+  --ink: var(--on-side);
+  --wash: color-mix(in srgb, var(--on-side) 12%, transparent);
+  --wash-strong: color-mix(in srgb, var(--on-side) 16%, transparent);
+
+  background: var(--side);
+  color: var(--on-side);
+}

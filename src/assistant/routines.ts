@@ -1,11 +1,12 @@
 import { hourStyle } from "../i18n/region";
 import type { StoredBlock, StoredContent } from "../editor/format";
 import { ASSISTANT, levelsOf, readAccess } from "../mcp/access";
-import { blocksFrom } from "../mcp/text";
+import { blocksFrom, blocksText } from "../mcp/text";
 import { contentOf, nameOf, putText, type Tools } from "../mcp/tool";
 import { TOOLS } from "../mcp/tools";
-import { isSample } from "../samples/mark";
-import type { Json } from "../store/types";
+import { isPage, isSample } from "../samples/mark";
+import { clearParts, isStarterRow, isWhole, starterOf } from "../samples/starter";
+import type { Json, Page } from "../store/types";
 import { type Assistant, asProblem, type Problem, Stopper } from "./chat";
 import { BRAIN_TIMES, changeRoutine, EVERY_DAY, isDue, readBrain, readRoutines, TODAY, writeBrain } from "./schedule";
 
@@ -136,6 +137,14 @@ export class Routines {
     return this.updateBrain();
   }
 
+  /** Alanla gelen, kişinin hiç yazmadığı sayfa ya da satır. */
+  private async isUntouchedStarter(page: Page): Promise<boolean> {
+    const mark = starterOf(page);
+    if (!mark) return false;
+    if (mark.keep) return page.edited_at <= page.created_at;
+    return isStarterRow(page) && isWhole(await this.given().space.content(page.id), mark);
+  }
+
   updateBrain(): Promise<void> {
     const { t } = this.given();
     return this.alone("brain", t("brain.title"), async (stopper) => {
@@ -145,15 +154,25 @@ export class Routines {
       const known = brain.page && space.isLive(brain.page) ? brain.page : undefined;
       writeBrain(space, { last: Date.now() });
       const started = known ? (brain.last ?? 0) : 0;
-      const changed = space
+      const candidates = space
         .livePages()
         .filter((page) => !isSample(page))
         .filter(({ id, kind, template, edited_at }) => kind === "page" && !template && id !== known && edited_at > started)
-        .sort((a, b) => b.edited_at - a.edited_at)
-        .slice(0, BRAIN_PAGES);
+        .sort((a, b) => b.edited_at - a.edited_at);
+      const changed: Page[] = [];
+      for (const page of candidates) {
+        if (changed.length === BRAIN_PAGES) break;
+        if (!(await this.isUntouchedStarter(page))) changed.push(page);
+      }
       if (known && !changed.length) return known;
       const most = assistant.roomFor(changed.length + 1);
-      const read = async (id: string) => (await assistant.readPage(space.page(id)!)).slice(0, most);
+      const read = async (id: string) => {
+        const page = space.page(id)!;
+        const [mark, content] = [starterOf(page), await space.content(id)];
+        // Alanla gelen sayfaya kişi de yazdıysa yalnız onun yazdığı okunur; örnek satırlar hakkında bir şey söylemez.
+        const own = mark?.keep && isPage(content) ? blocksText(given, (clearParts(content, mark).content as unknown as typeof content).blocks) : assistant.readPage(page);
+        return (await own).slice(0, most);
+      };
       // Ayracın üstü kullanıcınındır; modele gösterilir ama değiştirilmez.
       const { blocks: old } = known ? await contentOf(given, known) : { blocks: [{ id: crypto.randomUUID(), type: "text", content: [{ text: t("brain.own") }] }, { id: crypto.randomUUID(), type: "divider" }] as StoredBlock[] };
       const own = old.slice(0, old.findIndex(({ type }) => type === "divider") + 1);

@@ -5,6 +5,7 @@ import { textOf } from "../../database/values";
 import { addDays, dayDate, dayId } from "../../editor/dates";
 import { type StoredBlock, type StoredContent, summarize } from "../../editor/format";
 import { isCounted, readItems } from "../../home/agenda";
+import { isStarterRow, isStarterTask } from "../../samples/starter";
 import { SHEET } from "../../sheet/model";
 import type { Json, Page } from "../../store/types";
 import { buildTemplate, LIBRARY } from "../../templates/library";
@@ -57,7 +58,7 @@ export const moreTools = [
   tool<{ page_id?: string; include_done?: boolean }>({
     name: "list_tasks",
     group: "read",
-    description: "List tasks: unfinished to-dos written in pages, and rows of databases that have a status or checkbox. Limit to one page or database with page_id.",
+    description: "List tasks: unfinished to-dos written in pages, and rows of databases that have a status or checkbox. Limit to one page or database with page_id. A task marked \"sample\" is an example that came with the app, not the user's own.",
     input: { type: "object", properties: { page_id: PAGE_ID, include_done: { type: "boolean", description: "Also list finished database rows." } } },
     run: async ({ page_id, include_done = false }, tools) => {
       const { space, backend, language } = tools;
@@ -68,9 +69,9 @@ export const moreTools = [
       const lines = [
         ...rows.map(({ row, database, date, done }) => {
           const day = date && textOf(row, date, language);
-          return `- [${done ? "x" : " "}] ${nameOf(tools, row)}${day ? ` · ${day}` : ""} · in ${nameOf(tools, database)} (task id: ${row.id})`;
+          return `- [${done ? "x" : " "}] ${nameOf(tools, row)}${day ? ` · ${day}` : ""} · in ${nameOf(tools, database)} (${isStarterRow(row) ? "sample, " : ""}task id: ${row.id})`;
         }),
-        ...blocks.map(({ host, page, block, text }) => `- [ ] ${text || "(empty)"} · in ${nameOf(tools, space.page(host))} (task id: ${page}#${block})`),
+        ...blocks.map((task) => `- [ ] ${task.text || "(empty)"} · in ${nameOf(tools, space.page(task.host))} (${isStarterTask(space, task) ? "sample, " : ""}task id: ${task.page}#${task.block})`),
       ];
       return { text: lines.length ? `${lines.slice(0, MOST).join("\n")}${lines.length > MOST ? `\n(${lines.length - MOST} more. Give a page_id to narrow it down.)` : ""}` : "No tasks." };
     },
@@ -117,7 +118,7 @@ export const moreTools = [
   tool<{ from?: string; to?: string }>({
     name: "list_schedule",
     group: "read",
-    description: "List what is on the calendar between two days: dated database rows and events of subscribed calendars. Default: the next 7 days.",
+    description: "List what is on the calendar between two days: dated database rows and events of subscribed calendars. Default: the next 7 days. An entry marked \"sample\" is an example that came with the app, not the user's own.",
     input: { type: "object", properties: { from: DAY, to: DAY } },
     run: ({ from = dayId(new Date()), to }, tools) => {
       if (!isDay(from)) throw new ToolError("from must look like 2026-12-25.");
@@ -127,7 +128,7 @@ export const moreTools = [
       const entries: [string, string][] = tools.calendars.between(from, until).map(({ start, end, title, place, calendar }) => [start, `${title}${place ? ` @ ${place}` : ""}${end && end !== start ? ` (until ${end})` : ""} · calendar ${calendar.name}`]);
       for (const { row, database, value, done } of readItems(tools.space)) {
         if (!value) continue;
-        const line = `${nameOf(tools, row)}${done === undefined ? "" : done ? " · done" : " · not done"} · in ${nameOf(tools, database)} (id: ${row.id})`;
+        const line = `${nameOf(tools, row)}${done === undefined ? "" : done ? " · done" : " · not done"} · in ${nameOf(tools, database)} (${isStarterRow(row) ? "sample, " : ""}id: ${row.id})`;
         let turn: DateValue | undefined = value;
         // Tekrar eden kayıt, istenen günlerin içindeki her seferiyle yazılır.
         for (let i = 0; turn && i < 400 && turn.start.slice(0, 10) <= until; i++) {

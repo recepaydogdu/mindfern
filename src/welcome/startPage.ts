@@ -1,6 +1,5 @@
 import type { Seed } from "../templates/seed";
 import { Kit } from "../templates/kit";
-import { buildTemplate, LIBRARY, type Shelf } from "../templates/library";
 import { abilities } from "../shell/abilities";
 
 /**
@@ -38,12 +37,3 @@ export function buildStart(turkish: boolean, search: string | undefined, touch =
     tip("🌿", "green", say("Görünümü, yazıyı ve renkleri Ayarlar'dan dilediğin zaman değiştirebilirsin.", "You can change the look, font and colours in Settings whenever you like.")),
   ]);
 }
-
-/** Seçilen konuların her biri için bir öneri şablon. */
-export const suggested = (topics: readonly Shelf[]) =>
-  topics.flatMap((topic) => {
-    const shelf = LIBRARY.filter((template) => template.shelf === topic);
-    return shelf.find((template) => template.star) ?? shelf[0] ?? [];
-  });
-
-export const buildSuggested = (topics: readonly Shelf[], turkish: boolean, now = new Date()) => suggested(topics).map((template) => buildTemplate(template, turkish, now));
