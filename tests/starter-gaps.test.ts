@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { Commands } from "../src/commands";
 import type { StoredBlock } from "../src/editor/format";
 import { dayId } from "../src/editor/dates";
-import { clearStarters, previewStarters } from "../src/samples/clear";
-import { hasStarters, isStarterRow } from "../src/samples/starter";
-import { type Cell, cellAt, copySheet, newSheet, putCells, renameSheet, resize } from "../src/sheet/model";
-import type { Json } from "../src/store/types";
+import { clearStarters, previewStarters, SETTLE_LIMIT } from "../src/samples/clear";
+import { hasStarters, isStarterRow, pagePrint, starterOf } from "../src/samples/starter";
+import type { Book } from "../src/sheet/book";
+import { type Cell, cellAt, copySheet, newSheet, putCells, renameSheet, resize, styleCells } from "../src/sheet/model";
+import { readStyle } from "../src/store/look";
+import type { Json, Page } from "../src/store/types";
 import { readExam } from "../src/study/exam";
 import { placePart, placeVoice } from "../src/voice/place";
 import { contentOf, line, openSpace, planted } from "./starter-space";
@@ -293,12 +295,13 @@ describe("geri alma araya girene dokunmaz", () => {
     const child = commands.createPage({ parent: id("sub"), title: "Benim" });
     space.putContent(child, contentOf(line("x", "düz yazı")));
     await space.saver.flush();
-    const old = tools.documents.replace.bind(tools.documents);
+    const old = tools.documents.replaceIf.bind(tools.documents);
     // Yazılar temizlendikten sonra, sınav için kartlara bakılırken.
-    tools.documents.replace = async (page, content) => {
-      await old(page, content);
+    tools.documents.replaceIf = async (...given) => {
+      const done = await old(...given);
       space.drop(child);
       once(opened, `yazı ${child}`, () => commands.setExam(id("lesson"), today, "2099-06-06"));
+      return done;
     };
     await clearStarters(tools);
     expect(readExam(space.page(id("lesson")))?.day).toBe("2099-06-06");
@@ -315,32 +318,164 @@ describe("geri alma araya girene dokunmaz", () => {
     expect(page(id("lesson"))).toMatchObject({ title: "Yeni ad", icon: { emoji: "📌" }, style: { wide: true } });
     expect(page(id("tasks")).views).toEqual(views);
   });
-  it("araya yazılan satır yerinde durur, taşınan başlık geri gitmez", async () => {
+
+  /** Temizlenen sayfada bir iş yapılır; geri alma o sayfaya dokunmaz, öbürlerini geri getirir. */
+  async function touched(name: string, work: (opened: Planted, page: string) => unknown) {
     const opened = await planted();
-    const { tools, space, id, set, blocks } = opened;
+    const { tools, space, id, versions } = opened;
+    const [page, other] = [id(name), id(name === "lesson" ? "sub" : "lesson")];
+    const before = structuredClone(await space.content(other));
     const { undo } = await clearStarters(tools);
-    const [topic, cols, mine] = (await blocks(id("lesson"))) as [StoredBlock, StoredBlock, StoredBlock];
-    const inside = { ...cols, children: cols.children!.map((column, i) => (i ? column : { ...column, children: [line("ic", "sütun sözüm")] })) };
-    space.putContent(id("lesson"), contentOf(line("bas", "en başa"), mine, line("alt", "başlığın altına"), topic, line("orta", "konunun altına"), inside));
-    await undo();
-    const back = await blocks(id("lesson"));
-    const order = back.map((block) => block.id);
-    expect(order).toHaveLength(14);
-    const { at } = set;
-    expect(order.filter((each) => ["bas", "alt", "orta", at.mine, at.topic, at.line, at.cols].includes(each))).toEqual(["bas", at.mine, "alt", at.topic, "orta", at.line, at.cols]);
-    expect(text(back.find((block) => block.id === at.cols))).toMatch(/sütun sözüm|Sol/);
-    expect(text(back)).toContain("sütun sözüm");
-    expect(text(back)).toContain("Sol");
+    await work(opened, page);
+    await space.saver.flush();
+    const mine = structuredClone(await space.content(page));
+    expect(await undo()).toBe(false);
+    expect(await space.content(page)).toEqual(mine);
+    expect(starterOf(space.page(page))).toBeUndefined();
+    // Öbür sayfalar ve satırlar gelir; bunun örnekleri geçmişte durur.
+    expect(await space.content(other)).toEqual(before);
+    expect(live(opened)).toEqual(opened.rows);
+    await space.saver.flush();
+    expect(versions(page).length).toBeGreaterThan(0);
+    return opened;
+  }
+  const mounted = async ({ documents }: Planted, page: string) => {
+    Element.prototype.scrollIntoView = () => {};
+    const editor = await documents.open(page);
+    editor.mount(document.body.appendChild(document.createElement("div")));
+    return editor;
+  };
+
+  it("açık sayfada ⌘Z ile dönen örneğin üstüne yazıldı", async () => {
+    const opened = await planted();
+    const { tools, id, set, blocks } = opened;
+    const editor = await mounted(opened, id("sub"));
+    const { undo } = await clearStarters(tools);
+    editor.undo();
+    editor.updateBlock(set.at.card2!, { content: "Benim sözüm" });
+    expect(await undo()).toBe(false);
+    expect(text(await blocks(id("sub")))).toContain("Benim sözüm");
   });
-  it("hücrede yazılmakta olan harfler geri almada da kaydedilir", async () => {
+  it("tahtada ⌘Z ile dönen kutuya yazıldı", async () => {
+    const { boards, id } = await touched("board", async ({ boards }, page) => {
+      const board = await boards.get(page);
+      board.undo();
+      board.change(board.items.map((item) => (item.id === "one" ? { ...item, x: 777, text: "Benim kutum" } : item)));
+    });
+    expect(text((await boards.get(id("board"))).items)).toContain("Benim kutum");
+  });
+  it("geçmişten dönen örneğin üstüne yazıldı", () =>
+    touched("sub", ({ space, set, versions }, page) => {
+      const { blocks } = structuredClone(versions(page)[0]!.content) as unknown as { blocks: StoredBlock[] };
+      space.putContent(page, contentOf(...blocks.map((block) => (block.id === set.at.card2 ? line(block.id, "Benim tanımım") : block))));
+    }));
+  it("sayfaya bir satır yazıldı", () => touched("lesson", (opened, page) => write(opened, page, "Benim satırım")));
+  const cells = (work: (book: Book) => void) => touched("sheet", async ({ books }, page) => work(await books.get(page)));
+  it.each<[string, (book: Book) => void]>([
+    ["hücresine yazıldı", (book) => book.edit((sheet) => putCells(sheet, [[{ row: 1, col: 0 }, { v: "Kira" }]]))],
+    ["boş hücresine biçim verildi", (book) => book.edit((sheet) => styleCells(sheet, { top: 2, left: 1, bottom: 2, right: 1 }, { fill: "red" }))],
+    ["üstüne satır eklendi", (book) => book.change(resize(book.sheets, book.active, "row", 1, 1)!)],
+    ["satırı silindi", (book) => book.change(resize(book.sheets, book.active, "row", 1, -1)!)],
+    ["arasına sütun eklendi", (book) => book.change(resize(book.sheets, book.active, "col", 1, 1)!)],
+    [
+      "hücresinde yazılmakta olan harf var",
+      (book) => {
+        book.settle = () => {
+          book.settle = undefined;
+          book.edit((sheet) => putCells(sheet, [[{ row: 1, col: 0 }, { v: "Kira" }]]));
+        };
+      },
+    ],
+  ])("tablonun %s", async (name, work) => {
+    if (!name.startsWith("hücresinde")) return void (await cells(work));
     const { tools, books, id } = await planted();
     const { undo } = await clearStarters(tools);
     const book = await books.get(id("sheet"));
-    book.settle = () => {
-      book.settle = undefined;
-      book.edit((sheet) => putCells(sheet, [[{ row: 1, col: 0 }, { v: "Kira" }]]));
-    };
+    work(book);
+    expect(await undo()).toBe(false);
+    expect([cellAt(book.sheet, 1, 0)?.v, cellAt(book.sheet, 1, 1)?.v]).toEqual(["Kira", undefined]);
+  });
+
+  it("temizlenen sayfaya yalnız bakıldıysa ya da ⌘Z ile her şey döndüyse hepsi gelmiş sayılır", async () => {
+    const opened = await planted();
+    const { tools, id, blocks, space } = opened;
+    const before = structuredClone(await space.contentsOf(opened.mains));
+    const { undo } = await clearStarters(tools);
+    // Editör sona kendiliğinden boş satır ekler.
+    const editor = await opened.documents.open(id("lesson"));
+    editor.insertBlocks([{ type: "paragraph" }], editor.document.at(-1)!, "after");
+    (await mounted(opened, id("sub"))).focus();
+    expect(await undo()).toBe(true);
+    expect((await blocks(id("lesson"))).slice(0, 11)).toEqual((before.get(id("lesson")) as unknown as { blocks: StoredBlock[] }).blocks.slice(0, 11));
+    const again = await clearStarters(tools);
+    (await opened.boards.get(id("board"))).undo();
+    expect(await again.undo()).toBe(true);
+  });
+
+  it("karar yazmayla aynı anda verilir: sayfa açılmayı beklerken yazılan kalır", async () => {
+    const opened = await planted();
+    const { tools, space, id, blocks } = opened;
+    const { undo } = await clearStarters(tools);
+    await space.saver.flush();
+    space.drop(id("sub"));
+    once(opened, `yazı ${id("sub")}`, () => space.putContent(id("lesson"), contentOf(line("x", "Benim sözüm"))));
+    const work = undo();
+    const editor = await opened.documents.open(id("sub"));
+    // Aynı mikro görevlerin arasında, açık sayfada.
+    editor.insertBlocks([{ type: "paragraph", content: "Kart sözüm" }], editor.document[0]!, "after");
+    await work;
+    expect(text(await blocks(id("lesson")))).toContain("Benim sözüm");
+    expect(text(await blocks(id("sub")))).toContain("Kart sözüm");
+  });
+});
+
+describe("temizlemeden önce eşitleme", () => {
+  it("öbür cihazdan gelen, karardan önce alınır", async () => {
+    const opened = await planted();
+    const { tools, space, id } = opened;
+    const settle = vi.fn(async () => space.take({ pages: [{ ...space.page(id("talk"))!, title: "Telefonda değişti" }], settings: {}, comments: [], contents: [], erased: { pages: [], comments: [], settings: [] } } as never));
+    await clearStarters({ ...tools, settle });
+    expect(settle).toHaveBeenCalledOnce();
+    expect(live(opened)).toEqual([id("talk")]);
+  });
+  it.each<[string, () => Promise<void>]>([
+    ["hata verirse", () => Promise.reject({ kind: "offline" })],
+    ["hiç bitmezse", () => new Promise(() => {})],
+    ["hemen patlarsa", () => { throw new Error("yok"); }],
+  ])("%s temizleme yine sürer", async (_, settle) => {
+    const opened = await planted();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const work = clearStarters({ ...opened.tools, settle });
+      await vi.advanceTimersByTimeAsync(SETTLE_LIMIT + 1000);
+      await work;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(live(opened)).toEqual([]);
+  });
+});
+
+describe("boş kalan alan `{}` yazılır", () => {
+  it("temizleme `null` yazmaz, elle kaldırma eskisi gibi yazar", async () => {
+    const { tools, written, commands, space, id } = await planted();
+    const from = written.length;
+    const { undo } = await clearStarters(tools);
+    await space.saver.flush();
+    const sets = written.slice(from).flat().flatMap((op) => (op.op === "put" && op.table === "pages" ? [op.set as Partial<Page>] : []));
+    expect(sets.filter(({ props, style }) => props === null || style === null)).toEqual([]);
+    expect(space.page(id("lesson"))).toMatchObject({ props: {}, style: {} });
     await undo();
-    expect(cellAt(book.sheet, 1, 0)?.v).toBe("Kira");
+    commands.setExam(id("lesson"), today);
+    expect(space.page(id("lesson"))!.props).toBeNull();
+  });
+  it("`{}` ile `null` her yerde aynı okunur", async () => {
+    const { store, commands, space, id } = await planted();
+    const page = commands.createPage({ title: "Düz" });
+    const [none, bare] = [space.page(page)!, { ...space.page(page)!, props: {}, style: {} }];
+    expect([readExam(bare), starterOf(bare), readStyle(bare.style), pagePrint(bare)]).toEqual([readExam(none), starterOf(none), readStyle(none.style), pagePrint(none)]);
+    store.apply([{ op: "put", table: "pages", id: page, set: { props: {}, style: {} } }]);
+    expect(store.snapshot().pages.find((each) => each.id === page)).toMatchObject({ props: {}, style: {} });
+    expect(space.isLive(id("lesson"))).toBe(true);
   });
 });
