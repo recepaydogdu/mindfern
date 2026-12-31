@@ -22,6 +22,8 @@ for (const a of document.querySelectorAll("a.get-app")) {
     });
     continue;
   }
+  // İlk ekrandaki düğme telefonda indirme bölümüne götürür: tarayıcı sürümü ve bağlantıyı gönderme oradadır.
+  if (a.dataset.phoneTo) { a.href = a.dataset.phoneTo; continue; }
   const b = document.createElement("button"), note = document.createElement("span"), url = document.querySelector("link[rel=canonical]").href + (win ? "#windows" : "");
   b.type = "button"; b.className = a.className; b.textContent = a.dataset.phone; note.setAttribute("role", "status"); note.className = "sent quiet";
   b.addEventListener("click", async () => {
