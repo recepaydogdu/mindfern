@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Store } from "../server/src/store";
 import { Commands } from "../src/commands";
 import type { Language } from "../src/i18n";
-import { AREAS, type Area, areaIn, areaList, kindOf, withArea } from "../src/sample/area";
+import { AREAS, type Area, areaFor, areaIn, areaList, kindOf, withArea } from "../src/sample/area";
 import { plantBook } from "../src/sample/book";
 import { bookOf } from "../src/sample/books";
 import { sampleAddress } from "../src/sample/tryOut";
@@ -19,6 +19,11 @@ const now = new Date(2027, 2, 30, 9);
 const BOTH = ["tr", "en"] as const;
 
 describe("adresler", () => {
+  it("uygulamadan açılan örnek kişinin alanına uyar", () => {
+    expect(AREAS.map((area) => areaFor(kindOf(area)))).toEqual([...AREAS]);
+    expect(areaFor(undefined)).toBeUndefined();
+    expect(areaFor({ kind: "blank" })).toBeUndefined();
+  });
   it("dört değer kendi alanını açar, tanınmayan ve olmayan İş'i", () => {
     expect(["?alan=is", "?alan=egitim", "?alan=egitim-ogretmen", "?alan=kisisel"].map((search) => areaIn(search, "tr"))).toEqual([...AREAS]);
     expect(["?space=work", "?space=study", "?space=teach", "?space=personal"].map((search) => areaIn(search, "en"))).toEqual([...AREAS]);

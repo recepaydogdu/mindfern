@@ -88,7 +88,7 @@ export const book: WriteBook = (options) => {
   kit.note("meeting", ["Pazartesi toplantısı", "Monday meeting"], ["people", "blue"], { in: "meetings", ago: 1 }, [
     H("Konuşulanlar", "What we covered"),
     inTime ? L("Katalog ay sonuna yetişiyor, kapak daha seçilmedi.", "The catalogue is on track for the end of the month. No cover yet.") : L("Katalog gelecek ayın ortasına yetişiyor, kapak daha seçilmedi.", "The catalogue is on track for the middle of next month. No cover yet."),
-    L("Fuarda iki kişilik masa bize ayrıldı.", "We have a table for two at the trade fair."),
+    L("Fuarda iki kişilik masa bize ayrıldı.", "We have a small stand at the trade fair."),
     L("Bütçe sunumu on dakikayı geçmeyecek.", "The budget presentation stays under ten minutes."),
     H("Bana kalan işler", "On my list"),
     T("Kapak için iki seçenek hazırla", "Prepare two options for the cover"),
@@ -229,7 +229,7 @@ export const book: WriteBook = (options) => {
     L("Üç günde 140 kişi masaya uğradı", "140 people stopped by in three days"),
     L("Broşürler ikinci gün bitti", "We ran out of flyers on day two"),
     H("Bu yıl ne istiyoruz", "What we want this year"),
-    L("İki kişilik masa", "A table for two"),
+    L("İki kişilik masa", "A stand for two people"),
     L("24 sayfalık yeni katalog", "The new 24-page catalogue"),
     H("Ne kadar tutuyor", "What it costs"),
     L("Toplam 60.000 ₺", "$3,500 in total"),

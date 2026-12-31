@@ -15,6 +15,8 @@ const ABOUT: Record<Area, { tr: string; en: string; address: string; icon: { nam
   personal: { tr: "Kişisel", en: "Personal", address: "kisisel", icon: { name: "home", color: "orange" }, kind: { kind: "personal" } },
 };
 export const kindOf = (area: Area): SpaceKind => ABOUT[area].kind;
+/** Kişinin alanına uyan örnek; türü yoksa ya da "Kendim kurarım" ise yok. */
+export const areaFor = (own: SpaceKind | undefined): Area | undefined => AREAS.find((area) => kindOf(area).kind === own?.kind && kindOf(area).role === own?.role);
 export const areaList = (language: Language): Space[] => AREAS.map((id, i) => ({ id, name: ABOUT[id][language], icon: ABOUT[id].icon, first: i === 0 }));
 export const isArea = (id: string): id is Area => (AREAS as readonly string[]).includes(id);
 

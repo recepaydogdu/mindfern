@@ -104,6 +104,7 @@ import type { Editor } from "../editor/schema";
 import { type Language, LanguageContext, type MessageKey, useTranslate } from "../i18n";
 import { Settings, type Tab } from "../settings/Settings";
 import { readTrashDays, TRASH_DAYS } from "../settings/trash";
+import { areaFor } from "../sample/area";
 import { AskSample } from "../samples/AskSample";
 import { clearStarters, previewStarters, type StarterClear } from "../samples/clear";
 import { ClearBox } from "../samples/ClearBox";
@@ -2600,7 +2601,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             },
           }}
           onWrite={(href) => void system.openUrl(mailAddress(href, { ...readMail(space.setting(MAIL)), signature: "" })).catch(() => setToast({ text: t("editor.linkFailed") }))}
-          onTryOut={abilities.tryOut ? () => void system.openSample(language).catch(() => setToast({ text: t("editor.linkFailed") })) : undefined}
+          onTryOut={abilities.tryOut ? () => void system.openSample(language, areaFor(kind)).catch(() => setToast({ text: t("editor.linkFailed") })) : undefined}
           mail={{ mail: readMail(space.setting(MAIL)), onMail: (change) => space.putSetting(MAIL, { ...readMail(space.setting(MAIL)), ...change }) }}
           profile={{
             onSave: () => space.saver.flush(),
