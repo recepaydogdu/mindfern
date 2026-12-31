@@ -177,7 +177,8 @@ export const backend = {
   },
   spaces: {
     list: () => invoke<SpaceList>("space_list"),
-    add: (id: string, name: string, icon: Json) => invoke<SpaceList>("space_add", { id, name, icon }),
+    /** Alanı hazır sayfalarıyla açar. `filled` yoksa sayfalar yazılmamıştır, `apply` ile ayrıca gönderilir. */
+    add: async (id: string, name: string, icon: Json, ops: Op[]): Promise<SpaceList & { filled?: boolean }> => ({ ...(await invoke<SpaceList>("space_add", { id, name, icon, ops })), filled: true }),
     change: (id: string, change: { name?: string; icon?: Json }) => invoke<SpaceList>("space_change", { id, ...change }),
     /** Öbür alanı açar; ardından arayüz baştan yüklenir. */
     open: (id: string) => invoke<SpaceList>("space_open", { id }),

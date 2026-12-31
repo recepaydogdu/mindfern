@@ -10,7 +10,9 @@ import { Pushes } from "./pushes";
 import { type Due, isZone } from "./remind";
 import { ClosedSessions, type Session, Sessions } from "./sessions";
 import { Spaces } from "./spaces";
-import { invalid, type Sql, StoreError } from "./sql";
+import type { ErrorKind, SpaceList } from "../../src/store/types";
+import type { Received } from "../../src/store/sync";
+import { invalid, isRecord, type Sql, StoreError } from "./sql";
 import { wordsIn } from "./words";
 
 /** Silme yarıda kaldıysa bu kadar sonra yeniden denenir. */
@@ -50,6 +52,8 @@ export class Account {
   private hung = false;
   /** Alanın yerini en son ayıran iş. */
   private readonly latest = new Map<string, object>();
+  /** Şu an doldurulan yeni alanlar. */
+  private readonly adding = new Map<string, Promise<SpaceList>>();
 
   constructor(
     private readonly state: DurableObjectState,
@@ -166,7 +170,7 @@ export class Account {
       if (names.length) await askDepot(this.env, "bar", { owner, names });
       this.spaces ??= new Spaces(sqlOf(this.state, this.count));
       const { list, deleted } = this.spaces.list();
-      const all = [...list, ...deleted].map(({ id }) => id);
+      const all = [...[...list, ...deleted].map(({ id }) => id), ...this.spaces.unfinished()];
       await this.state.storage.setAlarm(Date.now() + AGAIN);
       this.sql.whole(() => {
         this.keepLeaving({ owner, all, left: all, swept: false });
@@ -408,15 +412,25 @@ export class Account {
   private async answer(work: string, body: Record<string, unknown>, owner: string, session: string): Promise<unknown> {
     const spaces = this.spaces!;
     const { id } = body;
-    if (work === "list") return spaces.list();
+    if (work === "list") {
+      await this.dropUnfinished(owner).catch((error) => console.error("yarım alan silinemedi", (error as Error).name));
+      return spaces.list();
+    }
     // `notes`: yazılara kalan yer. Mac, bağlanmadan önce sığmayacağını söyleyebilsin.
     if (work === "room") return { ...(await askDepot<{ used: number; left: number }>(this.env, "room", { owner })), notes: this.meter.room("").most };
     if (work === "where" || work === "share") await this.spend(owner, { asks: chance(0.5, LIMITS.asks.step) });
     if (work === "where") return { space: spaces.where(body.space), shared: spaces.shared() };
     if (work === "share") return spaces.share(body.values);
     if (work === "add") {
+      const going = this.adding.get(id as string);
+      if (going && body.batch !== undefined) return going;
       const now = spaces.list();
-      if (now.list.length + now.deleted.length >= MOST_SPACES) throw new StoreError("full", "en çok 20 alan olabilir");
+      if (now.list.length + now.deleted.length + this.adding.size >= MOST_SPACES) throw new StoreError("full", "en çok 20 alan olabilir");
+      if (body.batch !== undefined) {
+        const filling = this.addFilled(owner, session, body).finally(() => this.adding.delete(id as string));
+        this.adding.set(id as string, filling);
+        return filling;
+      }
       const list = spaces.add(id, body.name, body.icon);
       await this.tell(owner, id as string, "create");
       if (this.pushes.place()) await this.tellPlace(owner, id as string);
@@ -448,6 +462,48 @@ export class Account {
       return spaces.list();
     }
     throw new StoreError("missing", "böyle bir iş yok");
+  }
+
+  /**
+   * Alanı hazır sayfalarıyla açar. Önce defteri doldurulur, listeye en son girer: istek yarıda kesilirse alan hiç görünmez.
+   * Yanıttaki `filled`, sayfaların yazıldığını söyler; eski sunucu bunu söylemez, sekme sayfaları ayrıca gönderir.
+   */
+  private async addFilled(owner: string, session: string, { id: wanted, name, icon, batch }: Record<string, unknown>): Promise<SpaceList & { filled: true }> {
+    const spaces = this.spaces!;
+    if (!isRecord(batch)) throw invalid("kayıt okunamadı");
+    const id = spaces.begin(wanted, name, icon);
+    try {
+      await this.tell(owner, id, "create");
+      const body = JSON.stringify({ via: batch.tab, since: null, batches: [batch] });
+      const headers = { "x-owner": owner, "x-space": id, "x-session": session, "content-length": String(new TextEncoder().encode(body).length), ...(this.sessions.ready && { "x-room": String(this.meter.room(id).here) }) };
+      const answer = await notebookOf(this.env, owner, id).fetch(new Request("https://defter/api/apply", { method: "POST", headers, body }));
+      const said = (await answer.json()) as Partial<Received> & { kind: ErrorKind; message: string; until?: number };
+      if (!answer.ok) throw new StoreError(said.kind, said.message, undefined, said.until);
+      const [done] = said.results ?? [];
+      if (!done || done.problem) throw new StoreError(done?.problem?.kind ?? "other", done?.problem?.message ?? "alan hazırlanamadı");
+      if (this.leaving()) throw new StoreError("missing", "hesap silindi");
+      const list = spaces.add(id, name, icon);
+      spaces.finish(id);
+      if (this.pushes.place()) await this.tellPlace(owner, id);
+      return { ...list, filled: true };
+    } catch (error) {
+      if (this.leaving()) await this.tell(owner, id, "wipe").catch(() => {});
+      else await this.wipeUnfinished(owner, id).catch((error) => console.error("yarım alan silinemedi", (error as Error).name));
+      throw error;
+    }
+  }
+  /** Listeye girmemiş alanın defterini siler. Girmişse yalnız işareti kalkar. */
+  private async wipeUnfinished(owner: string, id: string) {
+    const { list, deleted } = this.spaces!.list();
+    if (![...list, ...deleted].some((space) => space.id === id)) {
+      await this.tell(owner, id, "wipe");
+      await this.spend(owner, {}, { space: id, bytes: 0 });
+    }
+    if (!this.leaving()) this.spaces!.finish(id);
+  }
+  /** Sunucu alan açarken kapandıysa kalanlar. */
+  private async dropUnfinished(owner: string) {
+    for (const id of this.spaces!.unfinished()) if (!this.adding.has(id)) await this.wipeUnfinished(owner, id);
   }
 
   private async tell(owner: string, space: string, work: string, body: object = {}) {

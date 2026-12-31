@@ -3,7 +3,7 @@
 use mindfern_lib::cloud;
 use mindfern_lib::store::{
     place,
-    spaces::{self, Spaces, BEFORE, DELETED, FOLDER, LIST, SHARED},
+    spaces::{self, Spaces, BEFORE, DELETED, FOLDER, LIST, SHARED, UNFINISHED},
     ErrorKind, Op, Store, Table,
 };
 use serde_json::{json, Map, Value};
@@ -179,6 +179,75 @@ fn spaces_do_not_see_each_other() {
     assert_eq!(again, spaces);
     assert_eq!((&*again.open, &*again.list[1].name), ("is", "Okul"));
     assert_eq!(again.list[1].icon, json!("briefcase"));
+}
+
+/// Ayarı ve sayfasıyla gelen hazır takım.
+fn ready() -> Vec<Op> {
+    let mut ops = vec![setting("spaceKind", json!({ "v": 1, "kind": "work" }))];
+    ops.extend(page("a", "Toplantı"));
+    ops
+}
+
+#[test]
+fn a_new_space_appears_with_its_pages_or_not_at_all() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    old_notes(root);
+    let mut spaces = Spaces::load(root).unwrap();
+    let before = spaces.clone();
+    let mut bad = ready();
+    bad.push(Op::Put {
+        table: Table::Pages,
+        id: "x".into(),
+        set: Map::from_iter([("olmayan".to_owned(), json!(1))]),
+    });
+    assert!(spaces
+        .add_filled(root, "is", "İş", Value::Null, &bad)
+        .is_err());
+    assert_eq!((&spaces, &Spaces::load(root).unwrap()), (&before, &before));
+    assert!(!root.join(FOLDER).join("is").exists());
+
+    // Aynı kimlikle yeniden denenir.
+    spaces
+        .add_filled(root, "is", "İş", Value::Null, &ready())
+        .unwrap();
+    let dir = spaces.dir(root, "is").unwrap();
+    assert_eq!(titles(&dir), ["Toplantı"]);
+    assert!(!dir.join(UNFINISHED).exists());
+    assert_eq!(Spaces::load(root).unwrap(), spaces);
+}
+
+/// Uygulama alan açarken ölmüş: listeye girmeyenin klasörü sonraki açılışta gider, girenin sayfaları durur.
+#[test]
+fn a_space_left_half_made_is_cleared_on_the_next_start() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    old_notes(root);
+    let mut spaces = Spaces::load(root).unwrap();
+    for id in ["is", "okul"] {
+        spaces
+            .add_filled(root, id, id, Value::Null, &ready())
+            .unwrap();
+    }
+    let dir = |id: &str| root.join(FOLDER).join(id);
+    // Liste yazılmış, işaret kaldırılamamış.
+    fs::write(dir("is").join(UNFINISHED), []).unwrap();
+    // Dolu ama listede yok.
+    fs::create_dir_all(dir("yarim")).unwrap();
+    fs::write(dir("yarim").join(UNFINISHED), []).unwrap();
+    drop(Store::open(&dir("yarim")).unwrap());
+    // Klasör açılır açılmaz ölmüş.
+    fs::create_dir_all(dir("bos")).unwrap();
+    // Listede olmayan ama işaretsiz klasör kişinin olabilir; dokunulmaz.
+    drop(Store::open(&dir("yabanci")).unwrap());
+
+    assert_eq!(Spaces::load(root).unwrap(), spaces);
+    assert!(!dir("yarim").exists() && !dir("bos").exists() && dir("yabanci").exists());
+    assert!(!dir("is").join(UNFINISHED).exists());
+    assert_eq!(
+        (titles(&dir("is")), titles(&dir("okul"))),
+        (vec!["Toplantı".to_owned()], vec!["Toplantı".to_owned()])
+    );
 }
 
 #[test]

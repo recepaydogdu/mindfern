@@ -739,7 +739,8 @@ export const backend: Backend = only<Backend>({
       void copy.putSpaces(list);
       return here(list);
     },
-    add: (id, name, icon) => ofAccount("add", { id, name, icon }),
+    // Tek isteğe sığmayan sayfalar sonra, parça parça gider.
+    add: (id, name, icon, ops) => ofAccount("add", { id, name, icon, ...(partsOf(ops).length === 1 && { batch: { id: crypto.randomUUID(), tab, ops } }) }),
     change: (id, change) => ofAccount("change", { id, ...change }),
     open: async (id) => {
       const list = await post<SpaceList>("enter", { id }, { space: "" }).catch(async (error) => {

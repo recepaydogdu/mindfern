@@ -2,7 +2,7 @@ import { Calendars } from "../calendar/calendars";
 import { Commands } from "../commands";
 import { waitingTodos } from "../home/agenda";
 import type { Translate } from "../i18n";
-import { readAccess, writeAccess } from "../mcp/access";
+import { ACCESS, readAccess, writeAccess } from "../mcp/access";
 import { abilities } from "../shell/abilities";
 import { addressOf } from "../shell/address";
 import type { Look } from "../theme/look";
@@ -22,6 +22,8 @@ export interface Closed {
 }
 
 type Io = typeof backend.spaces;
+/** Daha hiçbir ayarı olmayan alan. */
+const NEW: Pick<Workspace, "setting"> = { setting: () => undefined };
 /** Alan açıldı ama içi yazılamadı. */
 export const UNFILLED = "unfilled";
 /** Alan değişirken yeni rengin beklenebileceği süre (ms). */
@@ -81,24 +83,27 @@ export class Spaces {
     await this.readClosed();
   }
   /**
-   * Türü ve hazır sayfalarıyla alan açar. Yarıda kalırsa aynı `id` ve aynı `ops` ile yeniden çağrılır: açılmış alan ikinci kez
-   * açılmaz, yazılmış sayfa ikinci kez gelmez. İçi yazılamayan alan silinmez, `unfilled` hatası verilir.
+   * Türü ve hazır sayfalarıyla alan açar; ikisi tek işte yazılır, uygulama arada kapanırsa alan hiç görünmez. Yeniden denemede aynı
+   * `id` ve aynı `ops` kullanılır: açılmış alan ikinci kez açılmaz, yazılmış sayfa ikinci kez gelmez. Sayfaları birlikte yazmayan
+   * eski sunucuda sayfalar ayrıca yazılır; yazılamazsa alan silinmez, `unfilled` hatası verilir.
    */
   async addFilled({ id, name, icon, seen, choice, ops }: { id: string; name: string; icon: Json; seen: boolean; choice: SpaceKind; ops: readonly Op[] }) {
+    const all: Op[] = [{ op: "put", table: "settings", id: SPACE_KIND, set: { value: kindValue(choice) } }, ...(seen ? [{ op: "put", table: "settings", id: ACCESS, set: { value: { ...readAccess(NEW), on: true } as unknown as Json } } as const] : []), ...ops];
     if (!this.find(id)) {
-      await this.take(this.io.add(id, name, icon)).catch(async (error) => {
+      try {
+        const { filled, ...list } = await this.io.add(id, name, icon, all);
+        await this.take(Promise.resolve(list));
+        if (filled) return;
+      } catch (error) {
         // Yanıt yolda kaybolmuş, alan açılmış olabilir.
         const list = await this.io.list().catch(() => undefined);
         if (!list?.list.some((space) => space.id === id)) throw error;
         await this.take(Promise.resolve({ ...list, open: this.state.open }));
-      });
+      }
     } else if (this.find(id)!.name !== name || JSON.stringify(this.find(id)!.icon) !== JSON.stringify(icon)) await this.change(id, { name, icon });
     try {
-      await this.io.apply(id, [{ op: "put", table: "settings", id: SPACE_KIND, set: { value: kindValue(choice) } }, ...ops]);
-      if (seen) {
-        await this.readClosed();
-        await this.setSeen(id, true);
-      }
+      await this.io.apply(id, all);
+      await this.readClosed();
     } catch (error) {
       console.error("Yeni alanın sayfaları yazılamadı", error);
       throw { kind: UNFILLED, message: "alan açıldı, sayfaları yazılamadı" };

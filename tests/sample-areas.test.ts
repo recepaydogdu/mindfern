@@ -142,7 +142,7 @@ describe("örneğin deposu", () => {
   it("alan eklenmez, silinmez, adı değişmez; tanınmayan alan açılmaz", async () => {
     const { backend } = await import("../src/store/backend.sample");
     await backend.open();
-    await expect(backend.spaces.add("yeni", "Yeni", null)).rejects.toMatchObject({ kind: "other" });
+    await expect(backend.spaces.add("yeni", "Yeni", null, [])).rejects.toMatchObject({ kind: "other" });
     await expect(backend.spaces.change("work", { name: "x" })).rejects.toBeTruthy();
     await expect(backend.spaces.delete("work")).rejects.toBeTruthy();
     await expect(backend.spaces.open("__proto__")).rejects.toMatchObject({ kind: "invalid" });

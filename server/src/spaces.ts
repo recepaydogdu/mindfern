@@ -67,12 +67,26 @@ export class Spaces {
     return list.some(({ id }) => id === wanted) ? (wanted as string) : open;
   }
 
+  private made({ list, deleted }: SpaceList, id: unknown, name: unknown, icon: unknown): Space {
+    const wanted = nameOf(name);
+    if (!isSpaceId(id) || [...list, ...deleted].some((space) => space.id === id)) throw invalid("alanın kimliği uygun değil");
+    return { id, name: wanted, icon: iconOf(icon), first: false };
+  }
   add(id: unknown, name: unknown, icon: unknown): SpaceList {
-    return this.change_(({ list, deleted }) => {
-      const wanted = nameOf(name);
-      if (!isSpaceId(id) || [...list, ...deleted].some((space) => space.id === id)) throw invalid("alanın kimliği uygun değil");
-      list.push({ id, name: wanted, icon: iconOf(icon), first: false });
-    });
+    return this.change_((state) => void state.list.push(this.made(state, id, name, icon)));
+  }
+
+  /** Defteri doldurulan, daha listeye girmemiş alanlar. Sunucu arada kapanırsa defterleri bununla bulunup silinir. */
+  unfinished = () => this.read<string[]>("unfinished") ?? [];
+  begin(id: unknown, name: unknown, icon: unknown): string {
+    const space = this.made(this.list(), id, name, icon);
+    this.write("unfinished", [...new Set([...this.unfinished(), space.id])]);
+    return space.id;
+  }
+  finish(id: string) {
+    const left = this.unfinished().filter((each) => each !== id);
+    if (left.length) this.write("unfinished", left);
+    else this.sql.run("DELETE FROM kept WHERE key = 'unfinished'");
   }
   change(id: unknown, change: { name?: unknown; icon?: unknown }): SpaceList {
     return this.change_(({ list }) => {

@@ -476,6 +476,19 @@ describe("yeni alan", () => {
     expect(io.apply).not.toHaveBeenCalled();
     expect(find(".new-space .problem")).not.toBeNull();
   });
+  it.each([[true, 0], [undefined, 1]])("sayfalar eklemeyle birlikte gider (filled: %s); yazmayan eski sunucuya ayrıca yazılır", async (filled, writes) => {
+    const { io, state } = fakeIo();
+    const all = new Spaces(state(), io as never);
+    const add = io.add.getMockImplementation()!;
+    io.add.mockImplementationOnce(async (...args) => ({ ...(await add(...args)), ...(filled && { filled }) }));
+    const page = { op: "put", table: "pages", id: "a", set: { title: "a" } } as Op;
+    await all.addFilled({ id: "yeni", name: "İş", icon: null, seen: true, choice: { kind: "work" }, ops: [page] });
+    const sent = (io.add.mock.calls as unknown[][])[0]![3] as Op[];
+    expect(sent.map((op) => "id" in op && op.id)).toEqual(["spaceKind", "access", "a"]);
+    expect(sent[1]).toMatchObject({ set: { value: { on: true } } });
+    expect(io.apply.mock.calls).toEqual(Array(writes).fill(["yeni", sent]));
+    expect(all.list.map(({ id }) => id)).toEqual(["ilk", "yeni"]);
+  });
   it("yanıtı kaybolan ekleme ikinci alan açmaz", async () => {
     const { io, state } = fakeIo();
     const all = new Spaces(state(), io as never);

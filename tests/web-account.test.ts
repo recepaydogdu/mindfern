@@ -355,3 +355,13 @@ it("yedekten dönünce kartların yanıtı, sınavın planı ve silinmiş kartı
   expect(Object.keys(studyOf(space).s0!).sort()).toEqual(["k0", "k1"]);
   expect(duePages(space, "2027-01-06")).toMatchObject([{ page: "s0", count: 1 }]);
 });
+
+it("yeni alan hazır sayfalarıyla tek istekte açılır", async () => {
+  const { backend } = await filled(["ilk"]);
+  const asked: string[] = [];
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", (...args: Parameters<typeof fetch>) => (asked.push(String(args[0])), real(...args)));
+  const { filled: done, list } = await backend.spaces.add("yeni", "İş", null, [page("hazir", "Hazır")]);
+  expect([done, list.map(({ id }) => id), asked.length]).toEqual([true, ["ilk", "yeni"], 1]);
+  expect((await backend.spaces.look("yeni")).pages.map(({ title }) => title)).toEqual(["Hazır"]);
+});

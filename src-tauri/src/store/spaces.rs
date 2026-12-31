@@ -21,6 +21,8 @@ pub const FOLDER: &str = "alanlar";
 pub const DELETED: &str = "silinen-alanlar";
 /// Alanlardan önceki hâlin tam kopyası.
 pub const BEFORE: &str = "alanlardan-once";
+/// Alan doldurulurken klasöründe durur; listeye girince kalkar.
+pub const UNFINISHED: &str = ".yarim";
 const LOCK: &str = ".kilit";
 const FIRST: &str = "ilk";
 const KEPT_FOR: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -298,7 +300,28 @@ impl Spaces {
         if *self != old {
             self.write(root)?;
         }
+        self.clear_unfinished(root);
         Ok(())
+    }
+
+    /// Uygulama yeni alanı açarken öldüyse kalan klasörü siler. İşaretsiz ve dolu klasöre dokunulmaz.
+    fn clear_unfinished(&self, root: &Path) {
+        for entry in fs::read_dir(root.join(FOLDER))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let (dir, id) = (entry.path(), entry.file_name());
+            let mark = dir.join(UNFINISHED);
+            if self.list.iter().any(|space| *space.id == *id) {
+                let _ = fs::remove_file(mark);
+            } else if mark.exists() {
+                let _ = fs::remove_dir_all(dir);
+            } else {
+                // Yalnız boşsa silinir.
+                let _ = fs::remove_dir(dir);
+            }
+        }
     }
 
     fn at(&self, id: &str) -> Result<usize> {
@@ -328,6 +351,18 @@ impl Spaces {
 
     /// Yeni alanı boş veritabanıyla kurar.
     pub fn add(&mut self, root: &Path, id: &str, name: &str, icon: Value) -> Result<()> {
+        self.add_filled(root, id, name, icon, &[])
+    }
+
+    /// Yeni alanı hazır sayfalarıyla kurar. Listeye en son yazılır: uygulama arada ölürse alan hiç görünmez.
+    pub fn add_filled(
+        &mut self,
+        root: &Path,
+        id: &str,
+        name: &str,
+        icon: Value,
+        ops: &[Op],
+    ) -> Result<()> {
         let name = name_of(name)?;
         if !is_id(id) || self.list.iter().chain(&self.deleted).any(|s| s.id == id) {
             return Err(StoreError::invalid("alanın kimliği uygun değil"));
@@ -336,7 +371,6 @@ impl Spaces {
         if dir.exists() {
             return Err(StoreError::invalid("alanın klasörü dolu"));
         }
-        drop(Store::open(&dir)?);
         let mut next = self.clone();
         next.list.push(Space {
             id: id.into(),
@@ -345,10 +379,17 @@ impl Spaces {
             first: false,
             deleted_at: None,
         });
-        if let Err(error) = next.write(root) {
+        let fill = || {
+            fs::create_dir_all(&dir)?;
+            File::create(dir.join(UNFINISHED))?;
+            Store::open(&dir)?.apply(ops)?;
+            next.write(root)
+        };
+        if let Err(error) = fill() {
             let _ = fs::remove_dir_all(&dir);
             return Err(error);
         }
+        let _ = fs::remove_file(dir.join(UNFINISHED));
         *self = next;
         Ok(())
     }

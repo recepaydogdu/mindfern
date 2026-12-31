@@ -227,10 +227,17 @@ async fn change_spaces(
     .await
 }
 
+/// Alanı hazır sayfalarıyla açar; yarıda kalırsa alan hiç görünmez.
 #[tauri::command]
-pub async fn space_add(app: AppHandle, id: String, name: String, icon: Value) -> Result<Spaces> {
+pub async fn space_add(
+    app: AppHandle,
+    id: String,
+    name: String,
+    icon: Value,
+    ops: Vec<Op>,
+) -> Result<Spaces> {
     change_spaces(app, move |root, spaces, _| {
-        spaces.add(root, &id, &name, icon)
+        spaces.add_filled(root, &id, &name, icon, &ops)
     })
     .await
 }

@@ -38,13 +38,13 @@ export type Preset = keyof typeof PRESETS;
 /** Uygulamanın kendi asistanı. Dışarıdan bağlananların anahtarına ve genel izinlerine bağlı değildir. */
 export const ASSISTANT = "@assistant";
 
-const ACCESS = "access";
+export const ACCESS = "access";
 const isLevel = (value: unknown): value is Level => LEVELS.includes(value as Level);
 const record = (value: unknown) => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const levelsIn = (value: unknown) => Object.fromEntries(GROUPS.flatMap((group) => (isLevel(record(value)[group]) ? [[group, record(value)[group]]] : []))) as Partial<Levels>;
 
 /** Kayıtta olmayan ya da bozuk izin "sor" sayılır; kalıcı silme kapalı başlar. */
-export function readAccess(space: Workspace): Access {
+export function readAccess(space: Pick<Workspace, "setting">): Access {
   const saved = record(space.setting(ACCESS));
   return {
     on: saved.on === true,
