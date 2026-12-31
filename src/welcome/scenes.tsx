@@ -11,8 +11,6 @@ export type Scene = (typeof ALL)[number];
 /** Sahnesi bir özelliği anlatıyorsa o özellik bu sürümde olmalı. */
 const NEEDS: Partial<Record<Scene, keyof typeof abilities>> = { voice: "voice", assistant: "assistant", claude: "apps", spaces: "spaces", backup: "keeps" };
 export const SCENES = ALL.filter((scene: Scene) => !NEEDS[scene] || abilities[NEEDS[scene]]);
-/** Yalnız not isteyene gösterilenler. */
-export const BRIEF = SCENES.filter((scene) => ["write", "search", "backup", "ready"].includes(scene));
 
 const at = (seconds: number): CSSProperties => ({ "--at": `${seconds}s` }) as CSSProperties;
 

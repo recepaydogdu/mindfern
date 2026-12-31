@@ -1,0 +1,80 @@
+/* Yeni açılan alanda bir kez çıkan ipucu: alan düğmesinin altında durur. */
+.space-tip {
+  position: fixed;
+  z-index: 6;
+  top: var(--tip-top);
+  left: var(--tip-left);
+  box-sizing: border-box;
+  width: 252px;
+  padding: 11px 14px 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font: 400 14px / 1.5 var(--font-text);
+}
+
+.space-tip::before {
+  position: absolute;
+  top: -7px;
+  inset-inline-start: 32px;
+  width: 11px;
+  height: 11px;
+  border: solid var(--ink);
+  border-width: 1.5px 0 0 1.5px;
+  background: var(--raised);
+  content: "";
+  transform: rotate(45deg);
+}
+
+.space-tip p {
+  margin: 0;
+}
+
+.space-tip button {
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Bugünkü kullanıcıya bir kez çıkan kısa bilgi. */
+.areas-note {
+  position: fixed;
+  z-index: 4;
+  inset-block-end: calc(20px + env(safe-area-inset-bottom));
+  inset-inline-end: 20px;
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 40px));
+  padding: 16px 18px 14px;
+  border-radius: var(--radius-large);
+  background: var(--raised);
+  box-shadow: var(--shadow-menu);
+}
+
+.areas-note :is(h2, p) {
+  margin: 0;
+}
+
+.areas-note h2 {
+  font: 640 16.5px / 1.35 var(--font-display);
+}
+
+.areas-note p {
+  margin: 6px 0 14px;
+  color: var(--text-2);
+}
+
+.areas-note .actions {
+  justify-content: flex-end;
+}
+
+.focus-timer ~ .areas-note {
+  inset-block-end: 76px;
+}

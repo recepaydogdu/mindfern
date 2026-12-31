@@ -85,7 +85,7 @@ import { DIGEST_SETTING, NOTICE_SETTING, readDigests, readNotices, writeNotices 
 import { useReminders } from "../reminders/useReminders";
 import { HistoryPanel } from "../history/HistoryPanel";
 import { Corner } from "../mascot/Corner";
-import { MASCOTS_SETTING, type MascotSettings, readMascots } from "../mascot/settings";
+import { mascotArea, MASCOTS_SETTING, type MascotSettings, readMascots } from "../mascot/settings";
 import { SearchBox } from "../search/SearchBox";
 import { BACKUP } from "../settings/Backup";
 import { SampleStrip } from "../sample/SampleStrip";
@@ -104,6 +104,11 @@ import { type Language, LanguageContext, type MessageKey, useTranslate } from ".
 import { Settings, type Tab } from "../settings/Settings";
 import { readTrashDays, TRASH_DAYS } from "../settings/trash";
 import { AskSample } from "../samples/AskSample";
+import { clearStarters, previewStarters, type StarterClear } from "../samples/clear";
+import { ClearBox } from "../samples/ClearBox";
+import { plantStarter, type PreparedStarter, prepareStarter } from "../samples/plant";
+import { hasStarters } from "../samples/starter";
+import { buildStarter, dealStarterCards } from "../starters";
 import { buildSample, type SampleKind } from "../samples/build";
 import { isSample } from "../samples/mark";
 import { SampleBar } from "../samples/SampleBar";
@@ -164,9 +169,10 @@ import { SaveNotice } from "./SaveNotice";
 import { untilText } from "./until";
 import { WholePage } from "./WholePage";
 import { SpaceBox } from "../spaces/SpaceBox";
+import { SpaceButton } from "../spaces/SpaceButton";
 import { SpaceMark } from "../spaces/SpaceMark";
 import { needsYou } from "../spaces/SpaceCloud";
-import { changeLook, changeScreen, changeSidebar, foldsFeatures, homeHiddenOf, homeOrderOf, lookOf, mixLook, resetLook, screenIn, sidebarOf, SPACE_KIND, SPACE_LOOK } from "../spaces/own";
+import { changeLook, changeScreen, changeSidebar, foldsFeatures, homeHiddenOf, homeOrderOf, kindValue, lookOf, mixLook, readKind, resetLook, screenIn, sidebarOf, SPACE_KIND, SPACE_LOOK, type SpaceKind } from "../spaces/own";
 import { type Arrival, arrival, leaveFor, spaceName, type Spaces } from "../spaces/spaces";
 import { Sidebar } from "./Sidebar";
 import { useLogin } from "./useLogin";
@@ -190,14 +196,16 @@ import { ASK_NOTICE, useMcp } from "../mcp/useMcp";
 import { lookOfNew, NEW_PAGE, readNewPage, ROWS_OPEN, readRowsOpen, SAMPLES } from "../settings/newPage";
 import { PROFILE, readProfile } from "../settings/profile";
 import { canPlay, Intro } from "../welcome/Intro";
-import { buildStart, buildSuggested } from "../welcome/startPage";
+import { AreasNote, tellAreas, wasToldAreas } from "../welcome/AreasNote";
+import { nameOf } from "../welcome/choices";
+import { Pick } from "../welcome/Pick";
+import { spaceButton, SpaceTip } from "../welcome/SpaceTip";
 import { Meet } from "../welcome/Meet";
 import { addProblem } from "../ui/images";
 import { VoiceContext } from "../voice/context";
 import { RecordingBar } from "../voice/RecordingBar";
 import { SPEECH_LANGUAGE, useVoice, voiceName } from "../voice/useVoice";
 import { Confirm } from "../ui/Confirm";
-import { Welcome } from "../welcome/Welcome";
 import { system as realSystem } from "./system";
 import { TrashLook } from "./TrashLook";
 import { TrashView } from "./TrashView";
@@ -214,13 +222,14 @@ interface Props {
 
 type Overlay =
   | { name: "settings"; first?: Tab; next?: Overlay }
+  /** İlk açılıştaki tek ekran. */
   | { name: "welcome" }
-  /** `brief`: yalnız not isteyene kısa tanıtım. */
-  | { name: "meet"; brief?: boolean }
+  | { name: "meet" }
   | { name: "spaces"; anchor: Anchor }
   | { name: "space"; id?: string; next?: Overlay }
   | { name: "spaceDelete"; id: string }
   | { name: "sample"; kind: SampleKind }
+  | { name: "clear" }
   | { name: "import"; next?: Overlay }
   | { name: "export"; id: string }
   | { name: "menu" | "pageMenu" | "show" | "font" | "paper" | "cover"; id: string; anchor: Anchor }
@@ -287,6 +296,8 @@ const CLOCK = "clock";
 const WEEK = "week";
 /** İlk açılış bitti ya da atlandı. */
 const WELCOMED = "welcomed";
+/** İlk ekran açıkken çalışan komutlar. */
+const WHILE_PICKING: ReadonlySet<string> = new Set<ActionId>(["quit", "closeWindow", "toggleMode", "actualSize", "zoomIn", "zoomOut"]);
 /** Kenar çubuğundaki simgeler Gölgelik'te dolu çizilir. */
 const LINED = { color: "currentColor", size: "1em", weight: "regular", mirrored: false } as const;
 const FILLED = { ...LINED, weight: "fill" } as const;
@@ -321,6 +332,18 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const [beside, setBeside] = useState<History>();
   const [focused, setFocused] = useState(false);
   const [overlay, setOverlay] = useState<Overlay | undefined>(() => (space.setting(WELCOMED) === undefined && !space.livePages().length && !space.trash().length ? { name: "welcome" } : undefined));
+  const closeOverlay = useCallback(() => setOverlay(undefined), []);
+  /** İlk ekran açık; içe aktarma ya da yedek penceresi onun üstünde olabilir. */
+  const picking = overlay?.name === "welcome" || (!!overlay && "next" in overlay && overlay.next?.name === "welcome");
+  /** İlk alan kurulunca bir kez çıkan ipucu ve çıktığı yer. */
+  const [tip, setTip] = useState<{ at: string | null }>();
+  const closeTip = useCallback(() => setTip(undefined), []);
+  /** Mindfern'i önceden kullanana hazır alanlar bir kez söylenir. */
+  const [areasNew, setAreasNew] = useState(() => !abilities.sample && !picking && !readKind(space.setting(SPACE_KIND)) && !wasToldAreas(space));
+  const closeAreas = () => {
+    setAreasNew(false);
+    tellAreas(space);
+  };
   const [toast, setToast] = useState<ToastMessage>();
   const [focusTitle, setFocusTitle] = useState({ id: "", count: 0 });
   const [find, setFind] = useState({ page: "", count: 0 });
@@ -370,6 +393,9 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const side = besideId && besideId !== page?.id && space.isLive(besideId) ? space.page(besideId) : undefined;
   documents.kept = side?.id;
   const missing = place !== null && !alive(place);
+  useEffect(() => {
+    if (tip && (overlay || tip.at !== place)) setTip(undefined);
+  }, [tip, overlay, place]);
   const browse = useAddress(here, spaces?.many ?? false, tabs, setTabs);
   const back = step(history, -1, alive);
   const forward = step(history, 1, alive);
@@ -385,7 +411,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const [shownMode, setShownMode] = useState<Mode>("light");
   const looks = [space.setting("look"), space.setting(SPACE_KIND), space.setting(SPACE_LOOK)] as const;
   const look = useMemo(() => mixLook(...looks), looks);
-  const [intro, setIntro] = useState(() => !arrival && look.intro && look.motion && canPlay());
+  const [intro, setIntro] = useState(() => !arrival && overlay?.name !== "welcome" && look.intro && look.motion && canPlay());
   const endIntro = useCallback(() => setIntro(false), []);
   const region = readRegion(space.setting(CLOCK), space.setting(WEEK));
   /** Seçilen saat ya da hafta değişince tarih yazan editörler de yeniden çizilsin. */
@@ -398,6 +424,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const folded = notesOnly || foldsFeatures(space);
   const savedMascots = space.setting(MASCOTS_SETTING);
   const mascots = useMemo(() => readMascots(savedMascots), [savedMascots]);
+  const kind = useMemo(() => readKind(looks[1]), [looks[1]]);
+  const area = mascotArea(kind);
   const setMascots = (change: Partial<MascotSettings>) => space.putSetting(MASCOTS_SETTING, { ...mascots, ...change });
   const setMode = (choice: ModeChoice) => space.putSetting("mode", choice);
   const setLook = (change: Partial<Look>) => void changeLook(space, change);
@@ -487,17 +515,66 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const setNotesOnly = (on: boolean) => void changeScreen(space, on);
   /** Tanıtımı atlayana, onu sonra nerede bulacağı söylenir. */
   const sayWhereMeet = () => setToast({ text: t("meet.later"), action: { label: t("settings.show"), run: () => setOverlay({ name: "meet" }) } });
-  const finishWelcome = ({ name, topics, notesOnly, bringing, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
-    space.putSetting(WELCOMED, true);
-    if (name) space.putSetting(PROFILE, { ...readProfile(space.setting(PROFILE)), name });
-    if (notesOnly) setNotesOnly(true);
+  const starting = useRef(false);
+  /** İlk ekran seçim yapılmadan kapandı: notlar içe aktarıldı ya da başka cihazda başlandı. */
+  const leaveFirst = () => {
+    if (space.setting(WELCOMED) === undefined) space.putSetting(WELCOMED, true);
+    tellAreas(space);
+  };
+  useEffect(() => {
+    if (overlay?.name !== "welcome" || starting.current || (space.setting(WELCOMED) === undefined && !space.livePages().length)) return;
+    leaveFirst();
     closeOverlay();
-    if (skipped) return sayWhereMeet();
-    const start = commands.plant(buildStart(language === "tr", shortcuts.search ? formatCombo(shortcuts.search, keymap, language) : undefined, touch, notesOnly));
-    for (const seed of buildSuggested(topics, language === "tr")) commands.plant(seed);
-    openPage(start);
-    const meet: Overlay = { name: "meet", brief: notesOnly };
-    setOverlay(bringing ? { name: "import", next: meet } : meet);
+  }, [overlay, space.version]);
+  /** İlk ekrandaki seçim: türü, hazır sayfaları ve "karşılandı" işareti tek kayıtta yazılır. Kurulamazsa söylenecek yazıyı döndürür. */
+  const startFirst = async (choice: SpaceKind): Promise<MessageKey | undefined> => {
+    starting.current = true;
+    try {
+      // Aynı hesapla başka cihazda az önce başlanmış olabilir; ikinci takım yazılmaz.
+      const there = abilities.address && spaces ? await spaces.io.look(here).catch(() => undefined) : undefined;
+      if (there && (there.pages.length || there.settings[WELCOMED] !== undefined)) {
+        location.reload();
+        return undefined;
+      }
+      const ready = await prepareStarter(buildStarter(choice, { turkish: language === "tr", now: new Date(), touch }), space.children(null));
+      space.putSetting(SPACE_KIND, kindValue(choice));
+      space.putSetting(WELCOMED, true);
+      plantStarter(space, ready);
+      tellAreas(space);
+      await dealStarterCards(space).catch((error) => console.error("Örnek kartlar dağıtılamadı", error));
+      void space.saver.flush();
+      const start = choice.kind === "blank" ? (ready.pages.find(({ parent }) => parent === null)?.id ?? null) : null;
+      setOverlay(undefined);
+      if (start) openPage(start);
+      else goTo(null);
+      setTip({ at: start });
+    } catch (error) {
+      console.error("İlk alan kurulamadı", error);
+      return "pick.failed";
+    } finally {
+      starting.current = false;
+    }
+    if (spaces && !spaces.open.name) {
+      const rename = () => spaces.change(here, { name: t(nameOf(choice)) });
+      rename().catch((error) => {
+        console.error("Alanın adı yazılamadı", error);
+        // İnternet yoksa ad, bağlantı gelince konur.
+        addEventListener("online", () => void rename().catch(() => {}), { once: true });
+      });
+    }
+    return undefined;
+  };
+  /** Yeni alan: yarıda kalırsa yeniden denemede aynı kimlik ve aynı sayfalar kullanılır. */
+  const attempt = useRef<{ id: string; ready: PreparedStarter; key: string }>(undefined);
+  const addSpace = async ({ name, icon, seen, choice }: Parameters<ComponentProps<typeof SpaceBox>["onSave"]>[0]) => {
+    const key = JSON.stringify(kindValue(choice));
+    if (attempt.current?.key !== key) attempt.current = { id: attempt.current?.id ?? crypto.randomUUID(), key, ready: await prepareStarter(buildStarter(choice, { turkish: language === "tr", now: new Date(), touch })) };
+    const { id, ready } = attempt.current;
+    await spaces!.addFilled({ id, name, icon, seen, choice, ops: ready.ops });
+    attempt.current = undefined;
+    // Yeni alan eski kullanıcıya yeniden karşılama göstermesin.
+    if (space.setting(WELCOMED) === undefined) space.putSetting(WELCOMED, true);
+    void switchSpace(id, { fresh: true, page: choice.kind === "blank" ? ready.pages.find(({ parent }) => parent === null)?.id : undefined });
   };
   const { voice, asking: askingModel, setAsking: setAskingModel } = useVoice({
     space,
@@ -676,6 +753,22 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     console.error("Örnek değiştirilemedi", error);
     setToast({ text: t("sample.failed") });
   };
+  const starterTools = { ...sampleTools, notes, backend };
+  const startersCleared = ({ count, undo }: StarterClear) =>
+    setToast({
+      text: count.unread.length ? t("starter.doneUnread", { unread: String(count.unread.length) }) : t("starter.done"),
+      action: {
+        label: t("action.undo"),
+        run: () =>
+          void undo().then(
+            (whole) => whole || setToast({ text: t("starter.half") }),
+            (error) => {
+              console.error("Örnekler geri getirilemedi", error);
+              setToast({ text: t("starter.half") });
+            },
+          ),
+      },
+    });
   const sampleBar = (page: Page) => (
     <SampleBar
       key={`sample ${page.id}`}
@@ -746,6 +839,10 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     if (!arrival) return;
     if (arrival.page && space.isLive(arrival.page)) openPage(arrival.page);
     if (arrival.say) setToast({ text: arrival.say });
+    if (arrival.fresh) {
+      void dealStarterCards(space).catch((error) => console.error("Örnek kartlar dağıtılamadı", error));
+      spaceButton()?.focus();
+    }
   }, []);
   useEffect(() => {
     if (!spaces) return;
@@ -904,6 +1001,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   /** Sunulan ve çalışılan sayfa: yazılan yer yandaysa oradaki. */
   const written = () => (inSide() ? [side, page] : [page, side]).find((each) => each?.kind === "page");
   const enabled = (id: ActionId) => {
+    if (picking && !WHILE_PICKING.has(id)) return false;
     if (id === "present" || id === "prompter" || id === "study") return [page, side].some((each) => each?.kind === "page");
     if (id === "back") return !!back;
     if (id === "forward") return !!forward;
@@ -1020,8 +1118,10 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
 
   const latest = useRef(run);
   latest.current = run;
+  const pickingNow = useRef(picking);
+  pickingNow.current = picking;
   useEffect(() => {
-    const menu = system.onMenu((id) => latest.current[id as ActionId]?.());
+    const menu = system.onMenu((id) => (!pickingNow.current || WHILE_PICKING.has(id)) && latest.current[id as ActionId]?.());
     const closing = system.onCloseRequested(() => void space.saver.flush());
     const readKeys = () =>
       void system.keymap().then(
@@ -1685,7 +1785,6 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     return items;
   };
 
-  const closeOverlay = useCallback(() => setOverlay(undefined), []);
   const closeToast = useCallback(() => setToast(undefined), []);
   const hint = (id: ActionId) => {
     const keys = keysOf(id);
@@ -1698,14 +1797,22 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       className="icon-button"
       aria-label={t("action.toggleSidebar")}
       aria-expanded={sidebar}
+      data-drawer-button={narrow ? "" : undefined}
       title={hint("toggleSidebar")}
       onClick={run.toggleSidebar}
     >
       <SidebarSimple />
     </button>
   );
+  const openSpaces = (anchor: Anchor) => {
+    setOverlay({ name: "spaces", anchor });
+    // Web'de alan başka bir cihazdan da açılmış olabilir; Mac'te liste zaten burada tutulur.
+    if (!links) void spaces?.refresh().catch(() => {});
+  };
   const tools = (
     <>
+      {/* Türü olan alanda telefonun üst çubuğu alanın rengindedir ve adını taşır; çekmece düğmesi sağ uçtadır. */}
+      {narrow && kind && spaces && <SpaceButton space={spaces.open} className="topbar-space" onSpaces={openSpaces} />}
       {(narrow || !sidebar) && sidebarButton}
       <button
         type="button"
@@ -1900,7 +2007,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     <DatabaseContext value={databaseHost}>
     <VoiceContext value={voice}>
     <InkContext value={inkContext}>
-    <div className="shell" data-sidebar={sidebar && !narrow && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showAssistant || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined} inert={leaving}>
+    <div className="shell" data-sidebar={sidebar && !narrow && !bare ? "" : undefined} data-panel={showPeek || shownPanel || showAssistant || showSide ? "" : undefined} data-tabs={showTabs ? "" : undefined} data-focus={bare ? "" : undefined} data-kind={kind?.kind} inert={leaving || picking}>
       <Water on={look.motion} />
       {(sidebar || narrow) && !bare && (
         <IconContext value={look.style === "canopy" ? FILLED : LINED}>
@@ -1913,11 +2020,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             <Sidebar
               key="sidebar"
               here={spaces?.open}
-              onSpaces={(anchor) => {
-                setOverlay({ name: "spaces", anchor });
-                // Web'de alan başka bir cihazdan da açılmış olabilir; Mac'te liste zaten burada tutulur.
-                if (!links) void spaces?.refresh().catch(() => {});
-              }}
+              onSpaces={openSpaces}
               space={space}
               openId={page ? shownInTree(space, page.id) : null}
               onOpen={open}
@@ -1965,6 +2068,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
                 mascots.show && !narrow ? (
                   <Corner
                     settings={mascots}
+                    area={area}
+                    greets={kind?.kind === "personal"}
                     language={language}
                     moving={look.motion}
                     paused={!!overlay || intro || !!timer || !!askingModel}
@@ -2046,6 +2151,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
                 quiet={notesOnly}
                 style={look.style}
                 plant={look.buddy}
+                kind={kind}
+                onClear={hasStarters(space) ? () => setOverlay({ name: "clear" }) : undefined}
                 onCapture={(text, kind) => captureNote(text, { kind })}
                 onOpen={openPage}
                 onNote={(id, note) => showPanel(id, "notes", note)}
@@ -2160,6 +2267,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           extras={extras}
           onClose={() => setOverlay(undefined)}
           mascots={mascots}
+          area={area}
           moving={look.motion}
           onMute={() => setMascots({ search: false })}
         />
@@ -2217,6 +2325,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           onBring={importFiles}
           onAddress={(url) => system.openUrl(url).catch(() => setToast({ text: t("editor.linkFailed") }))}
           onOpen={(id) => {
+            if (picking) leaveFirst();
             closeOverlay();
             openPage(id);
           }}
@@ -2310,7 +2419,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
                   )
               : undefined,
           }}
-          mascots={{ settings: mascots, language, moving: look.motion, onChange: setMascots }}
+          mascots={{ settings: mascots, area, language, moving: look.motion, onChange: setMascots }}
           notices={{
             allowed: reminders.allowed,
             digests: readDigests(space.setting(DIGEST_SETTING)),
@@ -2562,7 +2671,6 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           onClose={closeOverlay}
         />
       )}
-      {overlay?.name === "welcome" && !intro && <Welcome language={language} look={look} mode={mode} shownMode={shownMode} onLook={setLook} onMode={setMode} onDone={finishWelcome} />}
       {overlay?.name === "spaces" && spaces && (
         <Menu
           label={t("spaces.title")}
@@ -2593,15 +2701,14 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         <SpaceBox
           key={overlay.id ?? "new"}
           space={overlay.id ? spaces.find(overlay.id) : undefined}
-          icon={{ name: "briefcase", color: "blue" }}
+          language={language}
+          shownMode={shownMode}
+          taken={spaces.list.map((each) => spaceName(each, t))}
           seen={overlay.id ? (spaces.isSeen(overlay.id, space) ?? false) : false}
-          onSave={async ({ name, icon, seen }) => {
+          onSave={async (made) => {
             const { id } = overlay;
-            if (!id) {
-              // Yeni alan eski kullanıcıya yeniden karşılama göstermesin.
-              if (space.setting(WELCOMED) === undefined) space.putSetting(WELCOMED, true);
-              return void switchSpace(await spaces.add(name, icon, seen));
-            }
+            if (!id) return addSpace(made);
+            const { name, icon, seen } = made;
             await spaces.change(id, { name, ...(icon !== null && { icon }) });
             if (id === spaces.open.id) writeAccess(space, { ...readAccess(space), on: seen });
             else if (seen !== spaces.isSeen(id, space)) await spaces.setSeen(id, seen);
@@ -2622,7 +2729,6 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       )}
       {overlay?.name === "meet" && (
         <Meet
-          brief={overlay.brief}
           onClose={(finished) => {
             closeOverlay();
             if (!finished) sayWhereMeet();
@@ -2630,15 +2736,41 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         />
       )}
       {intro && <Intro onDone={endIntro} />}
+      {tip && !overlay && tip.at === place && !drawer && <SpaceTip onClose={closeTip} />}
+      {areasNew && spaces?.closed && !spaces.closed.some(({ notes }) => readKind(notes.setting(SPACE_KIND))) && !overlay && !intro && !bare && !reminders.missed.length && (
+        <AreasNote
+          onClose={closeAreas}
+          onAdd={() => {
+            closeAreas();
+            setOverlay({ name: "space" });
+          }}
+        />
+      )}
+      {overlay?.name === "clear" && <ClearBox preview={() => previewStarters(starterTools)} clear={() => clearStarters(starterTools)} onDone={startersCleared} onClose={closeOverlay} />}
       <MissedCard list={reminders.missed.filter(({ row }) => space.isLive(row.id))} language={language} onAnswer={reminders.answer} onClose={reminders.clearMissed} />
       <ApprovalCard gate={gate} />
       <WarmLight when={look.warm} />
       <Toast message={toast} onClose={closeToast} />
       <SaveNotice language={language} saver={space.saver} onElsewhere={() => location.assign("/")} />
-      {abilities.share && <ShareBox paused={overlay?.name === "welcome" || overlay?.name === "meet"} space={space} capture={capture} spaceName={spaces?.many ? spaceName(spaces.open, t) : undefined} onOpen={openPage} onSay={setToast} />}
+      {abilities.share && <ShareBox paused={picking || overlay?.name === "meet"} space={space} capture={capture} spaceName={spaces?.many ? spaceName(spaces.open, t) : undefined} onOpen={openPage} onSay={setToast} />}
       {abilities.sample && <SampleStrip language={language} />}
       {abilities.announcements && !bare && <AnnouncementStrip language={language} />}
     </div>
+    {picking && (
+      <Pick
+        language={language}
+        shownMode={shownMode}
+        mascots={mascots}
+        moving={look.motion}
+        covered={overlay?.name !== "welcome"}
+        onLanguage={(choice) => space.putSetting(LANGUAGE, choice)}
+        onMode={run.toggleMode}
+        onHush={() => setMascots({ talk: "never" })}
+        onStart={startFirst}
+        onBring={() => setOverlay({ name: "import", next: { name: "welcome" } })}
+        onBackup={() => setOverlay({ name: "settings", first: "backup", next: { name: "welcome" } })}
+      />
+    )}
     </InkContext>
     </VoiceContext>
     </DatabaseContext>

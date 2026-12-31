@@ -1,0 +1,714 @@
+/* İlk açılış ekranı. Çerçevesi markanın renginde, seçilen alanın bandı kendi rengindedir. */
+.pick {
+  --gut: clamp(16px, 3vw, 44px);
+  --stage: clamp(400px, calc(100dvh - 296px), 640px);
+
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  overflow: hidden auto;
+  background: var(--pick-ground);
+  color: var(--text);
+  font: 400 17px / 1.5 var(--font-book);
+}
+
+.pick :where(h1, p) {
+  margin: 0;
+}
+
+.pick :where(button) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pick :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.pick-page {
+  width: min(1400px, 100% - 2 * var(--gut));
+  margin-inline: auto;
+  padding-bottom: 8px;
+}
+
+.pick-head {
+  display: flex;
+  align-items: center;
+  height: 64px;
+}
+
+/* Mac'in pencere düğmeleri adın üstüne gelmesin. */
+.pick-head {
+  padding-inline-start: max(0px, calc(var(--lights-width) + 8px - var(--gut)));
+}
+
+.pick-brand {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: 570;
+  letter-spacing: -0.02em;
+  pointer-events: none;
+}
+
+.pick-brand .mark {
+  width: 28px;
+  height: 29px;
+}
+
+.pick-prefs {
+  display: flex;
+  gap: 2px;
+  margin-inline-start: 24px;
+}
+
+.pick-prefs button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 99px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pick-prefs button:hover {
+  background: var(--wash-strong);
+}
+
+.pick-prefs button[aria-pressed="true"] {
+  color: var(--ink);
+  text-decoration: underline 2px;
+  text-underline-offset: 6px;
+}
+
+.pick-prefs svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Alt kenarı bandın üstü, üst kenarı başlığın altıdır; Potto ile Ferni bu ikisinden birine basar. */
+.pick-top {
+  position: relative;
+}
+
+.pick-ask {
+  display: flex;
+  gap: 4px 26px;
+  align-items: last baseline;
+  padding: 14px 262px 22px 0;
+}
+
+.pick-ask h1 {
+  flex: none;
+  color: var(--ink);
+  font-size: clamp(29px, 3.05vw, 44px);
+  font-weight: 420;
+  line-height: 1.08;
+  letter-spacing: -0.032em;
+}
+
+.pick .pick-ask h1:focus {
+  outline: none;
+}
+
+.pick-ask p {
+  color: var(--text-2);
+  font-size: clamp(15px, 1.2vw, 18px);
+  text-wrap: balance;
+}
+
+/* Dört ayraç: seçilen, altındaki banda bağlanır. */
+.pick-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  max-width: min(1130px, 100% - 158px);
+}
+
+.pick .pick-tabs button {
+  position: relative;
+  display: grid;
+  align-content: start;
+  min-height: 74px;
+  padding: 11px 18px;
+  border-radius: 12px 12px 0 0;
+  background: var(--side);
+  clip-path: inset(-20px -20px 6px);
+  color: var(--on-side);
+  text-align: start;
+  translate: 0 6px;
+  transition:
+    min-height 0.3s var(--ease-out),
+    translate 0.3s var(--ease-out);
+}
+
+.pick .pick-tabs button:hover {
+  clip-path: inset(-20px -20px 2px);
+  translate: 0 2px;
+}
+
+.pick .pick-tabs button[aria-checked="true"] {
+  min-height: 84px;
+  clip-path: none;
+  translate: none;
+}
+
+.pick-tabs button[aria-checked="true"]::after {
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 3px;
+  background: var(--side);
+  content: "";
+}
+
+.pick .pick-tabs button:focus-visible {
+  outline-color: var(--on-side);
+  outline-offset: -7px;
+}
+
+.pick-tabs b {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.pick-tabs small {
+  font-size: 13.8px;
+  line-height: 1.35;
+}
+
+.pick-duo {
+  --mascot: 76px;
+  --bubble-most: 238px;
+
+  position: absolute;
+  z-index: 3;
+  inset: auto 34px 0 auto;
+}
+
+/* Tek söz görünür; önceki söz üste binip dil düğmelerini örterdi. */
+.pick-duo .duo-bubble[data-old] {
+  display: none;
+}
+
+/* Seçilen alanın bandı */
+.pick-band {
+  position: relative;
+  padding: clamp(14px, 2vw, 28px);
+  border-radius: 0 14px 14px;
+  background: var(--side);
+  color: var(--on-side);
+}
+
+.pick .pick-band :focus-visible {
+  outline-color: var(--on-side);
+}
+
+.pick-stage {
+  display: grid;
+  grid-template: "roles view" auto "caption view" auto "start view" auto "names view" 1fr / minmax(268px, 1fr) minmax(0, calc(var(--stage) * 1.6));
+  gap: 0 clamp(16px, 2.2vw, 34px);
+}
+
+.pick-stage .s-view {
+  grid-area: view;
+  align-self: start;
+  border-radius: 6px;
+  box-shadow: 0 20px 46px -18px var(--shadow);
+}
+
+.pick-stage .s-caption {
+  grid-area: caption;
+  min-height: 3.5em;
+  margin-top: 4px;
+  font-size: clamp(25px, 2.3vw, 34px);
+  font-weight: 440;
+  line-height: 1.16;
+  letter-spacing: -0.024em;
+}
+
+.pick-stage .s-names {
+  grid-area: names;
+  align-self: end;
+  font-size: 15px;
+}
+
+.pick .pick-stage .s-toggle {
+  justify-self: start;
+  margin-inline-start: -10px;
+  padding-inline: 10px 14px;
+  border-radius: 99px;
+  font-size: 14px;
+}
+
+.pick .pick-stage .s-toggle:hover {
+  background: color-mix(in srgb, var(--on-side) 14%, transparent);
+}
+
+.pick-roles {
+  display: inline-flex;
+  grid-area: roles;
+  justify-self: start;
+  margin-bottom: 14px;
+  padding: 3px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--on-side) 15%, transparent);
+}
+
+.pick .pick-roles button {
+  min-height: 36px;
+  padding: 0 15px;
+  border-radius: 99px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pick .pick-roles button[aria-checked="true"] {
+  background: var(--on-side);
+  color: var(--side);
+}
+
+.pick-start {
+  grid-area: start;
+  margin-top: 14px;
+}
+
+/* Ekrandaki tek dolgun sıcak renk bu düğmededir; dört alanda da aynıdır. */
+.pick .pick-go {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 62px;
+  padding: 0 18px;
+  border-radius: 10px;
+  background: var(--pick-go);
+  box-shadow: 0 10px 22px -12px var(--shadow);
+  color: var(--on-pick-go);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pick .pick-go:hover {
+  background: var(--pick-go-over);
+}
+
+.pick .pick-go:active {
+  transform: translateY(1px);
+}
+
+.pick .pick-go[aria-disabled] {
+  opacity: 0.75;
+  cursor: progress;
+}
+
+.pick-go svg {
+  width: 22px;
+  height: 22px;
+}
+
+.pick-start p {
+  margin-top: 9px;
+  font-size: 14px;
+}
+
+.pick-start [role="alert"] {
+  font-weight: 700;
+}
+
+/* Notları ya da yedeği olana */
+.pick-other {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  align-items: center;
+  color: var(--text-2);
+  font-size: 14.5px;
+}
+
+.pick .pick-above {
+  margin-inline-start: auto;
+}
+
+.pick-below {
+  display: none;
+}
+
+.pick .pick-other button {
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.pick-sweep {
+  animation: pick-sweep 0.42s var(--ease-out);
+}
+
+@keyframes pick-sweep {
+  from {
+    clip-path: inset(0 0 100% round 14px);
+  }
+
+  to {
+    clip-path: inset(0 round 14px);
+  }
+}
+
+/* Alan seçilince düğme bir kez kabarır. */
+.pick-puff .pick-go {
+  animation: pick-puff 0.7s 0.42s var(--ease-out);
+}
+
+@keyframes pick-puff {
+  0%,
+  100% {
+    outline: 0 solid transparent;
+    outline-offset: 0;
+  }
+
+  40% {
+    outline: 5px solid color-mix(in srgb, var(--pick-go) 40%, transparent);
+    outline-offset: 0;
+    transform: scale(1.035);
+  }
+}
+
+@media (max-width: 1400px) {
+  .pick-duo {
+    --mascot: 66px;
+
+    inset-inline-end: 22px;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1160px) {
+  .pick .pick-ask {
+    display: block;
+  }
+
+  .pick .pick-ask p {
+    margin-top: 2px;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1320px) {
+  .pick .pick-tabs button {
+    padding-inline: 14px 10px;
+  }
+
+  .pick-tabs small {
+    font-size: 12.6px;
+  }
+}
+
+@media (max-height: 760px) and (min-width: 861px) {
+  .pick {
+    --stage: clamp(400px, calc(100dvh - 254px), 640px);
+  }
+
+  .pick-head {
+    height: 56px;
+  }
+
+  .pick-ask {
+    padding-block: 2px 12px;
+  }
+
+  .pick-ask h1 {
+    font-size: 36px;
+  }
+
+  .pick-stage .s-caption {
+    min-height: 2.4em;
+    font-size: 24px;
+  }
+
+  .pick .pick-stage .s-names button {
+    min-height: 32px;
+    font-size: 14.5px;
+  }
+
+  .pick-roles {
+    margin-bottom: 8px;
+  }
+}
+
+/* Dar pencere ve telefon: tek sütun. */
+@media (max-width: 860px) {
+  .pick-above {
+    display: none;
+  }
+
+  .pick-below {
+    display: flex;
+    padding-top: 6px;
+  }
+
+  .pick-prefs {
+    gap: 0;
+    margin-inline-start: auto;
+  }
+
+  .pick .pick-prefs button {
+    min-width: 40px;
+  }
+
+  .pick {
+    --stage: clamp(330px, calc(100dvh - 456px), 520px);
+  }
+
+  .pick-head {
+    height: 56px;
+  }
+
+  .pick-ask {
+    flex-wrap: wrap;
+    padding: 6px 0 14px;
+  }
+
+  .pick-ask h1 {
+    flex: 0 1 auto;
+    text-wrap: balance;
+  }
+
+  .pick-tabs {
+    gap: 4px;
+    max-width: none;
+  }
+
+  .pick .pick-tabs button {
+    min-height: 50px;
+    padding: 6px 9px 9px;
+    border-radius: 9px 9px 0 0;
+  }
+
+  .pick .pick-tabs button[aria-checked="true"] {
+    min-height: 58px;
+  }
+
+  .pick-tabs b {
+    font-size: 17.5px;
+  }
+
+  .pick-tabs small {
+    display: none;
+  }
+
+  /* Başlık çubuğunun altına basarlar; sözleri alt başlığın yerinde belirir, bitince alt başlık geri gelir. */
+  .pick-duo {
+    --mascot: 50px;
+    --bubble-most: 100%;
+
+    position: static;
+  }
+
+  .pick-duo .duo-cast {
+    position: absolute;
+    inset: auto 122px 100% auto;
+  }
+
+  .pick-duo .duo-says {
+    inset: auto 0 62px auto;
+  }
+
+  .pick-duo .duo-bubble {
+    padding: 3px 10px 4px;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .pick-duo .duo-bubble::after {
+    display: none;
+  }
+
+  .pick-ask p {
+    transition: opacity 0.15s;
+  }
+
+  .pick-top:has(.duo-bubble) .pick-ask p {
+    opacity: 0;
+  }
+
+  .pick-band {
+    margin-inline: calc(-1 * var(--gut));
+    padding: 14px var(--gut) 12px;
+    border-radius: 0;
+  }
+
+  .pick-sweep {
+    animation: none;
+  }
+
+  .pick-sweep .s-view {
+    animation: pick-sweep 0.42s var(--ease-out);
+  }
+
+  .pick-stage {
+    grid-template: "roles" auto "caption" auto "start" auto "view" auto "names" auto / minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .pick-stage .s-view {
+    justify-self: center;
+    width: min(100%, calc(var(--stage) * 1.6));
+  }
+
+  .pick-stage .s-caption {
+    display: flex;
+    align-items: center;
+    min-height: 2.32em;
+    margin: 0;
+    font-size: 23px;
+  }
+
+  .pick-roles {
+    justify-self: stretch;
+    margin: 0;
+  }
+
+  .pick .pick-roles button {
+    flex: 1;
+    min-height: 40px;
+  }
+
+  .pick-start {
+    margin: 0;
+    text-align: center;
+  }
+
+  /* Adları yalnız ekran okuyucu okur; çizgiler sıradaki sahneyi gösterir. */
+  .pick-stage .s-names {
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    grid-template-columns: 40px;
+    gap: 6px;
+    align-items: center;
+  }
+
+  :root[data-motion="off"] .pick-stage .s-names {
+    grid-template-columns: none;
+  }
+
+  .pick .pick-stage .s-toggle {
+    justify-content: center;
+    width: 40px;
+    margin: 0;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .pick .pick-stage .s-names .s-scene-name {
+    min-height: 40px;
+    overflow: hidden;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .pick-stage .s-names .s-scene-name::before,
+  .pick-stage .s-progress {
+    inset-block: 18px auto;
+    height: 4px;
+    border-radius: 2px;
+  }
+}
+
+@media (max-width: 860px) and (prefers-reduced-motion: reduce) {
+  .pick-stage .s-names {
+    grid-template-columns: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .pick {
+    --stage: clamp(300px, calc(100dvh - 476px - env(safe-area-inset-bottom)), 520px);
+  }
+
+  .pick-band:is([data-area="learn"], [data-area="teach"]) {
+    --stage: clamp(290px, calc(100dvh - 528px - env(safe-area-inset-bottom)), 520px);
+  }
+
+  .pick-page {
+    padding-bottom: calc(108px + env(safe-area-inset-bottom));
+  }
+
+  .pick-stage .s-view {
+    width: min(100%, calc(var(--stage) * 0.95));
+  }
+
+  /* Alta sabit durur; altında telefonun ev çubuğuna yer kalır. */
+  .pick-start {
+    position: fixed;
+    z-index: 2;
+    inset: auto 0 0;
+    padding: 10px calc(var(--gut) + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(var(--gut) + env(safe-area-inset-left));
+    background: var(--side);
+    box-shadow: 0 -1px 0 color-mix(in srgb, var(--on-side) 28%, transparent), 0 -12px 20px -12px var(--shadow);
+  }
+
+  .pick .pick-go {
+    min-height: 58px;
+  }
+
+  .pick-start p {
+    margin-top: 5px;
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+
+  .pick-other {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 430px) {
+  .pick .pick-tabs button {
+    padding-inline: 8px;
+  }
+
+  .pick-tabs b {
+    font-size: 15.8px;
+    letter-spacing: -0.03em;
+  }
+}
+
+@media (max-width: 380px) {
+  .pick-brand {
+    gap: 6px;
+    font-size: 17px;
+  }
+
+  .pick-duo {
+    --mascot: 40px;
+  }
+}
+
+:root[data-motion="off"] :is(.pick-band, .pick-band .s-view, .pick-go) {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pick-band,
+  .pick-band .s-view,
+  .pick-go {
+    animation: none !important;
+  }
+
+  .pick .pick-tabs button {
+    transition: none;
+  }
+}

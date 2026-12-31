@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslate } from "../i18n";
 import type { Language } from "../i18n";
-import { farewell, pickTalk } from "./lines";
+import { farewell, greeting, pickTalk } from "./lines";
 import { deviceKeep, hasDressed, newcomer, setDressed } from "./memory";
 import { Moments, PAUSE } from "./moments";
 import { castOf, type Mascot, type MascotArea, type MascotSettings } from "./settings";
@@ -17,6 +17,8 @@ interface Props {
   settings: MascotSettings;
   /** Çalışma alanının türü: kıyafet ve sözler. */
   area?: MascotArea;
+  /** Kişisel alan: kıyafetleri yoktur, ilk açılışta bir kez karşılarlar. */
+  greets?: boolean;
   language: Language;
   /** Uygulamanın "Canlandırmalar" ayarı. */
   moving: boolean;
@@ -28,7 +30,7 @@ interface Props {
 }
 
 /** Kenar çubuğunun altındaki Potto ile Ferni: seni izler, ara verince laf atarlar. */
-export function Corner({ settings, area, language, moving, paused, quiet, onMute }: Props) {
+export function Corner({ settings, area, greets = false, language, moving, paused, quiet, onMute }: Props) {
   const t = useTranslate();
   const duo = useRef<DuoHandle>(null);
   const cast = useMemo(() => castOf(settings), [settings.who]);
@@ -36,8 +38,10 @@ export function Corner({ settings, area, language, moving, paused, quiet, onMute
   moments.current ??= new Moments(settings, Date.now(), deviceKeep);
   const front = useFront();
   const awake = front && !paused;
-  const latest = useRef({ cast, area, language, quiet, settings });
-  latest.current = { cast, area, language, quiet, settings };
+  /** Bir kez söylenecek sözün alanı. */
+  const once = area ?? (greets ? "personal" : undefined);
+  const latest = useRef({ cast, area, once, language, quiet, settings });
+  latest.current = { cast, area, once, language, quiet, settings };
   /** Susarken son sözlerini söylerler; ayar o an "hiç"e döner. */
   const leaving = useRef(false);
 
@@ -63,9 +67,9 @@ export function Corner({ settings, area, language, moving, paused, quiet, onMute
   useEffect(() => void newcomer(), []);
   // Kıyafetini ilk kez giydikleri alanda bir kez ondan söz ederler; eski alanın yarım kalan sözü susar.
   useEffect(() => {
-    moments.current!.dress(!!area && !hasDressed(area), Date.now());
+    moments.current!.dress(!!once && !hasDressed(once), Date.now());
     return () => duo.current?.hush();
-  }, [area]);
+  }, [once]);
 
   useEffect(() => {
     if (!awake) return;
@@ -77,18 +81,18 @@ export function Corner({ settings, area, language, moving, paused, quiet, onMute
     let watched = 0;
     const speak = () => {
       const now = Date.now();
-      const { cast, area, language, quiet } = latest.current;
+      const { cast, area, once, language, quiet } = latest.current;
       if (quiet || interrupted()) judge.hush(now);
       const moment = judge.due(now);
       if (moment) {
         judge.told(moment, now);
         if (moment === "dress") {
           // Öbür sekmede söylenmiş olabilir.
-          if (!area || hasDressed(area)) return listen();
-          setDressed(area);
+          if (!once || hasDressed(once)) return listen();
+          setDressed(once);
           for (const who of cast) duo.current?.act(who, "glad");
         }
-        duo.current?.say(pickTalk(moment, language, cast, undefined, area));
+        duo.current?.say(moment === "dress" && !area ? greeting("personal", language, cast) : pickTalk(moment, language, cast, undefined, area));
       }
       listen();
     };
@@ -167,7 +171,7 @@ export function Corner({ settings, area, language, moving, paused, quiet, onMute
       removeEventListener("keydown", onKey, true);
       removeEventListener("input", onInput, true);
     };
-  }, [awake, settings.talk, area]);
+  }, [awake, settings.talk, once]);
 
   const poke = (who: Mascot) => {
     if (settings.talk === "never" || quiet || interrupted()) return;
