@@ -2,6 +2,7 @@ import { DATABASE } from "../database/model";
 import { readPageLink, type StoredBlock, type StoredInline } from "../editor/format";
 import { inline, toMarkdown } from "../export/markdown";
 import { type MarkdownLinks, readInline, readMarkdown } from "../import/markdown";
+import { isStarterRow } from "../samples/starter";
 import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { keyOf } from "./align";
@@ -75,12 +76,12 @@ const decode = (text = "") => {
   }
 };
 
-/** Listede bir satır: ad, tür, kimlik. */
+/** Listede bir satır: ad, tür, kimlik. Dokunulmamış başlangıç örneği "sample" diye söylenir; gerçek iş sanılmasın. */
 export function lineOf(tools: Tools, page: Page): string {
   const inside = tools.space.children(page.id).length;
   const home = page.parent === null ? undefined : tools.space.page(page.parent);
   const kind = home?.kind === DATABASE ? "row" : page.kind;
-  return `${nameOf(tools, page)} (${kind}, id: ${page.id}${inside ? `, ${inside} ${page.kind === DATABASE ? "rows" : "inside"}` : ""})`;
+  return `${nameOf(tools, page)} (${isStarterRow(page) ? `sample ${kind}` : kind}, id: ${page.id}${inside ? `, ${inside} ${page.kind === DATABASE ? "rows" : "inside"}` : ""})`;
 }
 
 /** Üst sayfaların adları. */
