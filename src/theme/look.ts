@@ -4,8 +4,8 @@ import type { Mode } from "./mode";
 export const STYLES = ["herbarium", "canopy", "airy"] as const;
 export type Style = (typeof STYLES)[number];
 
-/** Renk takımları, ayarlardaki sırasıyla. Tahtalar dışında her birinin açığı ve koyusu vardır. */
-export const PAPERS = ["fern", "birch", "moss", "lake", "clay", "berry", "blueboard", "chalkboard"] as const;
+/** Renk takımları, ayarlardaki sırasıyla. Tahtalar dışında her birinin açığı ve koyusu vardır. Yenisi hep sona eklenir: sayfa kâğıtlarının sırası buradan çıkar. */
+export const PAPERS = ["fern", "birch", "moss", "lake", "clay", "berry", "blueboard", "chalkboard", "work", "study", "personal"] as const;
 export type PaperId = (typeof PAPERS)[number];
 /** Tahtaların açığı yoktur; açık temada da koyu dururlar. */
 export const isBoard = (paper: PaperId) => paper === "blueboard" || paper === "chalkboard";

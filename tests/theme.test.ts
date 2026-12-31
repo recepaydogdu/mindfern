@@ -6,6 +6,8 @@ const css = readFileSync("src/theme/theme.css", "utf8");
 const papers = [...css.matchAll(/\[data-mode="(\w+)"\]\[data-paper="(\w+)"\] \{([^}]*)\}/g)].map((m) => ({
   name: `${m[2]} ${m[1]}`,
   colors: Object.fromEntries([...m[3]!.matchAll(/--([\w-]+): (#\w{6});/g)].map((c) => [c[1], c[2]!])),
+  /** Kenar çubuğundaki soluk yazının kendi payı. */
+  dim: /--side-dim: (\d+)%/.test(m[3]!) ? Number(m[3]!.match(/--side-dim: (\d+)%/)![1]) / 100 : undefined,
 }));
 /** Yıkamaların payı theme.css'ten okunur. */
 const SHARE = (name: string) => Number(css.match(new RegExp(`--${name}: color-mix\\(in srgb, var\\(--\\w+\\) (\\d+)%`))![1]) / 100;
@@ -24,10 +26,24 @@ describe("tema", () => {
     expect(contrast(colors["on-field"]!, colors.field!), "on-field / field").toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(papers)("$name: Gölgelik'in kenar çubuğu okunur", ({ colors }) => {
+  it.each(papers)("$name: Gölgelik'in kenar çubuğu okunur", ({ colors, dim }) => {
     const text = css.match(/--on-side: (#\w{6});/)![1]!;
     // Kenar çubuğundaki soluk yazı ve üstüne gelinen satır theme.css'teki karışımlardır.
-    expect(contrast(over(text, colors.side!, 0.8), over(text, colors.side!, SHARE("wash-strong")))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(over(text, colors.side!, dim ?? 0.8), over(text, colors.side!, SHARE("wash-strong")))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(papers.filter(({ name }) => /^(work|study|personal) /.test(name)))("$name: alanın kendi kenar çubuğu ve kutuları okunur", ({ colors, dim }) => {
+    const [text, side] = [colors["on-side"]!, colors.side!];
+    // Paylar areas.css'teki karışımlardır: soluk yazı durduğu yüzeyde, adı üstüne gelinen satırda.
+    const areas = readFileSync("src/theme/areas.css", "utf8");
+    expect(areas).toContain("--text-3: color-mix(in srgb, var(--on-side) var(--side-dim, 86%), var(--side))");
+    expect(areas).toContain("--wash-strong: color-mix(in srgb, var(--on-side) 11%, transparent)");
+    expect(contrast(over(text, side, dim ?? 0.86), over(text, side, 0.11)), "soluk yazı").toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.ink!, colors.paper!), "açık satır").toBeGreaterThanOrEqual(4.5);
+    for (const ground of ["paper", "raised"]) {
+      expect(contrast(colors.late!, colors[ground]!), `late / ${ground}`).toBeGreaterThanOrEqual(4.5);
+      for (const mark of ["edge", "done"]) expect(contrast(colors[mark]!, colors[ground]!), `${mark} / ${ground}`).toBeGreaterThanOrEqual(3);
+    }
   });
 
   const tagsOf = (mode: string) => {
