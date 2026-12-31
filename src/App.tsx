@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Commands } from "./commands";
 import { type Language, LanguageContext } from "./i18n";
 import { abilities } from "./shell/abilities";
@@ -7,12 +7,12 @@ import { Recovery } from "./shell/Recovery";
 import { Shell } from "./shell/Shell";
 import { SignIn } from "./shell/SignIn";
 import { Skeleton } from "./shell/Skeleton";
-import { backend } from "./store/backend";
+import { backend, tied } from "./store/backend";
 import { limitOf } from "./store/sync";
 import { type ErrorKind, errorKind, type Snapshot } from "./store/types";
 import { Workspace } from "./store/workspace";
 import { system } from "./shell/system";
-import { Spaces } from "./spaces/spaces";
+import { onLeave, Spaces } from "./spaces/spaces";
 import { Section } from "./ui/Section";
 
 type State =
@@ -25,7 +25,7 @@ export function App({ language }: { language: Language }) {
 
   const load = useCallback(async (read: () => Promise<Snapshot>) => {
     try {
-      const space = new Workspace(await read(), backend);
+      const space = new Workspace(await read(), tied?.() ?? backend);
       // Liste okunamasa da notlar açılır; yalnız alan değiştirme görünmez.
       const list = abilities.spaces ? await backend.spaces.list().catch((error) => console.error("Alan listesi okunamadı", error)) : undefined;
       setState({ name: "open", space, commands: new Commands(space), ...(list && { spaces: new Spaces(list) }) });
@@ -36,10 +36,26 @@ export function App({ language }: { language: Language }) {
 
   useEffect(() => void load(backend.open), [load]);
 
+  // Örnekte alan değişince sayfa yenilenmez, kabuk yeni alanla baştan kurulur. Bırakılan alanın kapanırken yazdığı son şey
+  // oraya dönülünce okunmadan önce kaydedilir.
+  const open = state.name === "open" ? state : undefined;
+  const left = useRef(new Map<string, Workspace>());
+  useEffect(() => {
+    if (!abilities.sample || !open?.spaces) return;
+    left.current.set(open.spaces.open.id, open.space);
+    onLeave(() =>
+      void load(async () => {
+        await Promise.all([...left.current.values()].map((space) => space.saver.flush()));
+        return backend.open();
+      }),
+    );
+    return () => onLeave(undefined);
+  }, [open, load]);
+
   // Notlar açılmadan da uygulamadan çıkılabilmeli; açılınca bu işi kabuk üstlenir.
   // Kabuk çökerse de öyle: yazılanlar kaydedilir, sonra çıkılır.
   const [broken, setBroken] = useState(false);
-  const space = state.name === "open" ? state.space : undefined;
+  const space = open?.space;
   const waiting = !space || broken;
   useEffect(() => {
     if (!waiting) return;
@@ -71,7 +87,7 @@ export function App({ language }: { language: Language }) {
   }
   return (
     <LanguageContext value={language}>
-      <Section whole onChange={setBroken}>
+      <Section key={state.spaces?.open.id} whole onChange={setBroken}>
         <Shell language={language} space={state.space} commands={state.commands} spaces={state.spaces} />
       </Section>
     </LanguageContext>

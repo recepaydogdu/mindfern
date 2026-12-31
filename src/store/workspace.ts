@@ -44,7 +44,7 @@ const dropSample = (style: Json): Json => {
 type PageChange = { id: string; set: PagePatch };
 
 /** Sayfaların içeriğini veren yer. `contents` varsa birçoğu birden istenir; okunamayan dönmez. */
-interface Io {
+export interface Io {
   apply: (ops: Op[]) => Promise<void>;
   content: (id: string) => Promise<Json>;
   contents?: ((ids: string[]) => Promise<ReadonlyMap<string, Json>>) | undefined;

@@ -349,6 +349,7 @@ export const account: Account = {
   },
 };
 export const cloud: Cloud | undefined = undefined;
+export const tied = undefined;
 // Çıktıktan sonra "geri" tuşu eski ekranı bellekten getirmesin.
 addEventListener("pageshow", ({ persisted }) => persisted && location.reload());
 

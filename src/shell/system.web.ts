@@ -66,7 +66,7 @@ export const system: System = only<System>({
     if (!/^http/i.test(url)) location.href = url;
     else window.open(url, "_blank", "noopener,noreferrer");
   },
-  openSample: async (language) => void window.open(sampleAddress(language), "_blank", "noopener,noreferrer"),
+  openSample: async (language, area) => void window.open(sampleAddress(language, area), "_blank", "noopener,noreferrer"),
   fullscreen: async (on) => {
     if (on === true && !document.fullscreenElement) await document.documentElement.requestFullscreen();
     if (on === false && document.fullscreenElement) await document.exitFullscreen();

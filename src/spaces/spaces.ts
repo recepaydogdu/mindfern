@@ -191,13 +191,21 @@ export interface Arrival {
   /** Alan yeni kuruldu, ilk kez açılıyor. */
   fresh?: boolean;
 }
-export function leaveFor(arrival: Arrival, space: string) {
-  sessionStorage.setItem(ARRIVE, JSON.stringify(arrival));
-  if (abilities.address) location.assign(addressOf(space, arrival.page ?? null, true));
+/** Örnek defter yenilenmez: yazılanlar sekmenin belleğindedir. Orada yenilemenin yerine bu çağrılır (`App.tsx`). */
+let turn: (() => void) | undefined;
+export const onLeave = (go: typeof turn) => void (turn = go);
+
+export function leaveFor(next: Arrival, space: string) {
+  if (turn) {
+    arrival = next;
+    return turn();
+  }
+  sessionStorage.setItem(ARRIVE, JSON.stringify(next));
+  if (abilities.address) location.assign(addressOf(space, next.page ?? null, true));
   else location.reload();
 }
-/** Sayfa yüklenirken bir kez okunur. */
-export const arrival: Arrival | undefined = (() => {
+/** Sayfa yüklenirken bir kez okunur; yalnız örnekte alan değişince yenilenir. */
+export let arrival: Arrival | undefined = (() => {
   try {
     const text = sessionStorage.getItem(ARRIVE);
     sessionStorage.removeItem(ARRIVE);
