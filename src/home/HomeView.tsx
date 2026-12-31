@@ -1,6 +1,6 @@
 import "./home.css";
 import { ArrowRight, CalendarCheck, Cards as CardsIcon, Check, ChatCircleText, Sparkle } from "@phosphor-icons/react";
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dateLabel, timeLabel } from "../database/values";
 import { addDays, dayDate, dayId, dayLabel } from "../editor/dates";
 import { isSample } from "../samples/mark";
@@ -28,7 +28,7 @@ import { isCounted, type Item, minuteId, nextExam, planDay, type Planned, readIt
 import { CaptureBox } from "./CaptureBox";
 import { homesOf } from "./capture";
 import { Frond } from "./Frond";
-import type { HomePart } from "./parts";
+import { HOME_PARTS, type HomePart } from "./parts";
 import type { Kind } from "./understand";
 
 const SHOWN = 5;
@@ -100,6 +100,8 @@ interface Props {
   language: Language;
   blocks: OpenTask[];
   hidden: ReadonlySet<HomePart>;
+  /** Bölümlerin sırası; "tasks" ile "upcoming" yan yanadır. */
+  order?: readonly HomePart[];
   /** Boş "Bitmemiş işler" ve "Yaklaşanlar" görünmesin. */
   quiet: boolean;
   style: Style;
@@ -116,7 +118,7 @@ interface Props {
 
 const greeting = (hour: number) => (hour < 5 ? "home.night" : hour < 12 ? "home.morning" : hour < 18 ? "home.day" : hour < 23 ? "home.evening" : "home.night");
 
-export function HomeView({ space, commands, documents, language, blocks, hidden, quiet, style, plant, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
+export function HomeView({ space, commands, documents, language, blocks, hidden, order = HOME_PARTS, quiet, style, plant, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
   const t = useTranslate();
   const now = useNow();
   const [all, setAll] = useState(false);
@@ -167,6 +169,87 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const hello = profile.name ? t("home.hello", { greeting: t(greeting(now.getHours())), name: profile.name }) : t(greeting(now.getHours()));
   const waitingText = left ? t("home.waiting", { count: left.toLocaleString(language) }) : t("home.clear");
 
+  const sections: Record<HomePart, ReactNode> = {
+    capture: shows("capture") && <CaptureBox key={sample.count} sample={sample} language={language} onSave={onCapture} />,
+    tasks: shows("tasks") && !(quiet && !tasks.length) && (
+      <Part
+        title={t("home.part.tasks")}
+        action={
+          plan.length > 0 && (
+            <button type="button" className="button" onClick={() => onPlan(plan)}>
+              <Sparkle aria-hidden />
+              {t("home.plan")}
+            </button>
+          )
+        }
+      >
+        {tasks.length === 0 && <p className="home-none">{t("home.noTasks")}</p>}
+        <ul className="home-tasks">
+          {tasks.slice(0, all ? MOST : SHOWN).map((task) => {
+            const { id, title, host, item, block } = task;
+            const done = ticked.has(id);
+            const name = title || t("page.untitled");
+            return (
+              <li key={id} data-done={done ? "" : undefined}>
+                <button type="button" role="checkbox" className="home-check" aria-checked={done} aria-label={t("home.finish", { title: name })} onClick={() => tick(task)}>
+                  <Check aria-hidden weight="bold" />
+                </button>
+                <button type="button" className="home-task" onClick={() => (item ? onOpen(item.row.id) : onOpen(host.id, block!.block))}>
+                  {name}
+                </button>
+                {item?.value && (
+                  <small data-late={item.value.start.slice(0, 10) < dayId(now) ? "" : undefined}>{dateLabel({ start: item.value.start }, language, now)}</small>
+                )}
+                <button type="button" className="home-from" data-page-link={host.id} onClick={() => onOpen(host.id)}>
+                  <PageIcon value={host.icon} />
+                  <span>{host.title || t("page.untitled")}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {tasks.length > SHOWN && (
+          <button type="button" className="home-more" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? t("home.less") : t("home.all", { count: tasks.length.toLocaleString(language) })}
+          </button>
+        )}
+      </Part>
+    ),
+    upcoming: shows("upcoming") && !(quiet && !next.length) && (
+      <Part title={t("home.part.upcoming")}>
+        {next.length === 0 && <p className="home-none">{t("home.noUpcoming")}</p>}
+        <ul className="home-coming">
+          {next.slice(0, allNext ? MOST : SHOWN).map(({ key, ...item }) => (
+            <ComingRow key={key} item={item} language={language} now={now} />
+          ))}
+        </ul>
+        {next.length > SHOWN && (
+          <button type="button" className="home-more" aria-expanded={allNext} onClick={() => setAllNext(!allNext)}>
+            {allNext ? t("home.less") : t("home.all", { count: next.length.toLocaleString(language) })}
+          </button>
+        )}
+      </Part>
+    ),
+    study: shows("study") && <Review space={space} now={now} language={language} onStudy={onStudy} />,
+    week: shows("week") && weekend && (thisWeek.done > 0 || pagesMade(space, thisWeek.days[0]!.day, thisWeek.days[6]!.day).length > 0) && (
+      <button type="button" className="home-week" onClick={onWeek}>
+        <CalendarCheck aria-hidden />
+        <span>
+          <strong>{t("home.week")}</strong>
+          {t("home.weekBody", { count: thisWeek.done.toLocaleString(language) })}
+        </span>
+        <ArrowRight aria-hidden />
+      </button>
+    ),
+    recent: shows("recent") && <Cards title={t("home.part.recent")} language={language} space={space} pages={lastSeen(space, RECENT)} onOpen={onOpen} />,
+    review: shows("review") && <Cards title={t("home.part.review")} language={language} space={space} pages={toReview(space, now)} onOpen={onOpen} detail={({ edited_at }) => t("home.untouched", { time: timeAgo(edited_at, language) })} />,
+    notes: shows("notes") && <OpenNotes space={space} language={language} onNote={onNote} />,
+  };
+  // Bekleyen işler ile yaklaşanlar geniş ekranda yan yana durur; ikisinin yeri, önce gelenin yeridir.
+  const isPair = (part: HomePart) => part === "tasks" || part === "upcoming";
+  const pair = order.filter(isPair);
+  const shown = isNew ? order.filter((part) => part === "capture") : order.filter((part) => part !== pair[1]);
+
   return (
     <div className="home" data-frond={frond ? "" : undefined}>
       {frond && <Frond activity={activity} today={today} language={language} />}
@@ -184,8 +267,20 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
           </button>
         )}
       </header>
-      {shows("capture") && <CaptureBox key={sample.count} sample={sample} language={language} onSave={onCapture} />}
-      {isNew ? (
+      {shown.map((part) => (
+        <Fragment key={part}>
+          {part === pair[0] ? (
+            <div className="home-pair">
+              {pair.map((each) => (
+                <Fragment key={each}>{sections[each]}</Fragment>
+              ))}
+            </div>
+          ) : (
+            sections[part]
+          )}
+        </Fragment>
+      ))}
+      {isNew && (
         <section className="home-new">
           <h2>{t("home.new.title")}</h2>
           <p>{t("home.new.body")}</p>
@@ -196,86 +291,8 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
             </button>
           ))}
         </section>
-      ) : (
-        <>
-          <div className="home-pair">
-            {shows("tasks") && !(quiet && !tasks.length) && (
-              <Part
-                title={t("home.part.tasks")}
-                action={
-                  plan.length > 0 && (
-                    <button type="button" className="button" onClick={() => onPlan(plan)}>
-                      <Sparkle aria-hidden />
-                      {t("home.plan")}
-                    </button>
-                  )
-                }
-              >
-                {tasks.length === 0 && <p className="home-none">{t("home.noTasks")}</p>}
-                <ul className="home-tasks">
-                  {tasks.slice(0, all ? MOST : SHOWN).map((task) => {
-                    const { id, title, host, item, block } = task;
-                    const done = ticked.has(id);
-                    const name = title || t("page.untitled");
-                    return (
-                      <li key={id} data-done={done ? "" : undefined}>
-                        <button type="button" role="checkbox" className="home-check" aria-checked={done} aria-label={t("home.finish", { title: name })} onClick={() => tick(task)}>
-                          <Check aria-hidden weight="bold" />
-                        </button>
-                        <button type="button" className="home-task" onClick={() => (item ? onOpen(item.row.id) : onOpen(host.id, block!.block))}>
-                          {name}
-                        </button>
-                        {item?.value && (
-                          <small data-late={item.value.start.slice(0, 10) < dayId(now) ? "" : undefined}>{dateLabel({ start: item.value.start }, language, now)}</small>
-                        )}
-                        <button type="button" className="home-from" data-page-link={host.id} onClick={() => onOpen(host.id)}>
-                          <PageIcon value={host.icon} />
-                          <span>{host.title || t("page.untitled")}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {tasks.length > SHOWN && (
-                  <button type="button" className="home-more" aria-expanded={all} onClick={() => setAll(!all)}>
-                    {all ? t("home.less") : t("home.all", { count: tasks.length.toLocaleString(language) })}
-                  </button>
-                )}
-              </Part>
-            )}
-            {shows("upcoming") && !(quiet && !next.length) && (
-              <Part title={t("home.part.upcoming")}>
-                {next.length === 0 && <p className="home-none">{t("home.noUpcoming")}</p>}
-                <ul className="home-coming">
-                  {next.slice(0, allNext ? MOST : SHOWN).map(({ key, ...item }) => (
-                    <ComingRow key={key} item={item} language={language} now={now} />
-                  ))}
-                </ul>
-                {next.length > SHOWN && (
-                  <button type="button" className="home-more" aria-expanded={allNext} onClick={() => setAllNext(!allNext)}>
-                    {allNext ? t("home.less") : t("home.all", { count: next.length.toLocaleString(language) })}
-                  </button>
-                )}
-              </Part>
-            )}
-          </div>
-          {event && <EventCard {...event} language={language} onClose={() => setEvent(undefined)} />}
-          {shows("study") && <Review space={space} now={now} language={language} onStudy={onStudy} />}
-          {shows("week") && weekend && (thisWeek.done > 0 || pagesMade(space, thisWeek.days[0]!.day, thisWeek.days[6]!.day).length > 0) && (
-            <button type="button" className="home-week" onClick={onWeek}>
-              <CalendarCheck aria-hidden />
-              <span>
-                <strong>{t("home.week")}</strong>
-                {t("home.weekBody", { count: thisWeek.done.toLocaleString(language) })}
-              </span>
-              <ArrowRight aria-hidden />
-            </button>
-          )}
-          {shows("recent") && <Cards title={t("home.part.recent")} language={language} space={space} pages={lastSeen(space, RECENT)} onOpen={onOpen} />}
-          {shows("review") && <Cards title={t("home.part.review")} language={language} space={space} pages={toReview(space, now)} onOpen={onOpen} detail={({ edited_at }) => t("home.untouched", { time: timeAgo(edited_at, language) })} />}
-          {shows("notes") && <OpenNotes space={space} language={language} onNote={onNote} />}
-        </>
       )}
+      {event && <EventCard {...event} language={language} onClose={() => setEvent(undefined)} />}
     </div>
   );
 }

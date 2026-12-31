@@ -60,8 +60,11 @@ CREATE TABLE cloud_stuck (
   PRIMARY KEY (kind, id)
 ) WITHOUT ROWID;
 ";
-const NAMES: [&str; 7] = [
+/// Bir kez ya da günde bir kez yapılanlar. Eski sürümün kurduğu bağda yoktur; ilk gerektiğinde kurulur.
+const ONCE: &str = "CREATE TABLE IF NOT EXISTS cloud_once (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID";
+const NAMES: [&str; 8] = [
     "cloud",
+    "cloud_once",
     "cloud_unseen",
     "cloud_base",
     "cloud_contents",
@@ -72,16 +75,64 @@ const NAMES: [&str; 7] = [
 
 /// Eşitlenen ayarlar; iki yönde de yalnız bunlar geçer (`src/store/sync.ts`). Komut, izin ve adres
 /// taşıyan ayarlar burada yoktur; yarın eklenen bir ayar da kendiliğinden gitmez.
-const SETTINGS: [&str; 6] = [
+const SETTINGS: [&str; 8] = [
     "homes",
     "dailyParent",
     "pageTemplate",
     "dailyTemplate",
     "study",
     "trashDays",
+    "spaceKind",
+    "spaceLook",
 ];
 pub fn is_synced(setting: &str) -> bool {
     SETTINGS.contains(&setting)
+}
+
+/// Eşitlenenler arasına sonradan girenler. Bir yan eski sürümdeyken yazılmışsa öbür yana geçmemiştir:
+/// eski Mac tanımadığını atar, eski web geri çevirir (`Pass::catch_up`).
+pub const LATE: [&str; 2] = ["spaceKind", "spaceLook"];
+
+pub fn once(db: &Connection, name: &str) -> Result<Option<String>> {
+    let sql =
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'cloud_once')";
+    if !db.prepare_cached(sql)?.query_row([], |r| r.get(0))? {
+        return Ok(None);
+    }
+    Ok(db
+        .prepare_cached("SELECT value FROM cloud_once WHERE name = ?1")?
+        .query_row([name], |r| r.get(0))
+        .optional()?)
+}
+pub fn set_once(db: &Connection, name: &str, value: &str) -> Result<()> {
+    db.execute_batch(ONCE)?;
+    db.execute(
+        "INSERT OR REPLACE INTO cloud_once VALUES (?1, ?2)",
+        [name, value],
+    )?;
+    Ok(())
+}
+/// Eski web'in geri çevirdiği [`LATE`] ayarları günde bir kez yeniden denenir; web yenilenmiş olabilir.
+pub fn try_late(db: &Connection, today: i64) -> Result<()> {
+    let today = today.to_string();
+    let mut stuck = Vec::new();
+    for id in LATE {
+        let sql = "SELECT EXISTS (SELECT 1 FROM cloud_stuck WHERE kind = 'settings' AND id = ?1)";
+        if db.prepare_cached(sql)?.query_row([id], |r| r.get(0))? {
+            stuck.push(id);
+        }
+    }
+    if stuck.is_empty() || once(db, "again")? == Some(today.clone()) {
+        return Ok(());
+    }
+    for id in stuck {
+        db.execute(
+            "DELETE FROM cloud_stuck WHERE kind = 'settings' AND id = ?1",
+            [id],
+        )?;
+        look_again(db, Table::Settings, id)?;
+    }
+    set_once(db, "again", &today)
 }
 
 /// Alanın web'deki eşi ve eşitlemenin nerede kaldığı.

@@ -20,7 +20,8 @@ export const readHidden = (value: Json | undefined): ReadonlySet<SidebarPart> =>
 const REST = "rest";
 /** Seçimden önce kişinin kendi gizlediği bölümün işareti: seçim bitince o bölüm gizli kalır. */
 const OWN = "own:";
-const FEATURES: readonly string[] = ["today", "assistant", "map", "templates", "create"];
+/** Daha fazlası'nda toplanabilenler; sabitlenenler ve çöp özellik sayılmaz. */
+export const FEATURES: readonly string[] = ["today", "assistant", "map", "templates", "create"];
 const saved = (value: Json | undefined) => (Array.isArray(value) ? value.filter((each) => typeof each === "string") : []);
 /** Gizli özellik kalmadıysa Daha fazlası boş olurdu; o zaman seçim de bitmiş sayılır. */
 export const isNotesOnly = (value: Json | undefined) => saved(value).includes(REST) && SIDEBAR_PARTS.some((part) => FEATURES.includes(part) && saved(value).includes(part));
@@ -39,6 +40,8 @@ export const withNotesOnly = (value: Json | undefined, on: boolean): string[] =>
   const others = parts.filter((part) => !FEATURES.includes(part));
   return on ? [...others, ...FEATURES, REST, ...own] : [...others, ...own.map((part) => part.slice(OWN.length))];
 };
+/** Bütün özellikleri açar; gizlenmiş çöp ve sabitlenenler gizli kalır. */
+export const withoutFeatures = (value: Json | undefined): string[] => saved(value).filter((part) => part !== REST && !part.startsWith(OWN) && !FEATURES.includes(part));
 /** Tek tek açıp kapatmak "Yalnız not" seçimini bozmaz; kişinin açtığı bölümün işareti kalkar. */
 export const withHidden = (value: Json | undefined, parts: readonly SidebarPart[]): string[] => {
   const next = [...parts, ...saved(value).filter((each) => each === REST || parts.some((part) => each === OWN + part))];

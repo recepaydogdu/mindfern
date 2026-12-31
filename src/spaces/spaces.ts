@@ -5,10 +5,12 @@ import type { Translate } from "../i18n";
 import { readAccess, writeAccess } from "../mcp/access";
 import { abilities } from "../shell/abilities";
 import { addressOf } from "../shell/address";
+import type { Look } from "../theme/look";
 import type { Mode } from "../theme/mode";
 import { backend } from "../store/backend";
 import type { Json, OpenTask, Space, SpaceList } from "../store/types";
 import { Workspace } from "../store/workspace";
+import { copyLook } from "./own";
 
 /** Şu an açık olmayan alanın, hatırlatmalar ve erişim ayarı için okunmuş hâli. */
 export interface Closed {
@@ -20,6 +22,8 @@ export interface Closed {
 }
 
 type Io = typeof backend.spaces;
+/** Alan değişirken yeni rengin beklenebileceği süre (ms). */
+const LONGEST_LOOK = 300;
 
 export const spaceName = ({ name }: Pick<Space, "name">, t: Translate) => name || t("spaces.first");
 
@@ -111,6 +115,16 @@ export class Spaces {
     this.changed();
   }
 
+  /** Kapalı alanın ayarları, şimdiki hâliyle: rengi başka sekmede ya da cihazda değişmiş olabilir. Okunamaz ya da gecikirse eldeki. */
+  async settingsOf(id: string): Promise<Pick<Workspace, "setting">> {
+    const known = this.closed?.find((each) => each.id === id)?.notes ?? { setting: () => undefined };
+    const fresh = this.io.look(id).then(
+      ({ settings }) => ({ setting: (name: string) => settings[name] }),
+      () => known,
+    );
+    return Promise.race([fresh, new Promise<typeof known>((done) => setTimeout(() => done(known), LONGEST_LOOK))]);
+  }
+
   /** Bağlı uygulamalar bu alanı, açık olduğunda görebilir mi? Okunamayan alan için bilinmez. */
   isSeen(id: string, openNotes: Workspace): boolean | undefined {
     if (!abilities.apps) return undefined;
@@ -124,6 +138,20 @@ export class Spaces {
     writeAccess(notes, { ...readAccess(notes), on });
     if (!(await notes.saver.flush())) throw new Error("izin yazılamadı");
     this.changed();
+  }
+  /** Açık alanın görünümünü öbürlerine de koyar. `missed`: okunamayan ya da yazılamayan alan var. */
+  async copyLook(look: Look): Promise<{ undo: () => Promise<unknown>; missed: boolean }> {
+    const closed = this.closed ?? [];
+    const undo = closed.map(({ notes }) => copyLook(notes, look));
+    const write = async () => (await Promise.all(closed.map(({ notes }) => notes.saver.flush()))).every(Boolean);
+    const written = await write();
+    return {
+      undo: () => {
+        for (const run of undo) run();
+        return write();
+      },
+      missed: !written || closed.length < this.state.list.length - 1,
+    };
   }
 }
 

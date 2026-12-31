@@ -40,7 +40,7 @@ export interface Sent {
  * Mac ile web arasında gidip gelen ayarlar. Listede olmayan, yarın eklenen ayar da gitmez: komut, izin ve adres
  * taşıyanlar (`plugs`, `access`, `assistant`, `routines`, `calendars`…) hiçbir yönde geçmez. `src-tauri/src/cloud/tables.rs` ile aynı liste.
  */
-export const SYNCED_SETTINGS: ReadonlySet<string> = new Set(["homes", "dailyParent", "pageTemplate", "dailyTemplate", "study", "trashDays"]);
+export const SYNCED_SETTINGS: ReadonlySet<string> = new Set(["homes", "dailyParent", "pageTemplate", "dailyTemplate", "study", "trashDays", "spaceKind", "spaceLook"]);
 
 /** Sekmenin görmediği değişiklikler. */
 export interface Changes {

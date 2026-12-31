@@ -406,6 +406,50 @@ fn shared_settings_follow_and_the_rest_stays() {
     );
 }
 
+/// 0.6.0'dan kalan iki alan: içlerindeki eskimiş renk ortaktakinden farklıdır.
+#[test]
+fn opening_older_spaces_changes_no_setting() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    old_notes(root);
+    let mut spaces = Spaces::load(root).unwrap();
+    spaces.add(root, "is", "İş", Value::Null).unwrap();
+    let dirs = ["ilk", "is"].map(|id| spaces.dir(root, id).unwrap());
+    for (dir, paper) in dirs.iter().zip(["moss", "clay"]) {
+        let ops = [
+            setting("look", json!({ "paper": paper })),
+            setting("sidebarHidden", json!([paper])),
+        ];
+        Store::open(dir).unwrap().apply(&ops).unwrap();
+    }
+    let ops = [
+        setting("look", json!({ "paper": "berry" })),
+        setting("sidebarHidden", json!(["map"])),
+    ];
+    spaces::keep_shared(root, &ops).unwrap();
+    let rows = |dir: &Path| Store::open(dir).unwrap().snapshot().unwrap().settings;
+    let all = || {
+        (
+            fs::read(root.join(SHARED)).unwrap(),
+            dirs.each_ref().map(|dir| json!(rows(dir)).to_string()),
+        )
+    };
+    let before = all();
+    assert!(before.1[1].contains("clay"));
+    Spaces::load(root).unwrap();
+    for dir in &dirs {
+        let mut seen = rows(dir);
+        spaces::share(root, &mut seen).unwrap();
+        assert_eq!(seen["look"], json!({ "paper": "berry" }));
+        assert_eq!(seen["sidebarHidden"], json!(["map"]));
+        assert!(!seen.keys().any(|id| id.starts_with("space")));
+    }
+    assert_eq!(all(), before);
+    // Alanın kendi ayarı ortak kayda geçmez.
+    spaces::keep_shared(root, &[setting("spaceLook", json!({ "paper": "lake" }))]).unwrap();
+    assert_eq!(all(), before);
+}
+
 #[test]
 fn only_one_mindfern_opens_the_notes() {
     let root = tempfile::tempdir().unwrap();

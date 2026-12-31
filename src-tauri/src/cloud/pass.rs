@@ -257,6 +257,15 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
                     Step::End(end) => return Ok(end),
                 }
             }
+            if let Some(step) = self.catch_up(&link, news)? {
+                match step {
+                    Step::Go | Step::Held(_) => {
+                        memory.doubt();
+                        continue;
+                    }
+                    Step::End(end) => return Ok(end),
+                }
+            }
             if let Some(ids) = self.wanted()? {
                 match self.fetch(&link, &ids, news)? {
                     Step::Go | Step::Held(_) => continue,
@@ -375,6 +384,7 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
         self.after(link, |store| {
             store.transact(|write| {
                 write.tx.execute("UPDATE cloud SET born = ?1", [born])?;
+                tables::set_once(write.tx, "late", born)?;
                 let mut unused = News::default();
                 let mut take = Take {
                     write,
@@ -392,6 +402,9 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
             if self.brake == Brake::Keep {
                 store.transact(|write| undo_erased(write, news, link))?;
             }
+            let tx = store.connection().unchecked_transaction()?;
+            tables::try_late(&tx, now() / DAY)?;
+            tx.commit()?;
             if is_damaged(store.connection())? {
                 store.transact(|write| repair(write, news))?;
             }
@@ -671,6 +684,36 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
             Some(count) => self.pause_for(count, true).map(Step::End),
             None => Ok(Step::Go),
         }
+    }
+
+    /// Bağı eski sürüm kurduysa, onun atladığı ayarlar bu bağda bir kez sorulur. Sorulacak bir şey yoksa `None`.
+    fn catch_up(&self, link: &Link, news: &mut News) -> Result<Option<Step>> {
+        let today = (now() / DAY).to_string();
+        let done = self.place.with(|store| {
+            let db = store.connection();
+            Ok(tables::once(db, "late")?.as_ref() == Some(&link.born)
+                || tables::once(db, "tried")?.as_ref() == Some(&today))
+        })?;
+        if done {
+            return Ok(None);
+        }
+        let asked = self
+            .wire
+            .ask("changes", Some(&link.space), &json!({ "since": 0 }));
+        match asked {
+            Ok(said) if said["born"] == json!(link.born) => self.after(link, |store| {
+                store.transact(|write| {
+                    Take { write, news }.late(&said)?;
+                    tables::set_once(write.tx, "late", &link.born)
+                })
+            })?,
+            Err(Fault::Offline) => return Ok(Some(Step::End(End::Failed(Fault::Offline)))),
+            // Bütün alan istenir; sunucu bunu yanıtlayamıyorsa olağan eşitleme durmaz, yarın yeniden sorulur.
+            _ => self.after(link, |store| {
+                tables::set_once(store.connection(), "tried", &today)
+            })?,
+        };
+        Ok(Some(Step::Go))
     }
 
     fn wanted(&self) -> Result<Option<Vec<String>>> {

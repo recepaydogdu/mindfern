@@ -743,3 +743,92 @@ describe.skipIf(!ready)("Mac ve web", () => {
     expect(await all.web.words_("a")).toEqual(["ikinci"]);
   });
 });
+
+/** 0.6.0 tanımadığı ayarı atıp geçer, eski web de tanımadığını geri çevirir: sonradan güncellenen yan geride kalmamalı. */
+describe.skipIf(!ready)("alanın türü ve görünümü, bir yan eski sürümdeyken yazılmışsa", () => {
+  const kind = { v: 1, kind: "work" };
+  const there = async (all: { web: Setup["web"] }) => (await all.web.post<{ settings: Record<string, unknown> }>("open")).settings;
+  const here = async ({ mac }: { mac: Setup["macs"][number] }) => Object.fromEntries((await mac.sql<[string, string][]>("SELECT id, value FROM settings WHERE id LIKE 'space%' ORDER BY id")).map(([id, value]) => [id, JSON.parse(value)]));
+  /** 0.6.0'ın bıraktığı hâl: değişiklik duyulmuş sayılır, bu sürümün kaydı yoktur. */
+  const wasOld = async ({ mac, web }: { mac: Setup["macs"][number]; web: Setup["web"] }) => {
+    const { rev } = await web.post<{ rev: number }>("changes", { since: 0 });
+    await mac.run(`UPDATE cloud SET since = ${rev}`);
+    await mac.run("DROP TABLE IF EXISTS cloud_once");
+  };
+
+  it("önce web güncellenmişse Mac güncellenince bir kez sorar ve alır", async () => {
+    const all = await linked();
+    all.web.notes.putSetting("spaceKind", kind);
+    all.web.notes.putSetting("spaceLook", { paper: "clay" });
+    all.web.notes.putSetting("homeHidden", ["week"]);
+    await all.web.sync();
+    await wasOld(all);
+    const { news } = await all.mac.sync();
+    expect(await here(all)).toEqual({ spaceKind: kind, spaceLook: { paper: "clay" } });
+    expect([news.settings.toSorted(), news.pages, news.contents]).toEqual([["spaceKind", "spaceLook"], [], []]);
+    all.road.asked = [];
+    for (let i = 0; i < 3; i++) expect((await all.mac.pass()).end).toBe("done");
+    expect(all.road.asked).toEqual(["changes", "changes", "changes"]);
+    await even(all);
+  });
+
+  it("Mac'te değiştirilmişse oradaki kalır; hiçbiri yoksa hiçbir ayar yazılmaz", async () => {
+    const all = await linked();
+    await wasOld(all);
+    const before = await all.mac.sql("SELECT * FROM settings");
+    expect((await all.mac.sync()).news.settings).toEqual([]);
+    expect(await all.mac.sql("SELECT * FROM settings")).toEqual(before);
+    all.web.notes.putSetting("spaceLook", { paper: "clay", font: "book" });
+    await all.web.sync();
+    await wasOld(all);
+    await all.mac.apply(put("spaceLook", { value: { paper: "lake" } }, "settings"));
+    await all.mac.sync();
+    await all.mac.sync();
+    expect((await here(all)).spaceLook).toMatchObject({ paper: "lake" });
+    await even(all);
+  });
+
+  it("sunucu soruyu yanıtlayamazsa eşitleme durmaz, gün içinde yeniden sorulmaz, ertesi gün sorulur", async () => {
+    const all = await linked();
+    all.web.notes.putSetting("spaceKind", kind);
+    await all.web.sync();
+    await wasOld(all);
+    all.road.trouble = (work, body) => (work === "changes" && body.since === 0 ? { status: 500 } : undefined);
+    all.road.asked = [];
+    expect((await all.mac.sync()).end).toBe("done");
+    expect((await all.mac.sync()).end).toBe("done");
+    expect(all.road.asked).toEqual(["changes", "changes", "changes"]);
+    all.road.trouble = () => undefined;
+    await all.mac.run("UPDATE cloud_once SET value = '1' WHERE name = 'tried'");
+    await all.mac.sync();
+    expect(await here(all)).toEqual({ spaceKind: kind });
+  });
+
+  it("önce Mac güncellenmişse eski web'in almadığı günde bir kez yeniden denenir, web yenilenince gider", async () => {
+    const all = await linked();
+    all.road.trouble = (work, body) => {
+      const [batch] = (body.batches ?? []) as { id: string; ops: { id?: string }[] }[];
+      if (work !== "apply" || !batch!.ops.some(({ id }) => id?.startsWith("space"))) return undefined;
+      return { status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify({ rev: body.since, results: [{ id: batch!.id, problem: { kind: "invalid", message: "eski web" } }], written: [], conflicts: [] }) };
+    };
+    await all.mac.apply(put("spaceKind", { value: kind }, "settings"), put("spaceLook", { value: { paper: "clay" } }, "settings"), put("a", { title: "Yeni ad" }));
+    expect((await all.mac.sync()).end).toBe("done");
+    expect((await all.mac.stuck()).map(([, id]) => id)).toEqual(["spaceKind", "spaceLook"]);
+    const applies = () => all.road.asked.filter((work) => work === "apply").length;
+    all.road.asked = [];
+    for (let i = 0; i < 3; i++) await all.mac.sync();
+    expect(applies()).toBeLessThan(5);
+    all.road.asked = [];
+    await all.mac.sync();
+    expect(applies()).toBe(0);
+    all.road.trouble = () => undefined;
+    await all.mac.sync();
+    expect(await there(all)).not.toHaveProperty("spaceKind");
+    await all.mac.run("UPDATE cloud_once SET value = '1' WHERE name = 'again'");
+    await all.mac.sync();
+    expect(await there(all)).toMatchObject({ spaceKind: kind, spaceLook: { paper: "clay" } });
+    expect(await all.mac.stuck()).toEqual([]);
+    await all.web.sync();
+    await even(all);
+  });
+});
