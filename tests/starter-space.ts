@@ -18,21 +18,34 @@ export function openSpace(store = new Store(sqlOf(new DatabaseSync(":memory:")))
   const written: Op[][] = [];
   const unreadable = new Set<string>();
   let full = false;
-  const space = new Workspace(store.snapshot(), {
-    apply: async (ops) => {
-      if (full) throw { kind: "full", message: "disk dolu" };
-      written.push(structuredClone(ops));
-      store.apply(structuredClone(ops));
-    },
-    content: async (id) => {
-      if (unreadable.has(id)) throw { kind: "corrupt", message: "okunamadı" };
-      return structuredClone(store.content(id));
-    },
-  });
-  const readNotes = async (id: string) => {
-    if (unreadable.has(`not ${id}`)) throw { kind: "offline", message: "okunamadı" };
-    return store.ofPage("comments", id) as unknown as Note[];
+  /** Her okuma ve yazmada, işten önce ve sonra beklenir: arada kişi yazabilir. */
+  const hook: { at?: ((where: string) => unknown) | undefined } = {};
+  const during = async <T>(where: string, work: () => T): Promise<T> => {
+    // Kişi, bir işin tam ortasında değil, beklenirken yazar.
+    await Promise.resolve();
+    await hook.at?.(where);
+    const done = work();
+    await hook.at?.(`${where} bitti`);
+    return done;
   };
+  const space = new Workspace(store.snapshot(), {
+    apply: (ops) =>
+      during(ops.some(({ op }) => op === "keep") ? "geçmiş" : "kayıt", () => {
+        if (full) throw { kind: "full", message: "disk dolu" };
+        written.push(structuredClone(ops));
+        store.apply(structuredClone(ops));
+      }),
+    content: (id) =>
+      during(`yazı ${id}`, () => {
+        if (unreadable.has(id)) throw { kind: "corrupt", message: "okunamadı" };
+        return structuredClone(store.content(id));
+      }),
+  });
+  const readNotes = (id: string) =>
+    during(`not ${id}`, () => {
+      if (unreadable.has(`not ${id}`)) throw { kind: "offline", message: "okunamadı" };
+      return store.ofPage("comments", id) as unknown as Note[];
+    });
   const tools = {
     space,
     commands: new Commands(space),
@@ -40,7 +53,7 @@ export function openSpace(store = new Store(sqlOf(new DatabaseSync(":memory:")))
     boards: new Boards(space),
     books: new Books(space),
     notes: new Notes(space, readNotes),
-    backend: { graph: async () => find.graph(store.sql) },
+    backend: { graph: () => during("bağlantılar", () => find.graph(store.sql)) },
   };
   return {
     ...tools,
@@ -48,6 +61,7 @@ export function openSpace(store = new Store(sqlOf(new DatabaseSync(":memory:")))
     store,
     written,
     unreadable,
+    hook,
     fill: (on: boolean) => void (full = on),
     versions: (id: string) => store.ofPage("versions", id) as unknown as Version[],
     page: (id: string) => space.page(id)!,

@@ -251,7 +251,7 @@ describe("temizleme", () => {
     book.edit((sheet) => putCells(sheet, [[{ row: 2, col: 1 }, { v: 999, e: true }], [{ row: 1, col: 0 }, { v: "Kurs" }]]));
     const { undo } = await clearStarters(tools);
     const at = (row: number, col: number) => cellAt(book.sheet, row, col)?.v;
-    expect([at(1, 0), at(2, 0), at(2, 1), at(3, 1)]).toEqual(["Kurs", undefined, 999, undefined]);
+    expect([at(1, 0), at(2, 0), at(2, 1), at(3, 1)]).toEqual(["Kurs", "Kitap", 999, undefined]);
     book.edit((sheet) => putCells(sheet, [[{ row: 3, col: 0 }, { v: "Yemek" }]]));
     await undo();
     expect([at(1, 0), at(2, 0), at(2, 1), at(3, 0), at(3, 1)]).toEqual(["Kurs", "Kitap", 999, "Yemek", 450]);

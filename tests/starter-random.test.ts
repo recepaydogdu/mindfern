@@ -155,6 +155,73 @@ it("rastgele değiştir, temizle, geri al: her sözcük yerinde kalır", { timeo
   expect(cleared).toBeGreaterThan(0);
 });
 
+it("temizlemenin her bekleyişinde araya girilir: her sözcük yerinde kalır", { timeout: 600_000 }, async () => {
+  const bad: string[] = [];
+  const seen = { cleared: 0, busy: 0, added: 0 };
+  for (let seed = first; seed <= last; seed++) {
+    vi.setSystemTime(1_800_000_000_000 + seed);
+    const roll = dice(seed + 7_000);
+    const opened = await planted(roll.chance(0.5));
+    const { tools, space, hook, unreadable, written } = opened;
+    let count = 0;
+    const gone = new Set<string>();
+    const word = () => `soz${++count}x`;
+    const lines: string[] = [];
+    const show = () => (process.env.SHOW === String(seed) ? `\n${lines.join("\n")}` : "");
+    for (let i = roll.below(4); i > 0; i--) lines.push(await change(tools, roll, word, gone));
+    await space.saver.flush();
+    // Kimi sayfa bellekte değildir, kimi hiç okunamaz.
+    for (const { id } of space.livePages()) if (roll.chance(0.3)) space.drop(id);
+    const dark = roll.chance(0.4) ? roll.pick(space.livePages())!.id : "";
+    if (dark) unreadable.add(dark);
+    /** Araya giren işler: ne sıklıkta ve en çok kaç kez. */
+    const often = roll.pick([0.05, 0.15, 0.5, 0.8])!;
+    let left = roll.pick([1, 3, 40])!;
+    let running: Promise<void> | undefined;
+    hook.at = async (where) => {
+      if (running || left <= 0 || !roll.chance(often)) return;
+      left--;
+      // Kaydedilmiş sayfa bellekten düşebilir, bekleyeni düşmez.
+      if (space.saver.status.state === "saved" && roll.chance(0.5)) space.drop(roll.pick(space.livePages())!.id);
+      const from = count;
+      running = Promise.resolve()
+        .then(() => change(tools, roll, word, gone))
+        .then(
+          (did) => void (lines.push(`${where}: ${did}`), seen.added++),
+          // Okunamayan sayfaya kişi de yazamaz.
+          (error: { kind?: string }) => {
+            if (error.kind !== "corrupt") bad.push(`${seed}: ${error}`);
+            for (let i = from + 1; i <= count; i++) gone.add(`soz${i}x`);
+          },
+        )
+        .finally(() => (running = undefined));
+      // İş, tam bu okumanın bitmesini bekliyor olabilir; o zaman arkadan gelir.
+      for (let i = 0; i < 40 && running; i++) await Promise.resolve();
+    };
+    const check = async (when: string) => {
+      hook.at = undefined;
+      await running;
+      unreadable.clear();
+      const now = await shown(tools);
+      const lost = Array.from({ length: count }, (_, i) => `soz${i + 1}x`).filter((each) => !gone.has(each) && !now.has(each));
+      if (lost.length) bad.push(`${seed} ${when}: kaybolan ${lost}${show()}`);
+    };
+    const { at } = hook;
+    const done = await clearStarters(tools).catch((error: { kind?: string }) => (error.kind === "busy" ? undefined : Promise.reject(error)));
+    lines.push(done ? `temizledi ${JSON.stringify(done.count)}` : "vazgeçti");
+    done ? seen.cleared++ : seen.busy++;
+    await check("temizleyince");
+    if (done) {
+      hook.at = at;
+      await done.undo();
+      await check("geri alınca");
+    }
+    if (written.flat().some(({ op }) => op === "erase")) bad.push(`${seed}: kalıcı sildi`);
+  }
+  expect(bad.join("\n")).toBe("");
+  if (last - first >= 40) expect(Math.min(seen.cleared, seen.busy, seen.added)).toBeGreaterThan(0);
+});
+
 /** Cihazın açık sekmesinde temizleme için gerekenler. */
 function toolsOf(device: Device): StarterTools {
   const { space } = device.tab!;
