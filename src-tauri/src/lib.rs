@@ -6,6 +6,7 @@ mod commands;
 pub mod connect;
 mod fetch;
 pub mod files;
+mod fit;
 pub mod images;
 mod keyboard;
 mod keys;
@@ -76,7 +77,9 @@ pub fn run() {
             app.manage(Data::new(dir));
             cloud::host::start(app.handle());
             #[cfg(windows)]
-            win::fit(app.handle());
+            if let Some(window) = app.get_webview_window("main") {
+                fit::to_screen(&window);
+            }
             // Pencere ayar dosyasında gizli kurulur; istekle açılan Mindfern öne çıkmaz.
             if words::asked() != words::Job::Quiet {
                 menu::show_window(app.handle());

@@ -80,32 +80,62 @@ fn is_own(url: &Url) -> bool {
                 == Some(SCHEME)
 }
 
-/// Ayarlar'daki satır. Açıksa ikincisi kurulmaz, açık olan öne gelir.
-#[tauri::command(async)]
-pub fn sample_open(app: AppHandle, language: String) -> Result<(), String> {
-    show(&app, &language).map_err(|error| error.to_string())
+/// Örneğin alanları: gelen sözcük (İngilizce adresteki değer de odur) ve Türkçe adresteki değer. `src/sample/area.ts` ile aynı.
+const AREAS: [(&str, &str); 4] = [
+    ("work", "is"),
+    ("study", "egitim"),
+    ("teach", "egitim-ogretmen"),
+    ("personal", "kisisel"),
+];
+
+/// Açılacak adres. Gelen yazı adrese hiç girmez, yalnız yukarıdaki sabitlerden biri seçilir; tanınmayan alan için `None`.
+fn address(turkish: bool, area: Option<&str>) -> Option<String> {
+    let (folder, name) = if turkish {
+        ("ornek", "alan")
+    } else {
+        ("try", "space")
+    };
+    let base = format!("{SCHEME}://localhost/{folder}/?app");
+    let Some(area) = area else {
+        return Some(base);
+    };
+    let (english, own) = AREAS.iter().find(|(word, _)| *word == area)?;
+    Some(format!(
+        "{base}&{name}={}",
+        if turkish { own } else { english }
+    ))
 }
 
-fn show(app: &AppHandle, language: &str) -> tauri::Result<()> {
+/// Ayarlar'daki satır. Açıksa ikincisi kurulmaz, açık olan öne gelir; alan orada menüden değişir.
+#[tauri::command(async)]
+pub fn sample_open(app: AppHandle, language: String, area: Option<String>) -> Result<(), String> {
+    let turkish = language == "tr";
+    let address = address(turkish, area.as_deref()).ok_or("böyle bir alan yok")?;
+    show(&app, turkish, &address).map_err(|error| error.to_string())
+}
+
+fn show(app: &AppHandle, turkish: bool, address: &str) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.unminimize();
         window.show()?;
         return window.set_focus();
     }
-    let (folder, title) = match language {
-        "tr" => ("ornek", "Mindfern: örnek defter"),
-        _ => ("try", "Mindfern: sample notebook"),
+    let title = if turkish {
+        "Mindfern: örnek defter"
+    } else {
+        "Mindfern: sample notebook"
     };
-    let address = format!("{SCHEME}://localhost/{folder}/?app")
-        .parse()
-        .expect("adres sabittir");
+    let address = address.parse().expect("adres sabittir");
     let handle = app.clone();
     let saved = Mutex::new(PathBuf::new());
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::CustomProtocol(address))
         .title(title)
         .inner_size(1180.0, 780.0)
-        .min_inner_size(720.0, 480.0)
+        // %150 büyütülmüş küçük ekranda 480 noktalık boş yer kalmaz; daha büyük alt sınır pencereyi yine taşırırdı.
+        .min_inner_size(640.0, 400.0)
         .center()
+        // Boyu ekrana göre düzeltilince görünür.
+        .visible(false)
         // Tarayıcının bu pencereye ayırdığı yer de bellektedir.
         .incognito(true)
         .disable_drag_drop_handler()
@@ -141,7 +171,10 @@ fn show(app: &AppHandle, language: &str) -> tauri::Result<()> {
         });
     #[cfg(windows)]
     let window = window.browser_accelerator_keys(false);
-    window.build()?.set_focus()
+    let window = window.build()?;
+    crate::fit::to_screen(&window);
+    window.show()?;
+    window.set_focus()
 }
 
 /// Örnekte karşılığı olmayan komutların ilk yarısı: uygulamanın kendi işleri. Örnek öndeyken de asıl pencere yapar.
@@ -248,6 +281,37 @@ mod tests {
             let rules: serde_json::Value = serde_json::from_str(&text).unwrap();
             assert_eq!(rules["windows"], serde_json::json!(["main", "quick"]));
             assert!(rules.get("webviews").is_none() && rules.get("remote").is_none());
+        }
+    }
+
+    #[test]
+    fn only_the_four_areas_open_and_the_text_never_enters_the_address() {
+        let start = "mindfern-ornek://localhost";
+        assert_eq!(address(true, None).unwrap(), format!("{start}/ornek/?app"));
+        assert_eq!(address(false, None).unwrap(), format!("{start}/try/?app"));
+        for (area, turkish) in AREAS {
+            assert_eq!(
+                address(true, Some(area)).unwrap(),
+                format!("{start}/ornek/?app&alan={turkish}")
+            );
+            assert_eq!(
+                address(false, Some(area)).unwrap(),
+                format!("{start}/try/?app&space={area}")
+            );
+        }
+        for other in [
+            "",
+            "Work",
+            "is",
+            "egitim-ogretmen",
+            "work ",
+            "work&x=1",
+            "../",
+            "https://example.com",
+            "personal#a",
+        ] {
+            assert_eq!(address(true, Some(other)), None, "{other}");
+            assert_eq!(address(false, Some(other)), None, "{other}");
         }
     }
 

@@ -104,6 +104,7 @@ import type { Editor } from "../editor/schema";
 import { type Language, LanguageContext, type MessageKey, useTranslate } from "../i18n";
 import { Settings, type Tab } from "../settings/Settings";
 import { readTrashDays, TRASH_DAYS } from "../settings/trash";
+import { areaFor } from "../sample/area";
 import { AskSample } from "../samples/AskSample";
 import { clearStarters, previewStarters, type StarterClear } from "../samples/clear";
 import { ClearBox } from "../samples/ClearBox";
@@ -2600,7 +2601,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             },
           }}
           onWrite={(href) => void system.openUrl(mailAddress(href, { ...readMail(space.setting(MAIL)), signature: "" })).catch(() => setToast({ text: t("editor.linkFailed") }))}
-          onTryOut={abilities.tryOut ? () => void system.openSample(language).catch(() => setToast({ text: t("editor.linkFailed") })) : undefined}
+          onTryOut={abilities.tryOut ? () => void system.openSample(language, areaFor(kind)).catch(() => setToast({ text: t("editor.linkFailed") })) : undefined}
           mail={{ mail: readMail(space.setting(MAIL)), onMail: (change) => space.putSetting(MAIL, { ...readMail(space.setting(MAIL)), ...change }) }}
           profile={{
             onSave: () => space.saver.flush(),
@@ -2696,10 +2697,11 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
                 run: () => each.id !== spaces.open.id && void switchSpace(each.id),
               };
             }),
-            "-",
+            ...(abilities.spacesEdit ? (["-",
             { id: "new", icon: <Plus />, label: t("spaces.new"), run: () => setOverlay({ name: "space" }) },
             { id: "edit", icon: <PencilSimple />, label: t("spaces.edit"), run: () => setOverlay({ name: "space", id: spaces.open.id }) },
             { id: "manage", icon: <GearSix />, label: t("spaces.manage"), run: () => setOverlay({ name: "settings", first: "spaces" }) },
+            ] as MenuItem[]) : []),
           ]}
           wide
           footer={abilities.apps ? t("spaces.menu") : undefined}

@@ -1,4 +1,5 @@
 import type { Language } from "../i18n";
+import { type Area, withArea } from "./area";
 
 /* Örnek defterin adresleri. Asıl uygulama da buradan okur; bu dosya örneğin kodunu çağırmaz. */
 
@@ -9,4 +10,5 @@ export const inApp = () => document.documentElement.hasAttribute("data-app");
 export const closeSample = () => location.assign("/kapat");
 
 export const ADDRESS_OWN = "https://app.mindfern.app/";
-export const sampleAddress = (language: Language) => (language === "tr" ? "https://mindfern.app/ornek/" : "https://mindfern.app/try/");
+const ADDRESS = { tr: "https://mindfern.app/ornek/", en: "https://mindfern.app/try/" };
+export const sampleAddress = (language: Language, area?: Area) => (area ? withArea(ADDRESS[language], area, language) : ADDRESS[language]);

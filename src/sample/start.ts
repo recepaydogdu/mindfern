@@ -1,4 +1,7 @@
 import { IN_APP, sealNetwork, siteTheme } from "./seal";
+import type { Language } from "../i18n";
+import { areaIn } from "./area";
+import { bookOf } from "./books";
 import { fail } from "./fail";
 import { wasm } from "./wasm";
 
@@ -7,6 +10,13 @@ const TOGETHER = 4;
 
 if (siteTheme) document.documentElement.dataset.first = siteTheme;
 if (IN_APP) document.documentElement.dataset.app = "";
+
+/** Alan değişince adres de değişir, tarayıcı sekmenin simgesini her seferinde yeniden ister. Simge sayfanın içine alınır. */
+async function keepIcon() {
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
+  const bytes = new Uint8Array(await (await fetch(link.href)).arrayBuffer());
+  link.href = `data:image/png;base64,${btoa(String.fromCharCode(...bytes))}`;
+}
 
 /**
  * Sonradan gereken parçaları önceden sayfaya bağlar: defter açıldıktan sonra tıklanan hiçbir şey ağa çıkmasın.
@@ -26,9 +36,12 @@ async function bringRest() {
       });
     }
   };
-  await Promise.all(Array.from({ length: TOGETHER }, bring));
+  await Promise.all([...Array.from({ length: TOGETHER }, bring), keepIcon().catch(() => {})]);
   await Promise.all([...document.fonts].map((font) => font.load().catch(() => {})));
 }
+
+// Açılacak alanın yazısı da SQLite ile aynı anda inmeye başlar; hatası defter kurulurken görülür.
+bookOf(areaIn(location.search, document.documentElement.lang as Language)).catch(() => {});
 
 wasm.then(() => import("../main")).then(
   async () => {

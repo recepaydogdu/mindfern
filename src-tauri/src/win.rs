@@ -158,35 +158,3 @@ pub fn hand_over() -> bool {
         told
     })
 }
-
-/// Pencere küçük ekrana sığmıyorsa görev çubuğunun üstünde kalan yere göre küçülür.
-pub fn fit(app: &tauri::AppHandle) {
-    use tauri::{Manager, PhysicalPosition, PhysicalSize};
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    let (Ok(Some(screen)), Ok(outer), Ok(inner)) = (
-        window.current_monitor(),
-        window.outer_size(),
-        window.inner_size(),
-    ) else {
-        return;
-    };
-    let area = screen.work_area();
-    if outer.width <= area.size.width && outer.height <= area.size.height {
-        return;
-    }
-    let (wide, high) = (
-        outer.width.min(area.size.width),
-        outer.height.min(area.size.height),
-    );
-    // Boy çerçevesiz verilir; çerçevenin payı ikisinin farkıdır.
-    let _ = window.set_size(PhysicalSize::new(
-        wide.saturating_sub(outer.width - inner.width),
-        high.saturating_sub(outer.height - inner.height),
-    ));
-    let _ = window.set_position(PhysicalPosition::new(
-        area.position.x + (area.size.width - wide) as i32 / 2,
-        area.position.y + (area.size.height - high) as i32 / 2,
-    ));
-}

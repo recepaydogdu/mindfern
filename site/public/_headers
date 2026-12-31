@@ -11,6 +11,15 @@
 /site.js
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
+/alan.css
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/alan.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/alan/*
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 /tema.js
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
