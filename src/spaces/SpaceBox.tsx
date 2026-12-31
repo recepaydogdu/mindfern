@@ -1,5 +1,5 @@
 import "./new-space.css";
-import { type KeyboardEvent, useId, useState } from "react";
+import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
 import { PAPER_OF } from "../scenes/draw";
 import { SceneArt, SCENES } from "../scenes/scenes";
@@ -53,8 +53,10 @@ export function SpaceBox({ space, language, shownMode, taken: takenNow = [], see
   const icon = picked === undefined ? iconOf(choice) : picked;
   const area = areaOf(choice);
   const title = t(space ? "spaces.edit" : "spaces.new");
+  const saving = useRef(false);
   const save = async () => {
-    if (!name.trim() || busy) return;
+    if (!name.trim() || saving.current) return;
+    saving.current = true;
     setBusy(true);
     setProblem(undefined);
     try {
@@ -67,6 +69,7 @@ export function SpaceBox({ space, language, shownMode, taken: takenNow = [], see
       const kind = errorKind(error);
       setProblem(unfilled ? "spaces.unfilled" : space ? "spaces.failed" : kind === "full" && abilities.address ? "spaces.limit" : kind === "offline" ? "spaces.offline" : "spaces.failed");
       setBusy(false);
+      saving.current = false;
     }
   };
   /** Oklar seçimi ve odağı birlikte taşır. */

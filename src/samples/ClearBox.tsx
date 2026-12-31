@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type MessageKey, useTranslate } from "../i18n";
 import { errorKind } from "../store/types";
 import { Layer } from "../ui/Layer";
@@ -32,8 +32,10 @@ export function ClearBox({ preview, clear, onDone, onClose }: Props) {
   const kept = count ? count.keptRows + count.keptParts : 0;
   const unread = count?.unread.length ?? 0;
   const values = { gone: String(gone), kept: String(kept), unread: String(unread) };
+  const running = useRef(false);
   const run = async () => {
-    if (busy || !gone) return;
+    if (running.current || !gone) return;
+    running.current = true;
     setBusy(true);
     setProblem(undefined);
     try {
@@ -44,6 +46,7 @@ export function ClearBox({ preview, clear, onDone, onClose }: Props) {
       console.error("Örnekler temizlenemedi", error);
       setProblem(errorKind(error) === "busy" ? "starter.busy" : "starter.failed");
       setBusy(false);
+      running.current = false;
     }
   };
   return (

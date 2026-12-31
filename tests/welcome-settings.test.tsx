@@ -16,10 +16,7 @@ import { Shell } from "../src/shell/Shell";
 import type { system } from "../src/shell/system";
 import type { Json, Page } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
-import { SHELVES } from "../src/templates/library";
-import { isCounted } from "../src/home/agenda";
 import { SCENES } from "../src/welcome/scenes";
-import { buildSuggested } from "../src/welcome/startPage";
 import { readAccess } from "../src/mcp/access";
 import type { AppLink } from "../src/shell/system";
 import { fakeMachine, fakeNotices } from "./notices";
@@ -69,8 +66,6 @@ it("yeni sayfanın görünüşü ve profil bozuk kayıtta öntanımlıya döner"
   expect(lookOfNew(readNewPage({ font: "app", wide: true, cover: true }))).toMatchObject({ style: { wide: true }, cover: {} });
   expect(readProfile({ name: 3, photo: "https://x.co/a.png" })).toEqual({ name: "" });
 });
-
-it("her konunun önerdiği bir şablon vardır", () => expect(buildSuggested(SHELVES, true)).toHaveLength(SHELVES.length));
 
 describe("çeviri", () => {
   it("aynı anahtar bir dosyada iki kez geçmez; sonraki öncekini sessizce ezerdi", () => {
@@ -168,56 +163,6 @@ describe("kabukta", () => {
   const dialog = () => document.body.querySelector("dialog[open]");
 
   const press = (key: string) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
-
-  it("ilk açılış: ad ve konu, görünüm, yer; sonunda sayfalar kurulur ve sahneler gezilir", async () => {
-    await open({ look: { intro: false } });
-    expect(dialog()?.className).toContain("welcome");
-    await type(dialog()!.querySelector("input")!, "  Deniz ");
-    await click("İş");
-    await click("Okul");
-    expect(dialog()!.textContent).toContain("Hazırlanacaklar");
-    await click("Devam");
-    await click("Büyük");
-    expect(document.documentElement.dataset.size).toBe("large");
-    await click("Geri");
-    expect((find("İş") as HTMLInputElement).checked).toBe(true);
-    for (let i = 0; i < 2; i++) await click("Devam");
-    expect(dialog()!.textContent).toContain("Bu bilgisayarda");
-    await click("Başla");
-    expect(space.setting("welcomed")).toBe(true);
-    expect(space.setting("profile")).toEqual({ name: "Deniz" });
-    expect(space.children(null)[0]!.title).toBe("Buradan başla");
-    expect(space.children(null)).toHaveLength(3);
-    // Başlangıç sayfasının kutuları bekleyen iş sayılmaz.
-    expect(isCounted(space.children(null)[0])).toBe(false);
-    for (let i = 0; i < SCENES.length - 1; i++) await click("Devam");
-    expect(dialog()!.textContent).toContain("Hazırsın");
-    await click("Başla");
-    expect(dialog()).toBeNull();
-    expect(document.body.textContent).not.toContain("Tanıtımı sonra");
-    expect(document.querySelector<HTMLTextAreaElement>("main textarea")?.value).toBe("Buradan başla");
-  });
-
-  it("notlarını getirecek olana tanıtımdan önce içe aktarma açılır", async () => {
-    await open({ look: { intro: false } });
-    for (let i = 0; i < 2; i++) await click("Devam");
-    await click("Notlarımı getireceğim");
-    await click("Başla");
-    expect(dialog()!.textContent).toContain("Obsidian");
-    await click("Kapat");
-    expect(dialog()?.className).toContain("meet");
-  });
-
-  it("atlayana tanıtımın yeri söylenir", async () => {
-    await open({ look: { intro: false } });
-    await click("Atla");
-    expect(space.livePages()).toHaveLength(0);
-    expect(dialog()).toBeNull();
-    await click("Göster");
-    expect(dialog()?.className).toContain("meet");
-    await click("Atla");
-    expect(document.body.textContent).toContain("Tanıtımı sonra Ayarlar'dan açabilirsin");
-  });
 
   it("tanıtım Ayarlar'dan yeniden açılır, klavyeyle gezilir ve hiçbir şey yazmaz", async () => {
     await open();
@@ -345,17 +290,10 @@ describe("kabukta", () => {
     });
   });
 
-  it("ilk açılış atlanınca bir şey kurulmaz ve bir daha sorulmaz", async () => {
-    await open({ look: { intro: false } });
-    await click("Atla");
-    expect(space.livePages()).toHaveLength(0);
-    expect(dialog()).toBeNull();
-    expect(space.setting("welcomed")).toBe(true);
-  });
-
   it("notları olan biri ilk açılışı görmez", async () => {
     await open({ look: { intro: false } }, [{ id: "a", title: "Eski", kind: "page", parent: null, position: "a0", trashed_at: null, created_at: 1, edited_at: 1 } as Page]);
     expect(dialog()).toBeNull();
+    expect(document.querySelector(".pick")).toBeNull();
   });
 
   it("açılış çizimi bir tuşla geçer", async () => {

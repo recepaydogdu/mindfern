@@ -20,6 +20,7 @@ describe("sahneler", () => {
     for (const html of everything) expect(html).not.toMatch(/\sstyle=|<style|<script|\son\w+=/);
   });
 
+  // Oynatıcının parçalarını (görüntü, başlık, sahne adları) onu kullanan ekran yerleştirir; kalan sınıflar dışarıda geçmez.
   it("yalnız kendi sınıflarını kullanır, hepsi tanımlıdır", () => {
     const used = new Set(everything.flatMap((html) => [...classes(html)]));
     const plain = new Set(["s-text", "s-thin", "s-row", "s-mid-text", "s-view"]);
@@ -28,7 +29,7 @@ describe("sahneler", () => {
       if (!plain.has(name)) expect(bare, name).toMatch(new RegExp(`\\.${name}(?![\\w-])`));
     }
     const files = (dir: string): string[] => readdirSync(join(import.meta.dirname, "..", dir), { withFileTypes: true }).flatMap((each) => (each.isDirectory() ? files(join(dir, each.name)) : each.name.endsWith(".css") && !dir.endsWith("scenes") ? [join(dir, each.name)] : []));
-    for (const file of files("src")) expect(read(file), file).not.toMatch(/\.s-[a-z]/);
+    for (const file of files("src")) expect(read(file).replaceAll(/\.s-(view|caption|names|toggle|scene-name|progress)(?![\w-])/g, ""), file).not.toMatch(/\.s-[a-z]/);
   });
 
   it("duran hâl son karedir: hareket yalnız data-play altındadır, gidenler görünmez", () => {

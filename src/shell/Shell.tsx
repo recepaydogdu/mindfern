@@ -108,7 +108,7 @@ import { AskSample } from "../samples/AskSample";
 import { clearStarters, previewStarters, type StarterClear } from "../samples/clear";
 import { ClearBox } from "../samples/ClearBox";
 import { plantStarter, type PreparedStarter, prepareStarter } from "../samples/plant";
-import { hasStarters } from "../samples/starter";
+import { hasStarters, starterOf, startersIn } from "../samples/starter";
 import { buildStarter, dealStarterCards } from "../starters";
 import { buildSample, type SampleKind } from "../samples/build";
 import { isSample } from "../samples/mark";
@@ -759,21 +759,25 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     setToast({ text: t("sample.failed") });
   };
   const starterTools = { ...sampleTools, notes, backend, settle: () => syncRound(here, sync, links) };
-  const startersCleared = ({ count, undo }: StarterClear) =>
-    setToast({
-      text: count.unread.length ? t("starter.doneUnread", { unread: String(count.unread.length) }) : t("starter.done"),
-      action: {
-        label: t("action.undo"),
-        run: () =>
-          void undo().then(
-            (whole) => whole || setToast({ text: t("starter.half") }),
-            (error) => {
-              console.error("Örnekler geri getirilemedi", error);
-              setToast({ text: t("starter.half") });
-            },
-          ),
-      },
-    });
+  /** Temizlenirken örnek işareti taşıyan sayfalar. */
+  const clearing = useRef<string[]>([]);
+  const startersCleared = ({ count, undo }: StarterClear, marked: readonly string[]) => {
+    const back = { label: t("action.undo"), run: () => void bringBack() };
+    const bringBack = () =>
+      undo().then(
+        (whole) => {
+          if (whole) return;
+          // Örneği dönmeyen sayfanın işareti de dönmez; ilkinin geçmişine gidilir.
+          const lost = marked.find((id) => space.isLive(id) && !starterOf(space.page(id)));
+          setToast({ text: t("starter.half"), action: lost ? { label: t("history.title"), run: () => showPanel(lost, "history") } : undefined });
+        },
+        (error) => {
+          console.error("Örnekler geri getirilemedi", (error as Error | null)?.name);
+          setToast({ text: t("starter.notBack"), action: back });
+        },
+      );
+    setToast({ text: count.unread.length ? t("starter.doneUnread", { unread: String(count.unread.length) }) : t("starter.done"), action: back });
+  };
   const sampleBar = (page: Page) => (
     <SampleBar
       key={`sample ${page.id}`}
@@ -2751,7 +2755,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
           }}
         />
       )}
-      {overlay?.name === "clear" && <ClearBox preview={() => previewStarters(starterTools)} clear={() => clearStarters(starterTools)} onDone={startersCleared} onClose={closeOverlay} />}
+      {overlay?.name === "clear" && <ClearBox preview={() => previewStarters(starterTools)} clear={() => ((clearing.current = startersIn(space).map(({ id }) => id)), clearStarters(starterTools))} onDone={(cleared) => startersCleared(cleared, clearing.current)} onClose={closeOverlay} />}
       <MissedCard list={reminders.missed.filter(({ row }) => space.isLive(row.id))} language={language} onAnswer={reminders.answer} onClose={reminders.clearMissed} />
       <ApprovalCard gate={gate} />
       <WarmLight when={look.warm} />

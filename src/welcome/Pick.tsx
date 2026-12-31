@@ -73,12 +73,16 @@ export function Pick({ language, shownMode, mascots, moving, covered, onLanguage
     choose(next);
     event.currentTarget.querySelector<HTMLElement>(`[data-choice="${next}"]`)?.focus();
   };
+  /** Arka arkaya iki basış, ekran yenilenmeden de tek sayılır. */
+  const begun = useRef(false);
   const begin = async () => {
-    if (busy) return;
+    if (begun.current) return;
+    begun.current = true;
     setBusy(true);
     setProblem(undefined);
     const failed = await onStart(kind === "study" ? { kind, role } : { kind });
     if (!failed) return;
+    begun.current = false;
     setProblem(failed);
     setBusy(false);
   };

@@ -2846,7 +2846,7 @@
   "starter.goKeep": "{gone} örnek gidecek, {kept} örnek kalacak: onları değiştirmiş, onlara not ya da bağlantı eklemişsin.",
   "starter.none": "Temizlenecek örnek kalmadı. Kalanları sen değiştirdin, artık senin.",
   "starter.safe": "Kendi yazdıkların silinmez. Giden veritabanı satırları çöpte, öbürleri sayfanın geçmişinde durur; geri alabilirsin.",
-  "starter.unread": "{unread} sayfa okunamadı, {unread|ona|onlara} dokunulmayacak.",
+  "starter.unread": "{unread} sayfa okunamadı ve olduğu gibi kalacak.",
   "starter.looking": "Örneklere bakılıyor…",
   "starter.unseen": "Örneklere bakılamadı. Biraz sonra yeniden dene.",
   "starter.doing": "Temizleniyor…",
@@ -2855,6 +2855,7 @@
   "starter.doneUnread": "Örnekler temizlendi, {unread} sayfa okunamadığı için olduğu gibi kaldı. Sonra yeniden dene.",
   "starter.failed": "Temizlenemedi, hiçbir şey değişmedi. Biraz sonra yeniden dene.",
   "starter.busy": "Şu an yazılıyor. Birazdan yeniden dene.",
+  "starter.notBack": "Örnekler geri gelmedi. Biraz sonra yeniden dene.",
   "starter.half": "Bazı örnekler geri gelmedi. Sayfanın geçmişinden döndürebilirsin.",
   "capture.placeholder.personal": "Dene: yarın 20.00 berber"
 }

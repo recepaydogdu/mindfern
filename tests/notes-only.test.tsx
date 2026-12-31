@@ -99,35 +99,14 @@ describe("ekranda", () => {
   const FULL = ["Ana sayfa", "Bugün", "Asistan", "Zihin haritası", "Şablonlar", "Yeni sayfa", "Yeni veritabanı", "Yeni tahta", "Yeni hesap tablosu"];
   const EXTRAS = ["Bugün", "Asistan", "Zihin haritası", "Şablonlar", "Yeni veritabanı", "Yeni tahta", "Yeni hesap tablosu"];
 
-  it("Her şey seçili gelir ve hiçbir ayar yazmaz", async () => {
+  it("Kendim kurarım: kenar çubuğu Yalnız not gibi sadedir, kişinin ayarına bir şey yazılmaz", async () => {
     await open();
-    expect(document.querySelector<HTMLInputElement>("dialog input[type=radio]:checked")!.closest("label")!.textContent).toBe("Her şey");
-    for (const label of ["Devam", "Devam", "Başla"]) await click(label);
+    await act(async () => document.querySelector<HTMLElement>(".pick-tabs [data-choice=blank]")!.click());
+    await act(async () => document.querySelector<HTMLElement>(".pick-go")!.click());
+    await settle();
+    expect(side().map((text) => text!.replace(/\d+$/, ""))).toEqual(["Ana sayfa", "Daha fazlası"]);
     expect(space.setting("sidebarHidden")).toBeUndefined();
-    expect(side()).toEqual(FULL);
-    expect(document.querySelectorAll(".meet-dots button").length).toBeGreaterThan(8);
-  });
-
-  it("Yalnız not: konular sorulmaz, şablon kurulmaz, tanıtım kısadır", async () => {
-    await open();
-    await click("İş");
-    await click("Yalnız not");
-    expect(document.querySelector(".welcome-topics")).toBeNull();
-    for (const label of ["Devam", "Devam", "Başla"]) await click(label);
     expect(space.children(null).map(({ title }) => title)).toEqual(["Buradan başla"]);
-    expect(space.setting("sidebarHidden")).toEqual(NOTES);
-    expect(side()).toEqual(["Ana sayfa", "Daha fazlası"]);
-    expect(document.querySelectorAll(".meet-dots button")).toHaveLength(4);
-    for (let i = 0; i < 3; i++) await click("Devam");
-    expect(dialog()!.textContent).toContain("Daha fazlası'nda");
-  });
-
-  it("Yalnız not seçip atlayanın seçimi geçerlidir", async () => {
-    await open();
-    await click("Yalnız not");
-    await click("Atla");
-    expect(side()).toEqual(["Ana sayfa", "Daha fazlası"]);
-    expect(space.livePages()).toHaveLength(0);
   });
 
   it("Daha fazlası'ndaki her satır işini yapar", async () => {

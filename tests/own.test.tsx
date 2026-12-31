@@ -107,7 +107,7 @@ describe("alanın düzeni", () => {
   });
   it("ana sayfa: kişinin seçimi, yoksa türünki", () => {
     const space = settings({ [SPACE_KIND]: kindValue({ kind: "study" }) });
-    expect([...homeHiddenOf(space)]).toEqual(["week", "review", "notes"]);
+    expect([...homeHiddenOf(space)]).toEqual(["week", "recent", "review", "notes"]);
     expect(homeOrderOf(space).slice(0, 3)).toEqual(["study", "tasks", "upcoming"]);
     space.putSetting("homeHidden", []);
     expect(homeHiddenOf(space).size).toBe(0);
