@@ -69,7 +69,7 @@ export const isUntouched = (page: Page | undefined): boolean => {
 export const isStarterRow = (page: Page | undefined): boolean => starterOf(page)?.keep === false && isUntouched(page);
 
 /** Sondaki boş satırları editör kendiliğinden ekler. */
-function trimmed(blocks: StoredBlock[]): StoredBlock[] {
+export function trimmed(blocks: StoredBlock[]): StoredBlock[] {
   let end = blocks.length;
   while (end && isBlank(blocks[end - 1]!)) end--;
   return blocks.slice(0, end);

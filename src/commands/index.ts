@@ -492,21 +492,22 @@ export class Commands {
 
   /**
    * Dokunulmamış başlangıç satırlarını aynı anla çöpe atar; `kept` içindekiler artık örnek sayılmaz. Dönen iş, çöpte duranları ve
-   * işaretleri geri getirir: arada geri alınmış, yeniden atılmış ya da kalıcı silinmiş olana dokunmaz.
+   * işaretleri geri getirir: arada geri alınmış, yeniden atılmış ya da kalıcı silinmiş olana dokunmaz; `except` içindekiler
+   * işaretsiz kalır. Boş kalan görünüm `null` değil `{}` yazılır: eşitleme iki yanı ancak alan alan birleştirebilir.
    */
-  clearStarters(rows: readonly string[], kept: readonly string[]): () => void {
+  clearStarters(rows: readonly string[], kept: readonly string[]): (except?: ReadonlySet<string>) => void {
     const { space } = this;
     const trashed_at = Math.max(Date.now(), (space.trash()[0]?.page.trashed_at ?? 0) + 1);
     const marks = kept.map((id) => [id, starterOf(this.requireLive(id))!] as const);
-    const changes: Changes = [...rows.map((id) => ({ id: this.requireOpen(id).id, set: { trashed_at } })), ...kept.map((id) => ({ id, set: { style: withoutStarter(space.page(id)!.style) } }))];
+    const changes: Changes = [...rows.map((id) => ({ id: this.requireOpen(id).id, set: { trashed_at } })), ...kept.map((id) => ({ id, set: { style: withoutStarter(space.page(id)!.style) ?? {} } }))];
     if (changes.length) this.run(changes);
-    return () => {
+    return (except) => {
       const back: Changes = [
         ...rows.filter((id) => {
           const page = space.page(id);
           return page?.trashed_at === trashed_at && (page.parent === null || space.isLive(page.parent));
         }).map((id) => ({ id, set: { trashed_at: null } })),
-        ...marks.filter(([id]) => space.isLive(id) && !starterOf(space.page(id))).map(([id, starter]) => ({ id, set: { style: { ...(space.page(id)!.style as object | null), starter } as unknown as Json } })),
+        ...marks.filter(([id]) => !except?.has(id) && space.isLive(id) && !starterOf(space.page(id))).map(([id, starter]) => ({ id, set: { style: { ...(space.page(id)!.style as object | null), starter } as unknown as Json } })),
       ];
       if (back.length) this.run(back);
     };

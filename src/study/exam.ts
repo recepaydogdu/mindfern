@@ -40,8 +40,8 @@ export function withoutExam(props: Json): Json {
   const { [EXAM]: _, ...rest } = props;
   return Object.keys(rest).length ? rest : null;
 }
-const putExam = (page: Page, exam: Json | undefined): Json => {
-  const rest = withoutExam(page.props);
+const putExam = (page: Page, exam: Json | undefined, empty: Json = null): Json => {
+  const rest = withoutExam(page.props) ?? empty;
   return exam ? { ...(rest as object | null), [EXAM]: exam } : rest;
 };
 /** Sayfanın sınav konmuş ya da (gün verilmezse) kaldırılmış değerleri. */
@@ -193,13 +193,13 @@ export function dropPlan(space: Workspace, pages: readonly string[], today: stri
   if (changed.length) saveStudy(space, Object.fromEntries(changed.map((page) => [page, asked(study[page]!)])));
 }
 
-/** Sınavı koyan, değiştiren ya da (gün verilmezse) kaldıran iş ve geri alınması. Sorulmamış kartların günleri de birlikte gelir gider; öğrenilenlere dokunmaz. */
-export function examStep(space: Workspace, id: string, today: string, day: string | undefined, cards: Cards) {
+/** Sınavı koyan, değiştiren ya da (gün verilmezse) kaldıran iş ve geri alınması. Sorulmamış kartların günleri de birlikte gelir gider; öğrenilenlere dokunmaz. `empty`, son alan da kalkınca yazılacak değerdir. */
+export function examStep(space: Workspace, id: string, today: string, day: string | undefined, cards: Cards, empty: Json = null) {
   const before = propsOf(space.page(id)!)[EXAM];
   const pages = pagesIn(space, id, today);
   const study = studyOf(space);
   const old: Study = Object.fromEntries(pages.map((page) => [page, Object.fromEntries(Object.entries(study[page] ?? {}).filter(([, each]) => isWaiting(each)))]));
-  const put = (exam: Json | undefined) => space.putPages([{ id, set: { props: putExam(space.page(id)!, exam) } }]);
+  const put = (exam: Json | undefined) => space.putPages([{ id, set: { props: putExam(space.page(id)!, exam, empty) } }]);
   return {
     redo: () => {
       if (!space.page(id)) return;
