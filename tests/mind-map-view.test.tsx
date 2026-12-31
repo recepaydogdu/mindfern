@@ -137,7 +137,9 @@ describe("zihin haritasının ağacı", () => {
   it("yeni sayfanın taslağı toplu işten önce kaydedilmez; bitince bir kez açılır", async () => {
     const add = vi.fn((_: string, __: number, title: string) => title);
     const { place, press, type, focus } = show(KIDS, { add });
-    focus("b");
+    focus("a");
+    await press("ArrowRight");
+    await press("ArrowLeft");
     await press("Tab");
     place.querySelector<HTMLInputElement>("input.map-name")!.value = "yeni";
     await act(async () => saveTyped());
