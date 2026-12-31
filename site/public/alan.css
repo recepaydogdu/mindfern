@@ -199,8 +199,9 @@
 }
 @media (max-width: 999px) and (max-height: 740px) { .pick { padding-top: 6px; } .pick-ask { padding-bottom: 8px; } .pick-all { padding-top: 10px; } .shelf { height: 84px; } .book { height: 98px; } .book-label { bottom: 26px; } .pick-tab { min-height: 42px; } .pick-tab:has(:checked) { min-height: 48px; } }
 @media (max-width: 560px) { :lang(en) .pick-ask p { font-size: .9rem; } :lang(en) .book:not([data-area="work"]) .book-label { padding-inline: 6px; } :lang(en) .book-label { left: 10px; } :lang(en) .book-label b { font-size: .96rem; } }
-@media (max-width: 389px) { :lang(en) .pick-tab { padding-inline: 6px 2px; } :lang(en) .pick-tab b { font-size: .88rem; } :lang(en) .book-label b { font-size: .86rem; } .pick-ask p { font-size: .92rem; } .pick-open { font-size: .86rem; } }
-@media (max-width: 359px) { .pick-tab b { font-size: .88rem; } }
+@media (max-width: 430px) { :lang(en) .pick-tab { padding-inline: 7px 6px; } :lang(en) .pick-tab b { font-size: .92rem; } }
+@media (max-width: 389px) { :lang(en) .pick-tab { padding-inline: 6px 5px; } :lang(en) .pick-tab b { font-size: .83rem; } :lang(en) .book-label b { font-size: .86rem; } .pick-ask p { font-size: .92rem; } .pick-open { font-size: .86rem; } }
+@media (max-width: 359px) { .pick-tab b { font-size: .88rem; } :lang(en) .pick-tab b { font-size: .74rem; } }
 /* Betik yoksa seçim çalışmaz: kitaplar, sözler ve bağlantılar durur. */
 @media (scripting: none) { .pick-tabs, .book-hit, .pick .s-names { display: none; } .pick-all { border: 0; padding-top: 0; } .pick .pick-caption { padding-right: 0; } }
 @media (prefers-reduced-motion: reduce) { .pick * { animation: none !important; } }

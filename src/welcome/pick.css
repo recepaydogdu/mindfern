@@ -203,6 +203,16 @@
   bottom: 89px;
 }
 
+/* Susturulunca yer dar: yalnız nereden açılacağı kalır. */
+.pick-duo .duo-bubble > span:has(+ small) {
+  display: none;
+}
+
+.pick-duo .duo-bubble small {
+  margin: 0;
+  color: var(--text);
+}
+
 /* Tek söz görünür; önceki söz üste binip dil düğmelerini örterdi. */
 .pick-duo .duo-bubble[data-old] {
   display: none;
