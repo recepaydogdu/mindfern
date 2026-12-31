@@ -2813,5 +2813,10 @@
   "more.shown.own": "Senin gizlediklerin dışında her şey görünüyor",
   "more.feature": "Mindfern'in bir özelliği",
   "editor.all": "Hepsini göster ({count} tane daha)",
-  "meet.ready.notes": "Veritabanı, tahta, zihin haritası ve ötekiler Daha fazlası'nda. İstediğin gün açarsın."
+  "meet.ready.notes": "Veritabanı, tahta, zihin haritası ve ötekiler Daha fazlası'nda. İstediğin gün açarsın.",
+  "own.look": "Öbür alanlarda da kullan",
+  "own.look.help": "Tasarım, renk ve yazı tipi yalnız bu alanda değişir. Buradan öbür alanlara da uygularsın.",
+  "own.look.action": "Uygula",
+  "own.look.done": "Bu görünüm öbür alanlarda da kullanılıyor",
+  "own.look.missed": "Bazı alanlara uygulanamadı. Biraz sonra yeniden dene."
 }

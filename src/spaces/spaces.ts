@@ -5,10 +5,12 @@ import type { Translate } from "../i18n";
 import { readAccess, writeAccess } from "../mcp/access";
 import { abilities } from "../shell/abilities";
 import { addressOf } from "../shell/address";
+import type { Look } from "../theme/look";
 import type { Mode } from "../theme/mode";
 import { backend } from "../store/backend";
 import type { Json, OpenTask, Space, SpaceList } from "../store/types";
 import { Workspace } from "../store/workspace";
+import { copyLook } from "./own";
 
 /** Şu an açık olmayan alanın, hatırlatmalar ve erişim ayarı için okunmuş hâli. */
 export interface Closed {
@@ -124,6 +126,20 @@ export class Spaces {
     writeAccess(notes, { ...readAccess(notes), on });
     if (!(await notes.saver.flush())) throw new Error("izin yazılamadı");
     this.changed();
+  }
+  /** Açık alanın görünümünü öbürlerine de koyar. `missed`: okunamayan ya da yazılamayan alan var. */
+  async copyLook(look: Look): Promise<{ undo: () => Promise<unknown>; missed: boolean }> {
+    const closed = this.closed ?? [];
+    const undo = closed.map(({ notes }) => copyLook(notes, look));
+    const write = async () => (await Promise.all(closed.map(({ notes }) => notes.saver.flush()))).every(Boolean);
+    const written = await write();
+    return {
+      undo: () => {
+        for (const run of undo) run();
+        return write();
+      },
+      missed: !written || closed.length < this.state.list.length - 1,
+    };
   }
 }
 

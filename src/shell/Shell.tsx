@@ -111,7 +111,7 @@ import { clearSamples, keepSamples } from "../samples/work";
 import { newCover, PAGE_FONTS, readCover, readStyle } from "../store/look";
 import type { Json, Page } from "../store/types";
 import type { TrashItem, Workspace } from "../store/workspace";
-import { applyLook, type Look, pagePaper, readLook } from "../theme/look";
+import { applyLook, type Look, pagePaper } from "../theme/look";
 import { type Mode, type ModeChoice, readMode, watchMode } from "../theme/mode";
 import { WarmLight } from "../theme/WarmLight";
 import { Water } from "../theme/Water";
@@ -124,7 +124,7 @@ import { Section } from "../ui/Section";
 import { isCounted, type Planned, readItems, unplanned } from "../home/agenda";
 import { Capture, DAILY_PARENT, readTarget } from "../home/capture";
 import { HomeView, listTasks, useNow, useOpenTasks } from "../home/HomeView";
-import { HOME_HIDDEN, HOME_PARTS, readHomeHidden } from "../home/parts";
+import { HOME_HIDDEN, HOME_PARTS } from "../home/parts";
 import { QUICK, type QuickEvents, readQuick } from "../home/quickLink";
 import { PlanView } from "../home/PlanView";
 import { usePlannedTodos } from "../home/planned";
@@ -152,7 +152,7 @@ import { useIntent, useScrollMemory } from "./gestures";
 import { LinkPreview } from "./LinkPreview";
 import { Resizer } from "./Resizer";
 import { extrasOf } from "./extras";
-import { isNotesOnly, readHidden, readSidebarView, screenOf, SIDEBAR_HIDDEN, SIDEBAR_VIEW, withHidden, withNotesOnly } from "./sidebarParts";
+import { isNotesOnly, readHidden, readSidebarView, screenOf, SIDEBAR_VIEW, withHidden, withNotesOnly, withoutFeatures } from "./sidebarParts";
 import { TabBar } from "./TabBar";
 import { activeTab, closeOthers, closeTab, mapTabs, MOST_TABS, moveTab, nextTab, openTab, readTabs, storeTabs, type Tabs } from "./tabs";
 import { PageView, Paper } from "./PageView";
@@ -166,6 +166,7 @@ import { WholePage } from "./WholePage";
 import { SpaceBox } from "../spaces/SpaceBox";
 import { SpaceMark } from "../spaces/SpaceMark";
 import { needsYou } from "../spaces/SpaceCloud";
+import { changeLook, changeSidebar, foldsFeatures, homeHiddenOf, homeOrderOf, lookOf, mixLook, resetLook, sidebarOf, SPACE_KIND, SPACE_LOOK } from "../spaces/own";
 import { type Arrival, arrival, leaveFor, spaceName, type Spaces } from "../spaces/spaces";
 import { Sidebar } from "./Sidebar";
 import { useLogin } from "./useLogin";
@@ -382,8 +383,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const sidebar = narrow ? drawer : space.setting("sidebar") !== false;
   const mode = readMode(space.setting("mode"));
   const [shownMode, setShownMode] = useState<Mode>("light");
-  const savedLook = space.setting("look");
-  const look = useMemo(() => readLook(savedLook), [savedLook]);
+  const looks = [space.setting("look"), space.setting(SPACE_KIND), space.setting(SPACE_LOOK)] as const;
+  const look = useMemo(() => mixLook(...looks), looks);
   const [intro, setIntro] = useState(() => !arrival && look.intro && look.motion && canPlay());
   const endIntro = useCallback(() => setIntro(false), []);
   const region = readRegion(space.setting(CLOCK), space.setting(WEEK));
@@ -392,13 +393,14 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const rowsOpen = readRowsOpen(space.setting(ROWS_OPEN));
   const newPageLook = () => lookOfNew(readNewPage(space.setting(NEW_PAGE)));
   const login = useLogin(system, overlay?.name === "settings");
-  const savedHidden = space.setting(SIDEBAR_HIDDEN);
+  const savedHidden = sidebarOf(space);
   const notesOnly = isNotesOnly(savedHidden);
+  const folded = notesOnly || foldsFeatures(space);
   const savedMascots = space.setting(MASCOTS_SETTING);
   const mascots = useMemo(() => readMascots(savedMascots), [savedMascots]);
   const setMascots = (change: Partial<MascotSettings>) => space.putSetting(MASCOTS_SETTING, { ...mascots, ...change });
   const setMode = (choice: ModeChoice) => space.putSetting("mode", choice);
-  const setLook = (change: Partial<Look>) => space.putSetting("look", { ...look, ...change });
+  const setLook = (change: Partial<Look>) => void changeLook(space, change);
   const savedZoom = space.setting("zoom");
   const zoom = typeof savedZoom === "number" ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, savedZoom)) : 1;
   const savedKeys = space.setting("shortcuts");
@@ -482,7 +484,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       },
     );
   };
-  const setNotesOnly = (on: boolean) => space.putSetting(SIDEBAR_HIDDEN, withNotesOnly(savedHidden, on));
+  const setNotesOnly = (on: boolean) => void changeSidebar(space, withNotesOnly(savedHidden, on));
   /** Tanıtımı atlayana, onu sonra nerede bulacağı söylenir. */
   const sayWhereMeet = () => setToast({ text: t("meet.later"), action: { label: t("settings.show"), run: () => setOverlay({ name: "meet" }) } });
   const finishWelcome = ({ name, topics, notesOnly, bringing, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
@@ -719,7 +721,9 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       console.error("Alan işi yapılamadı", error);
       arrive = { say: spaceTrouble(error) };
     });
-    leaveFor({ ...arrive, mode: shownMode, look: savedLook }, id);
+    // Gidilen alanın kendi rengi taşınır; bu alanınki orada bir an görünüp kaybolurdu.
+    const there = spaces.closed?.find((each) => each.id === id)?.notes ?? { setting: () => undefined };
+    leaveFor({ ...arrive, mode: shownMode, look: { ...lookOf(there, space) } }, id);
   };
   const deleteSpace = (id: string) => {
     if (!spaces) return;
@@ -1137,7 +1141,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     },
   });
   const now = useNow();
-  const homeHidden = readHomeHidden(space.setting(HOME_HIDDEN));
+  const homeHidden = homeHiddenOf(space);
   const version = space.version;
   const waitingCount = useMemo(() => listTasks(space, openTasks, readItems(space), now).length, [space, version, openTasks, now]);
   const savedDaily = space.setting(DAILY_PARENT);
@@ -1888,7 +1892,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       </aside>
     );
   const hiddenParts = readHidden(savedHidden);
-  const extras = notesOnly ? extrasOf(hiddenParts, t, run, addNew) : [];
+  const extras = folded ? extrasOf(hiddenParts, t, run, addNew) : [];
   const overlayPage = overlay && "id" in overlay && overlay.id && space.isLive(overlay.id) ? space.page(overlay.id) : undefined;
 
   return (
@@ -1942,12 +1946,14 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               profile={readProfile(space.setting(PROFILE))}
               hidden={hiddenParts}
               more={
-                notesOnly
+                folded
                   ? {
                       extras,
                       onAll: () => {
-                        setNotesOnly(false);
-                        setToast({ text: t(withNotesOnly(savedHidden, false).length ? "more.shown.own" : "more.shown"), action: { label: t("action.undo"), run: () => space.putSetting(SIDEBAR_HIDDEN, savedHidden!) } });
+                        // Türün gizlediğini kişi gizlememiştir; ona "senin gizlediklerin" denmez, hepsi açılır.
+                        const left = foldsFeatures(space) ? withoutFeatures(savedHidden) : withNotesOnly(savedHidden, false);
+                        const undo = changeSidebar(space, left);
+                        setToast({ text: t(left.length ? "more.shown.own" : "more.shown"), action: { label: t("action.undo"), run: undo } });
                       },
                     }
                   : undefined
@@ -2035,6 +2041,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
                 blocks={openTasks}
                 calendars={calendars}
                 hidden={homeHidden}
+                order={homeOrderOf(space)}
                 quiet={notesOnly}
                 style={look.style}
                 plant={look.buddy}
@@ -2282,19 +2289,25 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
               } else setToast({ text: t("look.intro.still") });
             },
             onReset: () => {
-              space.putSetting("look", {});
+              const undo = resetLook(space);
               setMode("system");
               setToast({
                 text: t("look.reset.done"),
                 action: {
                   label: t("action.undo"),
                   run: () => {
-                    setLook(look);
+                    undo();
                     setMode(mode);
                   },
                 },
               });
             },
+            onEverywhere: spaces?.many
+              ? () =>
+                  void spaces.copyLook(look).then(({ undo, missed }) =>
+                    setToast({ text: t(missed ? "own.look.missed" : "own.look.done"), action: { label: t("action.undo"), run: () => void undo() } }),
+                  )
+              : undefined,
           }}
           mascots={{ settings: mascots, language, moving: look.motion, onChange: setMascots }}
           notices={{
@@ -2457,7 +2470,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             sidebarView: readSidebarView(space.setting(SIDEBAR_VIEW)),
             onSidebarView: (view) => space.putSetting(SIDEBAR_VIEW, view),
             sidebarHidden: hiddenParts,
-            onSidebarHidden: (parts) => space.putSetting(SIDEBAR_HIDDEN, withHidden(savedHidden, parts)),
+            onSidebarHidden: (parts) => void changeSidebar(space, withHidden(savedHidden, parts)),
             screen: screenOf(savedHidden),
             onNotesOnly: setNotesOnly,
             trashDays,

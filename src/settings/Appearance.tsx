@@ -24,6 +24,7 @@ export const APPEARANCE_KEYS: MessageKey[] = [
   "look.motion",
   "look.intro",
   "look.buddy",
+  "own.look",
   "look.reset",
   ...PAPERS.map((id) => `paper.${id}` as const),
 ];
@@ -40,9 +41,11 @@ export interface AppearanceProps {
   onLook: (change: Partial<Look>) => void;
   onReset: () => void;
   onIntro: () => void;
+  /** Yalnız birden çok alan varken. */
+  onEverywhere?: () => void;
 }
 
-export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onIntro }: AppearanceProps) {
+export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onIntro, onEverywhere }: AppearanceProps) {
   const t = useTranslate();
   const options = <K extends keyof Choices>(key: K) =>
     (CHOICES[key] as readonly unknown[] as readonly Choices[K][]).map((value) => ({ value, label: t(`look.${key}.${value}` as MessageKey) }));
@@ -211,6 +214,15 @@ export function Appearance({ mode, shownMode, look, onMode, onLook, onReset, onI
         <SettingRow label={t("look.buddy")} help={t("look.buddy.help")}>
           {(id) => <Switch labelId={id} on={look.buddy} onChange={(buddy) => onLook({ buddy })} />}
         </SettingRow>
+        {onEverywhere && (
+          <SettingRow label={t("own.look")} help={t("own.look.help")}>
+            {(id) => (
+              <button type="button" className="button" aria-describedby={id} onClick={onEverywhere}>
+                {t("own.look.action")}
+              </button>
+            )}
+          </SettingRow>
+        )}
         <SettingRow label={t("look.reset")}>
           {(id) => (
             <button type="button" className="button" aria-describedby={id} onClick={onReset}>

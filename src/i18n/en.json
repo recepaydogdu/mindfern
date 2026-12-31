@@ -2813,5 +2813,10 @@
   "more.shown.own": "Everything is showing except what you hid",
   "more.feature": "A Mindfern feature",
   "editor.all": "Show all ({count} more)",
-  "meet.ready.notes": "Databases, whiteboards, the mind map and the rest are under More, whenever you want them."
+  "meet.ready.notes": "Databases, whiteboards, the mind map and the rest are under More, whenever you want them.",
+  "own.look": "Use in other workspaces too",
+  "own.look.help": "Design, colors and font change only in this workspace. Use this to apply them to the others.",
+  "own.look.action": "Apply",
+  "own.look.done": "Your other workspaces now use this look",
+  "own.look.missed": "Some workspaces couldn't be changed. Try again in a moment."
 }
