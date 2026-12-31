@@ -219,3 +219,10 @@
   background: var(--side);
   color: var(--on-side);
 }
+
+/* Yarım ekrandan dar pencerede yer günün adına kalır; küçük takvim zaten aynı günü gösterir. */
+@container (max-width: 280px) {
+  .home-top .home-calendar {
+    display: none;
+  }
+}

@@ -311,7 +311,7 @@
 
 [data-style="canopy"] .home h1 {
   color: inherit;
-  font-size: 52px;
+  font-size: min(52px, 14cqi);
   font-weight: 900;
 }
 

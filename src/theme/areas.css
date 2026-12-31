@@ -170,7 +170,7 @@
 
   /* Ana sayfa */
   .home h1 {
-    font: var(--title-weight) var(--title-size) / 1.08 var(--font-display);
+    font: var(--title-weight) min(var(--title-size), 17cqi) / 1.08 var(--font-display);
     letter-spacing: var(--title-spacing);
   }
 
