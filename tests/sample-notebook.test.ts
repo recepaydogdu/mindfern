@@ -116,7 +116,7 @@ describe("örnek kipte", () => {
   it("hesap, sunucu ve bilgisayar isteyen hiçbir özellik yoktur; şerit yalnız orada görünür", async () => {
     const { abilities, WEB } = await import("../src/shell/abilities");
     expect(WEB).toBe(true);
-    expect(Object.entries(abilities).filter(([, on]) => on).map(([name]) => name).sort()).toEqual(["phone", "print", "sample"]);
+    expect(Object.entries(abilities).filter(([, on]) => on).map(([name]) => name).sort()).toEqual(["phone", "print", "sample", "spaces"]);
     // Uygulamanın içindeki pencerede yazdırma da yoktur.
     document.documentElement.dataset.app = "";
     vi.resetModules();
@@ -232,5 +232,5 @@ describe("örnek kipte", () => {
 it("asıl uygulamada şerit yoktur, örnek deftere giden satır vardır", async () => {
   vi.resetModules();
   const { abilities } = await import("../src/shell/abilities");
-  expect([abilities.sample, abilities.tryOut, abilities.keeps, abilities.outside, abilities.spaces]).toEqual([false, true, true, true, true]);
+  expect([abilities.sample, abilities.tryOut, abilities.keeps, abilities.outside, abilities.spaces, abilities.spacesEdit]).toEqual([false, true, true, true, true, true]);
 });
