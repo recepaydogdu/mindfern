@@ -4,7 +4,7 @@ import { AREA_LINES, LINES } from "../src/mascot/lines";
 import { REST, rig } from "../src/mascot/rig";
 import { MASCOTS, type MascotArea } from "../src/mascot/settings";
 import { type CoverArea, CoverPattern } from "../src/scenes/covers";
-import { type Area, PAPER_OF, say, type SceneLanguage, sheetOf } from "../src/scenes/draw";
+import { type Area, PAPER_OF, say, type SceneLanguage, sheetOf, WIDE } from "../src/scenes/draw";
 import { SCENES } from "../src/scenes/scenes";
 
 /*
@@ -53,11 +53,22 @@ const WORDS = {
 const FILES = "https://github.com/recepaydogdu/mindfern/releases/latest/download/";
 const link = (language: SceneLanguage, query?: Text) => (language === "tr" ? `/ornek/${query ? `?alan=${query[0]}` : ""}` : `/try/${query ? `?space=${query[1]}` : ""}`);
 
-/** Bir sahnenin son karesi; yalnız istenen boyu. */
+/** Bir sahnenin son karesi; yalnız istenen boyu. Kapaktaki pencere dardır: yazısı okunsun diye büyütülmüş durur, içeriği o ene göre dizilir. */
 function printOf(area: Area, id: string, language: SceneLanguage, narrow: boolean) {
   const scene = SCENES[area].find((each) => each.id === id);
   if (!scene) throw new Error(`Sahne yok: ${area}.${id}`);
   return scene.draw(sheetOf(area, language, narrow));
+}
+const COVER_WIDE = 700;
+function coverPrintOf(area: Area, id: string, language: SceneLanguage) {
+  const full = WIDE.w;
+  WIDE.w = COVER_WIDE;
+  try {
+    // Çizim, boyu eski hâline dönmeden HTML'e çevrilmelidir.
+    return <div className="book-print" dangerouslySetInnerHTML={{ __html: renderToStaticMarkup(printOf(area, id, language, false)) }} />;
+  } finally {
+    WIDE.w = full;
+  }
 }
 
 /*
@@ -179,7 +190,7 @@ export function pickHtml(language: SceneLanguage): string {
                     </div>
                     <div className="book-plate">
                       <i data-duo={`${area === "personal" ? "none" : area}:book`} />
-                      {printOf(area, print, language, false)}
+                      {coverPrintOf(area, print, language)}
                     </div>
                   </div>
                   <div className="book-back">
