@@ -378,6 +378,7 @@ export class Documents {
     return this.editors.get(id) ?? [...(this.copies.get(id) ?? [])][0];
   }
 
+  /** Yazı okunurken çöpe atılan sayfaya yazılmaz; `false` döner. */
   private async rewrite(id: string, block: string, change: (old: StoredBlock) => StoredBlock[]): Promise<boolean> {
     const content = (await this.space.content(id)) as unknown as StoredContent | null;
     let found = false;
@@ -390,8 +391,9 @@ export class Documents {
         return each.children ? [{ ...each, children: visit(each.children) }] : [each];
       });
     const blocks = visit(content?.blocks ?? []);
-    if (found) this.space.putContent(id, { ...content, blocks } as unknown as Json);
-    return found;
+    if (!found || !this.space.isLive(id)) return false;
+    this.space.putContent(id, { ...content, blocks } as unknown as Json);
+    return true;
   }
 
   /** Sayfadaki bir yapılacağı işaretler ya da işaretini kaldırır. */

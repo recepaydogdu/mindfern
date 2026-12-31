@@ -17,7 +17,7 @@ export interface SampleTools {
   books: Books;
 }
 
-const openerOf = ({ documents, boards, books }: SampleTools, { kind }: Page) => (kind === BOARD ? boards : kind === SHEET ? books : documents);
+export const openerOf = ({ documents, boards, books }: Pick<SampleTools, "documents" | "boards" | "books">, { kind }: Page) => (kind === BOARD ? boards : kind === SHEET ? books : documents);
 
 /** Sayfada dokunulmamış örnek kaldı mı? */
 export async function samplesLeft(space: Workspace, id: string): Promise<boolean> {

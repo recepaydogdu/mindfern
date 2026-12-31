@@ -280,6 +280,11 @@ export class Workspace {
     if (this.contents.has(id)) return this.contents.get(id)!;
     return this.reading.get(id) ?? this.read(id, this.io.content(id));
   }
+  /** Bellekteki son hâl, hiç beklemeden: açık sayfada o an yazılan harf de içindedir. Okunmamış sayfada `undefined`. */
+  inMemory(id: string): Json | undefined {
+    const draft = this.drafts.get(id);
+    return draft ? draft() : this.contents.get(id);
+  }
   /** Birçok sayfanın içeriği. Okunamayan sayfa öbürlerini durdurmaz, sonuçta bulunmaz. */
   async contentsOf(ids: readonly string[]): Promise<Map<string, Json>> {
     const { contents } = this.io;

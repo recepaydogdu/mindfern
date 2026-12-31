@@ -2,6 +2,7 @@ import { type DateValue, DATABASE, type Field, isDone, readFields, type Value, v
 import { nextDate } from "../database/repeat";
 import { addDays, dayDate, dayId, minuteId } from "../editor/dates";
 import { isSample } from "../samples/mark";
+import { isStarterTask } from "../samples/starter";
 import type { OpenTask, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { homesOf } from "./capture";
@@ -117,7 +118,7 @@ export function unplanned(todos: readonly OpenTask[], items: Item[]): OpenTask[]
 /** Sabah özetinde sayılan yapılacakların yazıları. */
 export const waitingTodos = (space: Workspace, tasks: readonly OpenTask[], untitled: string): string[] =>
   unplanned(tasks, readItems(space))
-    .filter(({ host }) => space.isLive(host) && !space.inTemplate(host) && isCounted(space.page(host)))
+    .filter((task) => space.isLive(task.host) && !space.inTemplate(task.host) && isCounted(space.page(task.host)) && !isStarterTask(space, task))
     .map(({ text }) => text || untitled);
 
 /** Saati olmayan işleri, sonra sayfalardaki yapılacakları bugünün boş saatlerine birer saatlik yerleştirir. */
