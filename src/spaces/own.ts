@@ -47,25 +47,25 @@ const inOrder = (...first: HomePart[]) => [...first, ...HOME_PARTS.filter((part)
 /** Türlerin hazır hâli. */
 const LAYOUTS: Record<Exclude<Kind, "study"> | Role, Layout> = {
   work: {
-    look: { ...DEFAULT, paper: "lake" }, // GEÇİCİ: "work" kâğıdı gelince değişecek
+    look: { ...DEFAULT, paper: "work" },
     sidebar: ["today", "assistant", "map", "create"],
     home: ["study", "review", "notes"],
     order: inOrder("tasks", "upcoming", "capture", "recent"),
   },
   learn: {
-    look: { ...DEFAULT, paper: "moss" }, // GEÇİCİ: "study" kâğıdı gelince değişecek
+    look: { ...DEFAULT, paper: "study" },
     sidebar: ["today", "assistant", "templates", "create"],
     home: ["week", "review", "notes"],
     order: inOrder("study", "tasks", "upcoming", "capture", "recent"),
   },
   teach: {
-    look: { ...DEFAULT, paper: "moss" }, // GEÇİCİ: "study" kâğıdı gelince değişecek
+    look: { ...DEFAULT, paper: "study" },
     sidebar: ["today", "assistant", "map", "create"],
     home: ["study", "week", "review"],
     order: inOrder("upcoming", "tasks", "capture", "recent"),
   },
   personal: {
-    look: { ...DEFAULT, paper: "clay" }, // GEÇİCİ: "personal" kâğıdı gelince değişecek
+    look: { ...DEFAULT, paper: "personal" },
     sidebar: ["assistant", "map", "templates", "create"],
     home: ["study", "week", "review", "notes"],
     order: inOrder("capture", "upcoming", "tasks", "recent"),
