@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useTranslate } from "../i18n";
 import type { Language } from "../i18n";
 import { farewell, pickTalk } from "./lines";
-import { deviceKeep, hasDressed, setDressed } from "./memory";
+import { deviceKeep, hasDressed, newcomer, setDressed } from "./memory";
 import { Moments, PAUSE } from "./moments";
 import { castOf, type Mascot, type MascotArea, type MascotSettings } from "./settings";
 import { Duo, type DuoHandle, useFront } from "./Duo";
@@ -59,6 +59,8 @@ export function Corner({ settings, area, language, moving, paused, quiet, onMute
     return () => moments.current!.hush(Date.now());
   }, [paused, quiet]);
 
+  // İlk sözü günler sonra söyleseler de tanışılan gün bugündür.
+  useEffect(() => void newcomer(), []);
   // Kıyafetini ilk kez giydikleri alanda bir kez ondan söz ederler; eski alanın yarım kalan sözü susar.
   useEffect(() => {
     moments.current!.dress(!!area && !hasDressed(area), Date.now());
