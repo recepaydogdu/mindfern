@@ -1,14 +1,14 @@
 import "./cards.css";
 import { useTranslate } from "../i18n";
-import { recall, remember } from "../mascot/memory";
 import type { Workspace } from "../store/workspace";
 
-/** Hazır alanları gördü ya da duydu. Hem alanda hem bu cihazda durur: bilgi öbür alanda da, web'e geçince de yinelenmez. */
-const AREAS_TOLD = "areasTold";
-export const wasToldAreas = (space: Pick<Workspace, "setting">) => space.setting(AREAS_TOLD) === true || recall(AREAS_TOLD) === true;
+/** Mindfern'le tanıştı. Kişinin bütün alanlarında ve cihazlarında ortak olan ayardır; yazılı olması yeter, eski sürüm değerine bakmaz. */
+export const WELCOMED = "welcomed";
+/** Hazır alanları da gördü ya da duydu. Ortak ayarların listesi sunucuda ve Mac'te sabittir; yeni ad eklenmez, değer genişler. */
+const TOLD = "areas";
+export const wasToldAreas = (space: Pick<Workspace, "setting">) => space.setting(WELCOMED) === TOLD;
 export function tellAreas(space: Pick<Workspace, "setting" | "putSetting">) {
-  if (space.setting(AREAS_TOLD) !== true) space.putSetting(AREAS_TOLD, true);
-  remember(AREAS_TOLD, true);
+  if (!wasToldAreas(space)) space.putSetting(WELCOMED, TOLD);
 }
 
 /** Mindfern'i önceden kullanana bir kez: hazır alanlar geldi. Öne geçmez, odağı almaz. */

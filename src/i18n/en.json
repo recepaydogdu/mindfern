@@ -2825,6 +2825,7 @@
   "pick.note": "The examples are short. One click clears them.",
   "pick.preview": "Preview",
   "pick.failed": "That didn't work, and nothing was saved. Try again.",
+  "pick.offline": "You're offline. Try again once you're connected.",
   "pick.have": "Already have notes?",
   "pick.bring": "Bring my notes",
   "pick.backup": "Restore my backup",

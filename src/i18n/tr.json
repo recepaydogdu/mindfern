@@ -2825,6 +2825,7 @@
   "pick.note": "Örnekler kısa. Tek tıkla temizlenir.",
   "pick.preview": "Örnek görünüm",
   "pick.failed": "Açılamadı, hiçbir şey yazılmadı. Yeniden dene.",
+  "pick.offline": "İnternet yok. Bağlanınca yeniden dene.",
   "pick.have": "Notların zaten var mı?",
   "pick.bring": "Notlarımı getir",
   "pick.backup": "Yedeğimi geri yükle",

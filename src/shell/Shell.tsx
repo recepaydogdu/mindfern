@@ -198,7 +198,7 @@ import { ASK_NOTICE, useMcp } from "../mcp/useMcp";
 import { lookOfNew, NEW_PAGE, readNewPage, ROWS_OPEN, readRowsOpen, SAMPLES } from "../settings/newPage";
 import { PROFILE, readProfile } from "../settings/profile";
 import { canPlay, Intro } from "../welcome/Intro";
-import { AreasNote, tellAreas, wasToldAreas } from "../welcome/AreasNote";
+import { AreasNote, tellAreas, wasToldAreas, WELCOMED } from "../welcome/AreasNote";
 import { nameOf } from "../welcome/choices";
 import { Pick } from "../welcome/Pick";
 import { spaceButton, SpaceTip } from "../welcome/SpaceTip";
@@ -297,7 +297,8 @@ const LANGUAGE = "language";
 const CLOCK = "clock";
 const WEEK = "week";
 /** İlk açılış bitti ya da atlandı. */
-const WELCOMED = "welcomed";
+/** İlk ekranda sunucunun yanıtı en çok bu kadar beklenir. */
+const LOOK_WAIT = 8000;
 /** İlk ekran açıkken çalışan komutlar. */
 const WHILE_PICKING: ReadonlySet<string> = new Set<ActionId>(["quit", "closeWindow", "toggleMode", "actualSize", "zoomIn", "zoomOut"]);
 /** Kenar çubuğundaki simgeler Gölgelik'te dolu çizilir. */
@@ -348,6 +349,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const closeTip = useCallback(() => setTip(undefined), []);
   /** Mindfern'i önceden kullanana hazır alanlar bir kez söylenir. */
   const [areasNew, setAreasNew] = useState(() => !abilities.sample && !picking && !readKind(space.setting(SPACE_KIND)) && !wasToldAreas(space));
+  const areasWait = areasNew && !!spaces?.closed && !spaces.closed.some(({ notes }) => readKind(notes.setting(SPACE_KIND)));
   const closeAreas = () => {
     setAreasNew(false);
     tellAreas(space);
@@ -526,31 +528,70 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const starting = useRef(false);
   /** İlk ekran seçim yapılmadan kapandı: notlar içe aktarıldı ya da başka cihazda başlandı. */
   const leaveFirst = () => {
-    if (space.setting(WELCOMED) === undefined) space.putSetting(WELCOMED, true);
+    if (space.setting(WELCOMED) === undefined && !space.livePages().length) return false;
     tellAreas(space);
-  };
-  useEffect(() => {
-    if (overlay?.name !== "welcome" || starting.current || (space.setting(WELCOMED) === undefined && !space.livePages().length)) return;
-    leaveFirst();
     // Öbür cihaz alana ad da koymuştur.
     void spaces?.refresh().catch(() => {});
     closeOverlay();
+    return true;
+  };
+  useEffect(() => {
+    if (overlay?.name === "welcome" && !starting.current) leaveFirst();
   }, [overlay, space.version]);
+  /** İlk ekranda bu cihazın alana verdiği ad. */
+  const given = useRef<string>(undefined);
+  const naming = useRef(false);
+  /** Ad türü izler: iki cihazda birden başlanırsa hangi tür kaldıysa ad da onunkidir. Kişinin verdiği ada dokunulmaz. */
+  const nameArea = async () => {
+    if (!spaces || naming.current) return;
+    naming.current = true;
+    try {
+      for (;;) {
+        const kind = readKind(space.setting(SPACE_KIND));
+        const name = kind && t(nameOf(kind));
+        const now = spaces.open.name;
+        if (!name || now === name || (now && now !== given.current)) return;
+        given.current = name;
+        await spaces.change(here, { name });
+        if (spaces.open.name !== name) return;
+      }
+    } catch (error) {
+      console.error("Alanın adı yazılamadı", error);
+      // İnternet yoksa ad, bağlantı gelince konur.
+      addEventListener("online", () => void nameArea(), { once: true });
+    } finally {
+      naming.current = false;
+    }
+  };
+  useEffect(() => {
+    if (abilities.address && given.current) void nameArea();
+  }, [space.version]);
+  /** Alan sunucuda dolu mu? Yanıt gelmezse ya da çok gecikirse hata verir; bilinmeden bir şey yazılmaz. */
+  const filledThere = async (id: string) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, fail) => (timer = setTimeout(() => fail({ kind: navigator.onLine ? "late" : "offline", message: "yanıt gelmedi" }), LOOK_WAIT)));
+    try {
+      const { pages, settings } = await Promise.race([spaces!.io.look(id), late]);
+      return pages.length > 0 || settings[WELCOMED] !== undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   /** İlk ekrandaki seçim: türü, hazır sayfaları ve "karşılandı" işareti tek kayıtta yazılır. Kurulamazsa söylenecek yazıyı döndürür. */
   const startFirst = async (choice: SpaceKind): Promise<MessageKey | undefined> => {
     starting.current = true;
     try {
       // Aynı hesapla başka cihazda az önce başlanmış olabilir; ikinci takım yazılmaz.
-      const there = abilities.address && spaces ? await spaces.io.look(here).catch(() => undefined) : undefined;
-      if (there && (there.pages.length || there.settings[WELCOMED] !== undefined)) {
+      if (abilities.address && spaces && (await filledThere(here))) {
         location.reload();
         return undefined;
       }
       const ready = await prepareStarter(buildStarter(choice, { turkish: language === "tr", now: new Date(), touch }), space.children(null));
+      // Beklerken öbür cihazın sayfaları gelmiş olabilir.
+      if (leaveFirst()) return undefined;
       space.putSetting(SPACE_KIND, kindValue(choice));
-      space.putSetting(WELCOMED, true);
-      plantStarter(space, ready);
       tellAreas(space);
+      plantStarter(space, ready);
       await dealStarterCards(space).catch((error) => console.error("Örnek kartlar dağıtılamadı", error));
       // Aynı hesaptaki öbür cihaz hemen görsün; yoksa orada da başlanıp ikinci takım yazılabilir.
       if (abilities.address) void syncRound(here, sync, links).catch(() => {});
@@ -562,30 +603,27 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       setTip({ at: start });
     } catch (error) {
       console.error("İlk alan kurulamadı", error);
-      return "pick.failed";
+      if (space.setting(SPACE_KIND) === undefined && leaveFirst()) return undefined;
+      return errorKind(error) === "offline" ? "pick.offline" : "pick.failed";
     } finally {
       starting.current = false;
     }
-    if (spaces && !spaces.open.name) {
-      const rename = () => spaces.change(here, { name: t(nameOf(choice)) });
-      rename().catch((error) => {
-        console.error("Alanın adı yazılamadı", error);
-        // İnternet yoksa ad, bağlantı gelince konur.
-        addEventListener("online", () => void rename().catch(() => {}), { once: true });
-      });
-    }
+    void nameArea();
     return undefined;
   };
-  /** Yeni alan: yarıda kalırsa yeniden denemede aynı kimlik ve aynı sayfalar kullanılır. */
+  /** Yeni alan: yarıda kalırsa yeniden denemede aynı kimlik ve aynı sayfalar kullanılır. Pencere kapanınca unutulur. */
   const attempt = useRef<{ id: string; ready: PreparedStarter; key: string }>(undefined);
+  useEffect(() => {
+    if (overlay?.name !== "space") attempt.current = undefined;
+  }, [overlay]);
   const addSpace = async ({ name, icon, seen, choice }: Parameters<ComponentProps<typeof SpaceBox>["onSave"]>[0]) => {
     const key = JSON.stringify(kindValue(choice));
-    if (attempt.current?.key !== key) attempt.current = { id: attempt.current?.id ?? crypto.randomUUID(), key, ready: await prepareStarter(buildStarter(choice, { turkish: language === "tr", now: new Date(), touch })) };
+    if (attempt.current?.key !== key) attempt.current = { id: crypto.randomUUID(), key, ready: await prepareStarter(buildStarter(choice, { turkish: language === "tr", now: new Date(), touch })) };
     const { id, ready } = attempt.current;
     await spaces!.addFilled({ id, name, icon, seen, choice, ops: ready.ops });
     attempt.current = undefined;
     // Yeni alan eski kullanıcıya yeniden karşılama göstermesin.
-    if (space.setting(WELCOMED) === undefined) space.putSetting(WELCOMED, true);
+    tellAreas(space);
     void switchSpace(id, { fresh: true, page: choice.kind === "blank" ? ready.pages.find(({ parent }) => parent === null)?.id : undefined });
   };
   const { voice, asking: askingModel, setAsking: setAskingModel } = useVoice({
@@ -768,8 +806,13 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const starterTools = { ...sampleTools, notes, backend, settle: () => syncRound(here, sync, links) };
   /** Temizlenirken örnek işareti taşıyan sayfalar. */
   const clearing = useRef<string[]>([]);
+  /** Basılan düğme ekrandan gidince odak ana sayfanın başlığına verilir. */
+  const [lostFocus, setLostFocus] = useState(0);
+  useEffect(() => {
+    if (lostFocus && document.activeElement === document.body) document.querySelector<HTMLElement>(".home h1")?.focus({ preventScroll: true });
+  }, [lostFocus]);
   const startersCleared = ({ count, undo }: StarterClear, marked: readonly string[]) => {
-    const back = { label: t("action.undo"), run: () => void bringBack() };
+    const back = { label: t("action.undo"), run: () => (setLostFocus((count) => count + 1), void bringBack()) };
     const bringBack = () =>
       undo().then(
         (whole) => {
@@ -784,6 +827,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         },
       );
     setToast({ text: count.unread.length ? t("starter.doneUnread", { unread: String(count.unread.length) }) : t("starter.done"), action: back });
+    setLostFocus((count) => count + 1);
   };
   const sampleBar = (page: Page) => (
     <SampleBar
@@ -2754,7 +2798,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       )}
       {intro && <Intro onDone={endIntro} />}
       {tip && !overlay && tip.at === place && !drawer && <SpaceTip onClose={closeTip} />}
-      {areasNew && spaces?.closed && !spaces.closed.some(({ notes }) => readKind(notes.setting(SPACE_KIND))) && !overlay && !intro && !bare && !reminders.missed.length && (
+      {areasWait && !overlay && !intro && !bare && !reminders.missed.length && (
         <AreasNote
           onClose={closeAreas}
           onAdd={() => {
@@ -2771,7 +2815,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       <SaveNotice language={language} saver={space.saver} onElsewhere={() => location.assign("/")} />
       {abilities.share && <ShareBox paused={picking || overlay?.name === "meet"} space={space} capture={capture} spaceName={spaces?.many ? spaceName(spaces.open, t) : undefined} onOpen={openPage} onSay={setToast} />}
       {abilities.sample && <SampleStrip language={language} />}
-      {abilities.announcements && !bare && !picking && (!spaces || spaces.closed) && <AnnouncementStrip language={language} started={startedOn([space, ...(spaces?.closed ?? []).map(({ notes }) => notes)])} />}
+      {abilities.announcements && !bare && !picking && !areasWait && (!spaces || spaces.closed) && <AnnouncementStrip language={language} started={startedOn([space, ...(spaces?.closed ?? []).map(({ notes }) => notes)])} />}
     </div>
     {picking && (
       <Pick

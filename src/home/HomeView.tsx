@@ -265,7 +265,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
         {kind?.kind === "work" && <LeafCalendar now={now} language={language} />}
         <div className="home-hello">
           {profile.photo && <img src={profile.photo} alt="" />}
-          <h1>{book ? date : hello}</h1>
+          <h1 tabIndex={-1}>{book ? date : hello}</h1>
           {plant && style === "canopy" && <Buddy />}
         </div>
         <p>{book ? `${hello}. ${waitingText}.` : `${day} · ${waitingText}`}</p>
