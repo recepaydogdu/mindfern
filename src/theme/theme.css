@@ -100,6 +100,10 @@
   --marker-pink: #ff7fc0;
   --ink-paper-line: color-mix(in srgb, var(--text) 13%, transparent);
   --soft: var(--field);
+  /* Kutu çizgisi, bitti ve eksi; takımın kendi değeri varsa o geçerlidir. */
+  --edge: color-mix(in srgb, var(--text) 52%, var(--paper));
+  --done: var(--ink);
+  --late: var(--danger);
 }
 
 /*
@@ -226,8 +230,9 @@
 /* Koyu renkli kenar çubuğunun içi kendi yazı renklerini taşır. */
 :root[data-style="canopy"] .sidebar {
   --text: #f7f5ec;
-  --text-2: color-mix(in srgb, #f7f5ec 86%, var(--side));
-  --text-3: color-mix(in srgb, #f7f5ec 80%, var(--side));
+  /* Yüzeyi daha açık olan takımda soluk yazı daha az soldurulur. */
+  --text-2: color-mix(in srgb, #f7f5ec var(--side-dim, 86%), var(--side));
+  --text-3: color-mix(in srgb, #f7f5ec var(--side-dim, 80%), var(--side));
   --ink: #f7f5ec;
   --on-ink: var(--side);
 }
@@ -423,6 +428,123 @@
   --side: #6f214d;
   --field: #8a3063;
   --on-field: #fbf7fa;
+}
+
+/* Alanların kendi takımları: İş, Eğitim, Kişisel. Kenar çubuğu ve başlık biçimleri areas.css'te. */
+[data-mode="light"][data-paper="work"] {
+  color-scheme: light;
+  --desk: #dde3ef;
+  --paper: #f7f9fd;
+  --raised: #ffffff;
+  --text: #152036;
+  --text-2: #43506c;
+  --text-3: #505c75;
+  --ink: #1f3f86;
+  --on-ink: #ffffff;
+  --side: #1b2f5e;
+  --on-side: #f3f6fd;
+  --field: #cddaf5;
+  --on-field: #142650;
+  --edge: #7684a3;
+  --done: #1b6b3c;
+  --late: #a83312;
+}
+
+[data-mode="light"][data-paper="study"] {
+  color-scheme: light;
+  --desk: #d5e3e4;
+  --paper: #f8fbfa;
+  --raised: #ffffff;
+  --text: #14272a;
+  --text-2: #40575a;
+  --text-3: #4a5e61;
+  --ink: #0f5560;
+  --on-ink: #ffffff;
+  --side: #17626d;
+  --on-side: #f1fafa;
+  --field: #c3e1e3;
+  --on-field: #0a3a41;
+  --edge: #6f8a8d;
+  --done: #1b6b3c;
+  --late: #a0371c;
+  --side-dim: 97%;
+}
+
+[data-mode="light"][data-paper="personal"] {
+  color-scheme: light;
+  --desk: #eedccf;
+  --paper: #fdfaf5;
+  --raised: #ffffff;
+  --text: #2f211b;
+  --text-2: #5f4b42;
+  --text-3: #6a564c;
+  --ink: #8a3b22;
+  --on-ink: #ffffff;
+  --side: #99482c;
+  --on-side: #fff7f1;
+  --field: #f3d3c0;
+  --on-field: #4a1d0e;
+  --edge: #987a6d;
+  --done: #1b6b3c;
+  --late: #9a2430;
+  --side-dim: 97%;
+}
+
+[data-mode="dark"][data-paper="work"] {
+  color-scheme: dark;
+  --desk: #0b1120;
+  --paper: #111a2d;
+  --raised: #1b2742;
+  --text: #e8edf8;
+  --text-2: #b2bdd6;
+  --text-3: #a4b0cb;
+  --ink: #a3c0ff;
+  --on-ink: #0b1120;
+  --side: #1d3468;
+  --on-side: #f3f6fd;
+  --field: #2a478a;
+  --on-field: #f3f6fd;
+  --edge: #6f7fa3;
+  --done: #86d39a;
+  --late: #ffb199;
+}
+
+[data-mode="dark"][data-paper="study"] {
+  color-scheme: dark;
+  --desk: #071416;
+  --paper: #0e1c1f;
+  --raised: #182b2f;
+  --text: #e2eff0;
+  --text-2: #a9c1c3;
+  --text-3: #9bb4b7;
+  --ink: #83d0d8;
+  --on-ink: #06191c;
+  --side: #154c55;
+  --on-side: #eef9fa;
+  --field: #1f5f69;
+  --on-field: #eefafa;
+  --edge: #648186;
+  --done: #86d39a;
+  --late: #ffb199;
+}
+
+[data-mode="dark"][data-paper="personal"] {
+  color-scheme: dark;
+  --desk: #140d0a;
+  --paper: #1f1612;
+  --raised: #2f221c;
+  --text: #f4e7df;
+  --text-2: #ccb3a7;
+  --text-3: #bca296;
+  --ink: #f2ab8c;
+  --on-ink: #34130a;
+  --side: #63301e;
+  --on-side: #fff3ec;
+  --field: #7b3c26;
+  --on-field: #fff3ec;
+  --edge: #8f7064;
+  --done: #86d39a;
+  --late: #ffa9a4;
 }
 
 /* Tahtalar: mavi tahtanın kareleri, kara tahtanın silinmiş tebeşir izleri vardır. */
@@ -668,6 +790,7 @@
   --potto-clay: #e58a5c;
   --potto-rim: #f5ab80;
   --potto-stem: #2f9a56;
+  --limb-on-side: #6fcf8e;
 }
 
 :root[data-mode="dark"] {
