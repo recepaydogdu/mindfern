@@ -2459,7 +2459,7 @@
   "spaces.title": "Workspaces",
   "spaces.first": "Personal",
   "spaces.switch": "Workspace: {name}. Switch",
-  "spaces.help": "Each workspace has its own pages, search, calendar, assistant chats, trash and backups. Appearance, language and shortcuts are shared. Reminders arrive from every workspace.",
+  "spaces.help": "Each workspace has its own pages, search, calendar, assistant chats, trash, backups and colors. Language and shortcuts are shared. Reminders arrive from every workspace.",
   "spaces.new": "New workspace",
   "spaces.new.help": "A separate place. Its notes never mix with your other workspaces.",
   "spaces.edit": "Edit workspace",
