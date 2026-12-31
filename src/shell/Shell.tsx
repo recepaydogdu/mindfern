@@ -152,7 +152,7 @@ import { useIntent, useScrollMemory } from "./gestures";
 import { LinkPreview } from "./LinkPreview";
 import { Resizer } from "./Resizer";
 import { extrasOf } from "./extras";
-import { isNotesOnly, readHidden, readSidebarView, screenOf, SIDEBAR_VIEW, withHidden, withNotesOnly, withoutFeatures } from "./sidebarParts";
+import { isNotesOnly, readHidden, readSidebarView, SIDEBAR_VIEW, withHidden, withNotesOnly, withoutFeatures } from "./sidebarParts";
 import { TabBar } from "./TabBar";
 import { activeTab, closeOthers, closeTab, mapTabs, MOST_TABS, moveTab, nextTab, openTab, readTabs, storeTabs, type Tabs } from "./tabs";
 import { PageView, Paper } from "./PageView";
@@ -166,7 +166,7 @@ import { WholePage } from "./WholePage";
 import { SpaceBox } from "../spaces/SpaceBox";
 import { SpaceMark } from "../spaces/SpaceMark";
 import { needsYou } from "../spaces/SpaceCloud";
-import { changeLook, changeSidebar, foldsFeatures, homeHiddenOf, homeOrderOf, lookOf, mixLook, resetLook, sidebarOf, SPACE_KIND, SPACE_LOOK } from "../spaces/own";
+import { changeLook, changeScreen, changeSidebar, foldsFeatures, homeHiddenOf, homeOrderOf, lookOf, mixLook, resetLook, screenIn, sidebarOf, SPACE_KIND, SPACE_LOOK } from "../spaces/own";
 import { type Arrival, arrival, leaveFor, spaceName, type Spaces } from "../spaces/spaces";
 import { Sidebar } from "./Sidebar";
 import { useLogin } from "./useLogin";
@@ -484,7 +484,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       },
     );
   };
-  const setNotesOnly = (on: boolean) => void changeSidebar(space, withNotesOnly(savedHidden, on));
+  const setNotesOnly = (on: boolean) => void changeScreen(space, on);
   /** Tanıtımı atlayana, onu sonra nerede bulacağı söylenir. */
   const sayWhereMeet = () => setToast({ text: t("meet.later"), action: { label: t("settings.show"), run: () => setOverlay({ name: "meet" }) } });
   const finishWelcome = ({ name, topics, notesOnly, bringing, skipped }: Parameters<ComponentProps<typeof Welcome>["onDone"]>[0]) => {
@@ -2471,7 +2471,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
             onSidebarView: (view) => space.putSetting(SIDEBAR_VIEW, view),
             sidebarHidden: hiddenParts,
             onSidebarHidden: (parts) => void changeSidebar(space, withHidden(savedHidden, parts)),
-            screen: screenOf(savedHidden),
+            screen: screenIn(space),
             onNotesOnly: setNotesOnly,
             trashDays,
             expired: (days) => commands.expired(days).reduce((sum, { inside }) => sum + 1 + inside.length, 0),

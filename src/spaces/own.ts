@@ -1,5 +1,5 @@
 import { HOME_HIDDEN, HOME_PARTS, type HomePart, readHomeHidden } from "../home/parts";
-import { FEATURES, SIDEBAR_HIDDEN, type SidebarPart } from "../shell/sidebarParts";
+import { FEATURES, readHidden, screenOf, SIDEBAR_HIDDEN, SIDEBAR_PARTS, type SidebarPart, withNotesOnly } from "../shell/sidebarParts";
 import type { Json } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { type Look, readLook } from "../theme/look";
@@ -133,6 +133,13 @@ export const sidebarOf = (space: Read): Json | undefined => ownSidebar(space) ??
 /** Türü olmayan alanda seçim eskisi gibi ortaktır. */
 export const changeSidebar = (space: Write, value: string[]): (() => void) =>
   put(space, ownSidebar(space) || readKind(space.setting(SPACE_KIND)) ? SPACE_SIDEBAR : SIDEBAR_HIDDEN, value, false);
+/** "Her şey" ve "Yalnız not" seçimi. Türün gizlediğini kişi gizlememiştir: türü olan alanda "Her şey" onları da açar. */
+export const changeScreen = (space: Write, notesOnly: boolean) => changeSidebar(space, !notesOnly && readKind(space.setting(SPACE_KIND)) ? [] : withNotesOnly(sidebarOf(space), notesOnly));
+/** Ayarlar'da seçili görünen. Türü bütün özellikleri toplamışsa (Boş) ekran zaten yalnız nottur. */
+export const screenIn = (space: Read) => {
+  const hidden = readHidden(sidebarOf(space));
+  return screenOf(sidebarOf(space)) ?? (foldsFeatures(space) && SIDEBAR_PARTS.every((part) => !FEATURES.includes(part) || hidden.has(part)) ? "notes" : undefined);
+};
 /** Türü olan alanda gizli özellikler Daha fazlası'nda bulunur; "Yalnız not"un öbür kısaltmaları geçerli olmaz. */
 export const foldsFeatures = (space: Read) => {
   const hidden = sidebarOf(space);

@@ -219,6 +219,26 @@ describe("ekranda", () => {
     expect(space.setting("sidebarHidden")).toBeUndefined();
   });
 
+  it("Yalnız not'tan sonra Her şey ilk basışta her şeyi açar; Boş'ta Yalnız not seçili görünür", async () => {
+    const chosen = () => [...document.querySelectorAll<HTMLInputElement>("dialog .segments input:checked")].map(nameOf).filter((label) => label === "Her şey" || label === "Yalnız not");
+    const ALL = ["Ana sayfa", "Bugün", "Asistan", "Zihin haritası", "Şablonlar", "Yeni sayfa", "Yeni veritabanı", "Yeni tahta", "Yeni hesap tablosu"];
+    for (const kind of KINDS) {
+      await open({ [SPACE_KIND]: kindValue({ kind }) });
+      await click("Ayarlar");
+      await click("Yazı ve sayfalar");
+      expect(chosen(), kind).toEqual(kind === "blank" ? ["Yalnız not"] : []);
+      if (kind !== "blank") await click("Yalnız not");
+      expect(chosen(), kind).toEqual(["Yalnız not"]);
+      await click("Her şey");
+      expect([chosen(), side()], kind).toEqual([["Her şey"], ALL]);
+      await click("Yalnız not");
+      await click("Her şey");
+      expect([chosen(), side()], kind).toEqual([["Her şey"], ALL]);
+      await act(async () => root.unmount());
+      root = createRoot(box);
+    }
+  });
+
   it("Öbür alanlarda da kullan: yalnız görünümü yazar, geri alınır", async () => {
     const { spaces } = await open({ [SPACE_LOOK]: { ...OWN, paper: "moss" } }, { [SPACE_KIND]: work });
     const there = spaces.closed![0]!.notes;
