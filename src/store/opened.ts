@@ -51,7 +51,14 @@ export abstract class Opened<T> {
   }
 
   async replace(id: string, content: Json) {
-    this.restore(await this.get(id), content);
+    await this.replaceIf(id, content, () => true);
+  }
+  /** `still` yazmanın hemen öncesinde, araya bir şey giremeden sorulur; `false` derse dokunulmaz ve `false` döner. */
+  async replaceIf(id: string, content: Json, still: () => boolean): Promise<boolean> {
+    const opened = await this.get(id);
+    if (!still()) return false;
+    this.restore(opened, content);
+    return true;
   }
 
   private async load(id: string): Promise<T> {

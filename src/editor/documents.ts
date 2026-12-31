@@ -413,10 +413,15 @@ export class Documents {
 
   /** Sayfanın bütün içeriğini değiştirir. Açık sayfada ⌘Z ile geri alınabilir. */
   async replace(id: string, content: Json) {
+    await this.replaceIf(id, content, () => true);
+  }
+  /** `still` yazmanın hemen öncesinde, araya bir şey giremeden sorulur; `false` derse dokunulmaz ve `false` döner. */
+  async replaceIf(id: string, content: Json, still: () => boolean): Promise<boolean> {
     const blocks = fromStored(content);
     const opening = this.editors.get(id);
-    if (!opening) return this.space.putContent(id, content);
-    const editor = await opening;
+    const editor = opening && (await opening);
+    if (!still()) return false;
+    if (!editor) return this.space.putContent(id, content), true;
     // Sıra aynıysa yalnız değişen bloklar yenilenir; uzun sayfada tek sözcük için bütün sayfa kurulmaz.
     const now = toStored(editor.document as EditorBlock[]).blocks;
     const next = (content as unknown as StoredContent | null)?.blocks ?? [];
@@ -426,9 +431,10 @@ export class Documents {
           if (!same(block, next[i])) editor.replaceBlocks([block.id], [blocks[i] as never]);
         });
       });
-      return;
+      return true;
     }
     editor.replaceBlocks(editor.document, (blocks.length ? blocks : [{ type: "paragraph" }]) as never);
+    return true;
   }
 
   /** İmlecin içinde olduğu editör; eşzamanlı bloğun içindeyse onunki. */

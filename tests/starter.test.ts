@@ -228,11 +228,10 @@ describe("temizleme", () => {
     const left = await blocks(id("lesson"));
     expect(left.map((block) => block.id).filter((each) => Object.values(at).includes(each))).toEqual([at.topic, at.line, at.open, at.fold, at.cols, at.mine]);
     expect(text(left)).toMatch(/Benim notum.*Talep eğrisi böyle.*Kahve.*Bilet pahalandı/);
-    editor.insertBlocks([{ type: "paragraph", content: "Temizledikten sonra" }], at.topic!, "after");
     await undo();
     const back = await blocks(id("lesson"));
-    expect(text(back)).toContain("Temizledikten sonra");
     expect(back.map((block) => block.id).filter((each) => Object.values(at).includes(each))).toEqual(["topic", "line", "list", "tip", "open", "done", "fold", "grid", "links", "cols", "mine"].map((name) => at[name]));
+    expect(text(back)).toContain("Benim notum");
   });
 
   it("tahtada taşınan parça ve kişinin okunun bağlı olduğu kutu kalır", async () => {
@@ -243,7 +242,7 @@ describe("temizleme", () => {
     expect(board.items.map((item) => item.id)).toEqual(["frame", "one", "two", "mine"]);
   });
 
-  it("hesap tablosunda kişinin hücresi kalır; geri alma onun üstüne yazmaz", async () => {
+  it("hesap tablosunda kişinin hücresi kalır; geri alma değişen tabloya dokunmaz", async () => {
     const { tools, books, id } = await planted();
     const book = await books.get(id("sheet"));
     book.change(resize(book.sheets, book.active, "row", 1, 1)!);
@@ -253,8 +252,8 @@ describe("temizleme", () => {
     const at = (row: number, col: number) => cellAt(book.sheet, row, col)?.v;
     expect([at(1, 0), at(2, 0), at(2, 1), at(3, 1)]).toEqual(["Kurs", "Kitap", 999, undefined]);
     book.edit((sheet) => putCells(sheet, [[{ row: 3, col: 0 }, { v: "Yemek" }]]));
-    await undo();
-    expect([at(1, 0), at(2, 0), at(2, 1), at(3, 0), at(3, 1)]).toEqual(["Kurs", "Kitap", 999, "Yemek", 450]);
+    expect(await undo()).toBe(false);
+    expect([at(1, 0), at(2, 0), at(2, 1), at(3, 0), at(3, 1)]).toEqual(["Kurs", "Kitap", 999, "Yemek", undefined]);
   });
 
   it("kart eklenmişse ya da günü değişmişse sınav kalır", async () => {

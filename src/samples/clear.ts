@@ -1,14 +1,14 @@
 import { dayId } from "../editor/dates";
-import { isBoard } from "../board/model";
 import type { Notes } from "../notes/notes";
-import { isSheets, SHEET } from "../sheet/model";
+import { SHEET } from "../sheet/model";
 import type { backend } from "../store/backend";
-import { merge, same } from "../store/merge";
+import { same } from "../store/merge";
 import type { Json, Page } from "../store/types";
 import { cardsOf } from "../study/cards";
 import { examStep, pagesIn } from "../study/exam";
-import { isPage, printOf, sheetsIn } from "./mark";
-import { clearParts, type Cleared, isUntouched, isWhole, mentionsIn, startersIn, starterOf } from "./starter";
+import { isPage, printOf } from "./mark";
+import { clearParts, type Cleared, isUntouched, isWhole, mentionsIn, startersIn, starterOf, trimmed } from "./starter";
+import { saveTyped } from "../ui/typing";
 import { openerOf, type SampleTools } from "./work";
 
 /*
@@ -19,6 +19,8 @@ import { openerOf, type SampleTools } from "./work";
 export interface StarterTools extends SampleTools {
   notes: Pick<Notes, "open" | "threads">;
   backend: Pick<typeof backend, "graph">;
+  /** Bağlı alanda bir eşitleme turu: öbür cihazda yazılan, karardan önce gelir. Hata verse ya da uzasa da temizleme sürer. */
+  settle?: () => Promise<void>;
 }
 
 /** Onay kutusunda söylenecekler. */
@@ -152,8 +154,9 @@ function* blocksNamed(page: string, refs: ReadonlySet<string>) {
   for (const ref of refs) if (ref.startsWith(`${page}#`)) yield ref.slice(page.length + 1);
 }
 
-/** Hücrede yazılıp daha kaydedilmemiş harfleri tabloya koyar. */
+/** Kutularda ve hücrelerde yazılıp daha kaydedilmemiş harfleri yerlerine koyar. */
 function settleCells({ space, books }: StarterTools) {
+  saveTyped();
   for (const { id, kind } of space.livePages()) if (kind === SHEET) books.now(id)?.settle?.();
 }
 
@@ -164,8 +167,26 @@ export async function previewStarters(tools: StarterTools): Promise<StarterCount
 
 export interface StarterClear {
   count: StarterCount;
-  /** Gidenlerin hepsini geri getirir; arada yazılanlara dokunmaz. Bir sayfa geri gelemediyse `false`. */
+  /**
+   * Çöpteki satırları ve sayfaların temizlenen parçalarını geri getirir. Temizlemeden sonra içinde herhangi bir şey değişen
+   * sayfaya hiç dokunmaz, örnekleri geçmişinde durur; böyle bir sayfa varsa `false`.
+   */
   undo: () => Promise<boolean>;
+}
+
+/** Eşitleme turu en çok bu kadar beklenir. */
+export const SETTLE_LIMIT = 8000;
+async function settleFirst({ settle }: StarterTools) {
+  if (!settle) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((done) => (timer = setTimeout(done, SETTLE_LIMIT)));
+  try {
+    await Promise.race([settle(), late]);
+  } catch (error) {
+    console.error("Temizlemeden önce eşitlenemedi", (error as Error | null)?.name);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Bu kadar denemede ortalık durulmazsa vazgeçilir. */
@@ -179,6 +200,7 @@ export async function clearStarters(tools: StarterTools): Promise<StarterClear> 
   const { space } = tools;
   /** Geçmişe konduğu kesin olan hâller. */
   const saved = new Map<string, Json>();
+  await settleFirst(tools);
   for (let round = 0; round < ROUNDS; round++) {
     settleCells(tools);
     const found = await around(tools);
@@ -206,39 +228,51 @@ async function carryOut(tools: StarterTools, { going, changed, kept, count }: De
     return exam !== undefined && exam === printOf(examIn(space, page.id)) ? [[page.id, exam] as const] : [];
   });
   const restore = commands.clearStarters([...going], kept.map(({ id }) => id));
-  const failed = (error: unknown) => (console.error("Örnek sayfanın yazısı değiştirilemedi", (error as Error | null)?.name), false);
-  const replaced = await Promise.all([...changed].map(async ([id, { content }]) => openerOf(tools, space.page(id)!).replace(id, content).then(() => true, failed)));
-  const cleared = [...changed].filter((_, i) => replaced[i]);
+  const put = async (id: string, content: Json, still: () => boolean) => {
+    try {
+      return await openerOf(tools, space.page(id)!).replaceIf(id, content, still);
+    } catch (error) {
+      console.error("Örnek sayfanın yazısı değiştirilemedi", (error as Error | null)?.name);
+      return false;
+    }
+  };
+  /** Temizlemenin değiştirdiği sayfalar: `left`, bıraktığı hâl. */
+  const cleared = new Map<string, { before: Json; left: Json }>();
+  await Promise.all(
+    [...changed].map(async ([id, { content, before }]) => {
+      if (await put(id, content, () => same(space.inMemory(id), before))) cleared.set(id, { before, left: space.inMemory(id)! });
+    }),
+  );
   const today = dayId(new Date());
   const lifted: [string, () => void][] = [];
   for (const [id, exam] of exams) {
     await space.contentsOf(pagesIn(space, id, today));
     if (!space.isLive(id) || printOf(examIn(space, id)) !== exam || !hasNoCards(space, id, today)) continue;
-    const step = examStep(space, id, today, undefined, {});
+    const step = examStep(space, id, today, undefined, {}, {});
     step.redo();
     lifted.push([id, step.undo]);
   }
   return {
     count,
     undo: async () => {
-      let whole = cleared.length === changed.size;
       settleCells(tools);
-      for (const [id, { content, before }] of cleared) {
-        if (!space.page(id) || !space.isLive(id) || space.page(id)!.locked) {
-          whole = false;
-          continue;
-        }
-        try {
-          await space.content(id);
-          await openerOf(tools, space.page(id)!).replace(id, putStarters(space.inMemory(id)!, content, before));
-        } catch (error) {
-          whole = failed(error);
-        }
+      const missing = new Set([...changed.keys()].filter((id) => !cleared.has(id)));
+      for (const [id, { before, left }] of cleared) {
+        await space.content(id).catch(() => {});
+        const isMine = () => {
+          const page = space.page(id);
+          if (!page || !space.isLive(id) || page.locked) return false;
+          if (page.kind === SHEET) tools.books.now(id)?.settle?.();
+          return isAlike(space.inMemory(id), left);
+        };
+        // ⌘Z ile ya da geçmişten zaten dönmüş olabilir.
+        if (space.isLive(id) && isAlike(space.inMemory(id), before)) continue;
+        if (!isMine() || !(await put(id, before, isMine))) missing.add(id);
       }
-      restore();
+      restore(missing);
       // Arada konan sınav günü kişinindir.
       for (const [id, put] of lifted) if (space.isLive(id) && examIn(space, id) === undefined) put();
-      return whole;
+      return !missing.size;
     },
   };
 }
@@ -250,43 +284,5 @@ const hasNoCards = (space: StarterTools["space"], id: string, today: string): bo
     return content === null || (isPage(content) && !cardsOf(content.blocks, () => "").length);
   });
 
-/** Temizlenen parçaları eski yerlerine koyar. `cleared` temizlenmiş hâl, `now` ondan sonra yazılanlarla şimdiki hâldir; çakışmada kişinin yazdığı ve verdiği sıra kalır. */
-export function putStarters(now: Json, cleared: Json, before: Json): Json {
-  if (same(now, cleared)) return before;
-  if (!isSheets(now) || !isSheets(before)) {
-    const merged = merge(cleared, now, before);
-    if (isPage(merged) && isPage(now) && isPage(before)) return { ...(merged as object), blocks: inPlace(merged.blocks, now.blocks, before.blocks) } as unknown as Json;
-    if (isBoard(merged) && isBoard(now) && isBoard(before)) return { ...(merged as object), items: inPlace<Ordered>(merged.items, now.items, before.items) } as unknown as Json;
-    return merged;
-  }
-  const old = new Map(sheetsIn(before).map((sheet) => [sheet.id, sheet]));
-  const sheets = sheetsIn(now).map((sheet) => {
-    const cells = { ...sheet.cells };
-    for (const [place, cell] of Object.entries(old.get(sheet.id)?.cells ?? {})) if (cell.e === true && cells[place]?.v === undefined && cells[place]?.f === undefined) cells[place] = cell;
-    return { ...sheet, cells };
-  });
-  return { ...(now as object), sheets } as unknown as Json;
-}
-
-interface Ordered {
-  id: string;
-  children?: Ordered[];
-}
-/** Şimdiki sırayı bozmadan geri gelenleri araya koyar: her biri eskiden ardından geldiğinin, onun altına yazılmış yenilerin de altına. */
-function inPlace<T extends Ordered>(merged: readonly T[], now: readonly Ordered[], before: readonly Ordered[]): T[] {
-  const all = new Map(merged.map((each) => [each.id, each]));
-  const [here, was] = [new Map(now.map((each) => [each.id, each])), new Map(before.map((each) => [each.id, each]))];
-  const order = [...here.keys()].filter((id) => all.has(id));
-  before.forEach(({ id }, i) => {
-    if (here.has(id) || !all.has(id)) return;
-    let at = 0;
-    for (let back = i - 1; back >= 0 && !at; back--) at = order.indexOf(before[back]!.id) + 1;
-    while (at && at < order.length && !was.has(order[at]!)) at++;
-    order.splice(at, 0, id);
-  });
-  return order.map((id) => {
-    const each = all.get(id)!;
-    const [mine, old] = [here.get(id)?.children, was.get(id)?.children];
-    return each.children && mine && old ? { ...each, children: inPlace(each.children, mine, old) } : each;
-  });
-}
+/** İki yazı aynı mı? Sayfaya bakınca editörün sona kendiliğinden eklediği boş satır fark sayılmaz. */
+const isAlike = (now: Json | undefined, then: Json) => now !== undefined && same(isPage(now) ? trimmed(now.blocks) : now, isPage(then) ? trimmed(then.blocks) : then);
