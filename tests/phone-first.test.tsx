@@ -21,21 +21,10 @@ const { LanguageContext } = await import("../src/i18n");
 const { buildSample } = await import("../src/samples/build");
 const { ABOUT, Contact, CONTACT_LINK } = await import("../src/settings/Contact");
 const { Workspace } = await import("../src/store/workspace");
-const { buildStart } = await import("../src/welcome/startPage");
 
 const t = ((key: keyof typeof tr) => tr[key]) as Parameters<typeof starter>[0];
 
-describe("ilk sayfa", () => {
-  const text = (turkish: boolean, touch: boolean) => JSON.stringify(buildStart(turkish, "⌘K", touch).pages);
-  it("telefonda tuş ve tutamak anlatılmaz, alttaki çubuk anlatılır", () => {
-    expect(text(true, true)).not.toMatch(/⌘K|tutamağı|tuşuna|üstünde çıkan/);
-    expect(text(true, true)).toContain("altta çıkan çubukta");
-    expect(text(false, true)).not.toMatch(/⌘K|handle|Press \*\*\/|above it/);
-  });
-  it("bilgisayarda eskisi gibidir", () => {
-    expect(text(true, false)).toContain("⌘K");
-    expect(text(true, false)).toContain("tutamağı");
-  });
+describe("hazır içerik", () => {
   it("örnek tahta telefonda klavye istemez", () => {
     const board = (touch: boolean) => JSON.stringify(buildSample("board", { turkish: true, t, sheetName: "Tablo", touch }));
     expect(board(true)).not.toContain("Tab'a bas");

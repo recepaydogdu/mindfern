@@ -35,11 +35,14 @@ export function PickDuo({ settings, choice, area, language, moving, paused, onHu
   latest.current = { cast, wear, language };
   /** Bu ekranda sözü söylenmiş alanlar. Açılışta seçili gelen alan susar. */
   const told = useRef(new Set<Area>());
-  const first = useRef(true);
+  const before = useRef(area);
   const spoke = useRef({ at: Number.NEGATIVE_INFINITY, count: 0 });
 
   useEffect(() => {
-    if (first.current) return void (first.current = false);
+    // Susturulunca alan aynı kalır: veda sözü ve nereden açılacağı kesilmez.
+    if (before.current === area) return;
+    before.current = area;
+    duo.current?.hush();
     for (const who of latest.current.cast) duo.current?.act(who, "glad");
     if (quiet || told.current.has(area) || (area !== "blank" && hasDressed(area))) return;
     const timer = setTimeout(() => {
@@ -49,10 +52,7 @@ export function PickDuo({ settings, choice, area, language, moving, paused, onHu
       if (area !== "blank") setDressed(area);
       duo.current?.say(wear ? pickTalk("dress", language, cast, undefined, wear) : greeting(area === "personal" ? "personal" : "blank", language, cast));
     }, DRESSING);
-    return () => {
-      clearTimeout(timer);
-      duo.current?.hush();
-    };
+    return () => clearTimeout(timer);
   }, [area, quiet]);
 
   useEffect(() => {

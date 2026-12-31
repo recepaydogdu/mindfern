@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Language, translate } from "../i18n";
+import type { Workspace } from "../store/workspace";
 import { type Announcement, ANNOUNCEMENTS } from "./list";
 
 const CLOSED = "mindfern-announcements";
@@ -21,15 +22,30 @@ function keepClosed(ids: string[]) {
   } catch {}
 }
 
-/** Günü gelmiş, süresi geçmemiş ve kapatılmamış ilk duyuru. */
-export function current(list: readonly Announcement[], closed: readonly string[], now = new Date()): Announcement | undefined {
-  // İsveç yazımı "2027-01-31" biçimindedir; harf sırası gün sırasıdır.
-  const today = now.toLocaleDateString("sv");
-  return list.find(({ id, from, until }) => from <= today && today <= until && !closed.includes(id));
+/** İsveç yazımı "2027-01-31" biçimindedir; harf sırası gün sırasıdır. */
+const dayOf = (now: Date) => now.toLocaleDateString("sv");
+
+/** İlk ekrandan geçildiği gün. Yalnız o alanda durur; yeni alanlara da bakılsın diye hepsinden okunur. */
+const STARTED = "startedOn";
+type Read = Pick<Workspace, "setting">;
+export function keepStarted(space: Pick<Workspace, "setting" | "putSetting">, now = new Date()) {
+  if (space.setting(STARTED) === undefined) space.putSetting(STARTED, dayOf(now));
+}
+/** Bu kayıttan önce başlamış olanda yoktur; o, duyuruları eskisi gibi görür. */
+export const startedOn = (spaces: readonly Read[]): string | undefined =>
+  spaces
+    .map((space) => space.setting(STARTED))
+    .filter((day): day is string => typeof day === "string")
+    .sort()[0];
+
+/** Günü gelmiş, süresi geçmemiş ve kapatılmamış ilk duyuru. Yenilikler, kişi başladıktan sonra çıktıysa gösterilir. */
+export function current(list: readonly Announcement[], closed: readonly string[], now = new Date(), started?: string): Announcement | undefined {
+  const today = dayOf(now);
+  return list.find(({ id, from, until, news }) => from <= today && today <= until && !closed.includes(id) && !(news && started && from <= started));
 }
 
 /** Kişi kapatana ya da süresi geçene kadar duran duyuru. */
-export function AnnouncementStrip({ language, list = ANNOUNCEMENTS }: { language: Language; list?: readonly Announcement[] }) {
+export function AnnouncementStrip({ language, started, list = ANNOUNCEMENTS }: { language: Language; started?: string; list?: readonly Announcement[] }) {
   const [closed, setClosed] = useState(closedBefore);
   const [, look] = useState(0);
   useEffect(() => {
@@ -37,7 +53,7 @@ export function AnnouncementStrip({ language, list = ANNOUNCEMENTS }: { language
     const timer = setInterval(() => look((count) => count + 1), LOOK_AGAIN);
     return () => clearInterval(timer);
   }, [list]);
-  const shown = current(list, closed);
+  const shown = current(list, closed, new Date(), started);
   if (!shown) return null;
   const close = () => {
     // Başka sekmede kapatılanlar da kalsın; listeden çıkmış kimlikler birikmesin.

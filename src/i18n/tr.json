@@ -2459,7 +2459,7 @@
   "spaces.title": "Çalışma alanları",
   "spaces.first": "Kişisel",
   "spaces.switch": "Çalışma alanı: {name}. Değiştir",
-  "spaces.help": "Her alanın sayfaları, araması, takvimi, asistan sohbetleri, çöpü ve yedekleri ayrıdır. Görünüm, dil ve kısayollar hepsinde ortaktır. Hatırlatmalar bütün alanlardan gelir.",
+  "spaces.help": "Her alanın sayfaları, araması, takvimi, asistan sohbetleri, çöpü, yedekleri ve renkleri ayrıdır. Dil ve kısayollar hepsinde ortaktır. Hatırlatmalar bütün alanlardan gelir.",
   "spaces.new": "Yeni alan",
   "spaces.new.help": "Ayrı bir yer. Notların öbür alanlarla karışmaz.",
   "spaces.edit": "Alanı düzenle",

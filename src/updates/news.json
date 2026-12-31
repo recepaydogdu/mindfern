@@ -1,5 +1,25 @@
 [
   {
+    "version": "1.0.0",
+    "date": "2026-12-31",
+    "tr": [
+      "İlk açılışta ne için kullanacağını seçersin: İş, Eğitim, Kişisel ya da Kendim kurarım. Her biri kendi rengi, menüsü ve kısa örnekleriyle gelir.",
+      "Zaten kullanıyorsan notların, renklerin ve menün olduğu gibi kalır. Hazır bir alan eklemek için sol üstteki alan adına, sonra Yeni alan'a bas.",
+      "Örnekleri temizle örnekleri tek seferde kaldırır. Kendi yazdıkların ve değiştirdiklerin kalır, istersen geri alırsın.",
+      "Potto ile Ferni açık olan alana göre giyinir: İş'te takım elbise, Eğitim'de çanta ya da öğretmen kıyafeti.",
+      "Üç yeni renk takımı: Lacivert, Petrol ve Kil. Artık her alanın rengi ayrı.",
+      "Dar pencerede ana sayfanın başlığı ve düğmeleri taşmaz."
+    ],
+    "en": [
+      "The first time you open Mindfern, you pick what it's for: Work, Education, Personal or I'll set it up. Each one comes with its own colors, sidebar and a few short examples.",
+      "Already using Mindfern? Your notes, colors and sidebar stay as they are. To add a ready-made workspace, click the workspace name at the top left, then New workspace.",
+      "Clear examples removes them all at once. Anything you wrote or changed stays, and you can undo it.",
+      "Potto and Ferni dress for the workspace you have open: suits for Work, a backpack or teacher clothes for Education.",
+      "Three new color sets: Navy, Petrol and Terracotta. Each workspace now keeps its own colors.",
+      "In a narrow window, the title and buttons on Home no longer run off the edge."
+    ]
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-31",
     "tr": [

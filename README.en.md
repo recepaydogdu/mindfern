@@ -36,6 +36,24 @@ Potto writes everything down, then forgets where. Ferni helps find it. Watch the
 
 ## What can you do with it?
 
+### Start with what you need
+
+The first time you open Mindfern, you pick **Work**, **Education**, **Personal** or **I'll set it up**. Your workspace opens with its own colors, sidebar and a few short examples, and Potto and Ferni dress to match.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/ilk-acilis-en-dark.webp"><img src="docs/gorseller/ilk-acilis-en-light.webp" alt="The first screen: Work, Education, Personal and I'll set it up tabs, with Work selected, a start button and a sample board." width="100%"></picture>
+</p>
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/alan-is-en-dark.webp"><img src="docs/gorseller/alan-is-en-light.webp" alt="Home in the Work workspace: navy sidebar, unfinished tasks and coming up." width="265"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/alan-egitim-en-dark.webp"><img src="docs/gorseller/alan-egitim-en-light.webp" alt="Home in the Education workspace: teal sidebar, days left until the exam and assignments." width="265"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/alan-kisisel-en-dark.webp"><img src="docs/gorseller/alan-kisisel-en-light.webp" alt="Home in the Personal workspace: terracotta sidebar, coming up and unfinished tasks." width="265"></picture>
+</p>
+
+- Each workspace has its own pages, search, calendar and colors; add one or switch from the name at the top left
+- Clear the examples in one go; anything you wrote or changed stays
+- If you already use Mindfern, your notes, colors and sidebar stay as they are
+
 ### Write
 
 Start with a blank page. Add whatever you need, and nest new pages under it.
@@ -72,7 +90,6 @@ See the same records as a table, board, calendar, timeline, list, gallery or cha
 - Filters, sorting, grouping, relations, formulas and repeating tasks
 - Moving a card to another column on a board by dragging or from its menu; with a finger too in the web version
 - Spreadsheets with 62 functions, under their English and Turkish names
-- Separate workspaces for work, school or a project
 
 ### Draw
 
@@ -137,7 +154,7 @@ The assistant does nothing until you set it up. Templates are ready from day one
 
 ## Three looks, light and dark
 
-**Herbarium** is like a plant notebook: book type and thin lines. **Canopy** uses large areas of color with bold, rounded type. **Airy** is a light sheet on a soft ground, with plain type and plenty of room. Each of the six color sets has a light and a dark version.
+**Herbarium** is like a plant notebook: book type and thin lines. **Canopy** uses large areas of color with bold, rounded type. **Airy** is a light sheet on a soft ground, with plain type and plenty of room. Each of the nine color sets has a light and a dark version.
 
 <p align="center">
   <img src="docs/gorseller/ana-en-light.webp" alt="The home page in Herbarium, light: a large date, open tasks, upcoming items and the fern of the year on the right." width="400">
@@ -220,6 +237,14 @@ The Windows version is new: it was tested on a virtual Windows 11, but not on a 
 ### Updates
 
 Later versions install from **Settings > Updates**.
+
+## Known limits
+
+- The Windows version has only been tested on a virtual Windows 11, not on a real PC yet.
+- The installers are not signed with a paid certificate, so Mac and Windows warn you the first time.
+- The number of accounts on the web version is limited. Notes there are kept on the server and are not end-to-end encrypted. Apps such as Claude or ChatGPT cannot connect to it.
+- Notifications that arrive while the web version is closed have not been tried on real phones yet.
+- A synced workspace has the same colors everywhere, but its sidebar layout stays separate on each device.
 
 ## Build from source
 

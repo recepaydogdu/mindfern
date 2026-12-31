@@ -36,6 +36,24 @@ Potto her şeyi bir yere not eder, sonra nereye yazdığını unutur. Ferni bulm
 
 ## Neler yapabilirsin?
 
+### İşine göre başla
+
+İlk açılışta **İş**, **Eğitim**, **Kişisel** ya da **Kendim kurarım**'ı seçersin. Alanın kendi rengi, menüsü ve kısa örnekleriyle açılır; Potto ile Ferni de ona göre giyinir.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/ilk-acilis-tr-dark.webp"><img src="docs/gorseller/ilk-acilis-tr-light.webp" alt="İlk açılış ekranı: İş, Eğitim, Kişisel ve Kendim kurarım sekmeleri; İş seçili, altında başlama düğmesi ve örnek pano." width="100%"></picture>
+</p>
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/alan-is-tr-dark.webp"><img src="docs/gorseller/alan-is-tr-light.webp" alt="İş alanının ana sayfası: lacivert kenar çubuğu, bekleyen işler ve yaklaşanlar." width="265"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/alan-egitim-tr-dark.webp"><img src="docs/gorseller/alan-egitim-tr-light.webp" alt="Eğitim alanının ana sayfası: petrol yeşili kenar çubuğu, sınava kalan gün ve ödevler." width="265"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/gorseller/alan-kisisel-tr-dark.webp"><img src="docs/gorseller/alan-kisisel-tr-light.webp" alt="Kişisel alanın ana sayfası: kil rengi kenar çubuğu, yaklaşanlar ve bekleyen işler." width="265"></picture>
+</p>
+
+- Her alanın sayfaları, araması, takvimi ve renkleri ayrı; sol üstteki addan yenisini ekler, aralarında geçersin
+- Örnekleri tek seferde temizle; kendi yazdıkların ve değiştirdiklerin kalır
+- Zaten kullanıyorsan notların, renklerin ve menün olduğu gibi durur
+
 ### Yaz
 
 Boş bir sayfayla başla. İçine ne gerekiyorsa ekle, altına yeni sayfalar aç.
@@ -72,7 +90,6 @@ Aynı kayıtlara tablo, pano, takvim, zaman çizelgesi, liste, galeri ya da graf
 - Süzgeç, sıralama, gruplama, ilişki, formül ve tekrar eden işler
 - Panoda kartı sürükleyerek ya da menüsünden başka sütuna taşıma; web sürümünde parmakla da
 - Hesap tablosu: Türkçe ve İngilizce adlarıyla 62 işlev
-- İş, okul ya da bir proje için ayrı çalışma alanları
 
 ### Çiz
 
@@ -137,7 +154,7 @@ Asistan sen kurana kadar çalışmaz. Şablonlar ise ilk günden hazır.
 
 ## Üç görünüm, açık ve koyu
 
-**Herbaryum** bir bitki defteri gibidir: kitap yazısı, ince çizgiler. **Gölgelik** geniş renk yüzeyleri ve yuvarlak, kalın yazı kullanır. **Ferah** yumuşak zeminde açık bir kâğıt, düz yazı ve bol boşluktur. Altı renk takımının her birinin açığı ve koyusu var.
+**Herbaryum** bir bitki defteri gibidir: kitap yazısı, ince çizgiler. **Gölgelik** geniş renk yüzeyleri ve yuvarlak, kalın yazı kullanır. **Ferah** yumuşak zeminde açık bir kâğıt, düz yazı ve bol boşluktur. Dokuz renk takımının her birinin açığı ve koyusu var.
 
 <p align="center">
   <img src="docs/gorseller/ana-tr-light.webp" alt="Ana sayfa, Herbaryum, açık: büyük tarih, bekleyen işler, yaklaşanlar ve sağda yılın eğreltisi." width="400">
@@ -220,6 +237,14 @@ Windows sürümü yeni: sanal Windows 11'de denendi, gerçek bir bilgisayarda da
 ### Güncelleme
 
 Sonraki sürümleri **Ayarlar > Güncellemeler** bölümünden kurarsın.
+
+## Bilinen sınırlar
+
+- Windows sürümü gerçek bir bilgisayarda daha denenmedi; yalnız sanal Windows 11'de denendi.
+- Kurulum dosyaları ücretli bir sertifikayla imzalı değil, bu yüzden Mac ve Windows ilk açılışta uyarır.
+- Web sürümünde hesap sayısı sınırlıdır. Notların sunucuda durur, uçtan uca şifreli değildir. Claude ya da ChatGPT gibi uygulamalar web sürümüne bağlanamaz.
+- Web sürümünde, kapalıyken gelen bildirimler gerçek telefonlarda daha denenmedi.
+- Eşitlenen bir alanın rengi iki yerde de aynıdır; kenar çubuğunun düzeni ise her cihazda ayrı kalır.
 
 ## Kaynaktan çalıştırma
 

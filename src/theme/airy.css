@@ -152,7 +152,7 @@
 
 [data-style="airy"] .home h1 {
   color: inherit;
-  font-size: 44px;
+  font-size: min(44px, 17cqi);
   font-weight: 700;
 }
 
