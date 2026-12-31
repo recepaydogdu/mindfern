@@ -1,0 +1,369 @@
+/*
+ * Hareketli sahneler ve kapak desenleri. Site de bu dosyayı kullanır (`site.tsx`), bu yüzden renkler yalnız değişkendir,
+ * başka stil dosyasına dayanmaz. Duran hâl son karedir; hareket yalnız `data-play` altındadır ve yalnız dönüşüm,
+ * saydamlık ve çizgi açılmasıdır.
+ */
+.s-view {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.s-draw-box {
+  --s-side: var(--side);
+  --s-on: var(--on-side);
+  --s-font: var(--font-book, Literata, Georgia, serif);
+  --s-round: var(--font-round, Nunito, system-ui, sans-serif);
+  --s-title: 620;
+  --s-r: 5px;
+  --s-tick: 4px;
+  --s-row: 5px;
+
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: var(--text);
+  font: 450 14.5px var(--s-font);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.s-narrow {
+  display: none;
+}
+
+@container (max-width: 600px) {
+  .s-wide {
+    display: none;
+  }
+
+  .s-narrow {
+    display: block;
+  }
+}
+
+/* Alanların biçimi: areas.css'tekiyle aynıdır. */
+.s-draw-box[data-paper="work"] {
+  --s-font: var(--font-round, Nunito, system-ui, sans-serif);
+  --s-title: 640;
+  --s-r: 2px;
+  --s-tick: 2px;
+  --s-row: 0px;
+}
+
+.s-draw-box[data-paper="personal"] {
+  --s-title: 420;
+  --s-r: 9px;
+  --s-tick: 9px;
+  --s-row: 9px;
+}
+
+.s-draw-box[data-paper="fern"] {
+  --s-side: var(--paper);
+  --s-on: var(--text);
+  --s-title: 400;
+  --s-r: 4px;
+  --s-tick: 9px;
+}
+
+/* Yüzeyler */
+.s-side { fill: var(--s-side); }
+.s-paper { fill: var(--paper); }
+.s-page { rx: 14px; }
+.s-raised, .s-raised-flat { fill: var(--raised); }
+.s-raised { stroke: var(--line-strong); rx: max(var(--s-r), 6px); }
+.s-card { fill: var(--raised); stroke: var(--line-strong); rx: var(--s-r); }
+.s-capture { fill: var(--raised); stroke: var(--edge); stroke-width: 1.5; }
+.s-shade, .s-lift { fill: var(--shadow, black); rx: 10px; opacity: 0.3; }
+.s-lift { rx: var(--s-r); opacity: 0; }
+.s-ink { fill: var(--ink); }
+.s-field { fill: var(--field); }
+.s-late { fill: var(--late); }
+.s-done { fill: var(--done); rx: var(--s-tick); }
+.s-edge { fill: none; stroke: var(--edge); stroke-width: 1.5; rx: var(--s-tick); }
+.s-track { fill: var(--wash-strong); }
+.s-now-row { fill: var(--field); opacity: 0.45; }
+.s-over { fill: var(--field); rx: var(--s-r); }
+.s-none { fill: none; }
+.s-leaf, .s-button { rx: var(--s-r); }
+.s-button.s-edge { stroke-width: 1; }
+.s-option { stroke-width: 1; rx: 8px; }
+.s-event { fill: var(--field); rx: 2px; }
+.s-face { fill: var(--paper); stroke: var(--edge); }
+.s-low { opacity: 0.45; }
+.s-mid-low { opacity: 0.7; }
+.s-dot { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+.s-half { stroke: var(--tag-blue-fill); }
+.s-half-fill { fill: var(--tag-blue-fill); }
+.s-full { fill: var(--done); stroke: var(--done); }
+.s-tag { fill-opacity: 0.16; rx: 10px; }
+.s-c-blue { fill: var(--tag-blue-fill); }
+.s-c-orange { fill: var(--tag-orange-fill); }
+.s-c-teal { fill: var(--tag-teal-fill); }
+.s-c-red { fill: var(--tag-red-fill); }
+
+/* Çizgiler */
+.s-line, .s-rule, .s-check, .s-icon, .s-mark, .s-stem, .s-here-line, .s-caret { fill: none; stroke: var(--line-strong); stroke-linecap: round; stroke-linejoin: round; }
+.s-line { stroke-linecap: butt; }
+.s-rule { stroke: var(--ink); opacity: 0.26; }
+.s-check { stroke: var(--paper); stroke-width: 2; }
+.s-icon { stroke: var(--text-2); stroke-width: 1.35; }
+.s-icon.s-on-field-line { stroke: var(--on-field); }
+.s-mark { stroke-width: 22; }
+.s-dots { stroke-width: 2.6; }
+.s-stem { stroke: var(--ink); stroke-width: 3; }
+.s-caret { stroke: var(--ink); stroke-width: 2; }
+.s-bar :is(.s-icon, .s-mark) { stroke: var(--s-on); }
+.s-bar .s-now .s-icon, .s-here-line { stroke: var(--ink); }
+.s-here-line { stroke-width: 3; stroke-linecap: butt; }
+
+/* Kenar çubuğu */
+.s-bar text { fill: var(--s-on); }
+.s-bar .s-brand { font: 700 19px var(--font-book, Literata, Georgia, serif); }
+.s-row { font-weight: 560; }
+.s-bar .s-now text { fill: var(--ink); font-weight: 720; }
+.s-here { fill: var(--paper); rx: var(--s-row); }
+.s-find { fill: var(--s-on); fill-opacity: 0.12; rx: var(--s-r); }
+.s-draw-box[data-paper="fern"] .s-find { fill-opacity: 0.06; }
+.s-draw-box[data-paper="fern"] .s-bar :is(.s-brand, .s-mark) { fill: var(--ink); stroke: none; }
+.s-draw-box[data-paper="fern"] .s-bar .s-mark { fill: none; stroke: var(--ink); }
+
+/* Yazılar */
+.s-title { fill: var(--ink); font: var(--s-title) 31px var(--font-book, Literata, Georgia, serif); letter-spacing: -0.026em; }
+.s-draw-box[data-paper="work"] .s-title { font-size: 28px; }
+.s-draw-box[data-paper="personal"] .s-title { font-size: 37px; font-style: italic; }
+.s-draw-box[data-paper="fern"] .s-title { font-size: 40px; }
+.s-narrow .s-title { font-size: 25px; }
+.s-narrow[data-paper="work"] .s-title { font-size: 22px; }
+.s-narrow[data-paper="personal"] .s-title { font-size: 30px; }
+.s-narrow[data-paper="fern"] .s-title { font-size: 32px; }
+.s-section { font: 680 16px var(--s-font); }
+.s-draw-box[data-paper="work"] .s-section { fill: var(--ink); font-size: 12.5px; font-weight: 800; }
+.s-draw-box[data-paper="personal"] .s-section { fill: var(--ink); font: italic 420 19px var(--s-font); }
+.s-doc-head { font: 660 17px var(--font-book, Literata, Georgia, serif); }
+.s-draw-box[data-paper="personal"] .s-doc-head { fill: var(--ink); }
+.s-body { font-size: 15.5px; }
+.s-narrow .s-body { font-size: 14.5px; }
+.s-tab { font-size: 14px; }
+.s-name { font-size: 14px; font-weight: 620; }
+.s-narrow .s-name { font-size: 12.8px; }
+.s-head { font-size: 13.5px; font-weight: 700; }
+.s-narrow .s-head { font-size: 12.5px; }
+.s-struck { text-decoration: line-through; }
+.s-light { font-weight: 500; }
+.s-small { font-size: 12.5px; }
+.s-large { font-size: 16.5px; }
+.s-day { font-size: 12.5px; text-anchor: middle; }
+.s-event-name { fill: var(--on-field); font-size: 11.5px; font-weight: 650; }
+.s-leaf-day { font: 800 16px var(--s-round); text-anchor: middle; }
+.s-leaf-month { font: 600 10.5px var(--s-round); text-anchor: middle; }
+.s-month { fill: var(--paper); font: 700 11.5px var(--s-round); text-anchor: middle; }
+.s-date { font: 660 33px var(--font-book, Literata, Georgia, serif); text-anchor: middle; }
+.s-narrow .s-date { font-size: 27px; }
+.s-count { font: var(--s-title) 44px var(--s-font); letter-spacing: -0.04em; }
+.s-term { font-size: 22px; font-weight: 720; }
+.s-question { fill: var(--ink); font-size: 26px; font-weight: var(--s-title); }
+.s-letter { font: 750 13px var(--s-round); }
+.s-diary { font-size: 18.5px; }
+.s-narrow .s-diary { font-size: 16.5px; }
+.s-bold { font-weight: 680; }
+.s-italic { font-style: italic; font-weight: 420; }
+.s-mid { text-anchor: middle; }
+.s-end { text-anchor: end; font-variant-numeric: tabular-nums; }
+.s-2, .s-mid-text { fill: var(--text-2); }
+.s-3 { fill: var(--text-3); }
+.s-link { fill: var(--ink); font-weight: 700; }
+.s-neg { fill: var(--late); font-weight: 650; }
+text.s-on-ink { fill: var(--on-ink); }
+text.s-on-field { fill: var(--on-field); }
+text.s-on-done { fill: var(--paper); }
+
+/* İmleç her temada aynıdır. */
+.s-hand-shape { fill: var(--scene-hand); stroke: var(--scene-hand-edge); stroke-width: 1.4; stroke-linejoin: round; }
+
+/* Son karede görünmeyenler: giden parçalar, örtü ve imleç. */
+.s-out, .s-away, .s-turn, .s-type, .s-hand, .s-brief, .s-carry, .s-flash, .s-press { opacity: 0; }
+
+/* Hareketler. Gecikme `t` sınıfıyla gelir, onda bir saniyedir. */
+[data-play] :is(.s-in, .s-pop, .s-rise, .s-slide, .s-drop, .s-ticked, .s-turned, .s-push, .s-out, .s-away, .s-turn, .s-type, .s-hand, .s-brief, .s-carry, .s-drag, .s-flash, .s-press, .s-draw) {
+  animation: var(--move) var(--time, 0.34s) var(--at) var(--curve, cubic-bezier(0.23, 1, 0.32, 1)) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.s-in { --move: s-in; --time: 0.2s; --curve: linear; }
+.s-pop { --move: s-pop; }
+.s-rise { --move: s-rise; --time: 0.46s; }
+.s-slide { --move: s-slide; --time: 0.36s; }
+.s-drop { --move: s-drop; --time: 0.42s; }
+.s-ticked { --move: s-tick; --time: 0.3s; }
+.s-turned { --move: s-face; --time: 0.3s; }
+.s-push { --move: s-push; --time: 0.42s; }
+.s-out { --move: s-out; --time: 0.15s; --curve: linear; }
+.s-away { --move: s-away; --time: 0.3s; }
+.s-turn { --move: s-turn; --time: 0.22s; --curve: ease-in; }
+.s-type { --move: s-type; --time: 1.1s; --curve: steps(26, end); }
+.s-hand { --move: s-hand; --time: 2.1s; --curve: linear; }
+.s-brief { --move: s-brief; --time: 0.9s; --curve: linear; }
+.s-next.s-hand { --move: s-next-hand; }
+.s-next.s-brief { --move: s-next-brief; }
+.s-drag { --move: s-drag; --time: 1.65s; --curve: linear; }
+.s-carry { --move: s-carry; --time: 2s; --curve: linear; }
+.s-flash { --move: s-flash; --time: 0.7s; --curve: linear; }
+.s-press { --move: s-flash; --time: 0.32s; --curve: linear; }
+.s-draw { --move: s-draw; --time: 0.26s; stroke-dasharray: 1; }
+/* Yazma süreleri; `.s-type`tan sonra gelir. */
+.s-y5 { --time: 0.5s; }
+.s-y7 { --time: 0.7s; }
+.s-y9 { --time: 0.9s; }
+.s-y10 { --time: 1s; }
+.s-y18 { --time: 1.8s; }
+
+/* Gecikmeler */
+.t0 { --at: 0s; }
+.t1 { --at: 0.1s; }
+.t2 { --at: 0.2s; }
+.t3 { --at: 0.3s; }
+.t4 { --at: 0.4s; }
+.t5 { --at: 0.5s; }
+.t6 { --at: 0.6s; }
+.t7 { --at: 0.7s; }
+.t8 { --at: 0.8s; }
+.t9 { --at: 0.9s; }
+.t10 { --at: 1s; }
+.t11 { --at: 1.1s; }
+.t12 { --at: 1.2s; }
+.t13 { --at: 1.3s; }
+.t14 { --at: 1.4s; }
+.t15 { --at: 1.5s; }
+.t16 { --at: 1.6s; }
+.t17 { --at: 1.7s; }
+.t18 { --at: 1.8s; }
+.t19 { --at: 1.9s; }
+.t20 { --at: 2s; }
+.t21 { --at: 2.1s; }
+.t22 { --at: 2.2s; }
+.t23 { --at: 2.3s; }
+.t24 { --at: 2.4s; }
+.t25 { --at: 2.5s; }
+.t26 { --at: 2.6s; }
+.t27 { --at: 2.7s; }
+.t28 { --at: 2.8s; }
+.t29 { --at: 2.9s; }
+.t30 { --at: 3s; }
+.t31 { --at: 3.1s; }
+.t32 { --at: 3.2s; }
+.t33 { --at: 3.3s; }
+.t34 { --at: 3.4s; }
+.t35 { --at: 3.5s; }
+
+/* Nereden geldiği. Sürüklenen parçada kendi boyunun yüzdesidir. */
+.s-from-l1 { --x: -106.8%; --y: 0%; }
+.s-from-l1u1 { --x: -106.8%; --y: -112%; }
+.s-from-l2 { --x: -213.6%; --y: 0%; }
+.s-from-r3u1 { --x: 300%; --y: -100%; }
+.s-from-far { --x: 120px; --y: 130px; }
+.s-from-26 { --x: -100px; --y: -80px; }
+.s-narrow .s-from-26 { --y: -66px; }
+.s-from-habit { --x: -121px; --y: 0px; }
+.s-narrow .s-from-habit { --x: -59px; }
+
+@keyframes s-in { from { opacity: 0; } }
+@keyframes s-pop { from { opacity: 0; transform: translateY(7px) scale(0.96); } }
+@keyframes s-rise { from { opacity: 0; transform: translateY(26px) scale(0.97); } }
+@keyframes s-slide { from { opacity: 0; transform: translateX(14px); } }
+@keyframes s-drop { from { opacity: 0; transform: translateY(-26px) rotate(-3deg) scale(1.08); } }
+@keyframes s-tick { from { opacity: 0; transform: scale(0.3); } 60% { opacity: 1; transform: scale(1.15); } }
+@keyframes s-face { from { transform: scaleY(0); } }
+@keyframes s-push { from { transform: translateY(-46px); } }
+@keyframes s-out { from { opacity: 1; } }
+@keyframes s-away { from { opacity: 1; } to { opacity: 0; transform: scale(0.97); } }
+@keyframes s-turn { from { opacity: 1; } 99% { opacity: 1; } to { opacity: 0; transform: scaleY(0); } }
+@keyframes s-type { from { opacity: 1; } 99% { opacity: 1; } to { opacity: 0; transform: translateX(100%); } }
+@keyframes s-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes s-flash { 0%, 100% { opacity: 0; } 40%, 60% { opacity: 0.5; } }
+@keyframes s-hand {
+  from { opacity: 0; transform: translate(var(--x), var(--y)); animation-timing-function: cubic-bezier(0.45, 0, 0.15, 1); }
+  5% { opacity: 1; }
+  27% { opacity: 1; transform: none; }
+  31% { transform: scale(0.76); }
+  36%, 85% { opacity: 1; transform: none; }
+}
+@keyframes s-brief {
+  from { opacity: 0; transform: translate(var(--x), var(--y)); animation-timing-function: cubic-bezier(0.45, 0, 0.15, 1); }
+  10% { opacity: 1; }
+  62% { transform: none; }
+  72% { transform: scale(0.76); }
+  84%, 99% { opacity: 1; transform: none; }
+}
+@keyframes s-next-hand {
+  2% { opacity: 1; }
+  from { opacity: 0; transform: translate(var(--x), var(--y)); animation-timing-function: cubic-bezier(0.45, 0, 0.15, 1); }
+  27% { transform: none; }
+  31% { transform: scale(0.76); }
+  36%, 85% { opacity: 1; transform: none; }
+}
+@keyframes s-next-brief {
+  2% { opacity: 1; }
+  from { opacity: 0; transform: translate(var(--x), var(--y)); animation-timing-function: cubic-bezier(0.45, 0, 0.15, 1); }
+  62% { transform: none; }
+  72% { transform: scale(0.76); }
+  84%, 99% { opacity: 1; transform: none; }
+}
+/* İmleç gelir, tutar, taşır, bırakır; parça ile imleç aynı saattedir. */
+@keyframes s-drag {
+  from, 27% { transform: translate(var(--x), var(--y)); }
+  38% { transform: translate(var(--x), calc(var(--y) - 4px)) rotate(-2deg) scale(1.04); animation-timing-function: ease-in-out; }
+  88% { transform: translate(0, -4px) rotate(-1.5deg) scale(1.04); }
+  to { transform: none; }
+}
+@keyframes s-carry {
+  from { opacity: 0; transform: translate(calc(var(--x) + 90px), calc(var(--y) + 80px)); animation-timing-function: ease-out; }
+  6% { opacity: 1; }
+  20% { transform: translate(var(--x), var(--y)); }
+  31.35% { transform: translate(var(--x), calc(var(--y) - 4px)); animation-timing-function: ease-in-out; }
+  72.6% { transform: translate(0, -4px); }
+  82.5%, 92% { opacity: 1; transform: none; }
+}
+
+/* Durdurulunca, ekrandan çıkınca ya da sekme gizlenince. */
+[data-play][data-paused] *, [data-play][data-paused] { animation-play-state: paused !important; }
+
+/* Oynatıcı: açıklama, pencere ve sahne adları. Yerleşimi onu kullanan ekran verir. */
+.s-player { display: grid; gap: 14px; min-width: 0; }
+.s-player .s-caption { margin: 0; text-wrap: balance; }
+.s-names { display: grid; gap: 2px; }
+.s-names button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.s-names .s-scene-name { position: relative; padding-bottom: 5px; }
+.s-names .s-scene-name[aria-current] { font-weight: 700; }
+.s-names .s-scene-name::before, .s-progress { position: absolute; inset: auto 0 0; height: 2px; background: currentcolor; content: ""; }
+.s-names .s-scene-name::before { opacity: 0.4; }
+.s-progress { transform-origin: 0 50%; }
+[data-play] .s-progress { animation: s-progress var(--time) linear both; }
+@keyframes s-progress { from { transform: scaleX(0); } to { transform: none; } }
+.s-d28 { --time: 2.8s; }
+.s-d30 { --time: 3s; }
+.s-d32 { --time: 3.2s; }
+.s-d33 { --time: 3.3s; }
+.s-d34 { --time: 3.4s; }
+.s-d35 { --time: 3.5s; }
+.s-d36 { --time: 3.6s; }
+.s-d48 { --time: 4.8s; }
+.s-toggle svg { width: 16px; height: 16px; fill: currentcolor; }
+[data-motion="off"] .s-toggle { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-play] *, [data-play] { animation: none !important; }
+  .s-toggle { display: none !important; }
+}
+[data-motion="off"] [data-play] * { animation: none !important; }
+
+/* Kapaklar */
+.s-cover { display: block; width: 100%; height: 100%; }
+.s-cover-ground { fill: var(--side); }
+.s-cover-light { fill: none; stroke: var(--scene-light); stroke-width: 2; }
+.s-cover-dark { fill: none; stroke: var(--scene-dark); stroke-width: 2; }
+.s-cover-thin { stroke-width: 1; }
+.s-cover-spine { fill: var(--scene-spine); }
+.s-cover-ribbon { fill: var(--scene-ribbon); }
+.s-label { fill: var(--scene-label); }
+.s-label-line { fill: none; stroke: var(--side); stroke-opacity: 0.6; }

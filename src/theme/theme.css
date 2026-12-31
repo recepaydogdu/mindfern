@@ -780,6 +780,21 @@
   scrollbar-color: var(--line-strong) transparent;
 }
 
+/* Sahnelerin imleci, kapakların deseni ve etiketi (src/scenes). */
+:root {
+  --scene-hand: #111111;
+  --scene-hand-edge: #ffffff;
+  --scene-light: #ffffff1f;
+  --scene-dark: #00000014;
+  --scene-spine: #00000033;
+  --scene-ribbon: #c2452a;
+  --scene-label: #fffdf6;
+}
+
+:root[data-mode="dark"] {
+  --scene-label: #ddd3bd;
+}
+
 /* Potto ile Ferni'nin kendi renkleri; koyuda uzuvları ve yaprakları açılır. */
 :root {
   --ferni-ink: #1f2a21;
