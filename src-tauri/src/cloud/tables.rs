@@ -72,13 +72,15 @@ const NAMES: [&str; 7] = [
 
 /// Eşitlenen ayarlar; iki yönde de yalnız bunlar geçer (`src/store/sync.ts`). Komut, izin ve adres
 /// taşıyan ayarlar burada yoktur; yarın eklenen bir ayar da kendiliğinden gitmez.
-const SETTINGS: [&str; 6] = [
+const SETTINGS: [&str; 8] = [
     "homes",
     "dailyParent",
     "pageTemplate",
     "dailyTemplate",
     "study",
     "trashDays",
+    "spaceKind",
+    "spaceLook",
 ];
 pub fn is_synced(setting: &str) -> bool {
     SETTINGS.contains(&setting)

@@ -228,7 +228,7 @@ export interface State {
 const byId = <T extends { id: string }>(all: T[]) => all.toSorted((a, b) => (a.id < b.id ? -1 : 1));
 /** Düzenlenme zamanı iki yanda ayrı saatle yazılır. */
 const tidy = (pages: Page[]) => byId(pages.map((page) => ({ ...page, edited_at: 0 })));
-export const SYNCED = ["homes", "dailyParent", "pageTemplate", "dailyTemplate", "study", "trashDays"];
+export const SYNCED = ["homes", "dailyParent", "pageTemplate", "dailyTemplate", "study", "trashDays", "spaceKind", "spaceLook"];
 const only = (settings: Record<string, unknown>) => Object.fromEntries(SYNCED.filter((id) => id in settings).map((id) => [id, settings[id]]));
 
 export type Passed = { end: string; wait: number; news: Record<"pages" | "contents" | "comments" | "settings" | "erased" | "conflicts" | "revived" | "moved", string[]> };
