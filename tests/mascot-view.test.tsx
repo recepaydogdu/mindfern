@@ -17,6 +17,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 11, 28, 12) });
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   localStorage.clear();
+  localStorage.setItem("mascot-met", '"earlier"');
   // Önceki sınamanın son sözü yinelenmesin diye susulmasın.
   pickTalk("open", "tr", MASCOTS);
   document.body.innerHTML = '<div class="paper"><div contenteditable="true"></div></div>';
@@ -256,4 +257,63 @@ it("uyurken pencereden gidilip dönülünce uyanık karşılarlar", () => {
   // Dönen kişi yine kalkıp giderse yeniden uyuklarlar.
   pass(8 * 60_000);
   expect(asleep()).toBe(true);
+});
+
+it("alanın kıyafeti ilk açılışta bir kez konuşulur; alan değişince sahne yeni kıyafetle sürer", () => {
+  const { draw } = corner({}, { area: "work" });
+  const said = () => (JSON.parse(localStorage.getItem("mascot-said")!) as string[]).filter((id) => id.includes("dress"));
+  pass(1500);
+  expect(bubble()).toBeTruthy();
+  expect(said()).toHaveLength(1);
+  expect(said()[0]).toMatch(/^work dress/);
+
+  draw({ area: "learn" });
+  expect(bubble()).toBeUndefined();
+  pass(1500);
+  expect(said().at(-1)).toMatch(/^learn dress/);
+  const place = () => document.querySelector('.ferni [data-part="held"]')!.getAttribute("transform");
+  expect(place()).toMatch(/^translate/);
+  expect(document.querySelector('.ferni [data-part="glasses"]')!.getAttribute("d")).toMatch(/^M/);
+
+  // Türü olmayan alanda kıyafet de söz de yoktur; geri dönülünce söz yinelenmez.
+  draw({ area: undefined });
+  pass(5000);
+  expect(bubble()).toBeUndefined();
+  expect(document.querySelector('[data-part="held"], [data-part="glasses"], clipPath')).toBeNull();
+  draw({ area: "work" });
+  pass(5000);
+  expect(bubble()).toBeUndefined();
+  act(() => root.render(null));
+  corner({}, { area: "learn" });
+  pass(5000);
+  expect(bubble()).toBeUndefined();
+  expect(said()).toHaveLength(2);
+});
+
+it("kıyafet sözü pencerenin kapanmasını bekler; konuşma kapalıysa saklanır", () => {
+  const { draw } = corner({}, { area: "teach", paused: true });
+  pass(10_000);
+  expect(localStorage.getItem("mascot-dressed")).toBeNull();
+  draw({ paused: false, quiet: true });
+  pass(5000);
+  expect(bubble()).toBeUndefined();
+  draw({ paused: false });
+  pass(2500);
+  expect(bubble()).toBeTruthy();
+  act(() => root.render(null));
+  corner({ talk: "never" }, { area: "work" });
+  pass(20_000);
+  expect(bubble()).toBeUndefined();
+  expect(JSON.parse(localStorage.getItem("mascot-dressed")!)).toEqual(["teach"]);
+});
+
+it("aramada ve Ayarlar'da da alanın kıyafetindedirler", () => {
+  const field = { current: document.body.appendChild(document.createElement("input")) };
+  const draw = (node: React.ReactNode) => act(() => root.render(<LanguageContext value="tr">{node}</LanguageContext>));
+  draw(<SearchDuo settings={readMascots(undefined)} area="learn" language="tr" moving lead="ferni" query="" field={field} state="open" answered={false} onMute={() => {}} />);
+  expect(document.querySelector('.ferni [data-part="held"]')).toBeTruthy();
+  draw(<Mascots settings={readMascots(undefined)} area="teach" language="tr" moving onChange={() => {}} />);
+  expect(document.querySelectorAll('[data-part="glasses"], [data-part="held"]')).toHaveLength(2);
+  draw(<Mascots settings={readMascots(undefined)} language="tr" moving onChange={() => {}} />);
+  expect(document.querySelector('[data-part="glasses"], [data-part="held"]')).toBeNull();
 });

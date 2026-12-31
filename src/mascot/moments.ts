@@ -29,6 +29,8 @@ export const AWAY = 10 * MINUTE;
 const SETTLE = 2 * SECOND;
 /** Pencere kapandıktan ya da bir uyarıdan sonra bir süre susarlar. */
 export const HUSH = 20 * SECOND;
+/** Kıyafet giyince önce görünsünler, sonra konuşsunlar. Araya giren pencere ya da uyarı kalkınca da bu kadar beklenir. */
+export const DRESS = SECOND;
 /** Gece sözü bu saatler arasında, gecede bir kez söylenir. */
 export const NIGHT = [0, 5] as const;
 
@@ -54,6 +56,10 @@ export class Moments {
   private leftAt: number | undefined;
   private cameAt: number | undefined;
   private hushed = 0;
+  /** Yeni giydikleri kıyafet için söz söyleyecekleri an. */
+  private dressAt: number | undefined;
+  /** Kişinin son yazdığı ya da çalıştığı an; açılışta yoktur. */
+  private busy = Number.NEGATIVE_INFINITY;
   /** Açılınca ya da sıklık değişince bundan önce konuşulmaz. */
   private free: number;
 
@@ -93,6 +99,8 @@ export class Moments {
     this.idleFrom -= back;
     this.hushed -= back;
     this.free -= back;
+    this.busy -= back;
+    if (this.dressAt !== undefined) this.dressAt -= back;
     if (this.leftAt !== undefined) this.leftAt -= back;
     if (this.cameAt !== undefined) this.cameAt -= back;
   }
@@ -113,6 +121,7 @@ export class Moments {
       this.wrote = false;
     }
     if (inPage) this.count++;
+    this.busy = now;
     this.answered = false;
     this.idleTold = false;
     this.lastTyped = this.lastStir = this.idleFrom = now;
@@ -120,7 +129,7 @@ export class Moments {
   /** Yazmadan çalışıyor: çiziyor, sürüklüyor, tabloda geziyor. O sırada konuşulmaz, dalıp gittiği de sanılmaz. */
   worked(now: number) {
     this.sync(now);
-    this.lastWork = this.lastStir = this.idleFrom = now;
+    this.busy = this.lastWork = this.lastStir = this.idleFrom = now;
     this.idleTold = false;
     // Birkaç sözcükten sonra çizmeye geçene "bu kadar mı" denmez.
     if (this.count <= LITTLE[1]) this.answered = true;
@@ -159,13 +168,22 @@ export class Moments {
   hush(now: number) {
     this.sync(now);
     this.hushed = now + HUSH;
+    if (this.dressAt !== undefined) this.dressAt = Math.max(this.dressAt, now + DRESS);
+  }
+  /** Alanın kıyafetini ilk kez giydiler; `false`: söylenecek bir şey yok. */
+  dress(on: boolean, now: number) {
+    this.sync(now);
+    this.dressAt = on ? now + DRESS : undefined;
   }
   dozing = (now: number) => now - this.lastStir >= DOZE;
 
   /** Söylenecek bir şey varsa hangisi olduğu. */
   due(now: number): Moment | undefined {
     this.sync(now);
-    if (this.settings.talk === "never" || this.leftAt !== undefined || now < this.free || now < this.hushed || this.dozing(now)) return undefined;
+    if (this.settings.talk === "never" || this.leftAt !== undefined || this.dozing(now)) return undefined;
+    // Bir kez söylenir; sıradaki sözün arasını beklemez ama yazanı bölmez.
+    if (this.dressAt !== undefined && now >= this.dressAt && now - this.busy >= PAUSE) return "dress";
+    if (now < this.free || now < this.hushed) return undefined;
     const quiet = now - this.lastTyped;
     if (quiet < PAUSE || now - this.lastWork < PAUSE) return undefined;
     const last = this.last(now);
@@ -185,6 +203,7 @@ export class Moments {
     const night = moment === "night" ? nightOf(now) : this.last(now)?.night;
     this.keep.write({ at: now, gap: this.random(), ...(night && { night }) });
     this.cameAt = undefined;
+    if (moment === "dress") this.dressAt = undefined;
     this.answered = true;
     if (moment === "much") {
       this.wrote = true;
@@ -196,7 +215,7 @@ export class Moments {
   /** Bir sonraki bakışa kadar beklenecek süre. Yazarken her harfte yeniden kurulmaz. */
   wait(now: number): number {
     this.sync(now);
-    const next = [this.freeAt(this.last(now)), this.hushed, this.lastTyped + PAUSE, this.lastWork + PAUSE, this.lastTyped + LITTLE_PAUSE, this.idleFrom + IDLE, (this.cameAt ?? 0) + SETTLE].filter((at) => at > now);
+    const next = [this.freeAt(this.last(now)), this.hushed, this.lastTyped + PAUSE, this.lastWork + PAUSE, this.lastTyped + LITTLE_PAUSE, this.idleFrom + IDLE, (this.cameAt ?? 0) + SETTLE, ...(this.dressAt === undefined ? [] : [this.dressAt, this.busy + PAUSE])].filter((at) => at > now);
     return next.length ? Math.max(SECOND, Math.min(...next) - now) : 10 * SECOND;
   }
 }

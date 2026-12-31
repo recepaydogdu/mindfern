@@ -21,7 +21,7 @@ import { type Answers, Guide } from "./Guide";
 import { searchHere } from "./here";
 import { SearchDuo } from "../mascot/SearchDuo";
 import { nextMascot } from "../mascot/lines";
-import { type Mascot, type MascotSettings, readMascots } from "../mascot/settings";
+import { type Mascot, type MascotArea, type MascotSettings, readMascots } from "../mascot/settings";
 import { type Meaning, NEAR_SHOWN, sharedMeaning, SHORTEST } from "./meaning";
 import { spanOf } from "./when";
 
@@ -72,6 +72,8 @@ interface Props {
   extras?: Extra[];
   meaning?: Meaning;
   mascots?: MascotSettings;
+  /** Açık çalışma alanının türü; Potto ile Ferni ona göre giyinir. */
+  area?: MascotArea;
   /** Uygulamanın "Canlandırmalar" ayarı. */
   moving?: boolean;
   /** Aramada susturuldular. */
@@ -105,7 +107,7 @@ const fits = ({ label, words }: Extra, wanted: string) => {
 };
 
 /** Bütün sayfalarda arama. Boşken son sayfaları gösterir. */
-export function SearchBox({ space, language, onOpen, onCreate, onClose, extras = [], meaning = sharedMeaning(), mascots = DEFAULT_MASCOTS, moving = true, onMute = () => {} }: Props) {
+export function SearchBox({ space, language, onOpen, onCreate, onClose, extras = [], meaning = sharedMeaning(), mascots = DEFAULT_MASCOTS, area, moving = true, onMute = () => {} }: Props) {
   const { narrow: phone } = useDevice();
   const t = useTranslate();
   const [query, setQuery] = useState("");
@@ -313,6 +315,7 @@ export function SearchBox({ space, language, onOpen, onCreate, onClose, extras =
       {lead && (
         <SearchDuo
           settings={mascots}
+          area={area}
           language={language}
           moving={moving}
           lead={lead}

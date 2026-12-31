@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
 import { Duo, type DuoHandle } from "../mascot/Duo";
 import { type Moment, pickTalk } from "../mascot/lines";
-import { castOf, MASCOT_CHOICES, type MascotSettings } from "../mascot/settings";
+import { castOf, MASCOT_CHOICES, type MascotArea, type MascotSettings } from "../mascot/settings";
 import { useDevice } from "../shell/device";
 import { Segments, SettingRow, Switch } from "../ui/Controls";
 
@@ -12,6 +12,8 @@ const TALKS = ["never", "seldom", "often"] as const;
 
 export interface MascotsProps {
   settings: MascotSettings;
+  /** Açık çalışma alanının türü: kıyafet ve sözler. */
+  area?: MascotArea;
   language: Language;
   /** Görünüm'deki "Canlandırmalar" açık mı? */
   moving: boolean;
@@ -19,18 +21,18 @@ export interface MascotsProps {
 }
 
 /** Ayarlar > Potto ve Ferni. Üstteki sahne seçilenleri hemen gösterir. */
-export function Mascots({ settings, language, moving, onChange }: MascotsProps) {
+export function Mascots({ settings, area, language, moving, onChange }: MascotsProps) {
   const t = useTranslate();
   const { narrow } = useDevice();
   const duo = useRef<DuoHandle>(null);
   const cast = castOf(settings);
-  const say = (moment: Moment, who?: (typeof cast)[number]) => duo.current?.say(pickTalk(moment, language, cast, who));
+  const say = (moment: Moment, who?: (typeof cast)[number]) => duo.current?.say(pickTalk(moment, language, cast, who, area));
   return (
     <>
       <p className="calendar-note">{t("mascots.about")}</p>
       {settings.show && (
         <div className="mascot-stage" onPointerMove={(event) => duo.current?.look(event.clientX, event.clientY)}>
-          <Duo ref={duo} cast={cast} motion={settings.motion} moving={moving} onPoke={(who) => say("click", who)} />
+          <Duo ref={duo} cast={cast} area={area} motion={settings.motion} moving={moving} onPoke={(who) => say("click", who)} />
         </div>
       )}
       <ul className="settings-list">
