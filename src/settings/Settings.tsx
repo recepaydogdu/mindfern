@@ -95,7 +95,7 @@ export function Settings({ first = "appearance", spaces, appearance, mascots, pa
   // Menüde üç nokta "pencere açar" demektir; ayar listesinde yazılmaz.
   const nameOf = (key: MessageKey) => t(key).replace("…", "");
   const has = (key: MessageKey) => fold(t(key)).includes(wants);
-  const tabs = TABS.filter(({ id }) => id !== "spaces" || spaces).map((each) => ({ ...each, found: wants ? each.contents.filter((key) => has(key) && (key !== "own.look" || appearance.onEverywhere)) : [] })).filter(({ label, found }) => !wants || has(label) || found.length);
+  const tabs = TABS.filter(({ id }) => id !== "spaces" || (spaces && abilities.spacesEdit)).map((each) => ({ ...each, found: wants ? each.contents.filter((key) => has(key) && (key !== "own.look" || appearance.onEverywhere)) : [] })).filter(({ label, found }) => !wants || has(label) || found.length);
   const shown = tabs.some(({ id }) => id === tab) ? tab : (tabs[0]?.id ?? tab);
   const active = TABS.find(({ id }) => id === shown)!;
   // Yeni sekme baştan başlar; öncekinin kaydırıldığı yerde kalmaz.
@@ -194,7 +194,7 @@ export function Settings({ first = "appearance", spaces, appearance, mascots, pa
         </button>
         <h2>{t(active.label)}</h2>
         <Section key={shown}>
-          {shown === "spaces" && spaces && <SpaceSettings {...spaces} onAccount={() => setTab("profile")} />}
+          {shown === "spaces" && spaces && abilities.spacesEdit && <SpaceSettings {...spaces} onAccount={() => setTab("profile")} />}
           {shown === "appearance" && <Appearance {...appearance} />}
           {shown === "mascots" && <Mascots {...mascots} />}
           {shown === "pages" && <Pages {...pages} />}

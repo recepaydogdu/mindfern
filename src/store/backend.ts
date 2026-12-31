@@ -8,6 +8,7 @@ import type { Push } from "../reminders/push";
 import type { Shares } from "../share/shares";
 import type { Sync } from "./sync";
 import type { ChatRecord, FileInfo, Hit, Json, Mention, Narrow, Note, Op, OpenTask, RecentNote, Snapshot, Space, SpaceList, Version, What } from "./types";
+import type { Io } from "./workspace";
 
 /** `base64` verilirse parça yazı değil, onun açılmış hâlidir. */
 export type TextFile = { path: string; text: string; base64?: boolean };
@@ -140,6 +141,8 @@ export const push: Push | undefined = undefined as Push | undefined;
 export const shares: Shares | undefined = undefined as Shares | undefined;
 /** Sayfa şimdi kapanırsa yazılan bir şey kaybolur mu? Yalnız web sürümünde sorulur. */
 export const wouldLose = () => false;
+/** Açılan defteri kendi alanına bağlar; yalnız örnekte, sayfa yenilenmeden alan değiştiği için gerekir. */
+export const tied: (() => Io) | undefined = undefined as (() => Io) | undefined;
 
 /** Çalışma alanlarını web'e bağlama. Web sürümünde yoktur. */
 export const links: Links | undefined = {

@@ -18,6 +18,11 @@ import { generateNKeysBetween } from "fractional-indexing";
 import type { Mode } from "../theme/mode";
 
 /*
+ * SİLİNECEK: dolu defterler (`books/`) yazılınca bu dosya ve `tests/sample-notebook.test.ts`teki sınamaları kalkar. Artık hiçbir
+ * alanda açılmaz; gösterdikleri kaybolmasın diye duruyor: sürüklenecek kart, kapaklı sayfa ve alt sayfaları, zihin haritası,
+ * satır içi tarih, açılır satır, alıntı, numaralı adım, `[[` bağlantısı, bugün sorulacak kartlar, formüllü tablo, oklu tahta,
+ * aranacak bir sözcük ve otuz günlük etkinlik.
+ *
  * Örnek defterin yazıları: balkonunda bitki yetiştiren uydurma birinin bir ayı. Her sayfa tek bir şeyi gösterir ve
  * "Bunu dene" ile biter. Türkçesi ve İngilizcesi ayrı yazıldı; tarihler bugüne göre kurulur.
  */

@@ -2579,10 +2579,11 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
                 run: () => each.id !== spaces.open.id && void switchSpace(each.id),
               };
             }),
-            "-",
+            ...(abilities.spacesEdit ? (["-",
             { id: "new", icon: <Plus />, label: t("spaces.new"), run: () => setOverlay({ name: "space" }) },
             { id: "edit", icon: <PencilSimple />, label: t("spaces.edit"), run: () => setOverlay({ name: "space", id: spaces.open.id }) },
             { id: "manage", icon: <GearSix />, label: t("spaces.manage"), run: () => setOverlay({ name: "settings", first: "spaces" }) },
+            ] as MenuItem[]) : []),
           ]}
           wide
           footer={abilities.apps ? t("spaces.menu") : undefined}

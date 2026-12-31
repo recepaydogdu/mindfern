@@ -58,12 +58,14 @@ export const abilities = {
   push: online,
   /** Telefonda başka uygulamadan paylaşılan yazıyı alma (`src/share`). */
   share: online,
+  /** Birden çok çalışma alanı: menüsü ve aralarında geçiş. */
+  spaces: true,
   /** Dar ekranda çekmece, parmakla kullanımda büyük hedefler (`device.ts`, `phone.css`). */
   phone: WEB,
 
   // Örnek defterde olmayanlar:
-  /** Birden çok çalışma alanı. */
-  spaces: !SAMPLE,
+  /** Alan ekleme, silme ve adını değiştirme. */
+  spacesEdit: !SAMPLE,
   /** Yazılanlar kapatınca da kalır: yedekler, yedekten dönme, açılışta ne geleceği ve çöpün süresi. */
   keeps: !SAMPLE,
   /** Başka sitelerden okuma: gömülü sayfa, yer imi, adresten resim. */
