@@ -173,6 +173,11 @@
   }
 }
 
+/* "My notebook" 1280 genişlikte de bütün görünsün. */
+.shell[data-kind] .sidebar-space > span:not(.space-mark) {
+  letter-spacing: -0.024em;
+}
+
 /* Telefonda üst çubuk alanın rengindedir: solda alanın adı, sağ uçta çekmece düğmesi. */
 :root[data-narrow] .shell[data-kind] .topbar {
   background: var(--paper);
@@ -181,14 +186,19 @@
 :root[data-narrow] .shell[data-kind] .topbar-space {
   display: flex;
   flex: 0 1 auto;
-  gap: 9px;
+  gap: 7px;
   align-items: center;
   min-width: 0;
   max-width: 60%;
   height: 40px;
   margin: 0;
+  padding-inline: 6px 2px;
   color: inherit;
-  font: 700 18px / 1.2 var(--font-display);
+  font: 700 17px / 1.2 var(--font-display);
+}
+
+:root[data-narrow] .shell[data-kind] .topbar-title {
+  margin: 0;
 }
 
 :root[data-narrow] .shell[data-kind] .topbar-space :is(svg, .page-icon) {
