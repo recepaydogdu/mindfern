@@ -2,6 +2,7 @@ import { dayDate, dayId } from "../editor/dates";
 import type { StoredContent } from "../editor/format";
 import type { Translate } from "../i18n";
 import { isSample } from "../samples/mark";
+import { starterOf } from "../samples/starter";
 import type { Json, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { type Answer, answered, asked, type Card, cardsOf, isDue, isWaiting, later, type PageProgress, type Progress, saveStudy, settleStudy, STEPS, studyOf } from "./cards";
@@ -199,11 +200,12 @@ export function examStep(space: Workspace, id: string, today: string, day: strin
   const pages = pagesIn(space, id, today);
   const study = studyOf(space);
   const old: Study = Object.fromEntries(pages.map((page) => [page, Object.fromEntries(Object.entries(study[page] ?? {}).filter(([, each]) => isWaiting(each)))]));
-  const put = (exam: Json | undefined) => space.putPages([{ id, set: { props: putExam(space.page(id)!, exam, empty) } }]);
+  const put = (exam: Json | undefined, set: { edited_at?: number } = {}) => space.putPages([{ id, set: { props: putExam(space.page(id)!, exam, empty), ...set } }]);
   return {
     redo: () => {
       if (!space.page(id)) return;
-      put(day && [day, today]);
+      // Gün konan başlangıç örneğine kişi dokunmuştur; depo bunu düzenlenme anından anlar.
+      put(day && [day, today], day && starterOf(space.page(id)) ? { edited_at: Date.now() } : {});
       if (day) savePlan(space, planExam(space, readExam(space.page(id))!, today, cards, true));
       else dropPlan(space, pages, today);
     },

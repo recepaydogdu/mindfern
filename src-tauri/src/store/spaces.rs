@@ -23,6 +23,8 @@ pub const DELETED: &str = "silinen-alanlar";
 pub const BEFORE: &str = "alanlardan-once";
 /// Alan doldurulurken klasöründe durur; listeye girince kalkar.
 pub const UNFINISHED: &str = ".yarim";
+/// Yarım kalmış alanların klasörleri buraya taşınır. Kendiliğinden silinmez.
+pub const ASIDE: &str = "yarim-alanlar";
 const LOCK: &str = ".kilit";
 const FIRST: &str = "ilk";
 const KEPT_FOR: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -304,7 +306,8 @@ impl Spaces {
         Ok(())
     }
 
-    /// Uygulama yeni alanı açarken öldüyse kalan klasörü siler. İşaretsiz ve dolu klasöre dokunulmaz.
+    /// Uygulama yeni alanı açarken öldüyse kalan klasörü kenara taşır. Silmez: işaret kaldırılamamış ve liste eski bir
+    /// hâline dönmüşse içinde kişinin notları olabilir. İşaretsiz ve dolu klasöre dokunulmaz.
     fn clear_unfinished(&self, root: &Path) {
         for entry in fs::read_dir(root.join(FOLDER))
             .into_iter()
@@ -316,7 +319,12 @@ impl Spaces {
             if self.list.iter().any(|space| *space.id == *id) {
                 let _ = fs::remove_file(mark);
             } else if mark.exists() {
-                let _ = fs::remove_dir_all(dir);
+                let aside = root.join(ASIDE);
+                let _ = fs::create_dir_all(&aside);
+                let _ = fs::rename(
+                    dir,
+                    aside.join(format!("{}-{}", id.to_string_lossy(), now())),
+                );
             } else {
                 // Yalnız boşsa silinir.
                 let _ = fs::remove_dir(dir);

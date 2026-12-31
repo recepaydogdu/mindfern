@@ -164,6 +164,7 @@ describe("yedek yüklenince alanın türü", () => {
       editor.insertBlocks([{ type: "paragraph", content: "Benim sözüm" }], editor.document[0]!, "after");
     }],
     ["simgesi değişince", ({ commands, id }) => commands.setIcon(id(note), { icon: "star" })],
+    ["sınav günü değişince", ({ commands, id }) => void commands.setExam(id(note), "2027-01-14", "2027-02-01")],
     ["görünümü değişince", ({ commands, id }) => commands.setStyle(id(note), { wide: true })],
     ["yeri değişince", ({ commands, id }) => void commands.movePage(id(note), null, 2)],
     ["çöpe atılınca", ({ commands, id }) => void commands.trashPage(id(note))],

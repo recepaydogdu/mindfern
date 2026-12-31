@@ -12,13 +12,14 @@ use std::{
 const POINTER: &str = "konum.txt";
 const FOLDER: &str = "Mindfern";
 /// Taşınan her şey. Bunların dışındaki dosyalara dokunulmaz.
-const KEPT: [&str; 6] = [
+const KEPT: [&str; 7] = [
     "files",
     "backups",
     "calendars",
     spaces::FOLDER,
     spaces::DELETED,
     spaces::BEFORE,
+    spaces::ASIDE,
 ];
 
 /// Seçilen klasörün uygunluğu.

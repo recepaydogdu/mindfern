@@ -54,6 +54,8 @@ export class Account {
   private readonly latest = new Map<string, object>();
   /** Şu an doldurulan yeni alanlar. */
   private readonly adding = new Map<string, Promise<SpaceList>>();
+  /** Süren temizlik. İkincisi başlamaz: geç kalan silme, bu arada yeniden açılan alanın defterine gitmesin. */
+  private clearing?: Promise<void>;
 
   constructor(
     private readonly state: DurableObjectState,
@@ -422,6 +424,7 @@ export class Account {
     if (work === "where") return { space: spaces.where(body.space), shared: spaces.shared() };
     if (work === "share") return spaces.share(body.values);
     if (work === "add") {
+      await this.dropUnfinished(owner).catch((error) => console.error("yarım alan silinemedi", (error as Error).name));
       const going = this.adding.get(id as string);
       if (going && body.batch !== undefined) return going;
       const now = spaces.list();
@@ -502,8 +505,10 @@ export class Account {
     if (!this.leaving()) this.spaces!.finish(id);
   }
   /** Sunucu alan açarken kapandıysa kalanlar. */
-  private async dropUnfinished(owner: string) {
-    for (const id of this.spaces!.unfinished()) if (!this.adding.has(id)) await this.wipeUnfinished(owner, id);
+  private dropUnfinished(owner: string): Promise<void> {
+    return (this.clearing ??= (async () => {
+      for (const id of this.spaces!.unfinished()) if (!this.adding.has(id)) await this.wipeUnfinished(owner, id);
+    })().finally(() => (this.clearing = undefined)));
   }
 
   private async tell(owner: string, space: string, work: string, body: object = {}) {

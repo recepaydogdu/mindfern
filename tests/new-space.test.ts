@@ -103,6 +103,20 @@ describe("hazır sayfalarla yeni alan", () => {
     expect((await opened("var")).pages).toHaveLength(2);
   });
 
+  it("kalan defter silinirken yeniden açılan alanın sayfaları durur", async () => {
+    account().prepare("INSERT INTO kept VALUES ('unfinished', ?)").run(JSON.stringify(["is"]));
+    await world.env.NOTEBOOK.getByName(`${a.who}/is`).fetch(new Request("https://defter/inside/create", { method: "POST", headers: { "x-owner": a.who!, "x-space": "is" }, body: "{}" }));
+    // İki liste isteği birlikte gelir; silmeler farklı sürelerde biter.
+    const waits = [20, 120];
+    before("is", "/inside/wipe", () => new Promise<void>((done) => setTimeout(done, waits.shift() ?? 0)));
+    const lists = [ids(), ids()];
+    await new Promise((done) => setTimeout(done, 40));
+    expect(await add(made("is"))).toMatchObject({ filled: true });
+    await Promise.all(lists);
+    expect(await ids()).toEqual(["ilk", "is"]);
+    expect((await opened("is")).pages).toHaveLength(2);
+  });
+
   it("hesap silinirken yarım alanın defteri de silinir", async () => {
     let gone: Promise<Response> | undefined;
     before("is", "/api/apply", async () => void (await (gone ??= a.post("deleteAccount", { sure: true }))));

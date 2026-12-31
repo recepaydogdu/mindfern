@@ -3,7 +3,7 @@
 use mindfern_lib::cloud;
 use mindfern_lib::store::{
     place,
-    spaces::{self, Spaces, BEFORE, DELETED, FOLDER, LIST, SHARED, UNFINISHED},
+    spaces::{self, Spaces, ASIDE, BEFORE, DELETED, FOLDER, LIST, SHARED, UNFINISHED},
     ErrorKind, Op, Store, Table,
 };
 use serde_json::{json, Map, Value};
@@ -217,7 +217,7 @@ fn a_new_space_appears_with_its_pages_or_not_at_all() {
     assert_eq!(Spaces::load(root).unwrap(), spaces);
 }
 
-/// Uygulama alan açarken ölmüş: listeye girmeyenin klasörü sonraki açılışta gider, girenin sayfaları durur.
+/// Uygulama alan açarken ölmüş: listeye girmeyenin klasörü sonraki açılışta kenara taşınır, girenin sayfaları durur.
 #[test]
 fn a_space_left_half_made_is_cleared_on_the_next_start() {
     let root = tempfile::tempdir().unwrap();
@@ -235,7 +235,11 @@ fn a_space_left_half_made_is_cleared_on_the_next_start() {
     // Dolu ama listede yok.
     fs::create_dir_all(dir("yarim")).unwrap();
     fs::write(dir("yarim").join(UNFINISHED), []).unwrap();
-    drop(Store::open(&dir("yarim")).unwrap());
+    // İşareti kalkmamış ve listesi eskiye dönmüş alan da böyle görünür: yazılanlar yitmemeli.
+    Store::open(&dir("yarim"))
+        .unwrap()
+        .apply(&page("not", "Notum"))
+        .unwrap();
     // Klasör açılır açılmaz ölmüş.
     fs::create_dir_all(dir("bos")).unwrap();
     // Listede olmayan ama işaretsiz klasör kişinin olabilir; dokunulmaz.
@@ -243,6 +247,12 @@ fn a_space_left_half_made_is_cleared_on_the_next_start() {
 
     assert_eq!(Spaces::load(root).unwrap(), spaces);
     assert!(!dir("yarim").exists() && !dir("bos").exists() && dir("yabanci").exists());
+    let aside: Vec<_> = fs::read_dir(root.join(ASIDE))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(aside.len(), 1);
+    assert_eq!(titles(&aside[0]), ["Notum"]);
     assert!(!dir("is").join(UNFINISHED).exists());
     assert_eq!(
         (titles(&dir("is")), titles(&dir("okul"))),
