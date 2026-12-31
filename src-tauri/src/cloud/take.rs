@@ -677,6 +677,27 @@ impl Take<'_> {
         Ok(!set.is_empty())
     }
 
+    /// Eski sürümün alıp attığı ayarlar. Burada değiştirilmiş olan kalır ve gönderilir; web'de olmayana dokunulmaz.
+    pub fn late(&mut self, said: &Value) -> Result<()> {
+        let db = self.write.tx;
+        for id in tables::LATE {
+            if tables::local(db, Table::Settings, id)?.is_some() {
+                tables::look_again(db, Table::Settings, id)?;
+            }
+            let Some(value) = said["settings"].get(id) else {
+                continue;
+            };
+            let given = Map::from_iter([
+                ("id".to_owned(), json!(id)),
+                ("value".to_owned(), value.clone()),
+            ]);
+            if self.small(Table::Settings, id, &given)? {
+                self.news.settings.insert(id.into());
+            }
+        }
+        Ok(())
+    }
+
     /// Web'de silinen kenar notu ya da ayar; burada değişmişse kalır ve yeniden gönderilir.
     fn small_gone(&mut self, table: Table, id: &str, news: &Value) -> Result<()> {
         let db = self.write.tx;
