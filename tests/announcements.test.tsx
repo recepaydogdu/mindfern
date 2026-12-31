@@ -1,8 +1,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { AnnouncementStrip, current } from "../src/announcements/AnnouncementStrip";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AnnouncementStrip, current, keepStarted, startedOn } from "../src/announcements/AnnouncementStrip";
 import { type Announcement, ANNOUNCEMENTS } from "../src/announcements/list";
+import type { Json } from "../src/store/types";
 import { abilities } from "../src/shell/abilities";
 
 const one: Announcement = { id: "bir", from: "2027-01-10", until: "2027-01-20", text: { tr: "Koşullar değişiyor.", en: "The terms are changing." }, link: { tr: "https://mindfern.app/tr/kosullar/", en: "https://mindfern.app/terms/" } };
@@ -76,4 +77,27 @@ it("açık duran sekmede süresi geçince kalkar", async () => {
   vi.setSystemTime(new Date(2027, 0, 21, 0, 1));
   await act(async () => vi.advanceTimersByTime(10 * 60 * 1000));
   expect(box.innerHTML).toBe("");
+});
+
+describe("Mindfern'e yeni başlayan", () => {
+  const news: Announcement = { ...one, id: "yenilik", news: true };
+  const at = (started?: string, list = [news, two]) => current(list, [], new Date(2027, 0, 16, 12), started)?.id;
+  it("başlamadan önce ya da o gün çıkan yeniliği görmez, sıradaki uyarıyı görür", () => {
+    expect([at("2027-01-16"), at("2027-01-10")]).toEqual(["iki", "iki"]);
+    expect(at("2027-01-16", [news])).toBeUndefined();
+  });
+  it("sonradan çıkan yeniliği görür; önceki kullanıcıda hiçbir şey değişmez", () => {
+    expect([at("2027-01-09"), at(undefined)]).toEqual(["yenilik", "yenilik"]);
+  });
+  it("uyarı herkese çıkar", () => expect(at("2027-01-16", [one])).toBe("bir"));
+
+  it("başladığı gün bir kez yazılır, hangi alanda olursa olsun bulunur", () => {
+    const space = (saved: Record<string, Json> = {}) => ({ setting: (id: string) => saved[id], putSetting: (id: string, value: Json) => void (saved[id] = value) });
+    const first = space();
+    keepStarted(first, new Date(2027, 0, 5));
+    keepStarted(first, new Date(2027, 0, 9));
+    expect(startedOn([space(), first])).toBe("2027-01-05");
+    expect(startedOn([space(), space({ startedOn: "2027-01-02" }), first])).toBe("2027-01-02");
+    expect(startedOn([space({ startedOn: null })])).toBeUndefined();
+  });
 });

@@ -70,7 +70,7 @@ import { databaseOf, RowFields } from "../database/Row";
 import { addFiles, followTimeLink, formatSize } from "../editor/media";
 import { type ExportKind, exportPage, kindsFor, mailFor, pageText } from "../export/save";
 import { everything, namesIn } from "../export/everything";
-import { AnnouncementStrip } from "../announcements/AnnouncementStrip";
+import { AnnouncementStrip, keepStarted, startedOn } from "../announcements/AnnouncementStrip";
 import { fileName, toMarkdown } from "../export/markdown";
 import { bring } from "../import/bring";
 import { saveHaul, sourceOf } from "../import/save";
@@ -336,6 +336,12 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const closeOverlay = useCallback(() => setOverlay(undefined), []);
   /** İlk ekran açık; içe aktarma ya da yedek penceresi onun üstünde olabilir. */
   const picking = overlay?.name === "welcome" || (!!overlay && "next" in overlay && overlay.next?.name === "welcome");
+  /** İlk ekrandan geçtiği gün yazılır; ondan önceki yenilikler duyurulmaz. */
+  const picked = useRef(false);
+  useLayoutEffect(() => {
+    if (picked.current && !picking && space.setting(WELCOMED) !== undefined) keepStarted(space);
+    picked.current = picking;
+  }, [picking]);
   /** İlk alan kurulunca bir kez çıkan ipucu ve çıktığı yer. */
   const [tip, setTip] = useState<{ at: string | null }>();
   const closeTip = useCallback(() => setTip(undefined), []);
@@ -2763,7 +2769,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       <SaveNotice language={language} saver={space.saver} onElsewhere={() => location.assign("/")} />
       {abilities.share && <ShareBox paused={picking || overlay?.name === "meet"} space={space} capture={capture} spaceName={spaces?.many ? spaceName(spaces.open, t) : undefined} onOpen={openPage} onSay={setToast} />}
       {abilities.sample && <SampleStrip language={language} />}
-      {abilities.announcements && !bare && <AnnouncementStrip language={language} />}
+      {abilities.announcements && !bare && !picking && (!spaces || spaces.closed) && <AnnouncementStrip language={language} started={startedOn([space, ...(spaces?.closed ?? []).map(({ notes }) => notes)])} />}
     </div>
     {picking && (
       <Pick
