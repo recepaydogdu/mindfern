@@ -96,7 +96,7 @@
   height: 20px;
 }
 
-/* Alt kenarı bandın üstü, üst kenarı başlığın altıdır; Potto ile Ferni bu ikisinden birine basar. */
+/* Alt kenarı bandın üstüdür; Potto ile Ferni ona basar. */
 .pick-top {
   position: relative;
 }
@@ -196,6 +196,11 @@
   position: absolute;
   z-index: 3;
   inset: auto 34px 0 auto;
+}
+
+/* Bandın üstünden ölçülür: baloncuk seçili sekmenin köşesinin de üstünde kalır. */
+.pick-duo .duo-says {
+  bottom: 89px;
 }
 
 /* Tek söz görünür; önceki söz üste binip dil düğmelerini örterdi. */
@@ -404,6 +409,11 @@
   .pick .pick-ask p {
     margin-top: 2px;
   }
+
+  /* Bu ende son sekmenin adı iki satıra iner. */
+  .pick-duo .duo-says {
+    bottom: 112px;
+  }
 }
 
 @media (min-width: 861px) and (max-width: 1320px) {
@@ -469,7 +479,7 @@
   }
 
   .pick {
-    --stage: clamp(330px, calc(100dvh - 456px), 520px);
+    --stage: clamp(330px, calc(100dvh - 496px), 520px);
   }
 
   .pick-head {
@@ -509,21 +519,29 @@
     display: none;
   }
 
-  /* Başlık çubuğunun altına basarlar; sözleri alt başlığın yerinde belirir, bitince alt başlık geri gelir. */
-  .pick-duo {
-    --mascot: 50px;
-    --bubble-most: 100%;
+  /* Son sekmenin üstünde dururlar, sözleri sollarındaki boş şeritte çıkar: başlık da alt başlık da açık kalır. */
+  .pick-top:has(.pick-duo) .pick-ask {
+    padding-bottom: 54px;
+  }
 
-    position: static;
+  .pick-duo {
+    --mascot: 46px;
+    --bubble-most: calc(100vw - 2 * var(--gut) - 2 * var(--mascot) - 4px);
+
+    inset: auto 0 49px auto;
   }
 
   .pick-duo .duo-cast {
-    position: absolute;
-    inset: auto 122px 100% auto;
+    transition: translate 0.3s var(--ease-out);
   }
 
+  .pick-top:has([data-choice="blank"][aria-checked="true"]) .pick-duo .duo-cast {
+    translate: 0 -9px;
+  }
+
+  /* Seçili sekme daha uzundur; sözler onun da üstünde kalır. */
   .pick-duo .duo-says {
-    inset: auto 0 62px auto;
+    inset: auto calc(100% + 10px) 13px auto;
   }
 
   .pick-duo .duo-bubble {
@@ -533,15 +551,8 @@
   }
 
   .pick-duo .duo-bubble::after {
-    display: none;
-  }
-
-  .pick-ask p {
-    transition: opacity 0.15s;
-  }
-
-  .pick-top:has(.duo-bubble) .pick-ask p {
-    opacity: 0;
+    inset: auto -5.5px 9px auto;
+    transform: rotate(-45deg);
   }
 
   .pick-band {
@@ -635,11 +646,11 @@
 
 @media (max-width: 560px) {
   .pick {
-    --stage: clamp(300px, calc(100dvh - 476px - env(safe-area-inset-bottom)), 520px);
+    --stage: clamp(300px, calc(100dvh - 530px - env(safe-area-inset-bottom)), 520px);
   }
 
   .pick-band:is([data-area="learn"], [data-area="teach"]) {
-    --stage: clamp(290px, calc(100dvh - 528px - env(safe-area-inset-bottom)), 520px);
+    --stage: clamp(290px, calc(100dvh - 584px - env(safe-area-inset-bottom)), 520px);
   }
 
   .pick-page {
@@ -686,14 +697,28 @@
   }
 }
 
+@media (max-width: 340px) {
+  .pick-top:has(.pick-duo) .pick-ask {
+    padding-bottom: 72px;
+  }
+}
+
 @media (max-width: 380px) {
+  .pick .pick-tabs button {
+    padding-inline: 6px 4px;
+  }
+
+  .pick-tabs b {
+    font-size: 14.4px;
+  }
+
   .pick-brand {
     gap: 6px;
     font-size: 17px;
   }
 
   .pick-duo {
-    --mascot: 40px;
+    --mascot: 42px;
   }
 }
 
