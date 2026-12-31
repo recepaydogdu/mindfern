@@ -615,11 +615,13 @@ impl Writer<'_> {
         links: &[String],
         tasks: &[Task],
     ) -> Result<()> {
+        let next = content.to_string();
+        let planted = self.is_planted(id, &next)?;
         self.keep(id, Some(content))?;
         self.tx.execute(
             "INSERT INTO contents VALUES (?1, ?2, ?3)
              ON CONFLICT (page) DO UPDATE SET content = excluded.content, text = excluded.text",
-            params![id, content.to_string(), text],
+            params![id, next, text],
         )?;
         self.tx
             .execute("DELETE FROM links WHERE source = ?1", [id])?;
@@ -635,10 +637,22 @@ impl Writer<'_> {
             )?;
         }
         self.tx.execute(
-            "UPDATE pages SET edited_at = ?2, changed_at = ?2, rev = ?3, device = ?4 WHERE id = ?1",
-            params![id, self.time, self.rev, self.device],
+            "UPDATE pages SET edited_at = iif(?5, edited_at, ?2), changed_at = ?2, rev = ?3, device = ?4 WHERE id = ?1",
+            params![id, self.time, self.rev, self.device, planted],
         )?;
         self.index(id)
+    }
+
+    /// Yazılan, başlangıç örneğinin kendi yazısı mı? Alanla ilk kez gelir ya da yeniden denenince aynısı gelir; kişi yazmış
+    /// sayılmaz, düzenlenme anı değişmez. `text`: örnek yazısıyla geldi (`src/samples/starter.ts`). `server/src/store.ts` ile aynı.
+    fn is_planted(&self, id: &str, next: &str) -> Result<bool> {
+        let found = self.tx.query_row(
+            "SELECT coalesce(content = ?2, 1) FROM pages LEFT JOIN contents ON page = id
+             WHERE id = ?1 AND json_extract(style, '$.starter.id') = id AND json_extract(style, '$.starter.text') = 1",
+            [id, next],
+            |r| r.get(0),
+        );
+        Ok(found.optional()?.unwrap_or(false))
     }
 
     /// Yerine `next` gelecek içeriği geçmişe ekler. `next` yoksa son sürümün zamanına bakılmaz.

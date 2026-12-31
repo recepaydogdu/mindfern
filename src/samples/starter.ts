@@ -24,6 +24,8 @@ export interface StarterMark {
   print: string;
   /** Örnek parçaların, içindekilerle birlikte, özetleri. Yapıyı oluşturan parçalar burada yoktur. */
   parts: Record<string, string>;
+  /** Yazısıyla geldi. Depo ilk yazılışını kişinin düzenlemesi saymaz: hiç yazılmamış örnekte `edited_at`, `created_at`e eşit kalır. */
+  text?: true;
   /** Çöpe gidebilecek satırda blokların sırasının özeti. */
   order?: string;
   /** Hesap tablosunda takımla gelen başlıklar ve formüller (`cells.ts`); bunların dışındaki dolu hücre kişinindir. */

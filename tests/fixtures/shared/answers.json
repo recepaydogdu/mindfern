@@ -5343,6 +5343,1539 @@
         "versions": []
       }
     ],
+    "yedekle gelen tür: asistanla konuşulmuş": [
+      null,
+      null,
+      {
+        "kept": 0,
+        "missing_files": 0,
+        "pages": 1
+      },
+      {
+        "chats": [
+          {
+            "created_at": 6,
+            "edited_at": 6,
+            "id": "k",
+            "messages": [],
+            "page": null,
+            "title": "sohbet"
+          }
+        ],
+        "comments": [],
+        "contents": {
+          "ders": {
+            "blocks": [
+              {
+                "content": [
+                  {
+                    "text": "Örnek satır."
+                  }
+                ],
+                "id": "ders-1",
+                "type": "text"
+              }
+            ],
+            "v": 1
+          }
+        },
+        "erased": [],
+        "links": [],
+        "pages": [
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "artı",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "sample": true
+            },
+            "template": false,
+            "title": "artı",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "ders",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "ders",
+                "keep": true,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "text": true,
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "ders",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 0,
+            "edited_at": 0,
+            "fields": null,
+            "icon": null,
+            "id": "eski",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": null,
+            "template": false,
+            "title": "Eski",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "satır",
+            "kind": "page",
+            "locked": false,
+            "parent": "ders",
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "satır",
+                "keep": false,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "satır",
+            "trashed_at": null,
+            "views": null
+          }
+        ],
+        "rev": 7,
+        "search": [
+          [
+            "artı",
+            "arti",
+            ""
+          ],
+          [
+            "ders",
+            "ders",
+            "ornek satir."
+          ],
+          [
+            "eski",
+            "eski",
+            ""
+          ],
+          [
+            "satır",
+            "satir",
+            ""
+          ]
+        ],
+        "settings": {
+          "spaceKind": {
+            "kind": "study",
+            "role": "learn",
+            "v": 1
+          }
+        },
+        "tasks": [],
+        "versions": []
+      }
+    ],
+    "yedekle gelen tür: dokunulmamış örnekler": [
+      null,
+      {
+        "kept": 0,
+        "missing_files": 0,
+        "pages": 1
+      },
+      {
+        "chats": [],
+        "comments": [],
+        "contents": {
+          "ders": {
+            "blocks": [
+              {
+                "content": [
+                  {
+                    "text": "Örnek satır."
+                  }
+                ],
+                "id": "ders-1",
+                "type": "text"
+              }
+            ],
+            "v": 1
+          }
+        },
+        "erased": [],
+        "links": [],
+        "pages": [
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "artı",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "sample": true
+            },
+            "template": false,
+            "title": "artı",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "ders",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "ders",
+                "keep": true,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "text": true,
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "ders",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 0,
+            "edited_at": 0,
+            "fields": null,
+            "icon": null,
+            "id": "eski",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": null,
+            "template": false,
+            "title": "Eski",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "satır",
+            "kind": "page",
+            "locked": false,
+            "parent": "ders",
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "satır",
+                "keep": false,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "satır",
+            "trashed_at": null,
+            "views": null
+          }
+        ],
+        "rev": 6,
+        "search": [
+          [
+            "artı",
+            "arti",
+            ""
+          ],
+          [
+            "ders",
+            "ders",
+            "ornek satir."
+          ],
+          [
+            "eski",
+            "eski",
+            ""
+          ],
+          [
+            "satır",
+            "satir",
+            ""
+          ]
+        ],
+        "settings": {
+          "homeHidden": [
+            "week"
+          ],
+          "spaceKind": {
+            "kind": "personal",
+            "v": 1
+          },
+          "spaceLook": {
+            "paper": "lake"
+          },
+          "spaceSidebar": [
+            "map"
+          ]
+        },
+        "tasks": [],
+        "versions": []
+      }
+    ],
+    "yedekle gelen tür: kendi sayfası var": [
+      null,
+      null,
+      {
+        "kept": 0,
+        "missing_files": 0,
+        "pages": 1
+      },
+      {
+        "chats": [],
+        "comments": [],
+        "contents": {
+          "ders": {
+            "blocks": [
+              {
+                "content": [
+                  {
+                    "text": "Örnek satır."
+                  }
+                ],
+                "id": "ders-1",
+                "type": "text"
+              }
+            ],
+            "v": 1
+          }
+        },
+        "erased": [],
+        "links": [],
+        "pages": [
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "artı",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "sample": true
+            },
+            "template": false,
+            "title": "artı",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "benim",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": null,
+            "template": false,
+            "title": "benim",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "ders",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "ders",
+                "keep": true,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "text": true,
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "ders",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 0,
+            "edited_at": 0,
+            "fields": null,
+            "icon": null,
+            "id": "eski",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": null,
+            "template": false,
+            "title": "Eski",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "satır",
+            "kind": "page",
+            "locked": false,
+            "parent": "ders",
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "satır",
+                "keep": false,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "satır",
+            "trashed_at": null,
+            "views": null
+          }
+        ],
+        "rev": 7,
+        "search": [
+          [
+            "artı",
+            "arti",
+            ""
+          ],
+          [
+            "benim",
+            "benim",
+            ""
+          ],
+          [
+            "ders",
+            "ders",
+            "ornek satir."
+          ],
+          [
+            "eski",
+            "eski",
+            ""
+          ],
+          [
+            "satır",
+            "satir",
+            ""
+          ]
+        ],
+        "settings": {
+          "spaceKind": {
+            "kind": "study",
+            "role": "learn",
+            "v": 1
+          }
+        },
+        "tasks": [],
+        "versions": []
+      }
+    ],
+    "yedekle gelen tür: takım yeniden yazılmış": [
+      null,
+      null,
+      {
+        "kept": 0,
+        "missing_files": 0,
+        "pages": 1
+      },
+      {
+        "chats": [],
+        "comments": [],
+        "contents": {
+          "ders": {
+            "blocks": [
+              {
+                "content": [
+                  {
+                    "text": "Örnek satır."
+                  }
+                ],
+                "id": "ders-1",
+                "type": "text"
+              }
+            ],
+            "v": 1
+          }
+        },
+        "erased": [],
+        "links": [],
+        "pages": [
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "artı",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "sample": true
+            },
+            "template": false,
+            "title": "artı",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "ders",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "ders",
+                "keep": true,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "text": true,
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "ders",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 0,
+            "edited_at": 0,
+            "fields": null,
+            "icon": null,
+            "id": "eski",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": null,
+            "template": false,
+            "title": "Eski",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "satır",
+            "kind": "page",
+            "locked": false,
+            "parent": "ders",
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "satır",
+                "keep": false,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "satır",
+            "trashed_at": null,
+            "views": null
+          }
+        ],
+        "rev": 11,
+        "search": [
+          [
+            "artı",
+            "arti",
+            ""
+          ],
+          [
+            "ders",
+            "ders",
+            "ornek satir."
+          ],
+          [
+            "eski",
+            "eski",
+            ""
+          ],
+          [
+            "satır",
+            "satir",
+            ""
+          ]
+        ],
+        "settings": {
+          "homeHidden": [
+            "week"
+          ],
+          "spaceKind": {
+            "kind": "personal",
+            "v": 1
+          },
+          "spaceLook": {
+            "paper": "lake"
+          },
+          "spaceSidebar": [
+            "map"
+          ]
+        },
+        "tasks": [],
+        "versions": []
+      }
+    ],
+    "yedekle gelen tür: yazısız satıra yazılmış": [
+      null,
+      null,
+      {
+        "kept": 0,
+        "missing_files": 0,
+        "pages": 1
+      },
+      {
+        "chats": [],
+        "comments": [],
+        "contents": {
+          "ders": {
+            "blocks": [
+              {
+                "content": [
+                  {
+                    "text": "Örnek satır."
+                  }
+                ],
+                "id": "ders-1",
+                "type": "text"
+              }
+            ],
+            "v": 1
+          },
+          "satır": {
+            "blocks": [
+              {
+                "content": [
+                  {
+                    "text": "Benim sözüm."
+                  }
+                ],
+                "id": "satır-1",
+                "type": "text"
+              }
+            ],
+            "v": 1
+          }
+        },
+        "erased": [],
+        "links": [],
+        "pages": [
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "artı",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "sample": true
+            },
+            "template": false,
+            "title": "artı",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "ders",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "ders",
+                "keep": true,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "text": true,
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "ders",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 0,
+            "edited_at": 0,
+            "fields": null,
+            "icon": null,
+            "id": "eski",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": null,
+            "template": false,
+            "title": "Eski",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": "şimdi",
+            "fields": null,
+            "icon": null,
+            "id": "satır",
+            "kind": "page",
+            "locked": false,
+            "parent": "ders",
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "satır",
+                "keep": false,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "satır",
+            "trashed_at": null,
+            "views": null
+          }
+        ],
+        "rev": 7,
+        "search": [
+          [
+            "artı",
+            "arti",
+            ""
+          ],
+          [
+            "ders",
+            "ders",
+            "ornek satir."
+          ],
+          [
+            "eski",
+            "eski",
+            ""
+          ],
+          [
+            "satır",
+            "satir",
+            "benim sozum."
+          ]
+        ],
+        "settings": {
+          "spaceKind": {
+            "kind": "study",
+            "role": "learn",
+            "v": 1
+          }
+        },
+        "tasks": [],
+        "versions": []
+      }
+    ],
+    "yedekle gelen tür: örnek çöpe atılmış": [
+      null,
+      null,
+      {
+        "kept": 0,
+        "missing_files": 0,
+        "pages": 1
+      },
+      {
+        "chats": [],
+        "comments": [],
+        "contents": {
+          "ders": {
+            "blocks": [
+              {
+                "content": [
+                  {
+                    "text": "Örnek satır."
+                  }
+                ],
+                "id": "ders-1",
+                "type": "text"
+              }
+            ],
+            "v": 1
+          }
+        },
+        "erased": [],
+        "links": [],
+        "pages": [
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "artı",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "sample": true
+            },
+            "template": false,
+            "title": "artı",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "ders",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "ders",
+                "keep": true,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "text": true,
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "ders",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 0,
+            "edited_at": 0,
+            "fields": null,
+            "icon": null,
+            "id": "eski",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": null,
+            "template": false,
+            "title": "Eski",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "satır",
+            "kind": "page",
+            "locked": false,
+            "parent": "ders",
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "satır",
+                "keep": false,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "satır",
+            "trashed_at": 7,
+            "views": null
+          }
+        ],
+        "rev": 7,
+        "search": [
+          [
+            "artı",
+            "arti",
+            ""
+          ],
+          [
+            "ders",
+            "ders",
+            "ornek satir."
+          ],
+          [
+            "eski",
+            "eski",
+            ""
+          ],
+          [
+            "satır",
+            "satir",
+            ""
+          ]
+        ],
+        "settings": {
+          "spaceKind": {
+            "kind": "study",
+            "role": "learn",
+            "v": 1
+          }
+        },
+        "tasks": [],
+        "versions": []
+      }
+    ],
+    "yedekle gelen tür: örneğe kenar notu konmuş": [
+      null,
+      null,
+      {
+        "kept": 0,
+        "missing_files": 0,
+        "pages": 1
+      },
+      {
+        "chats": [],
+        "comments": [
+          [
+            "n",
+            "ders",
+            null,
+            "Benim notum"
+          ]
+        ],
+        "contents": {
+          "ders": {
+            "blocks": [
+              {
+                "content": [
+                  {
+                    "text": "Örnek satır."
+                  }
+                ],
+                "id": "ders-1",
+                "type": "text"
+              }
+            ],
+            "v": 1
+          }
+        },
+        "erased": [],
+        "links": [],
+        "pages": [
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "artı",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "sample": true
+            },
+            "template": false,
+            "title": "artı",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "ders",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "ders",
+                "keep": true,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "text": true,
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "ders",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 0,
+            "edited_at": 0,
+            "fields": null,
+            "icon": null,
+            "id": "eski",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": null,
+            "template": false,
+            "title": "Eski",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "satır",
+            "kind": "page",
+            "locked": false,
+            "parent": "ders",
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "satır",
+                "keep": false,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "satır",
+            "trashed_at": null,
+            "views": null
+          }
+        ],
+        "rev": 7,
+        "search": [
+          [
+            "artı",
+            "arti",
+            ""
+          ],
+          [
+            "ders",
+            "ders",
+            "ornek satir."
+          ],
+          [
+            "eski",
+            "eski",
+            ""
+          ],
+          [
+            "satır",
+            "satir",
+            ""
+          ]
+        ],
+        "settings": {
+          "spaceKind": {
+            "kind": "study",
+            "role": "learn",
+            "v": 1
+          }
+        },
+        "tasks": [],
+        "versions": []
+      }
+    ],
+    "yedekle gelen tür: örneğe yazılmış": [
+      null,
+      null,
+      {
+        "kept": 0,
+        "missing_files": 0,
+        "pages": 1
+      },
+      {
+        "chats": [],
+        "comments": [],
+        "contents": {
+          "ders": {
+            "blocks": [
+              {
+                "content": [
+                  {
+                    "text": "Benim sözüm."
+                  }
+                ],
+                "id": "ders-1",
+                "type": "text"
+              }
+            ],
+            "v": 1
+          }
+        },
+        "erased": [],
+        "links": [],
+        "pages": [
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "artı",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "sample": true
+            },
+            "template": false,
+            "title": "artı",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": "şimdi",
+            "fields": null,
+            "icon": null,
+            "id": "ders",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "ders",
+                "keep": true,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "text": true,
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "ders",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 0,
+            "edited_at": 0,
+            "fields": null,
+            "icon": null,
+            "id": "eski",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": null,
+            "template": false,
+            "title": "Eski",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "satır",
+            "kind": "page",
+            "locked": false,
+            "parent": "ders",
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "satır",
+                "keep": false,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "satır",
+            "trashed_at": null,
+            "views": null
+          }
+        ],
+        "rev": 7,
+        "search": [
+          [
+            "artı",
+            "arti",
+            ""
+          ],
+          [
+            "ders",
+            "ders",
+            "benim sozum."
+          ],
+          [
+            "eski",
+            "eski",
+            ""
+          ],
+          [
+            "satır",
+            "satir",
+            ""
+          ]
+        ],
+        "settings": {
+          "spaceKind": {
+            "kind": "study",
+            "role": "learn",
+            "v": 1
+          }
+        },
+        "tasks": [],
+        "versions": [
+          [
+            "ders",
+            "ders",
+            1
+          ]
+        ]
+      }
+    ],
+    "yedekle gelen tür: örneğin adı değişmiş": [
+      null,
+      null,
+      {
+        "kept": 0,
+        "missing_files": 0,
+        "pages": 1
+      },
+      {
+        "chats": [],
+        "comments": [],
+        "contents": {
+          "ders": {
+            "blocks": [
+              {
+                "content": [
+                  {
+                    "text": "Örnek satır."
+                  }
+                ],
+                "id": "ders-1",
+                "type": "text"
+              }
+            ],
+            "v": 1
+          }
+        },
+        "erased": [],
+        "links": [],
+        "pages": [
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "artı",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "sample": true
+            },
+            "template": false,
+            "title": "artı",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 5,
+            "fields": null,
+            "icon": null,
+            "id": "ders",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "ders",
+                "keep": true,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "text": true,
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "ders",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 0,
+            "edited_at": 0,
+            "fields": null,
+            "icon": null,
+            "id": "eski",
+            "kind": "page",
+            "locked": false,
+            "parent": null,
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": null,
+            "template": false,
+            "title": "Eski",
+            "trashed_at": null,
+            "views": null
+          },
+          {
+            "cover": null,
+            "created_at": 5,
+            "edited_at": 6,
+            "fields": null,
+            "icon": null,
+            "id": "satır",
+            "kind": "page",
+            "locked": false,
+            "parent": "ders",
+            "pinned": false,
+            "position": "a0",
+            "props": null,
+            "style": {
+              "starter": {
+                "id": "satır",
+                "keep": false,
+                "parts": {},
+                "print": "",
+                "set": "study-learn",
+                "v": 1
+              }
+            },
+            "template": false,
+            "title": "Benim",
+            "trashed_at": null,
+            "views": null
+          }
+        ],
+        "rev": 7,
+        "search": [
+          [
+            "artı",
+            "arti",
+            ""
+          ],
+          [
+            "ders",
+            "ders",
+            "ornek satir."
+          ],
+          [
+            "eski",
+            "eski",
+            ""
+          ],
+          [
+            "satır",
+            "benim",
+            ""
+          ]
+        ],
+        "settings": {
+          "spaceKind": {
+            "kind": "study",
+            "role": "learn",
+            "v": 1
+          }
+        },
+        "tasks": [],
+        "versions": []
+      }
+    ],
     "yedekteki bozuk eklenti ayarı alınmaz": [
       {
         "kept": 0,

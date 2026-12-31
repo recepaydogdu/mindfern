@@ -630,6 +630,7 @@ export class Writer {
     if (bytes(next) + bytes(text) > MAX_ROW) throw invalid("sayfa çok büyük");
     if (!this.sql.run("SELECT 1 FROM pages WHERE id = ?", id).length) throw new StoreError("missing", "sayfa bulunamadı", id);
     const now = this.sql.run("SELECT content, rev, tab FROM contents WHERE page = ?", id)[0];
+    const planted = (!now || now.content === next) && this.isPlanted(id);
     const elsewhere = this.tab && now && now.tab !== this.tab && Number(now.rev) > (Number.isSafeInteger(base) ? (base as number) : 0) && !same(JSON.parse(now.content as string), content);
     if (elsewhere) {
       // Bu sekmenin görmediği bir hâlin üstüne yazılıyor: süresine bakılmadan geçmişe girer.
@@ -659,10 +660,16 @@ export class Writer {
     }
     for (const { block, text, done } of jobs.values())
       this.sql.run("INSERT INTO tasks VALUES (?, ?, ?, ?) ON CONFLICT (page, block) DO UPDATE SET text = excluded.text, done = excluded.done", id, block, text, Number(done));
-    this.sql.run(`UPDATE pages SET edited_at = ?, changed_at = ?, rev = ?, device = ?, ${BY} WHERE id = ?`, this.time, this.time, this.rev, this.device, this.tab, this.tab, id);
+    this.sql.run(`UPDATE pages SET edited_at = iif(?, edited_at, ?), changed_at = ?, rev = ?, device = ?, ${BY} WHERE id = ?`, Number(planted), this.time, this.time, this.rev, this.device, this.tab, this.tab, id);
     this.touched.pages.add(id);
     this.index(id);
   }
+
+  /**
+   * Yazısıyla gelen başlangıç örneği mi? Alanla ilk kez gelen ya da yeniden denenince aynısı gelen yazıyı kişi yazmamıştır,
+   * düzenlenme anı değişmez. `mod.rs` içindeki `is_planted` ile aynı.
+   */
+  private isPlanted = (id: string) => this.sql.run("SELECT 1 FROM pages WHERE id = ? AND json_extract(style, '$.starter.id') = id AND json_extract(style, '$.starter.text') = 1", id).length > 0;
 
   /**
    * Yerine `next` gelecek içeriği geçmişe ekler. `next` yoksa son sürümün zamanına bakılmaz.

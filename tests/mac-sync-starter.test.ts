@@ -113,6 +113,44 @@ describe.runIf(ready)("temizlerken öbür cihaz değiştirmiş", () => {
   });
 });
 
+describe.runIf(ready)("dokunulmamış örnek", () => {
+  /** Kişinin dokunduğu örnekler: düzenlenme anı oluşturulduğu an değildir. */
+  const TOUCHED = "SELECT id FROM pages WHERE json_extract(style, '$.starter.id') = id AND edited_at <> created_at ORDER BY id";
+  const touchedOn = async (web: Setup["web"]) => (await web.post<{ pages: Page[] }>("open")).pages.filter(({ created_at, edited_at }) => created_at !== edited_at).map((page) => page.id).sort();
+  it("eşitlenince iki yanda da öyle kalır; yazılan örnek iki yanda da yazılmış olur", async () => {
+    const { one, two, id, settle, mac, web } = await pair();
+    const touched = async () => [(await mac.sql<string[][]>(TOUCHED)).flat(), await touchedOn(web)];
+    await settle();
+    expect(await touched()).toEqual([[], []]);
+    const editor = await one.tools.documents.open(id("lesson"));
+    editor.insertBlocks([{ type: "paragraph", content: "soz1x" }], editor.document[0]!, "after");
+    await settle();
+    two.tools.commands.renamePage(id("book"), "soz2x");
+    await settle();
+    const both = [id("lesson"), id("book")].sort();
+    expect(await touched()).toEqual([both, both]);
+  });
+  it("yazısı web'e gitmeden yazılırsa da yazılmış olur", async () => {
+    const all_ = await setup("bir");
+    all = all_;
+    const mac = all_.macs[0]!;
+    const one = await macSide(mac);
+    const set = trySet();
+    const prepared = await prepareStarter(set);
+    plantStarter(one.space, prepared);
+    await one.space.saver.flush();
+    const lesson = prepared.ids.get(set.at.lesson!)!;
+    const editor = await one.tools.documents.open(lesson);
+    editor.insertBlocks([{ type: "paragraph", content: "soz1x" }], editor.document[0]!, "after");
+    await one.space.saver.flush();
+    const space = `d-${crypto.randomUUID()}`.slice(0, 40);
+    await mac.bind(space);
+    await one.pass();
+    await all_.web.open(space);
+    expect(await touchedOn(all_.web)).toEqual([lesson]);
+  });
+});
+
 describe.runIf(ready)("Mac'in deposu", () => {
   it("her yazmanın öncesinde ve sonrasında program ölür: yeniden açınca her söz durur", { timeout: 600_000 }, async () => {
     const bad: string[] = [];

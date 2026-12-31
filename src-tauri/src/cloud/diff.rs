@@ -447,11 +447,12 @@ impl Builder<'_> {
             }),
             steps,
         );
-        let edited: i64 = self
+        // Dokunulmuş başlangıç örneği web'e ilk kez giderken de dokunulmuş kalsın (`Writer::is_planted`).
+        let (edited, touched): (i64, bool) = self
             .db
-            .prepare_cached("SELECT edited_at FROM pages WHERE id = ?1")?
-            .query_row([id], |r| r.get(0))?;
-        if (now() - edited).abs() > RECENT {
+            .prepare_cached("SELECT edited_at, json_extract(style, '$.starter.id') IS id AND edited_at <> created_at FROM pages WHERE id = ?1")?
+            .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        if touched || (now() - edited).abs() > RECENT {
             self.push(
                 json!({ "op": "put", "table": "pages", "id": id, "set": { "edited_at": edited } }),
                 1,

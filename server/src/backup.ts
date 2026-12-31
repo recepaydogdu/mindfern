@@ -83,8 +83,8 @@ const WEIGHT = { pages: ["title", "props", "fields", "views", "style"].map((name
 
 /** Alanın kendi türü, görünümü ve kenar çubuğu (`src/spaces/own.ts`); `backup.rs` ile aynı. */
 const OWN_LOOK: ReadonlySet<string> = new Set(["spaceKind", "spaceLook", "spaceSidebar"]);
-/** Örnek olmayan sayfa. Örneğin işareti `style`dadır (`src/samples`); başlangıç işareti sayfanın kendi kimliğini taşır. */
-const USED = "SELECT 1 FROM pages WHERE json_extract(style, '$.sample') IS NOT 1 AND json_extract(style, '$.starter.id') IS NOT id LIMIT 1";
+/** Kişinin yazdığı, eklediği ya da değiştirdiği bir şey; `backup.rs` ile aynı. Dokunulmamış başlangıç örneğinin düzenlenme anı oluşturulduğu andır (`isPlanted`, `store.ts`). */
+const USED = "SELECT 1 WHERE EXISTS (SELECT 1 FROM pages WHERE json_extract(style, '$.sample') IS NOT 1 AND (json_extract(style, '$.starter.id') IS NOT id OR edited_at <> created_at OR trashed_at IS NOT NULL)) OR EXISTS (SELECT 1 FROM comments) OR EXISTS (SELECT 1 FROM chats)";
 
 const notABackup = () => invalid("dosya bir Mindfern yedeği değil");
 const only = (record: Row, keys: string[]) => Object.fromEntries(keys.flatMap((key) => (key in record ? [[key, record[key]]] : [])));
@@ -135,7 +135,7 @@ export function restore(store: Store, backup: unknown): { pages: number; kept: n
   const done = { pages: 0, kept: 0, missing_files: files.filter((file) => !store.file(textOf(file, "id"))).length };
   store.writing((write) => {
     write.rev++;
-    // Kullanılan alan yedek açılınca birden renk ya da düzen değiştirmesin. Boş ya da yalnız örnekleri olan alan ise
+    // Kullanılan alan yedek açılınca birden renk ya da düzen değiştirmesin. Boş ya da yalnız dokunulmamış örnekleri olan alan ise
     // yedektekini alır, yeni seçilmiş olanın yerine de. Ayarlar hep ilk parçadadır.
     const used = sql.run(USED).length > 0;
     const keepsHome = used && exists(sql, "settings", "spaceKind");

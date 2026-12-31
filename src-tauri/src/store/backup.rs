@@ -19,8 +19,9 @@ const DATA: &str = "mindfern.json";
 const FORMAT: u32 = 1;
 /// Alanın kendi türü, görünümü ve kenar çubuğu (`src/spaces/own.ts`); `server/src/backup.ts` ile aynı.
 const OWN_LOOK: [&str; 3] = ["spaceKind", "spaceLook", "spaceSidebar"];
-/// Örnek olmayan sayfa var mı? Örneğin işareti `style`dadır (`src/samples`); başlangıç işareti sayfanın kendi kimliğini taşır.
-const USED: &str = "SELECT EXISTS (SELECT 1 FROM pages WHERE json_extract(style, '$.sample') IS NOT 1 AND json_extract(style, '$.starter.id') IS NOT id)";
+/// Kişi bu alanda bir şey yazmış, eklemiş ya da değiştirmiş mi? Örneğin işareti `style`dadır (`src/samples`); başlangıç işareti
+/// sayfanın kendi kimliğini taşır. Dokunulmamış başlangıç örneğinin düzenlenme anı oluşturulduğu andır (`Writer::is_planted`).
+const USED: &str = "SELECT EXISTS (SELECT 1 FROM pages WHERE json_extract(style, '$.sample') IS NOT 1 AND (json_extract(style, '$.starter.id') IS NOT id OR edited_at <> created_at OR trashed_at IS NOT NULL)) OR EXISTS (SELECT 1 FROM comments) OR EXISTS (SELECT 1 FROM chats)";
 const DAYS_KEPT: usize = 14;
 /// Sayfadan çıkarılmış dosya bu süre dolmadan silinmez.
 const LOOSE_AGE: i64 = 24 * 60 * 60 * 1000;
@@ -439,8 +440,8 @@ impl Store {
             .iter()
             .map(|c| (c.page.as_str(), c))
             .collect();
-        // Kullanılan alan yedek açılınca birden renk ya da düzen değiştirmesin. Boş ya da yalnız örnekleri olan
-        // alan ise yedektekini alır, yeni seçilmiş olanın yerine de.
+        // Kullanılan alan yedek açılınca birden renk ya da düzen değiştirmesin. Boş ya da yalnız dokunulmamış
+        // örnekleri olan alan ise yedektekini alır, yeni seçilmiş olanın yerine de.
         let used: bool = tx.query_row(USED, [], |r| r.get(0))?;
         let keeps_home = used && exists(&tx, "settings", "spaceKind")?;
         let mut new = BTreeSet::new();

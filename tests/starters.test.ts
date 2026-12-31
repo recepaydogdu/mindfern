@@ -17,6 +17,7 @@ import { buildStarter, type Choice, dealStarterCards, type Starter } from "../sr
 import type { Json, Page } from "../src/store/types";
 import { cardsOf } from "../src/study/cards";
 import { duePages, readExam } from "../src/study/exam";
+import { restore } from "../server/src/backup";
 import * as find from "../server/src/search";
 import { openSpace } from "./starter-space";
 
@@ -137,6 +138,48 @@ describe("takımların biçimi", () => {
       expect((await blocks(id(title))).map(({ type }) => type)).toEqual(["text", "database"]);
       expect(lineOf((await blocks(id(title)))[0]!)).toBe(text);
     }
+  });
+});
+
+describe("yedek yüklenince alanın türü", () => {
+  const OWN = { spaceKind: { v: 1, kind: "blank" }, spaceLook: { paper: "lake" } };
+  const backup = { app: "mindfern", v: 1, pages: [{ id: "eski", title: "Eski" }], contents: [], settings: OWN };
+  const kindAfter = (store: Awaited<ReturnType<typeof planted>>["store"]) => (restore(store, backup), store.snapshot().settings.spaceKind);
+  const mine = { v: 1, kind: "study" };
+  const start = async (choice: Choice) => {
+    const opened = await planted(choice);
+    opened.space.putSetting("spaceKind", mine);
+    await opened.space.saver.flush();
+    return opened;
+  };
+  it.each(CHOICES)("%s: hiç dokunulmamış alana yedeğin türü gelir", async (_, choice) => {
+    const { store } = await start(choice);
+    expect(store.snapshot().pages.filter(({ created_at, edited_at }) => created_at !== edited_at)).toEqual([]);
+    expect(kindAfter(store)).toEqual(OWN.spaceKind);
+  });
+  const note = "İktisat ders notu";
+  it.each([
+    ["yazılınca", async ({ documents, id }) => {
+      const editor = await documents.open(id(note));
+      editor.insertBlocks([{ type: "paragraph", content: "Benim sözüm" }], editor.document[0]!, "after");
+    }],
+    ["simgesi değişince", ({ commands, id }) => commands.setIcon(id(note), { icon: "star" })],
+    ["görünümü değişince", ({ commands, id }) => commands.setStyle(id(note), { wide: true })],
+    ["yeri değişince", ({ commands, id }) => void commands.movePage(id(note), null, 2)],
+    ["çöpe atılınca", ({ commands, id }) => void commands.trashPage(id(note))],
+  ] as [string, (opened: Awaited<ReturnType<typeof planted>>) => unknown][])("yalnız örneğe dokunulmuşsa, %s, alanın türü kalır", async (_, act) => {
+    const opened = await start({ kind: "study", role: "learn" });
+    await act(opened);
+    await opened.space.saver.flush();
+    expect(kindAfter(opened.store)).toEqual(mine);
+  });
+  it("örneği yalnız açmak dokunmak değildir; geri alınan simge de", async () => {
+    const opened = await start({ kind: "study", role: "learn" });
+    await opened.documents.open(opened.id(note));
+    opened.commands.setIcon(opened.id(note), { icon: "star" });
+    opened.commands.undo();
+    await opened.space.saver.flush();
+    expect(kindAfter(opened.store)).toEqual(OWN.spaceKind);
   });
 });
 

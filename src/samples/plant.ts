@@ -73,7 +73,7 @@ export async function prepareStarter(set: StarterSet, beside: readonly Page[] = 
       trashed_at: null,
     };
     const exam = (made.props as Record<string, Json> | null)?.exam;
-    const mark: StarterMark = { v: 1, set: set.id, id, keep: stays.has(page.id), print: pagePrint(made), parts: starterParts(written, stays), ...(!stays.has(page.id) && { order: orderOf(written) }), ...(isSheets(written) && { frame: frameOf(written) }), ...(exam !== undefined && { exam: printOf(exam) }) };
+    const mark: StarterMark = { v: 1, set: set.id, id, keep: stays.has(page.id), print: pagePrint(made), parts: starterParts(written, stays), ...(written !== null && { text: true as const }), ...(!stays.has(page.id) && { order: orderOf(written) }), ...(isSheets(written) && { frame: frameOf(written) }), ...(exam !== undefined && { exam: printOf(exam) }) };
     return { ...made, style: { ...(made.style as object | null), starter: mark } as unknown as Json };
   });
   const ops: Op[] = [];

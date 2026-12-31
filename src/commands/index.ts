@@ -601,7 +601,13 @@ export class Commands {
     return this.keep([], [], key, work);
   }
 
-  private run(redo: Changes, key?: string): Revert {
+  private run(changes: Changes, key?: string): Revert {
+    // Simgesi, görünümü ya da yeri değişen başlangıç örneğine de dokunulmuştur; depo bunu düzenlenme anından anlar.
+    const redo = changes.map((change) => {
+      const { id, set } = change;
+      const starts = !("edited_at" in set) && !("trashed_at" in set) && starterOf(this.space.page(id));
+      return starts && !("style" in set && withoutStarter(set.style!) === set.style) ? { id, set: { ...set, edited_at: Date.now() } } : change;
+    });
     return this.keep(this.space.putPages(redo), redo, key);
   }
 

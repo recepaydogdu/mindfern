@@ -119,3 +119,14 @@ describe("Mac uygulamasıyla aynı sonuç", () => {
     expect(cases.shared.map((id) => id in shared)).toEqual(answers.shared);
   });
 });
+
+/** Yedeğin türü yalnız kişinin hiç dokunmadığı alana gelir. İki depo da `answers.json` ile aynıdır; beklenen burada ayrıca yazar. */
+it.each(cases.notes.filter(({ name }) => name.startsWith("yedekle gelen tür: ")).map(({ name, steps }) => [name, steps as Step[]] as const))("%s", (name, steps) => {
+  const { settings } = runNotes(steps).at(-1) as { settings: Record<string, Json> };
+  const untouched = /dokunulmamış|yeniden yazılmış/.test(name);
+  expect(settings).toEqual(
+    untouched
+      ? { spaceKind: { v: 1, kind: "personal" }, spaceLook: { paper: "lake" }, spaceSidebar: ["map"], homeHidden: ["week"] }
+      : { spaceKind: { v: 1, kind: "study", role: "learn" } },
+  );
+});
