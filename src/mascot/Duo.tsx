@@ -1,8 +1,9 @@
-import { type CSSProperties, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, type CSSProperties, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import { readingTime, type Talk } from "./lines";
-import { BODY } from "./rig";
-import { type Mascot, MASCOTS, type MascotSettings } from "./settings";
+import { Clothes, wearOf } from "./Outfit";
+import { BODY, type Pose, REST, rig } from "./rig";
+import { type Mascot, type MascotArea, MASCOTS, type MascotSettings } from "./settings";
 import { Stage } from "./stage";
 import "./mascot.css";
 
@@ -55,6 +56,8 @@ interface Props {
   ref?: Ref<DuoHandle>;
   /** Sahnede duranlar. */
   cast: readonly Mascot[];
+  /** Çalışma alanının türü; kıyafetleri ona göredir. */
+  area?: MascotArea;
   motion: MascotSettings["motion"];
   /** Uygulamanın "Canlandırmalar" ayarı. */
   moving: boolean;
@@ -70,7 +73,7 @@ interface Props {
 }
 
 /** Potto ile Ferni'nin sahnesi ve baloncukları. Yalnız süstür: ekran okuyucuya hiçbir şey söylemez, odak almaz. */
-export function Duo({ ref, cast, motion, moving, paused = false, apart = false, onPoke, onMute, hushed, className = "" }: Props) {
+export function Duo({ ref, cast, area, motion, moving, paused = false, apart = false, onPoke, onMute, hushed, className = "" }: Props) {
   const t = useTranslate();
   const place = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage>(undefined);
@@ -96,15 +99,16 @@ export function Duo({ ref, cast, motion, moving, paused = false, apart = false, 
     present.current = drawn.split(" ");
     stage.current = made;
     return () => made.stop();
-  }, [drawn]);
-  useEffect(() => stage.current?.set({ still, lively: motion === "lively", apart }), [still, motion, apart, drawn]);
+    // Kıyafet değişince parçalar da değişir; iskelet yenilerine tutunur.
+  }, [drawn, area]);
+  useEffect(() => stage.current?.set({ still, lively: motion === "lively", apart }), [still, motion, apart, drawn, area]);
   useEffect(() => {
     if (front && !paused) stage.current?.start();
     else {
       stage.current?.stop();
       setSpeech(undefined);
     }
-  }, [front, paused, drawn]);
+  }, [front, paused, drawn, area]);
 
   const turn = speech?.talk.turns[speech.at];
   const end = speech && speech.at >= speech.talk.turns.length;
@@ -171,6 +175,7 @@ export function Duo({ ref, cast, motion, moving, paused = false, apart = false, 
           <Figure
             key={kind}
             kind={kind}
+            area={area}
             onPoke={
               onPoke &&
               (() => {
@@ -185,13 +190,23 @@ export function Duo({ ref, cast, motion, moving, paused = false, apart = false, 
   );
 }
 
+const GLAD: Pose = { ...REST, happy: 1, l: [-28, -18], r: [28, -18], mouth: [8, 6, 5] };
+/** Duran çizim: kıyafetiyle tek başına; bir zamanlayıcısı yoktur. */
+export function Standing({ kind, area, happy = false }: { kind: Mascot; area?: MascotArea; happy?: boolean }) {
+  const svg = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => rig(kind, svg.current!)(happy ? GLAD : REST), [kind, area, happy]);
+  return <Figure ref={svg} kind={kind} area={area} happy={happy} aria-hidden />;
+}
+
 /** Çizimin yeri; içini `rig.ts` doldurur. */
-function Figure({ kind, onPoke }: { kind: Mascot; onPoke?: () => void }) {
+function Figure({ ref, kind, area, happy, onPoke, ...rest }: { ref?: Ref<SVGSVGElement>; kind: Mascot; area?: MascotArea; happy?: boolean; onPoke?: () => void } & Pick<ComponentProps<"svg">, "aria-hidden">) {
+  const wear = wearOf(kind, area);
   const part = (name: string, className: string) => <path data-part={name} className={className} />;
   return (
-    <svg className={`mascot ${kind}`} viewBox="-86 -172 172 174" style={{ "--turn": kind === "potto" ? 0 : 1 } as CSSProperties}>
+    <svg ref={ref} {...rest} className={`mascot ${kind}`} viewBox="-86 -172 172 174" data-happy={happy ? "" : undefined} style={{ "--turn": kind === "potto" ? 0 : 1 } as CSSProperties}>
       {part("legs", "m-limb")}
       <g data-part="body">
+        {wear?.behind}
         {kind === "potto" ? (
           <>
             {part("front", "m-leaf")}
@@ -207,14 +222,17 @@ function Figure({ kind, onPoke }: { kind: Mascot; onPoke?: () => void }) {
           {BODY[kind].map(([className, d]) => (
             <path key={className} className={className} d={d} />
           ))}
+          {wear && <Clothes kind={kind} wear={wear} />}
         </g>
         <ellipse data-part="eyeL" className="m-ink" />
         <ellipse data-part="eyeR" className="m-ink" />
         <circle data-part="shineL" className="m-shine" />
         <circle data-part="shineR" className="m-shine" />
         {part("line", "m-line")}
+        {wear?.glasses && part("glasses", "m-glasses")}
         {part("mouth", "m-mouth")}
       </g>
+      {wear?.held && <g data-part="held">{wear.held}</g>}
       {part("armL", "m-limb")}
       {part("armR", "m-limb")}
     </svg>

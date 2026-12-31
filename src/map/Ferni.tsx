@@ -1,7 +1,10 @@
+import { Standing } from "../mascot/Duo";
+import type { MascotArea } from "../mascot/settings";
 import "../mascot/mascot.css";
 
 /** Ferni: anlatımda yanında duran filiz. İş bitince sevinir. */
-export function Ferni({ happy }: { happy: boolean }) {
+export function Ferni({ happy, area }: { happy: boolean; area?: MascotArea }) {
+  if (area) return <Standing kind="ferni" area={area} happy={happy} />;
   return (
     <svg className="mascot ferni" viewBox="-86 -172 172 174" aria-hidden data-happy={happy ? "" : undefined}>
       <path className="m-limb" d="M-15 -20Q-16.5 -11.5 -15 -3h-7M15 -20Q16.5 -11.5 15 -3h7" />

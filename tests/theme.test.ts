@@ -104,9 +104,9 @@ describe("tema", () => {
     expect([...new Set(missing)]).toEqual([]);
   });
 
-  it("renk değerleri yalnız tema dosyasında durur", () => {
+  it("renk değerleri yalnız tema dosyasında durur (maskotların kumaş renkleri kendi dosyasında)", () => {
     const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter(
-      (f) => /\.(css|tsx?)$/.test(f) && f.replaceAll("\\", "/") !== "theme/theme.css",
+      (f) => /\.(css|tsx?)$/.test(f) && !["theme/theme.css", "mascot/wear.css"].includes(f.replaceAll("\\", "/")),
     );
     for (const file of files) {
       expect(readFileSync(`src/${file}`, "utf8"), file).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
