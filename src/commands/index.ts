@@ -5,6 +5,7 @@ import { nextTurn, uncheck } from "../database/repeat";
 import { parseValue, textOf } from "../database/values";
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import { isSample, samplesOf, withoutSample } from "../samples/mark";
+import { starterOf, withoutStarter } from "../samples/starter";
 import type { Json, Page, PagePatch } from "../store/types";
 import { type PageStyle, readStyle } from "../store/look";
 import { SYNCED, type Workspace } from "../store/workspace";
@@ -487,6 +488,28 @@ export class Commands {
   keepSamples(id: string): Revert {
     const pages = [this.requireLive(id), ...this.space.children(id).filter(isSample)];
     return this.run(pages.map((page) => ({ id: page.id, set: { style: withoutSample(page.style) } })));
+  }
+
+  /**
+   * Dokunulmamış başlangıç satırlarını aynı anla çöpe atar; `kept` içindekiler artık örnek sayılmaz. Dönen iş, çöpte duranları ve
+   * işaretleri geri getirir: arada geri alınmış, yeniden atılmış ya da kalıcı silinmiş olana dokunmaz.
+   */
+  clearStarters(rows: readonly string[], kept: readonly string[]): () => void {
+    const { space } = this;
+    const trashed_at = Math.max(Date.now(), (space.trash()[0]?.page.trashed_at ?? 0) + 1);
+    const marks = kept.map((id) => [id, starterOf(this.requireLive(id))!] as const);
+    const changes: Changes = [...rows.map((id) => ({ id: this.requireOpen(id).id, set: { trashed_at } })), ...kept.map((id) => ({ id, set: { style: withoutStarter(space.page(id)!.style) } }))];
+    if (changes.length) this.run(changes);
+    return () => {
+      const back: Changes = [
+        ...rows.filter((id) => {
+          const page = space.page(id);
+          return page?.trashed_at === trashed_at && (page.parent === null || space.isLive(page.parent));
+        }).map((id) => ({ id, set: { trashed_at: null } })),
+        ...marks.filter(([id]) => space.isLive(id) && !starterOf(space.page(id))).map(([id, starter]) => ({ id, set: { style: { ...(space.page(id)!.style as object | null), starter } as unknown as Json } })),
+      ];
+      if (back.length) this.run(back);
+    };
   }
 
   /** Birlikte atılanları geri getirir. Üst sayfası artık yoksa en üst düzeyin sonuna koyar. */
