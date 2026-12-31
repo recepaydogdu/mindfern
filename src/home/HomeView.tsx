@@ -1,4 +1,5 @@
 import "./home.css";
+import "./typed.css";
 import { ArrowRight, CalendarCheck, Cards as CardsIcon, Check, ChatCircleText, Sparkle } from "@phosphor-icons/react";
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dateLabel, timeLabel } from "../database/values";
@@ -29,6 +30,8 @@ import { CaptureBox } from "./CaptureBox";
 import { homesOf } from "./capture";
 import { Frond } from "./Frond";
 import { HOME_PARTS, type HomePart } from "./parts";
+import { ExamStrip, LeafCalendar, StarterLine } from "./typed";
+import type { SpaceKind } from "../spaces/own";
 import type { Kind } from "./understand";
 
 const SHOWN = 5;
@@ -107,6 +110,10 @@ interface Props {
   style: Style;
   /** Bitki görünsün mü? Gölgelik'te filiz, öbürlerinde yılın eğreltisi. */
   plant: boolean;
+  /** Alanın türü. Yoksa ana sayfa eskisi gibidir. */
+  kind?: SpaceKind;
+  /** Alanda örnek varsa sayfanın sonunda bunu söyleyen satır çıkar. */
+  onClear?: () => void;
   onCapture: (text: string, kind: Kind | undefined) => Promise<boolean>;
   onOpen: (id: string, block?: string) => void;
   onNote: (page: string, note: string) => void;
@@ -118,7 +125,7 @@ interface Props {
 
 const greeting = (hour: number) => (hour < 5 ? "home.night" : hour < 12 ? "home.morning" : hour < 18 ? "home.day" : hour < 23 ? "home.evening" : "home.night");
 
-export function HomeView({ space, commands, documents, language, blocks, hidden, order = HOME_PARTS, quiet, style, plant, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
+export function HomeView({ space, commands, documents, language, blocks, hidden, order = HOME_PARTS, quiet, style, plant, kind, onClear, onCapture, onOpen, onNote, onPlan, onWeek, onStudy, calendars }: Props) {
   const t = useTranslate();
   const now = useNow();
   const [all, setAll] = useState(false);
@@ -163,14 +170,15 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const thisWeek = readWeek(activity, now, 0, () => false, firstDayOfWeek(language));
   const weekend = [0, 6].includes(now.getDay());
   const book = style === "herbarium";
-  const frond = plant && style !== "canopy";
+  const frond = plant && style !== "canopy" && (!kind || kind.kind === "personal");
+  const due = kind?.role === "learn" && shows("study") ? duePages(space, today) : [];
   const day = new Intl.DateTimeFormat(language, { weekday: "long", day: "numeric", month: "long" }).format(now);
   const date = book && !language.startsWith("en") ? `${new Intl.DateTimeFormat(language, { day: "numeric", month: "long" }).format(now)}, ${new Intl.DateTimeFormat(language, { weekday: "long" }).format(now)}` : day;
   const hello = profile.name ? t("home.hello", { greeting: t(greeting(now.getHours())), name: profile.name }) : t(greeting(now.getHours()));
   const waitingText = left ? t("home.waiting", { count: left.toLocaleString(language) }) : t("home.clear");
 
   const sections: Record<HomePart, ReactNode> = {
-    capture: shows("capture") && <CaptureBox key={sample.count} sample={sample} language={language} onSave={onCapture} />,
+    capture: shows("capture") && <CaptureBox key={sample.count} sample={sample} language={language} worded={!!kind} placeholder={kind?.kind === "personal" ? t("capture.placeholder.personal") : undefined} onSave={onCapture} />,
     tasks: shows("tasks") && !(quiet && !tasks.length) && (
       <Part
         title={t("home.part.tasks")}
@@ -198,7 +206,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
                   {name}
                 </button>
                 {item?.value && (
-                  <small data-late={item.value.start.slice(0, 10) < dayId(now) ? "" : undefined}>{dateLabel({ start: item.value.start }, language, now)}</small>
+                  <small data-late={item.value.start.slice(0, 10) < dayId(now) ? "" : undefined} data-today={kind && item.value.start.slice(0, 10) === dayId(now) ? "" : undefined}>{dateLabel({ start: item.value.start }, language, now)}</small>
                 )}
                 <button type="button" className="home-from" data-page-link={host.id} onClick={() => onOpen(host.id)}>
                   <PageIcon value={host.icon} />
@@ -230,7 +238,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
         )}
       </Part>
     ),
-    study: shows("study") && <Review space={space} now={now} language={language} onStudy={onStudy} />,
+    study: shows("study") && !(exam && kind?.role === "learn" && due.length < 2) && <Review space={space} now={now} language={language} onStudy={onStudy} />,
     week: shows("week") && weekend && (thisWeek.done > 0 || pagesMade(space, thisWeek.days[0]!.day, thisWeek.days[6]!.day).length > 0) && (
       <button type="button" className="home-week" onClick={onWeek}>
         <CalendarCheck aria-hidden />
@@ -251,16 +259,18 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
   const shown = isNew ? order.filter((part) => part === "capture") : order.filter((part) => part !== pair[1]);
 
   return (
-    <div className="home" data-frond={frond ? "" : undefined}>
+    <div className="home" data-frond={frond ? "" : undefined} data-kind={kind?.kind}>
       {frond && <Frond activity={activity} today={today} language={language} />}
       <header className="home-top">
+        {kind?.kind === "work" && <LeafCalendar now={now} language={language} />}
         <div className="home-hello">
           {profile.photo && <img src={profile.photo} alt="" />}
           <h1>{book ? date : hello}</h1>
           {plant && style === "canopy" && <Buddy />}
         </div>
         <p>{book ? `${hello}. ${waitingText}.` : `${day} · ${waitingText}`}</p>
-        {exam && (
+        {exam && kind?.role === "learn" && <ExamStrip title={exam.row.title} days={exam.days} cards={due.reduce((sum, { count }) => sum + count, 0)} language={language} onOpen={() => (due.length ? onStudy((due.find((each) => each.exam) ?? due[0]!).page) : onOpen(exam.row.id))} />}
+        {exam && kind?.role !== "learn" && (
           <button type="button" className="home-exam" onClick={() => onOpen(exam.row.id)}>
             <CalendarCheck aria-hidden />
             {t(exam.days === 0 ? "home.examToday" : exam.days === 1 ? "home.examTomorrow" : "home.exam", { title: exam.row.title, days: String(exam.days) })}
@@ -280,6 +290,7 @@ export function HomeView({ space, commands, documents, language, blocks, hidden,
           )}
         </Fragment>
       ))}
+      {onClear && <StarterLine onClear={onClear} />}
       {isNew && (
         <section className="home-new">
           <h2>{t("home.new.title")}</h2>

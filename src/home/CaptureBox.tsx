@@ -12,10 +12,13 @@ interface Props {
   onSave: (text: string, kind: Kind | undefined) => Promise<boolean>;
   /** Örnek satırlardan biri seçilince yazılacak metin. */
   sample?: { text: string; count: number };
+  /** Kaydetme düğmesi simge yerine yazıyla. */
+  worded?: boolean;
+  placeholder?: string;
 }
 
 /** Ana sayfadaki tek satırlık hızlı not. */
-export function CaptureBox({ language, onSave, sample }: Props) {
+export function CaptureBox({ language, onSave, sample, worded = false, placeholder }: Props) {
   const t = useTranslate();
   const [text, setText] = useState(sample?.text ?? "");
   const [chosen, setChosen] = useState<Kind>();
@@ -48,7 +51,7 @@ export function CaptureBox({ language, onSave, sample }: Props) {
         autoFocus={!!sample?.count}
         aria-label={t("home.part.capture")}
         autoComplete="off"
-        placeholder={t("capture.placeholder")}
+        placeholder={placeholder ?? t("capture.placeholder")}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
@@ -75,8 +78,8 @@ export function CaptureBox({ language, onSave, sample }: Props) {
           {detail && <small>{detail}</small>}
         </button>
       )}
-      <button type="submit" className="icon-button" aria-label={t("capture.save")} title={t("capture.save")} disabled={!text.trim() || busy}>
-        <KeyReturn />
+      <button type="submit" className={worded ? "capture-save" : "icon-button"} aria-label={t("capture.save")} title={t("capture.save")} disabled={!text.trim() || busy}>
+        {worded ? t("capture.save") : <KeyReturn />}
       </button>
       {menu && (
         <Menu
