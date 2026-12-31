@@ -12,6 +12,7 @@ import type { Json } from "../store/types";
 import { PAGE_ICONS, readIcon } from "../ui/icons";
 import { PageIcon } from "../ui/PageIcon";
 import { followPinch } from "../ui/pinch";
+import { useTyping } from "../ui/typing";
 import { PLAIN_TYPING } from "../ui/plain";
 import { arrowStep, blockOf, boundsOf, type Branch, DRAFT, firstOf, firstOpen, growTree, nudge, pathTo, type Place, placeAt, placeFor, type Places, placeTree, ROOT, shifted, sideAt, type Source, type Spot } from "./branches";
 import { type Colors, DISC, type Drag, fiddleOf, fontSize, forgetWidths, forkOf, Labels, type Now, Painter, pickColors, readColors, type Scene, textInset } from "./paint";
@@ -708,6 +709,11 @@ export function BranchView({ ref, source, name, pageOf, parentOf, links, found, 
     if (title) acts.rename?.(id, title);
     choose(id, false);
   };
+  // Kutu açık kalır. Taslak kaydedilmez: sayfa ancak kutu bitince açılır, yoksa ikinci kez açılırdı.
+  useTyping(() => {
+    const title = field.current?.value.trim();
+    if (!draft && renaming && title && title !== pageOf(renaming)?.title) acts.rename?.(renaming, title);
+  });
   const later = useRef<{ id: string; next?: "beside" | "inside"; index: number; parent: string }>(undefined);
   useEffect(() => {
     const made = later.current;

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageContext } from "../src/i18n";
 import { type Acts, BranchView, newMemory } from "../src/map/BranchView";
 import { ROOT, type Source } from "../src/map/branches";
+import { saveTyped } from "../src/ui/typing";
 
 /** Çizimin kendisi burada denenmez; her çağrıyı yutan bir yüzey yeter. */
 const pen = new Proxy({} as Record<string, unknown>, { get: (kept, key: string) => (key === "measureText" ? () => ({ width: 60 }) : (kept[key] ?? (() => {}))), set: (kept, key: string, value) => ((kept[key] = value), true) });
@@ -115,6 +116,34 @@ describe("zihin haritasının ağacı", () => {
     await press("Enter", { shiftKey: true });
     await type("yarım", "Escape");
     expect(kids().a).toEqual(["a1", "a2", "a3", "a4"]);
+  });
+
+  it("toplu işten önce yazılmakta olan ad kaydedilir, kutu açık kalır; Esc yine kapatır", async () => {
+    const rename = vi.fn();
+    const { place, press, focus } = show(KIDS, { rename });
+    focus("b");
+    await press("F2");
+    await act(async () => saveTyped());
+    expect(rename).not.toHaveBeenCalled();
+    place.querySelector<HTMLInputElement>("input.map-name")!.value = "yarım ad";
+    await act(async () => saveTyped());
+    expect(rename.mock.calls).toEqual([["b", "yarım ad"]]);
+    expect(place.querySelector("input.map-name")).toBe(document.activeElement);
+    await press("Escape");
+    expect(place.querySelector("input.map-name")).toBeNull();
+    expect(rename).toHaveBeenCalledTimes(1);
+  });
+
+  it("yeni sayfanın taslağı toplu işten önce kaydedilmez; bitince bir kez açılır", async () => {
+    const add = vi.fn((_: string, __: number, title: string) => title);
+    const { place, press, type, focus } = show(KIDS, { add });
+    focus("b");
+    await press("Tab");
+    place.querySelector<HTMLInputElement>("input.map-name")!.value = "yeni";
+    await act(async () => saveTyped());
+    expect(add).not.toHaveBeenCalled();
+    await type("yeni", "Enter");
+    expect(add).toHaveBeenCalledTimes(1);
   });
 
   it("F2 adı yazdırır; seçim yokken Sekme haritadan çıkar", async () => {
