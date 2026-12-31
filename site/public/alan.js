@@ -72,10 +72,10 @@ function choose(user) {
   const view = $(".pick-window", one); stop = player(area, { ...partsOf(one, ".pick-window"), label: view });
 }
 for (const r of [...tabs, ...kinds]) r.addEventListener("change", () => choose(true));
-wide.addEventListener("change", () => { if (area === "all") choose(); });
+wide.addEventListener("change", () => { if (area === "all") choose(); else { hush(); settle(); } });
 
 /* Potto ile Ferni alanın kıyafetini giyer, seçilince bir kez, dürtülünce her zaman konuşur. Yalnız süstür, ekran okuyucuya söylenmez. */
-const perch = $(".pick-perch"), greeted = new Set(), used = {}; let duo, stage, talk = 0, says, near = false;
+const perch = $(".pick-perch"), home = perch.parentElement, greeted = new Set(), used = {}; let duo, stage, talk = 0, says, near = false;
 const hush = () => { clearTimeout(talk); says?.remove(); says = undefined; stage?.talk(); };
 function speak(turns) {
   hush(); if (!turns?.length || !perch.offsetWidth) return; let i = 0; says = document.createElement("div"); says.className = "pick-says"; says.addEventListener("click", hush); perch.append(says);
@@ -87,7 +87,10 @@ function speak(turns) {
 }
 const line = (kind) => { const list = duo.lines[area === "all" ? "personal" : area][kind], k = `${area} ${kind}`; used[k] = (used[k] ?? Math.floor(Math.random() * list.length) - 1) + 1; return list[used[k] % list.length]; };
 const awake = () => { if (near && !document.hidden) stage?.start(); else { stage?.stop(); hush(); } };
+/** Geniş ekranda ayraçların yanında, telefonda açık pencerenin üst kenarında dururlar. */
+const settle = () => { const at = wide.matches ? null : area === "all" ? $(".spread-live") : $(".pick-window", one); if (at ? perch.nextElementSibling !== at : perch.parentElement !== home) { if (at) at.before(perch); else home.append(perch); } };
 async function dress(user) {
+  settle();
   // Masaüstünde Hepsi açıkken kapaklarda dururlar; canlısı bir alan seçilince iner.
   if (wide.matches && area === "all") { hush(); stage?.stop(); return; }
   try { duo ??= await Promise.all([import("/alan/ikili.js"), import(`/alan/${lang}-soz.js`)]).then(([m, s]) => ({ ...m, lines: s.default })); } catch { return; }
