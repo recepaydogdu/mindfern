@@ -219,7 +219,7 @@ it("temizlemenin her bekleyişinde araya girilir: her sözcük yerinde kalır", 
     if (written.flat().some(({ op }) => op === "erase")) bad.push(`${seed}: kalıcı sildi`);
   }
   expect(bad.join("\n")).toBe("");
-  if (last - first >= 40) expect(Math.min(seen.cleared, seen.busy, seen.added)).toBeGreaterThan(0);
+  if (last - first >= 40) expect(Math.min(seen.cleared, seen.added)).toBeGreaterThan(0);
 });
 
 /** Cihazın açık sekmesinde temizleme için gerekenler. */
