@@ -541,10 +541,15 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   /** İlk ekranda bu cihazın alana verdiği ad. */
   const given = useRef<string>(undefined);
   const naming = useRef(false);
+  /** Bağlantı gelince adı yeniden dener; bir tane durur. */
+  const nameAgain = useRef<() => void>(undefined);
+  const forgetName = () => nameAgain.current && removeEventListener("online", nameAgain.current);
+  useEffect(() => forgetName, []);
   /** Ad türü izler: iki cihazda birden başlanırsa hangi tür kaldıysa ad da onunkidir. Kişinin verdiği ada dokunulmaz. */
   const nameArea = async () => {
     if (!spaces || naming.current) return;
     naming.current = true;
+    forgetName();
     try {
       for (;;) {
         const kind = readKind(space.setting(SPACE_KIND));
@@ -558,20 +563,20 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     } catch (error) {
       console.error("Alanın adı yazılamadı", error);
       // Bağlantı gelince konur. Gelmeden her tuşta yeniden denenmez; başka bir hataysa 5 sn sonraki değişiklikte denenir.
-      const rest = () => {
+      const timer = setTimeout(() => (naming.current = false), 5000);
+      nameAgain.current = () => {
         clearTimeout(timer);
-        removeEventListener("online", again);
         naming.current = false;
+        void nameArea();
       };
-      const again = () => (rest(), void nameArea());
-      const timer = setTimeout(rest, 5000);
-      addEventListener("online", again);
+      addEventListener("online", nameAgain.current);
       return;
     }
     naming.current = false;
   };
   useEffect(() => {
-    if (abilities.address && given.current) void nameArea();
+    // Adı konamadan sayfa yenilenmişse de tür adını verir.
+    if (abilities.address && (given.current || !spaces?.open.name)) void nameArea();
   }, [space.version]);
   /** Alan sunucuda dolu mu? Yanıt gelmezse ya da çok gecikirse hata verir; bilinmeden bir şey yazılmaz. */
   const filledThere = async (id: string) => {
@@ -587,6 +592,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   /** İlk ekrandaki seçim: türü, hazır sayfaları ve "karşılandı" işareti tek kayıtta yazılır. Kurulamazsa söylenecek yazıyı döndürür. */
   const startFirst = async (choice: SpaceKind): Promise<MessageKey | undefined> => {
     starting.current = true;
+    let wrote = false;
     try {
       // Aynı hesapla başka cihazda az önce başlanmış olabilir; ikinci takım yazılmaz.
       if (abilities.address && spaces && (await filledThere(here))) {
@@ -596,6 +602,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       const ready = await prepareStarter(buildStarter(choice, { turkish: language === "tr", now: new Date(), touch }), space.children(null));
       // Beklerken öbür cihazın sayfaları gelmiş olabilir.
       if (leaveFirst()) return undefined;
+      wrote = true;
       space.putSetting(SPACE_KIND, kindValue(choice));
       tellAreas(space);
       plantStarter(space, ready);
@@ -610,7 +617,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       setTip({ at: start });
     } catch (error) {
       console.error("İlk alan kurulamadı", error);
-      if (space.setting(SPACE_KIND) === undefined && leaveFirst()) return undefined;
+      // Alanı bu arada öbür cihaz kurmuşsa ilk ekrandan çıkılır.
+      if (!wrote && leaveFirst()) return undefined;
       return errorKind(error) === "offline" ? "pick.offline" : "pick.failed";
     } finally {
       starting.current = false;

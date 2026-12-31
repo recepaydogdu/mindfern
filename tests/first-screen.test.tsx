@@ -338,6 +338,45 @@ describe("web'de ilk ekran", () => {
     await settle();
     expect(io.change).toHaveBeenLastCalledWith("ilk", { name: "Defne" });
   });
+  it("sunucuya bakılamazken öbür cihazın kurduğu alan gelirse ilk ekrandan çıkılır", async () => {
+    const io = await setup();
+    io.look.mockImplementationOnce(async () => {
+      space.putSetting("spaceKind", { v: 1, kind: "work" });
+      space.putSetting("welcomed", true);
+      throw { kind: "offline", message: "yok" };
+    });
+    await start("personal");
+    expect(find(".pick")).toBeNull();
+    expect(readKind(space.setting("spaceKind"))).toMatchObject({ kind: "work" });
+    expect(space.livePages()).toHaveLength(0);
+  });
+  it("bağlantı 5 saniyeden geç gelse de ad konur", async () => {
+    const io = await setup();
+    io.change.mockRejectedValueOnce({ kind: "offline", message: "yok" });
+    vi.useFakeTimers();
+    await press(find(".pick-tabs [data-choice=work]"));
+    await press(find(".pick-go"));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(9000)));
+    expect(spaces!.open.name).toBe("");
+    await act(async () => {
+      dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(spaces!.open.name).toBe("İş");
+    expect(io.change).toHaveBeenCalledTimes(2);
+  });
+  it("adı konamadan sayfa yenilenmişse açılınca konur", async () => {
+    const io = await setup();
+    io.change.mockRejectedValueOnce({ kind: "offline", message: "yok" });
+    await start("work");
+    expect(spaces!.open.name).toBe("");
+    const saved = { welcomed: true, spaceKind: space.setting("spaceKind")! };
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await open(saved, [old("a")]);
+    await settle();
+    expect(spaces!.open.name).toBe("İş");
+  });
   it("ad yazılırken bağlantı koparsa bağlantı gelince konur", async () => {
     const io = await setup();
     io.change.mockRejectedValueOnce({ kind: "offline", message: "yok" });
