@@ -70,6 +70,7 @@ Aynı kayıtlara tablo, pano, takvim, zaman çizelgesi, liste, galeri ya da graf
 </p>
 
 - Süzgeç, sıralama, gruplama, ilişki, formül ve tekrar eden işler
+- Panoda kartı sürükleyerek ya da menüsünden başka sütuna taşıma; web sürümünde parmakla da
 - Hesap tablosu: Türkçe ve İngilizce adlarıyla 62 işlev
 - İş, okul ya da bir proje için ayrı çalışma alanları
 
@@ -115,7 +116,7 @@ Asistan sen kurana kadar çalışmaz. Şablonlar ise ilk günden hazır.
 
 #### Çalış ve sun
 
-- Notlarından çalışma kartları ve sınav
+- Notlarından çalışma kartları ve sınav; sınav tarihini verirsen sayfanın ve alt sayfalarının kartları o güne kadar dağıtılır
 - Odak sayacı ve odak kipi
 - Sayfayı slaytlara çevirme, okuma ekranı
 

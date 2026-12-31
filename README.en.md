@@ -70,6 +70,7 @@ See the same records as a table, board, calendar, timeline, list, gallery or cha
 </p>
 
 - Filters, sorting, grouping, relations, formulas and repeating tasks
+- Moving a card to another column on a board by dragging or from its menu; with a finger too in the web version
 - Spreadsheets with 62 functions, under their English and Turkish names
 - Separate workspaces for work, school or a project
 
@@ -115,7 +116,7 @@ The assistant does nothing until you set it up. Templates are ready from day one
 
 #### Study and present
 
-- Study cards and tests made from your notes
+- Study cards and tests made from your notes; set an exam date and the cards on the page and its subpages are spread over the days until then
 - Focus timer and focus mode
 - Turn a page into slides, or read from a teleprompter
 
