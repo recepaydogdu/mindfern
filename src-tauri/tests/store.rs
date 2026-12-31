@@ -1519,6 +1519,31 @@ fn yalniz_resimli_sayfanin_eski_hali_kaybolmaz() {
 }
 
 #[test]
+fn alanin_turu_ve_gorunumu_yedekten_yalniz_bos_alana_gelir() {
+    let own = json!({ "spaceKind": { "v": 1, "kind": "work" }, "spaceLook": { "paper": "lake" }, "spaceSidebar": ["map"] });
+    let mut settings = own.clone();
+    settings["homeHidden"] = json!(["week"]);
+    let data = json!({ "app": "mindfern", "v": 1, "created_at": 1, "contents": [], "settings": settings,
+        "pages": [{ "id": "eski", "title": "Eski", "position": "a0", "created_at": 1, "edited_at": 1 }] });
+    for used in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        if used {
+            let page = json!({ "title": "Var", "position": "a1" });
+            store.apply(&[put(Table::Pages, "var", page)]).unwrap();
+        }
+        let path = dir.path().join("yedek.json");
+        fs::write(&path, data.to_string()).unwrap();
+        assert_eq!(store.restore(&path).unwrap().pages, 1);
+        let now = store.snapshot().unwrap().settings;
+        assert_eq!(now["homeHidden"], json!(["week"]));
+        for (id, value) in own.as_object().unwrap() {
+            assert_eq!(now.get(id), (!used).then_some(value), "{id}");
+        }
+    }
+}
+
+#[test]
 fn yabanci_yedek_izin_vermez_ve_eklenti_acmaz() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(dir.path()).unwrap();

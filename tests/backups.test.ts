@@ -396,3 +396,37 @@ it("Yalnız not seçiliyken geri yüklenen bütün sayfalar gelir, seçim deği�
   expect(pages.filter(({ trashed_at }) => !trashed_at).map(({ kind }) => kind).sort()).toEqual([...kinds].sort());
   expect(settings.sidebarHidden).toEqual(hidden);
 });
+
+const OWN = { spaceKind: { v: 1, kind: "work" }, spaceLook: { paper: "lake" }, spaceSidebar: ["map"] };
+it("alanın türü ve görünümü yedekten yalnız boş alana gelir", async () => {
+  const backup = { app: "mindfern", v: 1, pages: [{ id: "eski", title: "Eski" }], contents: [], settings: { ...OWN, homeHidden: ["week"] } } as unknown as Json;
+  const settingsOf = async (space: string) => (await json<{ settings: Record<string, Json> }>(a.post("open", {}, { space }))).settings;
+  await json(a.post("add", { id: "bos", name: "Boş", icon: null }));
+  await json(a.post("restore", { backup }, { space: "bos" }));
+  expect(await settingsOf("bos")).toMatchObject(OWN);
+  await write([page("var")]);
+  await json(a.post("restore", { backup }, { space: "ilk" }));
+  const kept = await settingsOf("ilk");
+  expect(kept.homeHidden).toEqual(["week"]);
+  for (const id of Object.keys(OWN)) expect(kept).not.toHaveProperty(id);
+});
+
+it("0.6.0'dan kalan iki alan: açınca hiçbir ayar yazılmaz, eskimiş alan rengi ortaya çıkmaz", async () => {
+  const look = (paper: string): Op => ({ op: "put", table: "settings", id: "look", set: { value: { paper } } }) as unknown as Op;
+  await json(a.post("add", { id: "is", name: "İş", icon: null }));
+  // Alandaki kopya ortak kayıttan farklıdır: önce "is"te moss, sonra "ilk"te berry seçilmiş.
+  await write([page("a"), look("moss")], "is");
+  await write([page("b"), look("berry")]);
+  const rows = () => ["ilk", "is"].map((space) => book(space).db.prepare("SELECT * FROM settings ORDER BY id").all());
+  const shared = () => world.objects.get(`Account ${a.who}`)?.db.prepare("SELECT * FROM kept WHERE key = 'shared'").all();
+  const before = JSON.stringify([rows(), shared()]);
+  expect(before).toContain("moss");
+  expect(shared()).toHaveLength(1);
+  for (const space of ["ilk", "is"])
+    for (const work of ["open", "look"]) {
+      const { settings } = await json<{ settings: Record<string, Json> }>(a.post(work, {}, { space }));
+      expect(settings.look).toEqual({ paper: "berry" });
+      expect(Object.keys(settings).filter((id) => id.startsWith("space"))).toEqual([]);
+    }
+  expect(JSON.stringify([rows(), shared()])).toBe(before);
+});

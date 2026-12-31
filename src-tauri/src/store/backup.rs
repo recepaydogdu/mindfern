@@ -17,6 +17,8 @@ use zip::{write::SimpleFileOptions, CompressionMethod, DateTime, ZipArchive, Zip
 
 const DATA: &str = "mindfern.json";
 const FORMAT: u32 = 1;
+/// Alanın kendi türü, görünümü ve kenar çubuğu (`src/spaces/own.ts`); `server/src/backup.ts` ile aynı.
+const OWN_LOOK: [&str; 3] = ["spaceKind", "spaceLook", "spaceSidebar"];
 const DAYS_KEPT: usize = 14;
 /// Sayfadan çıkarılmış dosya bu süre dolmadan silinmez.
 const LOOSE_AGE: i64 = 24 * 60 * 60 * 1000;
@@ -435,6 +437,8 @@ impl Store {
             .iter()
             .map(|c| (c.page.as_str(), c))
             .collect();
+        // Kullanılan alan yedek açılınca birden renk ya da düzen değiştirmesin; boş alana hepsi gelir.
+        let used: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM pages)", [], |r| r.get(0))?;
         let mut new = BTreeSet::new();
         let mut homes = Vec::new();
         for page in &backup.pages {
@@ -508,6 +512,9 @@ impl Store {
             }
         }
         for (id, value) in &backup.settings {
+            if used && OWN_LOOK.contains(&id.as_str()) {
+                continue;
+            }
             let Some(value) = harmless(id, value) else {
                 continue;
             };

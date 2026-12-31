@@ -81,6 +81,9 @@ export function collectWhole(store: Store) {
 }
 const WEIGHT = { pages: ["title", "props", "fields", "views", "style"].map((name) => `coalesce(length(${name}), 0)`).join(" + "), contents: "length(content) + length(text)", comments: "length(text)", versions: "length(content)", chats: "length(messages)" } as const;
 
+/** Alanın kendi türü, görünümü ve kenar çubuğu (`src/spaces/own.ts`); `backup.rs` ile aynı. */
+const OWN_LOOK: ReadonlySet<string> = new Set(["spaceKind", "spaceLook", "spaceSidebar"]);
+
 const notABackup = () => invalid("dosya bir Mindfern yedeği değil");
 const only = (record: Row, keys: string[]) => Object.fromEntries(keys.flatMap((key) => (key in record ? [[key, record[key]]] : [])));
 const without = (record: Row, keys: string[]) => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
@@ -130,6 +133,8 @@ export function restore(store: Store, backup: unknown): { pages: number; kept: n
   const done = { pages: 0, kept: 0, missing_files: files.filter((file) => !store.file(textOf(file, "id"))).length };
   store.writing((write) => {
     write.rev++;
+    // Kullanılan alan yedek açılınca birden renk ya da düzen değiştirmesin; boş alana hepsi gelir. Ayarlar hep ilk parçadadır.
+    const used = sql.run("SELECT 1 FROM pages LIMIT 1").length > 0;
     const contents = new Map(written.map((content) => [textOf(content, "page"), content]));
     const fresh = new Set<string>();
     const homes: Row[] = [];
@@ -177,6 +182,7 @@ export function restore(store: Store, backup: unknown): { pages: number; kept: n
       }
     for (const record of chats) if (!exists(sql, "chats", textOf(record, "id"))) write.put("chats", record.id, without(record, ["id"]));
     for (const [id, saved] of Object.entries(settings)) {
+      if (used && OWN_LOOK.has(id)) continue;
       const value = harmless(id, saved);
       if (value !== undefined && !exists(sql, "settings", id)) write.put("settings", id, { value });
     }
