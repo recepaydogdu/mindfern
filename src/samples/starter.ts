@@ -3,6 +3,7 @@ import { readPageLink, type StoredBlock } from "../editor/format";
 import { isSheets } from "../sheet/model";
 import type { Json, OpenTask, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
+import { clearExamples } from "./cells";
 import { isBlank, isPage, printOf, sheetsIn } from "./mark";
 
 /*
@@ -23,6 +24,10 @@ export interface StarterMark {
   print: string;
   /** Örnek parçaların, içindekilerle birlikte, özetleri. Yapıyı oluşturan parçalar burada yoktur. */
   parts: Record<string, string>;
+  /** Çöpe gidebilecek satırda blokların sırasının özeti. */
+  order?: string;
+  /** Hesap tablosunda takımla gelen başlıklar ve formüller (`cells.ts`); bunların dışındaki dolu hücre kişinindir. */
+  frame?: Record<string, string>;
   /** Örnek sınav gününün özeti. */
   exam?: string;
 }
@@ -45,10 +50,13 @@ export function withoutStarter(style: Json): Json {
 const PLAIN: Record<string, Json> = { font: "sans", small: false, wide: false };
 const orNull = (value: Json) => (isRecord(value) && !Object.keys(value).length ? null : value);
 
-/** Sayfanın yazısı dışındaki hâlinin özeti. Sırası, kilidi ve sabitlenmesi girmez. */
-export function pagePrint({ kind, title, icon, cover, parent, props, fields, views, style }: Page): string {
+/**
+ * Sayfanın yazısı dışındaki hâlinin özeti. Kilidi ve sabitlenmesi girmez. Sıra değeri yalnız sayfanın kendisi taşınınca değişir;
+ * yanına satır eklenince ya da komşusu gidince aynı kalır.
+ */
+export function pagePrint({ kind, title, icon, cover, parent, position, props, fields, views, style }: Page): string {
   const look = isRecord(style) ? Object.fromEntries(Object.entries(style).filter(([name, value]) => name !== "starter" && value !== PLAIN[name])) : null;
-  return printOf([kind, title, icon, cover, parent, orNull(props), fields, views, orNull(look)]);
+  return printOf([kind, title, icon, cover, parent, position, orNull(props), fields, views, orNull(look)]);
 }
 
 /** Başlangıç örneği olup adı, alanları ve görünümü hiç değişmemiş sayfa. İçine yazılıp yazılmadığını söylemez. */
@@ -66,6 +74,9 @@ function trimmed(blocks: StoredBlock[]): StoredBlock[] {
   while (end && isBlank(blocks[end - 1]!)) end--;
   return blocks.slice(0, end);
 }
+
+/** Yazının en üst düzeydeki bloklarının sırası. */
+export const orderOf = (content: Json): string => printOf(isPage(content) ? trimmed(content.blocks).map(({ id }) => id) : []);
 
 /** Örnek parçaların özetleri. `stays` içindekiler ve onları taşıyanlar yapıdandır; hesap tablosunda örnek hücre `e` taşır. */
 export function starterParts(content: Json, stays: ReadonlySet<string>): Record<string, string> {
@@ -96,9 +107,10 @@ const NONE: ReadonlySet<string> = new Set();
 
 /**
  * Dokunulmamış örnek parçaları çıkarır. İçinde tek şey değişmiş açılır satır bütünüyle kalır. `held`, kenar notu ya da
- * bağlantı alan parçalardır; onlar da kalır. Tanınmayan her şey olduğu gibi durur.
+ * bağlantı alan parçalardır; onlar da kalır. Hesap tablosunda kişinin satırı ve formülünün gösterdikleri kalır. Tanınmayan her
+ * şey olduğu gibi durur.
  */
-export function clearParts(content: Json, { parts }: Pick<StarterMark, "parts">, held: ReadonlySet<string> = NONE): Cleared {
+export function clearParts(content: Json, { parts, frame }: Pick<StarterMark, "parts" | "frame">, held: ReadonlySet<string> = NONE): Cleared {
   const known = (id: string) => (Object.hasOwn(parts, id) ? parts[id] : undefined);
   let [gone, kept] = [0, 0];
   if (isBoard(content)) {
@@ -115,21 +127,8 @@ export function clearParts(content: Json, { parts }: Pick<StarterMark, "parts">,
     return { content: { ...(content as object), items } as unknown as Json, gone, kept };
   }
   if (isSheets(content)) {
-    // Araya satır girince hücreler kayar; hücre yerinden değil, işaretinden ve ilk hâlinden tanınır.
-    const prints = new Set(Object.values(parts));
-    const sheets = sheetsIn(content).map((sheet) => ({
-      ...sheet,
-      cells: Object.fromEntries(
-        Object.entries(sheet.cells ?? {}).flatMap(([place, cell]) => {
-          if (cell.e !== true || !prints.has(printOf(cell))) return [[place, cell]];
-          gone++;
-          // Sayı gider, hücrenin biçimi yapının parçasıdır.
-          const { v: _, f: __, e: ___, ...look } = cell;
-          return Object.keys(look).length ? [[place, look]] : [];
-        }),
-      ),
-    }));
-    return { content: { ...(content as object), sheets } as unknown as Json, gone, kept: Math.max(0, Object.keys(parts).length - gone) };
+    const cleared = clearExamples(content, parts, frame);
+    return { ...cleared, kept: Math.max(0, Object.keys(parts).length - cleared.gone) };
   }
   if (!isPage(content)) return { content, gone, kept };
   const isHeld = ({ id, children }: StoredBlock): boolean => held.has(id) || (children?.some(isHeld) ?? false);
@@ -152,13 +151,13 @@ export function clearParts(content: Json, { parts }: Pick<StarterMark, "parts">,
   return { content: { ...(content as object), blocks } as unknown as Json, gone, kept };
 }
 
-/** Yazının bütünü ilk hâlinde mi: ne eklenmiş, ne silinmiş, ne değişmiş. Tanınmayan yazı değişmiş sayılır. */
-export function isWhole(content: Json, { parts }: Pick<StarterMark, "parts">): boolean {
+/** Yazının bütünü ilk hâlinde mi: ne eklenmiş, ne silinmiş, ne değişmiş, ne yer değiştirmiş. Tanınmayan yazı değişmiş sayılır. */
+export function isWhole(content: Json, { parts, order }: Pick<StarterMark, "parts" | "order">): boolean {
   const count = Object.keys(parts).length;
   if (content === null) return count === 0;
   if (!isPage(content) || content.v !== 1) return false;
   const top = trimmed(content.blocks);
-  return top.length === count && top.every((block) => Object.hasOwn(parts, block.id) && parts[block.id] === printOf(block));
+  return top.length === count && order === orderOf(content) && top.every((block) => Object.hasOwn(parts, block.id) && parts[block.id] === printOf(block));
 }
 
 /** İşaretlenmemiş örnek yapılacak mı? Yazının kendisi okunmadan bilinir; biçimli ya da altı dolu satırda emin olunamaz, `false` döner. */

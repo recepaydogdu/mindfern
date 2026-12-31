@@ -1,10 +1,12 @@
 import { generateNKeysBetween } from "fractional-indexing";
 import { DATABASE } from "../database/model";
 import { HOMES, homesOf } from "../home/capture";
+import { isSheets } from "../sheet/model";
 import type { Json, Op, Page } from "../store/types";
 import { Workspace } from "../store/workspace";
 import { type SeedPage, swapIds } from "../templates/seed";
-import { mentionsIn, pagePrint, type StarterMark, starterParts } from "./starter";
+import { frameOf } from "./cells";
+import { mentionsIn, orderOf, pagePrint, type StarterMark, starterParts } from "./starter";
 import { printOf } from "./mark";
 
 /*
@@ -13,7 +15,8 @@ import { printOf } from "./mark";
  * Takım `Kit` ile (`src/templates/kit.ts`) kurulur; `pages`, `kit.pages`in kendisidir. Kişinin silmesi beklenmeyen her şeyin
  * kimliği `stays`e yazılır: ana sayfalar ve veritabanları, kalacak satırlar, `[K]` başlık ve yazı blokları, tahtanın kalacak
  * parçaları. Orada olmayan her sayfa, blok ve parça örnektir; dokunulmadıysa temizlenince gider. Açılır satır, çağrı kutusu ve
- * tablo tek parçadır. Hesap tablosunda örnek hücre `e: true` taşır; formüller ve başlıklar taşımaz.
+ * tablo tek parçadır. Hesap tablosunda örnek hücre `e: true` taşır; formüller ve başlıklar taşımaz. İşaretsiz gelen hücreler
+ * takımın yapısı sayılır, sonradan yazılan her hücre kişinindir: onun satırındaki ve formülünün gösterdiği örnekler kalır.
  *
  *   const kit = new Kit(turkish, now);
  *   const [root, head] = [kit.add({ kind: "page", title: kit.say("Ders notu", "Lesson notes") }), kit.h(kit.say("Özet", "Summary"))];
@@ -70,7 +73,7 @@ export async function prepareStarter(set: StarterSet, beside: readonly Page[] = 
       trashed_at: null,
     };
     const exam = (made.props as Record<string, Json> | null)?.exam;
-    const mark: StarterMark = { v: 1, set: set.id, id, keep: stays.has(page.id), print: pagePrint(made), parts: starterParts(written, stays), ...(exam !== undefined && { exam: printOf(exam) }) };
+    const mark: StarterMark = { v: 1, set: set.id, id, keep: stays.has(page.id), print: pagePrint(made), parts: starterParts(written, stays), ...(!stays.has(page.id) && { order: orderOf(written) }), ...(isSheets(written) && { frame: frameOf(written) }), ...(exam !== undefined && { exam: printOf(exam) }) };
     return { ...made, style: { ...(made.style as object | null), starter: mark } as unknown as Json };
   });
   const ops: Op[] = [];

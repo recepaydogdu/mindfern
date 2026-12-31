@@ -191,6 +191,18 @@ export const freeName = (sheets: readonly Sheet[], base: string) => {
   for (let n = 1; ; n++) if (!taken.has(`${base} ${n}`.toLocaleLowerCase())) return `${base} ${n}`;
 };
 
+function uniqueName(sheets: readonly Sheet[], name: string): string {
+  const base = name.replace(/ \d+$/, "");
+  return freeName(sheets, base);
+}
+
+/** Sekmenin kopyası kullanıcınındır; hiçbir hücresi örnek sayılmaz. */
+export function copySheet(sheets: readonly Sheet[], id: string): Sheet {
+  const target = sheets.find((sheet) => sheet.id === id)!;
+  const cells = new Map([...target.cells].map(([row, line]) => [row, new Map([...line].map(([col, cell]) => [col, ownCell(cell)!]))]));
+  return { ...target, id: newSheet("").id, name: uniqueName(sheets, target.name), cells };
+}
+
 /** Seçili hücreleri `to` alanına yayar: dizi varsa sürdürür, yoksa yineler; formüller kayar. */
 export function fillCells(sheet: Sheet, from: Area, to: Area, continued = true): Sheet {
   const down = to.left === from.left && to.right === from.right;
