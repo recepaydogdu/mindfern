@@ -2546,7 +2546,7 @@
   "sample.cleared": "Example cleared",
   "sample.kept": "The example is now your page",
   "sample.failed": "The example couldn't be changed. Try again.",
-  "tryOut.title": "Open the sample notebook",
+  "tryOut.title": "Open sample notebook",
   "sampleBook.title": "Sample notebook.",
   "sampleBook.tab": "What you type is erased when this tab closes or reloads.",
   "sampleBook.window": "What you type is erased when this window closes.",
