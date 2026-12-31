@@ -16,6 +16,7 @@ import { iconFrom, replaceIn } from "../src/mcp/tools/pages";
 import { Notes } from "../src/notes/notes";
 import { Books } from "../src/sheet/book";
 import type { Json, Op, Page } from "../src/store/types";
+import { lookOf } from "../src/spaces/own";
 import { Workspace } from "../src/store/workspace";
 
 function build(levels: Partial<Record<Group, Level>> | "off" = {}) {
@@ -333,11 +334,17 @@ describe("öbür araçlar", () => {
   });
   it("görünüm değişir ve geri alınır", async () => {
     const { say, gate, space } = build();
-    await say("change_look", { mode: "dark", design: "canopy", paper: "lake", accent: "wine" });
+    space.putSetting("look", { style: "airy", paper: "clay", size: "large" });
+    const before = lookOf(space);
+    await say("change_look", { mode: "dark", design: "canopy", paper: "lake", accent: "wine", text_size: "huge" });
     expect(space.setting("mode")).toBe("dark");
-    expect(space.setting("look")).toMatchObject({ style: "canopy", paper: "lake", ink: "wine" });
+    expect(lookOf(space)).toMatchObject({ style: "canopy", paper: "lake", ink: "wine", size: "huge" });
+    // Renk yalnız açık alandadır; ortak kayda yalnız yazı boyu gider.
+    expect(space.setting("look")).toEqual({ style: "airy", paper: "clay", size: "huge" });
     await gate.undo(gate.work[0]!.id);
     expect(space.setting("mode")).toBe("system");
+    expect(lookOf(space)).toEqual(before);
+    expect(space.setting("look")).toEqual({ style: "airy", paper: "clay", size: "large" });
   });
   it("eski hâle dönülür", async () => {
     const { say, blocks } = build();
