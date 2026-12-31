@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { farewell, LINES, type Moment, pickTalk, readingTime } from "../src/mascot/lines";
-import { AWAY, DOZE, FIRST, GAPS, HUSH, IDLE, LITTLE_PAUSE, Moments, MUCH, PAUSE } from "../src/mascot/moments";
-import { deviceKeep, type Keep, type Told } from "../src/mascot/memory";
-import { castOf, MASCOTS, readMascots } from "../src/mascot/settings";
+import { AREA_LINES, farewell, LINES, type Moment, pickTalk, readingTime } from "../src/mascot/lines";
+import { AWAY, DOZE, DRESS, FIRST, GAPS, HUSH, IDLE, LITTLE_PAUSE, Moments, MUCH, PAUSE } from "../src/mascot/moments";
+import { deviceKeep, hasDressed, type Keep, newcomer, setDressed, type Told } from "../src/mascot/memory";
+import { castOf, MASCOT_AREAS, mascotArea, MASCOTS, readMascots } from "../src/mascot/settings";
 
 const MINUTE = 60_000;
 /** Gündüz bir saat. */
@@ -285,8 +285,12 @@ describe("arada kalanlar", () => {
 });
 
 describe("sözler", () => {
-  beforeEach(() => localStorage.clear());
-  const moments = Object.keys(LINES) as Moment[];
+  beforeEach(() => {
+    localStorage.clear();
+    // Mindfern'i dünden beri kullanıyor.
+    localStorage.setItem("mascot-met", '"earlier"');
+  });
+  const moments = Object.keys(LINES) as (keyof typeof LINES)[];
 
   it("iki dilde de aynı kişi aynı sırayla konuşur ve baloncuğa sığar", () => {
     for (const moment of moments)
@@ -358,6 +362,149 @@ describe("sözler", () => {
     expect(readingTime("Hişt!")).toBe(2600);
     expect(readingTime("a".repeat(50))).toBeGreaterThan(4000);
     expect(readingTime("a".repeat(500))).toBe(6500);
+  });
+});
+
+describe("alanın sözleri", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem("mascot-met", '"earlier"');
+  });
+  const texts = (area: (typeof MASCOT_AREAS)[number]) => new Set(Object.values(AREA_LINES[area]).flatMap((list) => (list as readonly { tr: readonly string[] }[]).flatMap(({ tr }) => tr.map((line) => line.slice(3)))));
+  const every = MASCOT_AREAS.flatMap((area) => (Object.keys(AREA_LINES[area]) as (keyof typeof AREA_LINES.work)[]).map((moment) => ({ area, moment, list: AREA_LINES[area][moment] })));
+
+  it("43 atışmadır; iki dilde de önce Potto, sonra Ferni konuşur ve hiçbir söz 60 harfi geçmez", () => {
+    expect(every.flatMap(({ list }) => [...list])).toHaveLength(43);
+    for (const { list } of every)
+      for (const { tr, en } of list)
+        for (const lines of [tr, en]) {
+          expect(lines.map((line) => line.slice(0, 3))).toEqual(["P: ", "F: "]);
+          for (const line of lines) expect(line.slice(3).length, line).toBeLessThanOrEqual(60);
+        }
+  });
+
+  it("yalnız kendi alanında söylenir, genel sözler orada da sürer", () => {
+    for (const area of [undefined, ...MASCOT_AREAS]) {
+      localStorage.removeItem("mascot-said");
+      const said = new Set<string>();
+      for (const moment of [...(Object.keys(LINES) as Moment[]), "dress" as const])
+        for (const cast of [MASCOTS, ["potto"], ["ferni"]] as const)
+          for (let i = 0; i < 25; i++) for (const { text } of pickTalk(moment, "tr", cast, undefined, area)?.turns ?? []) said.add(text);
+      for (const other of MASCOT_AREAS) {
+        const theirs = [...texts(other)].filter((text) => said.has(text));
+        expect(theirs, `${area} alanında ${other}`).toHaveLength(other === area ? texts(other).size : 0);
+      }
+      expect(said).toContain("Söyle bakalım istediğini.");
+      expect(said).toContain("Sükût altındır.");
+    }
+  });
+
+  it("alanın söylenmemiş sözü önce gelir", () => {
+    const ids = Array.from({ length: 4 }, () => pickTalk("idle", "tr", MASCOTS, undefined, "teach")!.id);
+    expect(ids.slice(0, 3).toSorted()).toEqual(["teach idle 0", "teach idle 1", "teach idle 2"]);
+    expect(ids[3]).toMatch(/^idle/);
+  });
+
+  it("tek maskot seçiliyken yalnız o konuşur; Potto'nun her sözü vardır, Ferni işaretli olanları söyler", () => {
+    for (const { area, moment, list } of every)
+      for (const who of MASCOTS) {
+        localStorage.removeItem("mascot-said");
+        const can = list.filter(({ alone }) => who === "potto" || (alone as readonly string[]).includes("F")).map(({ en }) => en[who === "potto" ? 0 : 1].slice(3));
+        const said = new Set<string>();
+        for (let i = 0; i < 12; i++)
+          for (const turn of pickTalk(moment, "en", [who], undefined, area)?.turns ?? []) {
+            expect(turn.who).toBe(who);
+            said.add(turn.text);
+          }
+        const own = list.flatMap(({ en }) => en.map((line) => line.slice(3))).filter((text) => said.has(text));
+        expect(own.toSorted(), `${area} ${moment} ${who}`).toEqual([...can].toSorted());
+      }
+  });
+
+  it("dürtülen kendi sözünü söyler; Potto dürtülünce atışırlar", () => {
+    for (const area of MASCOT_AREAS) {
+      expect(pickTalk("click", "tr", MASCOTS, "ferni", area)!.turns.map(({ who }) => who)).toEqual(["ferni"]);
+      expect(pickTalk("click", "tr", MASCOTS, "potto", area)!.turns.map(({ who }) => who)).toEqual(["potto", "ferni"]);
+    }
+  });
+
+  it("alan türünden kıyafet: Kişisel, boş ve türü olmayan alanda yoktur", () => {
+    expect(mascotArea({ kind: "work" })).toBe("work");
+    expect(mascotArea({ kind: "study", role: "learn" })).toBe("learn");
+    expect(mascotArea({ kind: "study" })).toBe("learn");
+    expect(mascotArea({ kind: "study", role: "teach" })).toBe("teach");
+    for (const space of [undefined, { kind: "personal" }, { kind: "blank" }]) expect(mascotArea(space)).toBeUndefined();
+  });
+});
+
+describe("yeni gelen", () => {
+  beforeEach(() => localStorage.clear());
+  const open = () => Array.from({ length: 30 }, () => pickTalk("open", "tr", MASCOTS)!.turns[0]!.text);
+
+  it("ilk gün onu tanıyormuş gibi konuşmazlar, ertesi gün konuşurlar", () => {
+    const known = ["Yine ne unuttun? Söyle de beraber bulalım.", "Geldin mi yine? Yuh sana, daha dün buradaydın!"];
+    expect(open().filter((text) => known.includes(text))).toEqual([]);
+    // Sırası gelen Ferni'nin o gün açacak sözü yoktur; Potto açar.
+    expect(pickTalk("open", "tr", MASCOTS, "ferni")!.turns[0]!.who).toBe("potto");
+    localStorage.setItem("mascot-met", JSON.stringify(new Date(Date.now() - 24 * 60 * MINUTE).toDateString()));
+    expect(new Set(open().filter((text) => known.includes(text))).size).toBe(2);
+  });
+
+  it("önceden kullanan yeni sayılmaz; ilk söz saklanınca da o gün yeni kalır", () => {
+    localStorage.setItem("mascot-said", '["idle 1"]');
+    expect(newcomer()).toBe(false);
+    localStorage.clear();
+    deviceKeep.write({ at: NOON, gap: 0 });
+    pickTalk("click", "tr", MASCOTS);
+    expect(newcomer()).toBe(true);
+  });
+});
+
+describe("kıyafet giyince", () => {
+  it("hemen ve bir kez söylenir; sıradaki sözün arasını beklemez", () => {
+    const keep = memory();
+    keep.told = { at: NOON - MINUTE, gap: 1 };
+    const { moments, said, wait } = play("seldom", NOON, true, keep);
+    moments.dress(true, NOON);
+    expect(moments.wait(NOON)).toBeLessThanOrEqual(DRESS);
+    wait(3 * MINUTE);
+    expect(said).toEqual([{ moment: "dress", at: DRESS }]);
+    // Ardından her zamanki ara başlar.
+    expect(keep.told!.at).toBe(NOON + DRESS);
+  });
+
+  it("yazanı bölmez, hiç konuşmayacaklarsa söylenmez, uyarı kalkınca söylenir", () => {
+    const busy = play();
+    busy.moments.dress(true, NOON);
+    busy.type(100);
+    busy.wait(PAUSE - 1000);
+    expect(busy.names()).toEqual([]);
+    busy.wait(2000);
+    expect(busy.names()).toEqual(["dress"]);
+
+    const never = play("never");
+    never.moments.dress(true, NOON);
+    never.wait(MINUTE);
+    expect(never.names()).toEqual([]);
+
+    const hushed = play();
+    hushed.moments.dress(true, NOON);
+    hushed.moments.hush(NOON + 900);
+    hushed.wait(1000);
+    expect(hushed.names()).toEqual([]);
+    hushed.wait(2000);
+    expect(hushed.names()).toEqual(["dress"]);
+  });
+
+  it("hangi alanda söylendiği cihazda kalır; bozuk kayıt yok sayılır", () => {
+    localStorage.clear();
+    setDressed("work");
+    setDressed("teach");
+    setDressed("work");
+    expect(JSON.parse(localStorage.getItem("mascot-dressed")!)).toEqual(["teach", "work"]);
+    expect([hasDressed("work"), hasDressed("learn")]).toEqual([true, false]);
+    localStorage.setItem("mascot-dressed", '{"a":1}');
+    expect(hasDressed("work")).toBe(false);
   });
 });
 

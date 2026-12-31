@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { type Language, useTranslate } from "../i18n";
 import { farewell, type Moment, pickTalk } from "./lines";
-import { castOf, type Mascot, type MascotSettings } from "./settings";
+import { castOf, type Mascot, type MascotArea, type MascotSettings } from "./settings";
 import { Duo, type DuoHandle } from "./Duo";
 
 /** Belirsinler, sonra söze girsinler. */
@@ -20,6 +20,8 @@ const LETTER = 8.6;
 
 interface Props {
   settings: MascotSettings;
+  /** Çalışma alanının türü: kıyafet ve sözler. */
+  area?: MascotArea;
   language: Language;
   moving: boolean;
   /** Bu açılışta sözü açan. */
@@ -34,7 +36,7 @@ interface Props {
 }
 
 /** Arama kutusunun üst kenarındaki maskotlar. Biri açılışta laf atar; aranan bulunamazsa öbürü de gelir, atışırlar. */
-export function SearchDuo({ settings, language, moving, lead, query, field, state, answered, onMute }: Props) {
+export function SearchDuo({ settings, area, language, moving, lead, query, field, state, answered, onMute }: Props) {
   const t = useTranslate();
   const duo = useRef<DuoHandle>(null);
   const all = castOf(settings);
@@ -44,7 +46,7 @@ export function SearchDuo({ settings, language, moving, lead, query, field, stat
   const praised = useRef(false);
 
   const say = (moment: Moment, from?: Mascot) => {
-    const talk = pickTalk(moment, language, all, from);
+    const talk = pickTalk(moment, language, all, from, area);
     if (talk?.turns.some(({ who }) => who !== lead)) setJoined(true);
     duo.current?.say(talk);
   };
@@ -114,6 +116,7 @@ export function SearchDuo({ settings, language, moving, lead, query, field, stat
     <Duo
       ref={duo}
       cast={cast}
+      area={area}
       apart
       motion={settings.motion}
       moving={moving}

@@ -1,0 +1,28 @@
+/* Potto ile Ferni'nin kıyafet renkleri. Açıkta da koyuda da aynıdır: kumaşın rengi temayla değişmez. */
+:root {
+  --wear-suit: #7288b3;
+  --wear-suit-deep: #4d618a;
+  --wear-shirt: #fffdf6;
+  --wear-shirt-edge: #d8cfb2;
+  --wear-gold: #ffc64f;
+  --wear-gold-deep: #e9a62b;
+  --wear-red: #c2452a;
+  --wear-red-deep: #96311b;
+  --wear-bag: #e0a02c;
+  --wear-bag-deep: #b97b17;
+  --wear-wool: #efe2c4;
+  --wear-wool-deep: #b99a5e;
+  --wear-under: #c96f45;
+  --wear-vest: #9b3b4a;
+  --wear-vest-deep: #742735;
+  --wear-piping: #e8b9a8;
+  --wear-glasses: #24352b;
+}
+
+.mascot .m-glasses {
+  fill: none;
+  stroke: var(--wear-glasses);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
