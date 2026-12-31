@@ -22,6 +22,8 @@ export interface Closed {
 }
 
 type Io = typeof backend.spaces;
+/** Alan değişirken yeni rengin beklenebileceği süre (ms). */
+const LONGEST_LOOK = 300;
 
 export const spaceName = ({ name }: Pick<Space, "name">, t: Translate) => name || t("spaces.first");
 
@@ -111,6 +113,16 @@ export class Spaces {
     });
     this.closed = (await Promise.all(read)).filter((each) => each !== undefined);
     this.changed();
+  }
+
+  /** Kapalı alanın ayarları, şimdiki hâliyle: rengi başka sekmede ya da cihazda değişmiş olabilir. Okunamaz ya da gecikirse eldeki. */
+  async settingsOf(id: string): Promise<Pick<Workspace, "setting">> {
+    const known = this.closed?.find((each) => each.id === id)?.notes ?? { setting: () => undefined };
+    const fresh = this.io.look(id).then(
+      ({ settings }) => ({ setting: (name: string) => settings[name] }),
+      () => known,
+    );
+    return Promise.race([fresh, new Promise<typeof known>((done) => setTimeout(() => done(known), LONGEST_LOOK))]);
   }
 
   /** Bağlı uygulamalar bu alanı, açık olduğunda görebilir mi? Okunamayan alan için bilinmez. */

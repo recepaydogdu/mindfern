@@ -239,6 +239,29 @@ describe("ekranda", () => {
     }
   });
 
+  it("alan değişirken başka sekmede yeni seçilen renk taşınır; okunamaz ya da gecikirse eldekiyle geçilir", async () => {
+    const go = async () => {
+      await click("Çalışma alanı: ilk");
+      await act(async () => [...document.body.querySelectorAll<HTMLElement>("[role=menuitemcheckbox]")][1]!.click());
+      await vi.waitFor(() => expect(sessionStorage.getItem("arrive")).toBeTruthy(), 1500);
+      const { paper } = readLook(JSON.parse(sessionStorage.getItem("arrive")!).look);
+      sessionStorage.clear();
+      await act(async () => root.unmount());
+      root = createRoot(box);
+      return paper;
+    };
+    const { io } = await open({}, { [SPACE_LOOK]: { paper: "clay" } });
+    io.look = async () => ({ pages: [], settings: { [SPACE_LOOK]: { paper: "moss" } } as never, tasks: [] });
+    expect(await go()).toBe("moss");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const look of [() => Promise.reject(new Error("bağlantı yok")), () => new Promise<never>(() => {})]) {
+      const { io } = await open({}, { [SPACE_LOOK]: { paper: "clay" } });
+      io.look = look;
+      expect(await go()).toBe("clay");
+    }
+    vi.restoreAllMocks();
+  });
+
   it("Öbür alanlarda da kullan: yalnız görünümü yazar, geri alınır", async () => {
     const { spaces } = await open({ [SPACE_LOOK]: { ...OWN, paper: "moss" } }, { [SPACE_KIND]: work });
     const there = spaces.closed![0]!.notes;

@@ -705,6 +705,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     settleSheets();
     setOverlay(undefined);
     setLeaving(true);
+    // Kayıt sürerken okunur; geçişi uzatmaz.
+    const there = spaces.settingsOf(id);
     try {
       if (!(await space.saver.flush())) {
         setLeaving(false);
@@ -722,8 +724,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       arrive = { say: spaceTrouble(error) };
     });
     // Gidilen alanın kendi rengi taşınır; bu alanınki orada bir an görünüp kaybolurdu.
-    const there = spaces.closed?.find((each) => each.id === id)?.notes ?? { setting: () => undefined };
-    leaveFor({ ...arrive, mode: shownMode, look: { ...lookOf(there, space) } }, id);
+    leaveFor({ ...arrive, mode: shownMode, look: { ...lookOf(await there, space) } }, id);
   };
   const deleteSpace = (id: string) => {
     if (!spaces) return;
