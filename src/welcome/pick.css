@@ -701,6 +701,26 @@
   animation: none !important;
 }
 
+/* En dar telefon: ad ile Potto yan yana, "Kendim kurarım" kendi sekmesinde kalır. */
+@media (max-width: 340px) {
+  .pick-brand {
+    gap: 4px;
+    font-size: 15px;
+  }
+
+  .pick-duo {
+    --mascot: 32px;
+  }
+
+  .pick .pick-tabs button {
+    padding-inline: 5px 2px;
+  }
+
+  .pick-tabs b {
+    font-size: 13px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pick-band,
   .pick-band .s-view,
