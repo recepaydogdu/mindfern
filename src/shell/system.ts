@@ -8,6 +8,7 @@ import type { QuickEvents } from "../home/quickLink";
 import type { Language } from "../i18n";
 import type { Answer, Call } from "../mcp/gate";
 import type { Allowed, Notice } from "../reminders/plan";
+import type { Area } from "../sample/area";
 import type { PlaceFit, PlaceInfo } from "../store/backend";
 import { WINDOWS } from "./abilities";
 import { onMenuKey, setMenuKeys } from "./menuKeys";
@@ -50,7 +51,8 @@ export const system = {
   edit: (action: "cut" | "copy" | "paste") => invoke<void>("edit_action", { action }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   /** Örnek defter: uygulamanın içinde, notlara ulaşamayan ayrı bir pencere. */
-  openSample: (language: Language) => invoke<void>("sample_open", { language }),
+  /** `area` verilmezse İş ile açılır; tanınmayanı uygulama geri çevirir. */
+  openSample: (language: Language, area?: Area) => invoke<void>("sample_open", { language, area }),
   /** Değer verilmezse yalnız şu anki hâli söyler. */
   fullscreen: (on?: boolean) => invoke<boolean>("window_fullscreen", { on: on ?? null }),
   /** `saved` yanlışsa kapanan Windows'a "kaydettim" denmez. */
