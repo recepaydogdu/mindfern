@@ -270,8 +270,8 @@ async function carryOut(tools: StarterTools, { going, changed, kept, count }: De
         if (!isMine() || !(await put(id, before, isMine))) missing.add(id);
       }
       restore(missing);
-      // Arada konan sınav günü kişinindir.
-      for (const [id, put] of lifted) if (space.isLive(id) && examIn(space, id) === undefined) put();
+      // Arada konan sınav günü kişinindir. Örnekleri dönmeyen sayfaya örnek sınav günü de dönmez.
+      for (const [id, put] of lifted) if (!missing.has(id) && space.isLive(id) && examIn(space, id) === undefined) put();
       return !missing.size;
     },
   };

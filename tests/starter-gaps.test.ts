@@ -289,6 +289,13 @@ describe("geri alma araya girene dokunmaz", () => {
     await undo();
     expect(readExam(space.page(id("lesson")))?.day).toBe("2099-05-05");
   });
+  it("örnekleri dönmeyen sayfaya örnek sınav günü de dönmez", async () => {
+    const { tools, space, id } = await planted();
+    const { undo } = await clearStarters(tools);
+    space.putContent(id("lesson"), contentOf(line("y", "benim sözüm")));
+    expect(await undo()).toBe(false);
+    expect(readExam(space.page(id("lesson")))?.day).toBeUndefined();
+  });
   it("sınav kaldırılmadan hemen önce değişen gün kalır", async () => {
     const opened = await planted();
     const { tools, commands, space, id } = opened;
