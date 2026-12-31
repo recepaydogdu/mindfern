@@ -20,6 +20,8 @@ import { blocksFrom, blocksText } from "../src/mcp/text";
 import type { Tools } from "../src/mcp/tool";
 import { TOOLS } from "../src/mcp/tools";
 import { Notes } from "../src/notes/notes";
+import { plantStarter, prepareStarter } from "../src/samples/plant";
+import { buildStarter } from "../src/starters";
 import { Books } from "../src/sheet/book";
 import type { Json, Op } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
@@ -411,6 +413,53 @@ describe("zamanlı görevler", () => {
     expect(await kit.assistant.system()).toContain("Yeni");
     writeAccess(kit.space, { ...readAccess(kit.space), apps: { [ASSISTANT]: { name: "", levels: { read: "ask" } } } });
     expect(await kit.assistant.system()).not.toContain("Yeni");
+  });
+
+  it("ikinci beyin alanla gelen örnekleri okumaz; kişinin yazdığını okur", async () => {
+    const kit = build({ text: "- Bir" });
+    const { routines } = routinesOf(kit);
+    plantStarter(kit.space, await prepareStarter(buildStarter({ kind: "work" }, { turkish: true })));
+    await kit.space.saver.flush();
+    const meeting = kit.space.livePages().find(({ title }) => title === "Pazartesi toplantısı")!;
+    const row = kit.space.livePages().find(({ title }) => title === "Haftalık raporu gönder")!;
+    const add = async (id: string, words: string) => {
+      const { blocks } = (await kit.space.content(id)) as unknown as StoredContent;
+      kit.space.putContent(id, { v: 1, blocks: [...blocks, { id: crypto.randomUUID(), type: "text", content: [{ text: words }] }] } as unknown as Json);
+    };
+    await new Promise((done) => setTimeout(done, 5));
+    await add(meeting.id, "Depoyu Ela sayacak");
+    await add(row.id, "Ek tabloyu unutma");
+    kit.page("Bahçe", "fidan dikilecek");
+    await routines.setUpBrain();
+    const sent = JSON.stringify(kit.bodies[0]);
+    expect(sent).toContain("Depoyu Ela sayacak");
+    expect(sent).toContain("Ek tabloyu unutma");
+    expect(sent).toContain("fidan dikilecek");
+    // Sayfadaki örnek satırlar ve hiç dokunulmamış örnek kartlar okunmaz.
+    expect(sent).not.toContain("Katalog 24 sayfa olacak");
+    expect(sent).not.toContain("Sunumun ilk hâlini yaz");
+  });
+
+  it("bağlı uygulamalara örnek iş ve etkinlik örnek diye söylenir", async () => {
+    const kit = build();
+    plantStarter(kit.space, await prepareStarter(buildStarter({ kind: "work" }, { turkish: true })));
+    await kit.space.saver.flush();
+    const meeting = kit.space.livePages().find(({ title }) => title === "Pazartesi toplantısı")!;
+    const { blocks } = (await kit.space.content(meeting.id)) as unknown as StoredContent;
+    const todo = blocks.find(({ type }) => type === "todo")!;
+    const task = { host: meeting.id, page: meeting.id, block: todo.id, text: (todo.content![0] as { text: string }).text };
+    (kit.tools.backend.openTasks as unknown as { mockResolvedValue: (list: object[]) => void }).mockResolvedValue([task, { ...task, block: "benim", text: "Fidan al" }]);
+    const run = async (name: string, input: object) => ((await TOOLS.find((tool) => tool.name === name)!.run(input as never, kit.tools)) as { text: string }).text.split("\n");
+    const row = kit.space.livePages().find(({ title }) => title === "Matbaadan fiyat iste")!;
+    kit.commands.renamePage(row.id, "Matbaayı ara");
+    const tasks = await run("list_tasks", {});
+    expect(tasks.find((line) => line.includes("Haftalık raporu gönder"))).toContain("(sample, task id: ");
+    expect(tasks.find((line) => line.includes("Matbaayı ara"))).toContain("(task id: ");
+    expect(tasks.find((line) => line.includes(task.text))).toContain("(sample, task id: ");
+    expect(tasks.find((line) => line.includes("Fidan al"))).toContain("(task id: ");
+    const days = await run("list_schedule", {});
+    expect(days.find((line) => line.includes("Müşteri görüşmesi"))).toContain("(sample, id: ");
+    expect(days.find((line) => line.includes("Matbaayı ara"))).toContain("(id: ");
   });
 
   it("sonuç günün sayfasının ya da seçilen sayfanın sonuna yazılabilir", async () => {

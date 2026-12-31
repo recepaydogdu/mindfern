@@ -121,7 +121,7 @@ import { IconPicker } from "../ui/IconPicker";
 import { type Anchor, Menu, type MenuItem } from "../ui/Menu";
 import { PageIcon } from "../ui/PageIcon";
 import { Section } from "../ui/Section";
-import { isCounted, type Planned, readItems, unplanned } from "../home/agenda";
+import { isCounted, type Planned, readItems, waitingTodos } from "../home/agenda";
 import { Capture, DAILY_PARENT, readTarget } from "../home/capture";
 import { HomeView, listTasks, useNow, useOpenTasks } from "../home/HomeView";
 import { HOME_HIDDEN, HOME_PARTS } from "../home/parts";
@@ -1119,7 +1119,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   const notify = useCallback((text: string) => setToast({ text }), []);
   const openTasks = useOpenTasks(space);
   usePlannedTodos(space, commands, documents, openTasks);
-  const todos = useMemo(() => unplanned(openTasks, readItems(space)).filter(({ host }) => space.isLive(host) && !space.inTemplate(host) && isCounted(space.page(host))).map(({ text }) => text || t("page.untitled")), [space, space.version, openTasks, t]);
+  const todos = useMemo(() => waitingTodos(space, openTasks, t("page.untitled")), [space, space.version, openTasks, t]);
   const reminders = useReminders({
     space,
     commands,
