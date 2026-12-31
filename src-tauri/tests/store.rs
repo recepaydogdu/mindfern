@@ -1525,20 +1525,42 @@ fn alanin_turu_ve_gorunumu_yedekten_yalniz_bos_alana_gelir() {
     settings["homeHidden"] = json!(["week"]);
     let data = json!({ "app": "mindfern", "v": 1, "created_at": 1, "contents": [], "settings": settings,
         "pages": [{ "id": "eski", "title": "Eski", "position": "a0", "created_at": 1, "edited_at": 1 }] });
-    for used in [false, true] {
+    let page = |id: &str, style: Value| {
+        let set = json!({ "title": "Var", "position": "a1", "style": style });
+        put(Table::Pages, id, set)
+    };
+    let starter = |id: &str| json!({ "starter": { "v": 1, "id": id, "keep": true } });
+    let kind = json!({ "v": 1, "kind": "blank" });
+    let chosen = || put(Table::Settings, "spaceKind", json!({ "value": kind }));
+    let cases = [
+        (vec![], false, false),
+        (vec![page("var", Value::Null)], true, false),
+        // Yalnız örnek varsa alan boştur; yeni seçilen tür yerine yedekteki gelir.
+        (
+            vec![
+                page("a", starter("a")),
+                page("b", json!({ "sample": true })),
+                chosen(),
+            ],
+            false,
+            false,
+        ),
+        // Kopyalanmış işaret başka sayfanındır. Türü olan dolu alanda ana sayfa düzeni de kalır.
+        (vec![page("b", starter("a")), chosen()], true, true),
+    ];
+    for (ops, used, kinded) in cases {
         let dir = tempfile::tempdir().unwrap();
         let mut store = Store::open(dir.path()).unwrap();
-        if used {
-            let page = json!({ "title": "Var", "position": "a1" });
-            store.apply(&[put(Table::Pages, "var", page)]).unwrap();
-        }
+        store.apply(&ops).unwrap();
         let path = dir.path().join("yedek.json");
         fs::write(&path, data.to_string()).unwrap();
         assert_eq!(store.restore(&path).unwrap().pages, 1);
         let now = store.snapshot().unwrap().settings;
-        assert_eq!(now["homeHidden"], json!(["week"]));
+        let week = json!(["week"]);
+        assert_eq!(now.get("homeHidden"), (!kinded).then_some(&week));
         for (id, value) in own.as_object().unwrap() {
-            assert_eq!(now.get(id), (!used).then_some(value), "{id}");
+            let left = (kinded && id == "spaceKind").then_some(&kind);
+            assert_eq!(now.get(id), if used { left } else { Some(value) }, "{id}");
         }
     }
 }

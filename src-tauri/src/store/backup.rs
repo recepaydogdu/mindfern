@@ -19,6 +19,8 @@ const DATA: &str = "mindfern.json";
 const FORMAT: u32 = 1;
 /// Alanın kendi türü, görünümü ve kenar çubuğu (`src/spaces/own.ts`); `server/src/backup.ts` ile aynı.
 const OWN_LOOK: [&str; 3] = ["spaceKind", "spaceLook", "spaceSidebar"];
+/// Örnek olmayan sayfa var mı? Örneğin işareti `style`dadır (`src/samples`); başlangıç işareti sayfanın kendi kimliğini taşır.
+const USED: &str = "SELECT EXISTS (SELECT 1 FROM pages WHERE json_extract(style, '$.sample') IS NOT 1 AND json_extract(style, '$.starter.id') IS NOT id)";
 const DAYS_KEPT: usize = 14;
 /// Sayfadan çıkarılmış dosya bu süre dolmadan silinmez.
 const LOOSE_AGE: i64 = 24 * 60 * 60 * 1000;
@@ -437,8 +439,10 @@ impl Store {
             .iter()
             .map(|c| (c.page.as_str(), c))
             .collect();
-        // Kullanılan alan yedek açılınca birden renk ya da düzen değiştirmesin; boş alana hepsi gelir.
-        let used: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM pages)", [], |r| r.get(0))?;
+        // Kullanılan alan yedek açılınca birden renk ya da düzen değiştirmesin. Boş ya da yalnız örnekleri olan
+        // alan ise yedektekini alır, yeni seçilmiş olanın yerine de.
+        let used: bool = tx.query_row(USED, [], |r| r.get(0))?;
+        let keeps_home = used && exists(&tx, "settings", "spaceKind")?;
         let mut new = BTreeSet::new();
         let mut homes = Vec::new();
         for page in &backup.pages {
@@ -512,13 +516,14 @@ impl Store {
             }
         }
         for (id, value) in &backup.settings {
-            if used && OWN_LOOK.contains(&id.as_str()) {
+            let own = OWN_LOOK.contains(&id.as_str());
+            if used && own || keeps_home && id == "homeHidden" {
                 continue;
             }
             let Some(value) = harmless(id, value) else {
                 continue;
             };
-            if !exists(&tx, "settings", id)? {
+            if own || !exists(&tx, "settings", id)? {
                 let set = Map::from_iter([("value".to_owned(), value)]);
                 write.put(Table::Settings, id, &set)?;
             }
