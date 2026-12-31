@@ -7,6 +7,7 @@ import type { Editor } from "../src/editor/schema";
 import { Notes } from "../src/notes/notes";
 import { arrive } from "../src/store/arrive";
 import { type CloudIo, CloudSync, type Fresh } from "../src/store/cloud";
+import { changeLook, changeSidebar, kindValue, lookOf, readKind } from "../src/spaces/own";
 import type { Snapshot } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 import { type Mac, put, type Setup, setup, write, written } from "./mac-sync";
@@ -286,5 +287,48 @@ describe.skipIf(!ready)("Mac'in ekranı", () => {
     expect(space.page("b")).toBeUndefined();
     expect(space.page("c")?.title).toBe("Web'de açılan");
     expect(space.setting("trashDays")).toBe(7);
+  });
+
+  it("alanın türü ve görünümü iki yönde gider, kenar çubuğu gitmez; bozuk değer ekrana çıkmaz", async () => {
+    const { mac, web } = await start();
+    const { space, pass } = await look(mac);
+    space.putSetting("spaceKind", kindValue({ kind: "study", role: "teach" }));
+    changeLook(space, { paper: "berry" });
+    changeSidebar(space, ["map"]);
+    await space.saver.flush();
+    await pass();
+    await web.sync();
+    expect(readKind(web.notes.setting("spaceKind"))).toEqual({ kind: "study", role: "teach" });
+    expect(lookOf(web.notes)).toEqual(lookOf(space));
+    expect(web.notes.setting("spaceSidebar")).toBeUndefined();
+    changeLook(web.notes, { style: "canopy", size: "huge" });
+    await web.sync();
+    await pass();
+    // Yazı boyu kişiye aittir; web'in ortak ayarında kalır.
+    expect(lookOf(space)).toMatchObject({ style: "canopy", paper: "berry", size: "normal" });
+    const good = lookOf(space);
+    web.notes.putSetting("spaceLook", { ...(web.notes.setting("spaceLook") as object), ink: "url(kötü)", lines: 7 } as never);
+    await web.sync();
+    await pass();
+    expect(lookOf(space)).toEqual(good);
+  });
+
+  it("görünüm iki yerde birden değişince ayrı yerler birleşir, aynı yerde sonra ulaşan kalır; iki ekran aynıdır", async () => {
+    const { mac, web } = await start();
+    const { space, pass } = await look(mac);
+    changeLook(space, { paper: "berry" });
+    await space.saver.flush();
+    await pass();
+    await web.sync();
+    changeLook(web.notes, { font: "book", paper: "moss" });
+    changeLook(space, { lines: "grid", paper: "clay" });
+    await space.saver.flush();
+    await web.sync();
+    await pass();
+    await web.sync();
+    await pass();
+    expect(lookOf(space)).toMatchObject({ font: "book", lines: "grid", paper: "clay" });
+    expect(lookOf(web.notes)).toEqual(lookOf(space));
+    expect((await mac.state()).settings).toEqual((await web.state()).settings);
   });
 });
