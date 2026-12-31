@@ -6,6 +6,7 @@ import { lastDay } from "../calendar/ics";
 import { addDays, dayDate, dayId } from "../editor/dates";
 import { type Item, minuteId, readItems } from "../home/agenda";
 import type { Language, Translate } from "../i18n";
+import { isStarterRow } from "../samples/starter";
 import type { Json, Page } from "../store/types";
 import { isClock } from "../assistant/schedule";
 import type { Workspace } from "../store/workspace";
@@ -72,7 +73,7 @@ export function planNotices({ space, calendars, t, language, now, todos = [] }: 
   }
   const digests = readDigests(space.setting(DIGEST_SETTING));
   if (digests.size) {
-    const items = readItems(space);
+    const items = readItems(space).filter(({ row }) => !isStarterRow(row));
     for (let i = 0; i < DIGEST_DAYS; i++) {
       const day = dayId(addDays(now, i));
       for (const which of digests) {

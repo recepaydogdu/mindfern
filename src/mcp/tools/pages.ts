@@ -3,6 +3,7 @@ import { textOf } from "../../database/values";
 import type { StoredBlock } from "../../editor/format";
 import { newCover, PAGE_FONTS, PAGE_PAPERS, type PagePaper, type PageStyle, readCover, readStyle, TAG_COLORS } from "../../store/look";
 import { CHOICES, type Choices } from "../../theme/look";
+import { clearParts, isStarterRow, starterOf } from "../../samples/starter";
 import type { Json, Page, PagePatch } from "../../store/types";
 import { PAGE_ICONS } from "../../ui/icons";
 import { align } from "../align";
@@ -75,6 +76,8 @@ export const pageTools = [
       const path = pathOf(tools, page);
       const about = [`# ${nameOf(tools, page)}`, `id: ${page.id} · ${page.kind}${path && ` · in ${path}`} · edited ${isoDay(page.edited_at)} UTC${page.locked ? " · locked" : ""}`];
       if (inside.length) about.push(`Pages inside:\n${inside.slice(0, 50).map((each) => `- ${lineOf(tools, each)}`).join("\n")}${inside.length > 50 ? `\n(${inside.length - 50} more; use list_pages)` : ""}`);
+      const mark = starterOf(page);
+      if (mark && (isStarterRow(page) || clearParts(await space.content(page.id), mark).gone)) about.push("Some or all of this page is sample content that came with the app, not written by the user.");
       const left = text.length - offset - part.length;
       return { text: `${about.join("\n")}\n\n---\n\n${part || "(empty)"}${left > 0 ? `\n\n---\n(${left} more characters. Read on with offset: ${offset + part.length})` : ""}` };
     },

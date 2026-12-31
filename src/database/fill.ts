@@ -4,6 +4,7 @@ import type { Commands } from "../commands";
 import type { StoredContent } from "../editor/format";
 import type { Language } from "../i18n";
 import { isSample } from "../samples/mark";
+import { isStarterRow } from "../samples/starter";
 import type { Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import { resolveFields } from "./compute";
@@ -245,7 +246,7 @@ export class Filler {
         if (!ai || !aiSince || !canFill({ type, options })) continue;
         const rows = this.blanks(page.id, id).filter((row) => {
           const { created_at, edited_at } = space.page(row)!;
-          return !isSample(space.page(row)) && created_at > Math.max(aiSince, now - DAY) && edited_at < now - CALM && !this.tried.has(`${row} ${id}`);
+          return !isSample(space.page(row)) && !isStarterRow(space.page(row)) && created_at > Math.max(aiSince, now - DAY) && edited_at < now - CALM && !this.tried.has(`${row} ${id}`);
         });
         if (rows.length) void this.fill(page.id, id, rows);
       }

@@ -1,5 +1,6 @@
 import { addDays, dayDate, dayId } from "../editor/dates";
 import { isSample } from "../samples/mark";
+import { starterOf } from "../samples/starter";
 import type { Json, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 
@@ -92,7 +93,7 @@ export const pagesMade = (space: Workspace, first: string, last: string): Page[]
     .livePages()
     .filter((page) => {
       const { created_at, parent, template } = page;
-      if (template || isSample(page) || !created_at || (parent !== null && space.page(parent)?.kind === "database")) return false;
+      if (template || isSample(page) || starterOf(page) || !created_at || (parent !== null && space.page(parent)?.kind === "database")) return false;
       const day = dayId(new Date(created_at));
       return day >= first && day <= last;
     })

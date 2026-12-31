@@ -4,6 +4,7 @@ import { dateLabel } from "../database/values";
 import { minuteId } from "../editor/dates";
 import type { Language, Translate } from "../i18n";
 import { isSample } from "../samples/sample";
+import { isStarterRow } from "../samples/starter";
 import type { Json, Page } from "../store/types";
 import type { Workspace } from "../store/workspace";
 
@@ -72,7 +73,8 @@ export function reminded(space: Notes): Reminded[] {
       return space.children(database.id).flatMap((row) => {
         if (row.template || isSample(row)) return [];
         const values = dates.map((field) => valueOf(row, field) as DateValue | undefined).filter((value) => value?.remind !== undefined);
-        if (!values.length) return [];
+        // Başlangıç örneği kendiliğinden bildirim göndermez; kişi hatırlatma koyarsa artık örnek değildir.
+        if (!values.length || isStarterRow(row)) return [];
         const done = isDone(row, fields);
         return done ? [] : values.map((value) => ({ row, value: value as Reminded["value"], done }));
       });

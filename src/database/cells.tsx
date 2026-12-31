@@ -10,6 +10,7 @@ import { Popover } from "../editor/Popover";
 import { type Anchor, fold } from "../ui/Menu";
 import { PLAIN_TYPING } from "../ui/plain";
 import { DatePicker } from "./DatePicker";
+import { useTyping } from "../ui/typing";
 import { useDatabase } from "./host";
 import { type DateValue, type Field, type FieldError, type FileValue, isLate, isMulti, newOption, optionOf, type Option, type Value, valueOf } from "./model";
 import { Chip, originOf } from "./parts";
@@ -203,8 +204,18 @@ export function TextBox({ label, value, placeholder, typed, numeric, onSave, onD
     if (keep && field.value !== value) onSave(field.value);
     onDone(move);
   };
+  const box = useRef<HTMLInputElement>(null);
+  /** Kabul edilmeyen yazı yeniden denenip uyarı yinelenmesin. */
+  const tried = useRef<string>(undefined);
+  useTyping(() => {
+    const text = box.current!.value;
+    if (over.current || text === value || text === tried.current) return;
+    tried.current = text;
+    onSave(text);
+  });
   return (
     <input
+      ref={box}
       autoFocus
       className="cell-input"
       aria-label={label}

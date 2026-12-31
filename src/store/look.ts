@@ -11,7 +11,8 @@ export const PAGE_FONTS = ["sans", "serif", "mono"] as const;
 export const PAGE_PAPERS = [...PAPERS.slice(0, 6), "night", ...PAPERS.slice(6)] as (PaperId | "night")[];
 export type PagePaper = PaperId | "night";
 /** `uncounted` ise sayfanın işleri ana sayfada görünmez. */
-export type PageStyle = { font: (typeof PAGE_FONTS)[number]; small: boolean; wide: boolean; paper?: PagePaper; lines?: Choices["lines"]; uncounted?: true; sample?: true; samples?: SampleParts };
+export type PageStyle = { font: (typeof PAGE_FONTS)[number]; small: boolean; wide: boolean; paper?: PagePaper; lines?: Choices["lines"]; uncounted?: true; sample?: true; samples?: SampleParts; starter?: Json };
+/** `starter`: alanla gelen başlangıç örneğinin işareti (`samples/starter.ts`). Burada yalnız taşınır; yeni sürümün yazdığı da düşmez. */
 /** Örnek sayfanın ilk adı ve parçalarının ilk hâlinin özetleri. */
 export type SampleParts = { title: string; parts: Record<string, string> };
 
@@ -22,7 +23,7 @@ export const isFileId = (value: unknown): value is string => typeof value === "s
 export const readColor = (value: unknown): TagColor => TAG_COLORS.find((color) => color === value) ?? "gray";
 
 export function readStyle(value: Json): PageStyle {
-  const { font, small, wide, paper, lines, uncounted, sample, samples } = fields(value);
+  const { font, small, wide, paper, lines, uncounted, sample, samples, starter } = fields(value);
   const { title, parts } = fields(samples);
   const [ownPaper, ownLines] = [PAGE_PAPERS.find((each) => each === paper), CHOICES.lines.find((each) => each === lines)];
   return {
@@ -35,6 +36,7 @@ export function readStyle(value: Json): PageStyle {
     ...(uncounted === true && { uncounted }),
     ...(sample === true && { sample }),
     ...(samples !== undefined && { samples: { title: typeof title === "string" ? title : "", parts: fields(parts) as Record<string, string> } }),
+    ...(starter !== undefined && { starter: starter as Json }),
   };
 }
 

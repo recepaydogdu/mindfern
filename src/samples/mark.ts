@@ -35,10 +35,10 @@ export function printOf(value: unknown): string {
   return `${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`;
 }
 
-const isPage = (content: unknown): content is StoredContent => typeof content === "object" && content !== null && Array.isArray((content as { blocks?: unknown }).blocks);
+export const isPage = (content: unknown): content is StoredContent => typeof content === "object" && content !== null && Array.isArray((content as { blocks?: unknown }).blocks);
 const own = ({ children: _, ...block }: StoredBlock) => block;
 /** İçi boş satır; editör sona kendiliğinden ekler. */
-const isBlank = ({ type, content, children, props }: StoredBlock) => type === "text" && !content?.length && !children?.length && !props;
+export const isBlank = ({ type, content, children, props }: StoredBlock) => type === "text" && !content?.length && !children?.length && !props;
 
 /** Örneğin parçalarının ilk hâli. */
 export function partsOf(content: Json): Record<string, string> {
@@ -53,7 +53,7 @@ export function partsOf(content: Json): Record<string, string> {
 }
 
 type Cells = Record<string, { v?: unknown; f?: unknown; e?: unknown }>;
-const sheetsIn = (content: { sheets: unknown }) => (Array.isArray(content.sheets) ? content.sheets : []) as ({ cells?: Cells; widths?: unknown } & Record<string, unknown>)[];
+export const sheetsIn = (content: { sheets: unknown }) => (Array.isArray(content.sheets) ? content.sheets : []) as ({ cells?: Cells; widths?: unknown } & Record<string, unknown>)[];
 
 /** İçerikten dokunulmamış örnek parçaları çıkarır; kullanıcının yazdıkları ve değiştirdikleri kalır. */
 export function ownContent(content: Json, { parts }: SampleParts): Json {
@@ -125,7 +125,7 @@ export function putBack(now: Json, before: Json): Json {
 
 /** Kopyada ve şablonda örnek işareti kalmaz; onu isteyen kullanıcının kendisidir. */
 export function withoutSample(style: Json): Json {
-  if (typeof style !== "object" || style === null || Array.isArray(style) || !("sample" in style || "samples" in style)) return style;
-  const { sample: _, samples: __, ...rest } = style;
+  if (typeof style !== "object" || style === null || Array.isArray(style) || !("sample" in style || "samples" in style || "starter" in style)) return style;
+  const { sample: _, samples: __, starter: ___, ...rest } = style;
   return Object.keys(rest).length ? rest : null;
 }

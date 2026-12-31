@@ -4,10 +4,11 @@ import type { Documents } from "../editor/documents";
 import { clock } from "../editor/media";
 import type { Translate } from "../i18n";
 import { backend } from "../store/backend";
-import { errorKind, type Json } from "../store/types";
+import { errorKind } from "../store/types";
 import type { Workspace } from "../store/workspace";
 import type { ToastMessage } from "../ui/Toast";
 import type { Voice } from "./context";
+import { placePart, placeVoice } from "./place";
 import { openMicrophone, type Recorded, Recorder, type VoiceAbout, type VoicePlace } from "./recorder";
 import { decode, levelsOf, packPeaks, RATE } from "./sound";
 import { partBlocks, Speech } from "./speech";
@@ -41,18 +42,9 @@ export function useVoice(needs: Needs) {
   useSyncExternalStore(recorder.subscribe, () => recorder.phase, () => recorder.phase);
 
   const tools = useMemo(() => {
-    const live = (id: string) => latest.current.space.isLive(id);
-    /** Bloğu yerine koyar; yeri silinmişse sayfanın sonuna, sayfa da yoksa yeni sayfaya. */
-    const settle = async ({ page, block }: VoicePlace, name: string, props: Record<string, Json>): Promise<VoicePlace> => {
-      const { documents, createPage } = latest.current;
-      if (live(page) && (await documents.update(page, block, props))) return { page, block };
-      const place = { page: live(page) ? page : createPage(name.replace(/\.\w+$/, "")), block: crypto.randomUUID() };
-      await documents.append(place.page, [{ id: place.block, type: "audio", props }]);
-      return place;
-    };
     const store = async (bytes: Blob, about: VoiceAbout, seconds: number, peaks: string) => {
       const { id } = await backend.addFile(new File([bytes], about.name, { type: about.type }));
-      const place = await settle(about, about.name, { file: id, name: about.name, seconds: Math.round(seconds * 10) / 10, peaks });
+      const place = await placeVoice(latest.current, about, { file: id, name: about.name, seconds: Math.round(seconds * 10) / 10, peaks }, () => latest.current.createPage(about.name.replace(/\.\w+$/, "")));
       // Kurtarma kopyası, sayfa diske yazılmadan silinmez.
       if (await latest.current.space.saver.flush()) await backend.voice.drop();
       return place;
@@ -104,13 +96,8 @@ export function useVoice(needs: Needs) {
     const [block] = partBlocks(place.block, [part], clock);
     // Parçalar sırayla konur; biri konamazsa sonrakiler yine denenir.
     now.last = now.last.then(async () => {
-      const { documents, space, t, createPage } = latest.current;
-      if (!space.isLive(now.page)) now.page = createPage(t("speech.page"));
-      // Son parça bu arada silindiyse ondan önceki kalan parçanın altına konur.
-      let found = false;
-      for (const after of now.blocks.toReversed()) if ((found = await documents.insertAfter(now.page, after, [block!]))) break;
-      if (!found) await documents.append(now.page, [block!]);
-      now.blocks.push(block!.id);
+      const { t, createPage } = latest.current;
+      await placePart(latest.current, now, block!, () => createPage(t("speech.page")));
     }).catch((error) => {
       console.error("Yazı sayfaya konamadı", error);
       latest.current.say({ text: latest.current.t("speech.failed") });

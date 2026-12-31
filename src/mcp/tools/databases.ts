@@ -36,6 +36,7 @@ import { canGroup, needsValue, OPERATORS, selectRows, SUMMARIES, summariesOf } f
 import { momentId, textOf } from "../../database/values";
 import { dayDate, dayId } from "../../editor/dates";
 import { TAG_COLORS, type TagColor } from "../../store/look";
+import { isStarterRow } from "../../samples/starter";
 import type { Json, Page } from "../../store/types";
 import { fold } from "../../ui/Menu";
 import { type Schema, ToolError } from "../schema";
@@ -884,7 +885,7 @@ export const databaseTools = [
   tool<{ database_id: string; view?: string; filters?: FilterSpec[]; match?: View["match"]; sorts?: SortSpec[]; search?: string; limit?: number; offset?: number }>({
     name: "read_database",
     group: "read",
-    description: `Read a database: its fields with types and options, its views, its row templates, and its rows as JSON with their ids. The values can be given back to add_row, update_row and edit_rows as they are; empty values and unchecked boxes are left out. Use this before changing a database. Default 50 rows, at most ${MOST_READ}; continue with offset. To read the text inside a row, use read_page with the row id.`,
+    description: `Read a database: its fields with types and options, its views, its row templates, and its rows as JSON with their ids. The values can be given back to add_row, update_row and edit_rows as they are; empty values and unchecked boxes are left out. Use this before changing a database. Default 50 rows, at most ${MOST_READ}; continue with offset. To read the text inside a row, use read_page with the row id. A row with sample: true is an example that came with the app, not the user's own data.`,
     input: {
       type: "object",
       properties: {
@@ -920,7 +921,7 @@ export const databaseTools = [
       for (const row of rows.slice(offset, offset + limit)) {
         const values = Object.fromEntries(keys.flatMap(({ field, key }) => (plainValue(tools, row, field) === undefined ? [] : [[key, plainValue(tools, row, field)]])));
         const under = underOf(row);
-        const line = JSON.stringify({ id: row.id, title: row.title, ...(under && space.isLive(under) && { parent_row: under }), ...(row.locked && { locked: true }), values });
+        const line = JSON.stringify({ id: row.id, title: row.title, ...(under && space.isLive(under) && { parent_row: under }), ...(row.locked && { locked: true }), ...(isStarterRow(row) && { sample: true }), values });
         size += line.length;
         if (lines.length && size > MOST_TEXT) break;
         lines.push(line);

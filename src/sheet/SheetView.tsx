@@ -19,7 +19,7 @@ import { usedSize } from "./calc";
 import { areaRef, caretIn, type Clip, copyArea, functionName, jump, PASTE_WARNING, pasteArea, pasteCells, pointedAreas, readClip, readPlain, readTable, sortArea, sortRows, suggest, summary, typedCell } from "./edit";
 import { FUNCTIONS } from "./functions";
 import { boxOf, Cells, colAt, ColumnHeads, edges, fitting, ROW, RowHeads, SIDE, textWidth } from "./Grid";
-import { ALIGNS, type Cell, cellAt, clearCells, fillCells, freeName, NARROWEST, newSheet, putCells, renameSheet, resize, type Sheet, spots, styleCells, WIDEST } from "./model";
+import { ALIGNS, type Cell, cellAt, clearCells, copySheet, fillCells, freeName, NARROWEST, newSheet, putCells, renameSheet, resize, type Sheet, spots, styleCells, WIDEST } from "./model";
 import { shiftRefs } from "./parse";
 import { type Area, areaName, areaOf, areaSize, holds, MOST_COLS, MOST_ROWS, readArea, type Spot, spotName } from "./ref";
 import { editText, type Format, FORMATS, show } from "./value";
@@ -568,11 +568,10 @@ export function SheetView({ page, book, language, notify }: Props) {
   const sample = (format: Format) => (format === "auto" || format === "text" ? undefined : show(format === "percent" ? 0.125 : format === "date" || format === "time" ? 46381.625 : 1234.5, format, language));
   const tabMenu = (id: string): MenuItem[] => {
     const index = book.sheets.findIndex((each) => each.id === id);
-    const target = book.sheets[index]!;
     return [
       item("rename", <PencilSimple />, t("page.rename"), () => setRenaming(id)),
       item("duplicate", <Copy />, t("page.duplicate"), () => {
-        const copy: Sheet = { ...target, id: newSheet("").id, name: uniqueName(book.sheets, target.name) };
+        const copy = copySheet(book.sheets, id);
         book.change([...book.sheets.slice(0, index + 1), copy, ...book.sheets.slice(index + 1)], { active: copy.id });
       }),
       ...(book.sheets.length > 1
@@ -909,11 +908,6 @@ export function SheetView({ page, book, language, notify }: Props) {
       {asking && <Confirm {...asking} onConfirm={asking.run} onClose={() => setAsking(undefined)} />}
     </div>
   );
-}
-
-function uniqueName(sheets: readonly Sheet[], name: string): string {
-  const base = name.replace(/ \d+$/, "");
-  return freeName(sheets, base);
 }
 
 function Palette({ label, none, anchor, value, onPick, onClose }: { label: string; none: string; anchor: Anchor; value?: TagColor; onPick: (color: TagColor | undefined) => void; onClose: () => void }) {
