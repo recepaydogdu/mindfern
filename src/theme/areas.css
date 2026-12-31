@@ -1,0 +1,257 @@
+/*
+ * İş, Eğitim ve Kişisel takımlarının biçimi. Yalnız Herbaryum görünümünde ve uygulamanın kâğıdı bu üçünden biriyken
+ * geçerlidir; öbür görünümlerde ve tek sayfaya verilen kâğıtta bu takımlar yalnız renktir. Renkler theme.css'tedir.
+ */
+
+/* İş köşeli ve sıktır, düz yazısı yuvarlak harflidir. */
+:root[data-style="herbarium"][data-paper="work"] {
+  --font-text: var(--font-round);
+  --text-weight: 450;
+  --title-size: 36px;
+  --title-weight: 640;
+  --title-spacing: -0.02em;
+  --aside-style: normal;
+  --row-height: 33px;
+  --side-row: 0px;
+  --side-radius: 0px;
+  --radius: 2px;
+  --card-radius: 2px;
+  --menu-radius: 3px;
+  --box-radius: 4px;
+  --tick-radius: 2px;
+  --leaf-radius: 2px;
+}
+
+:root[data-style="herbarium"][data-paper="study"] {
+  --title-size: 39px;
+  --title-weight: 620;
+  --title-spacing: -0.026em;
+  --aside-style: normal;
+  --row-height: 34px;
+  --side-row: 8px;
+  --side-radius: 5px;
+  --radius: 5px;
+  --card-radius: 5px;
+  --menu-radius: 7px;
+  --tick-radius: 4px;
+  --leaf-radius: 5px;
+}
+
+/* Kişisel, renkli masanın üstünde yuvarlak bir kâğıttır; başlıkları italiktir. */
+:root[data-style="herbarium"][data-paper="personal"] {
+  --title-size: 46px;
+  --title-weight: italic 420;
+  --title-spacing: -0.03em;
+  --aside-style: normal;
+  --row-height: 35px;
+  --side-row: 9px;
+  --side-radius: 9px;
+  --radius: 9px;
+  --card-radius: 9px;
+  --menu-radius: 11px;
+  --box-radius: 14px;
+  --paper-gap: 9px;
+  --paper-radius: 14px;
+  --leaf-radius: 9px;
+}
+
+:root[data-narrow][data-style="herbarium"]:is([data-paper="work"], [data-paper="study"], [data-paper="personal"]) {
+  --paper-gap: 0px;
+  --title-size: 32px;
+}
+
+/* Kâğıdın çevresi de çubuğun rengindedir; üstünde kalan sekmeler çubuğun yazısını taşır. */
+:root[data-style="herbarium"][data-paper="personal"]:not([data-narrow]) {
+  --ground: var(--side);
+}
+
+/* Kenar çubuğu alanın rengindedir ve kendi yazı renklerini taşır. */
+:root[data-style="herbarium"]:is([data-paper="work"], [data-paper="study"], [data-paper="personal"]) .sidebar,
+:root[data-style="herbarium"][data-paper="personal"]:not([data-narrow]) .tabs {
+  --text: var(--on-side);
+  --text-2: var(--on-side);
+  --text-3: color-mix(in srgb, var(--on-side) var(--side-dim, 86%), var(--side));
+  --ink: var(--on-side);
+  --on-ink: var(--side);
+  --line: color-mix(in srgb, var(--on-side) 16%, transparent);
+  --line-strong: color-mix(in srgb, var(--on-side) 40%, transparent);
+  --wash: color-mix(in srgb, var(--on-side) 7%, transparent);
+  --wash-strong: color-mix(in srgb, var(--on-side) 11%, transparent);
+  --ink-wash: color-mix(in srgb, var(--on-side) 11%, transparent);
+
+  color: var(--text);
+}
+
+:root[data-style="herbarium"]:is([data-paper="work"], [data-paper="study"], [data-paper="personal"]) .sidebar {
+  /* Potto ile Ferni'nin kolları koyu yüzeyde seçilsin. */
+  --ferni-limb: var(--limb-on-side);
+  --potto-stem: var(--limb-on-side);
+
+  border: 0;
+  background: var(--side);
+}
+
+:root[data-style="herbarium"]:is([data-paper="work"], [data-paper="study"], [data-paper="personal"]) {
+  .sidebar-brand {
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  .sidebar-find {
+    margin-inline: 16px;
+  }
+
+  .sidebar-search {
+    height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--wash-strong);
+  }
+
+  .sidebar h2 {
+    font-weight: 600;
+  }
+
+  .sidebar .row {
+    width: calc(100% - 2 * var(--side-row));
+    margin-inline: var(--side-row);
+    padding-inline: calc(var(--sidebar-gap) - var(--side-row)) calc(14px - var(--side-row));
+    border-radius: var(--side-radius);
+    font-weight: 600;
+  }
+
+  .sidebar .tree-row {
+    padding-inline-start: calc(var(--sidebar-gap) - var(--side-row) + var(--depth) * var(--tree-indent));
+  }
+
+  .sidebar .tree-caret {
+    inset-inline-start: calc(var(--sidebar-gap) - var(--side-row) + var(--depth) * var(--tree-indent) - 17px);
+  }
+
+  .sidebar .icon-row > svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
+
+  .sidebar .tree-icon {
+    order: 0;
+  }
+
+  .sidebar .tree-icon .page-icon {
+    color: inherit;
+    font-size: 18px;
+  }
+
+  .sidebar .tree-icon [data-default] {
+    display: grid;
+  }
+
+  .sidebar .row:hover {
+    background: var(--wash-strong);
+  }
+
+  /* Açık olan yer sayfanın rengini alır. */
+  .sidebar .row:is([aria-current], [aria-selected="true"]) {
+    background: var(--paper);
+    color: var(--side-here);
+    font-weight: 750;
+  }
+
+  .sidebar .row:is([aria-current], [aria-selected="true"]) :is(svg, .sidebar-count, .page-icon, .tree-caret, .tree-tools button) {
+    color: inherit;
+  }
+
+  .sidebar .row:is([aria-current], [aria-selected="true"])::after {
+    content: none;
+  }
+
+  /* Ana sayfa */
+  .home h1 {
+    font: var(--title-weight) var(--title-size) / 1.08 var(--font-display);
+    letter-spacing: var(--title-spacing);
+  }
+
+  .home-leaf {
+    display: grid;
+    flex: none;
+    place-content: center;
+    width: 40px;
+    height: 40px;
+    margin-block: 4px;
+    border-radius: var(--leaf-radius);
+    background: var(--field);
+    color: var(--on-field);
+    font: 600 11px / 1.1 var(--font-round);
+    text-align: center;
+  }
+
+  .home-leaf b {
+    color: inherit;
+    font-size: 17px;
+    font-weight: 800;
+  }
+
+  .home-coming strong {
+    font-weight: 620;
+  }
+}
+
+/* Kenar çubuğunun içinde --ink açık renktir; açık olan satır sayfanın başlık rengini buradan alır. */
+:root {
+  --side-here: var(--ink);
+}
+
+/* Açık kâğıtta baloncuğun yazısı çubuğun rengini alır. */
+:root[data-style="herbarium"][data-mode="light"]:is([data-paper="work"], [data-paper="study"], [data-paper="personal"]) .sidebar .duo-bubble {
+  --text: var(--side);
+  --text-2: var(--side);
+  --text-3: var(--side);
+  --ink: var(--side);
+  --wash-strong: color-mix(in srgb, var(--side) 9%, transparent);
+}
+
+:root[data-style="herbarium"][data-paper="work"] {
+  .sidebar .row:is([aria-current], [aria-selected="true"]) {
+    box-shadow: inset 5px 0 0 var(--side-here);
+  }
+
+  .home-head {
+    min-height: 36px;
+    padding-bottom: 4px;
+    margin-bottom: 0;
+    border-bottom: 2px solid var(--ink);
+  }
+
+  .home-head h2 {
+    color: var(--ink);
+    font: 800 13px / 1.3 var(--font-round);
+  }
+}
+
+:root[data-style="herbarium"][data-paper="study"] .home-exam {
+  padding: 10px 16px 10px 13px;
+  border-radius: 9px;
+  background: var(--field);
+  color: var(--on-field);
+}
+
+:root[data-style="herbarium"][data-paper="personal"] {
+  .home-head h2 {
+    color: var(--ink);
+    font: var(--title-weight) 20px / 1.25 var(--font-display);
+  }
+
+  .capture {
+    padding-inline: 14px;
+    border: 1.5px solid var(--edge);
+    border-radius: 14px;
+    background: var(--raised);
+  }
+
+  .capture:focus-within {
+    margin: 0;
+    border-color: var(--ink);
+  }
+}

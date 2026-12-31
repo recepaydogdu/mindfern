@@ -2,6 +2,7 @@
  * Mindfern'in bütün stil değerleri burada durur.
  * Bileşenlerde renk veya ölçü yazılmaz, bu değişkenler kullanılır.
  */
+@import "./areas.css";
 
 :root {
   --font-book: "Literata Variable", Georgia, serif;
