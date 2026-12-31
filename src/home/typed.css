@@ -191,7 +191,7 @@
   font: 700 18px / 1.2 var(--font-display);
 }
 
-:root[data-narrow] .shell[data-kind] .topbar-space > svg {
+:root[data-narrow] .shell[data-kind] .topbar-space :is(svg, .page-icon) {
   color: inherit;
 }
 

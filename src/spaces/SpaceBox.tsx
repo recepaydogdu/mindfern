@@ -34,7 +34,7 @@ interface Props {
 const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
 /** Yeni alan açma ve var olanın adını, simgesini değiştirme. */
-export function SpaceBox({ space, language, shownMode, taken = [], seen: seenNow, onSave, onDelete, onClose }: Props) {
+export function SpaceBox({ space, language, shownMode, taken: takenNow = [], seen: seenNow, onSave, onDelete, onClose }: Props) {
   const t = useTranslate();
   const [choice, setChoice] = useState<SpaceKind>({ kind: "blank" });
   /** Kişinin yazdığı ad ve seçtiği simge; yoksa seçimin önerdiği görünür. */
@@ -47,6 +47,8 @@ export function SpaceBox({ space, language, shownMode, taken = [], seen: seenNow
   /** Alan açıldı, örnekleri yazılamadı: yeniden denemede aynı takım yazılır, seçim artık değişmez. */
   const [begun, setBegun] = useState(false);
   const [label, how] = [useId(), useId()];
+  // Açılan alan listeye girince kendi adı dolu sayılmasın: adlar pencere açılırkenki hâliyle bakılır.
+  const [taken] = useState(takenNow);
   const name = typed ?? freeName(t(nameOf(choice)), taken);
   const icon = picked === undefined ? iconOf(choice) : picked;
   const area = areaOf(choice);

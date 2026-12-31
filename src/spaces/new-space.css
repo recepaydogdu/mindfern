@@ -152,3 +152,7 @@
     min-height: 44px;
   }
 }
+
+.new-space .actions {
+  margin-top: 18px;
+}

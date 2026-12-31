@@ -164,6 +164,9 @@ export class CloudSync implements Sync {
   }
 
   private isWritten = (key: string, since: number) => (this.writes.get(key) ?? 0) > since;
+  get taking() {
+    return this.pumping;
+  }
   private get isIdle() {
     return KINDS.every((kind) => !this.waiting[kind].size);
   }

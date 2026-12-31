@@ -92,6 +92,7 @@ import { SampleStrip } from "../sample/SampleStrip";
 import { account, backend, FILES_CAME, fileUrl, links, type Restored, sync, type TextFile } from "../store/backend";
 import { arrive } from "../store/arrive";
 import type { LinkStatus } from "../store/cloud";
+import { syncRound } from "../store/round";
 import type { Followed } from "../store/sync";
 import { errorKind } from "../store/types";
 import { dayId } from "../editor/dates";
@@ -524,6 +525,8 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   useEffect(() => {
     if (overlay?.name !== "welcome" || starting.current || (space.setting(WELCOMED) === undefined && !space.livePages().length)) return;
     leaveFirst();
+    // Öbür cihaz alana ad da koymuştur.
+    void spaces?.refresh().catch(() => {});
     closeOverlay();
   }, [overlay, space.version]);
   /** İlk ekrandaki seçim: türü, hazır sayfaları ve "karşılandı" işareti tek kayıtta yazılır. Kurulamazsa söylenecek yazıyı döndürür. */
@@ -542,7 +545,9 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
       plantStarter(space, ready);
       tellAreas(space);
       await dealStarterCards(space).catch((error) => console.error("Örnek kartlar dağıtılamadı", error));
-      void space.saver.flush();
+      // Aynı hesaptaki öbür cihaz hemen görsün; yoksa orada da başlanıp ikinci takım yazılabilir.
+      if (abilities.address) void syncRound(here, sync, links).catch(() => {});
+      else void space.saver.flush();
       const start = choice.kind === "blank" ? (ready.pages.find(({ parent }) => parent === null)?.id ?? null) : null;
       setOverlay(undefined);
       if (start) openPage(start);
@@ -753,7 +758,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     console.error("Örnek değiştirilemedi", error);
     setToast({ text: t("sample.failed") });
   };
-  const starterTools = { ...sampleTools, notes, backend };
+  const starterTools = { ...sampleTools, notes, backend, settle: () => syncRound(here, sync, links) };
   const startersCleared = ({ count, undo }: StarterClear) =>
     setToast({
       text: count.unread.length ? t("starter.doneUnread", { unread: String(count.unread.length) }) : t("starter.done"),

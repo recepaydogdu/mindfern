@@ -546,6 +546,15 @@ export class Outbox implements Sync {
   send(): Promise<boolean> {
     return this.queue(() => this.deliver());
   }
+  async round() {
+    await this.notes?.drain();
+    await this.send();
+    if (this.closed || this.isResting) return;
+    await this.queue(async () => {
+      const news = await this.wire.changes(this.space, this.since);
+      if (news.rev > this.since) await this.take(news);
+    });
+  }
   private queue<T>(work: () => Promise<T>): Promise<T> {
     const next = this.lane.then(work, work);
     this.lane = next.catch(() => {});

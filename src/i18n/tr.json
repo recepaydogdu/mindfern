@@ -2849,11 +2849,12 @@
   "starter.unread": "{unread} sayfa okunamadı, {unread|ona|onlara} dokunulmayacak.",
   "starter.looking": "Örneklere bakılıyor…",
   "starter.unseen": "Örneklere bakılamadı. Biraz sonra yeniden dene.",
+  "starter.doing": "Temizleniyor…",
   "starter.do": "Temizle",
   "starter.done": "Örnekler temizlendi.",
   "starter.doneUnread": "Örnekler temizlendi, {unread} sayfa okunamadığı için olduğu gibi kaldı. Sonra yeniden dene.",
   "starter.failed": "Temizlenemedi, hiçbir şey değişmedi. Biraz sonra yeniden dene.",
-  "starter.busy": "Şu an yazılıyor, birazdan yeniden dene.",
+  "starter.busy": "Şu an yazılıyor. Birazdan yeniden dene.",
   "starter.half": "Bazı örnekler geri gelmedi. Sayfanın geçmişinden döndürebilirsin.",
   "capture.placeholder.personal": "Dene: yarın 20.00 berber"
 }

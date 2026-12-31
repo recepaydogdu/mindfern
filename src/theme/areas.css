@@ -139,6 +139,7 @@
     order: 0;
   }
 
+  .sidebar-space .page-icon,
   .sidebar .tree-icon .page-icon {
     color: inherit;
     font-size: 18px;

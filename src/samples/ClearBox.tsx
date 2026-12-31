@@ -51,9 +51,10 @@ export function ClearBox({ preview, clear, onDone, onClose }: Props) {
       <h2>{t("starter.ask")}</h2>
       <div aria-live="polite">
         {!count && !problem && <p>{t("starter.looking")}</p>}
-        {count && <p>{t(!gone ? "starter.none" : kept ? "starter.goKeep" : "starter.go", values)}</p>}
-        {gone > 0 && <p>{t("starter.safe")}</p>}
-        {unread > 0 && <p>{t("starter.unread", values)}</p>}
+        {busy && <p>{t("starter.doing")}</p>}
+        {count && !busy && <p>{t(!gone ? "starter.none" : kept ? "starter.goKeep" : "starter.go", values)}</p>}
+        {gone > 0 && !busy && <p>{t("starter.safe")}</p>}
+        {unread > 0 && !busy && <p>{t("starter.unread", values)}</p>}
         {problem && (
           <p role="alert" className="problem">
             {t(problem)}
