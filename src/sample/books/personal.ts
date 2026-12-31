@@ -103,7 +103,7 @@ export const book: WriteBook = (options) => {
       { day: day(-ago), ...Object.fromEntries(["water", "walk", "read"].filter((_, i) => marks[i] === "x").map((name) => [name, true])) },
     ]),
     // Sayılsaydı bugünün satırı ana sayfada bitmemiş iş gibi dururdu.
-  }, { uncounted: true, ago: 1 }, [150, 140, 120, 120, 130, 150]);
+  }, { uncounted: true, ago: 1 }, [150, 140, 145, 120, 130, 160]);
 
   kit.note("trip", ["Kapadokya planı", "Lisbon plan"], ["plane", "blue"], { ago: 1 }, [
     P("Dört gün, iki kişi. Acele yok.", "Four days, two of us. No rush."),

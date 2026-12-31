@@ -94,18 +94,18 @@ export const book: WriteBook = (options) => {
     P("İkamesi az olan ve kolay vazgeçilmeyen mallar", "Goods with few substitutes that are hard to do without"),
   ]);
   kit.note("inflation", ["Enflasyon ve işsizlik", "Inflation and unemployment"], ["chart", "orange"], { in: "notes", ago: 3 }, [
+    // Solda uzun sözcük durmaz; telefonda ortadan bölünüyor.
     kit.table([
       [say("Kavram", "Term"), say("Anlamı", "Meaning")],
       [say("Tüketici fiyat endeksi", "Consumer price index"), say("Hanelerin aldığı mal ve hizmetlerden oluşan bir sepetin fiyatını izleyen gösterge", "A measure that tracks the price of a basket of goods and services households buy")],
       [say("Deflasyon", "Deflation"), say("Fiyatların genel düzeyinin sürekli düşmesi", "A sustained fall in the general level of prices")],
       [say("Dezenflasyon", "Disinflation"), say("Fiyatların artmayı sürdürmesi ama daha yavaş artması", "Prices still rise, but more slowly than before")],
       [say("İş gücü", "Labour force"), say("Çalışanlar ile iş arayan işsizlerin toplamı", "People with a job plus unemployed people looking for one")],
-      [say("İşsizlik oranı", "Unemployment rate"), say("İşsizlerin iş gücü içindeki payı", "The share of the labour force that is unemployed")],
-      [say("Geçici işsizlik", "Frictional unemployment"), say("İş değiştirirken ya da ilk işini ararken yaşanan kısa süreli işsizlik", "Short spells between jobs or while looking for a first job")],
-      [say("Yapısal işsizlik", "Structural unemployment"), say("Becerilerin ya da yerin açık işlere uymamasından doğan işsizlik", "Skills or location don't match the jobs on offer")],
-      [say("Dönemsel işsizlik", "Cyclical unemployment"), say("Ekonomi daralınca artan işsizlik", "Unemployment that rises when the economy shrinks")],
-    // Dar ekranda sözcük ortadan bölünmesin.
-    ], [136, 210]),
+      [say("İşsizlik oranı", "Jobless rate"), say("İşsizlerin iş gücü içindeki payı", "The share of the labour force that is unemployed")],
+      [say("Geçici işsizlik", "Frictional"), say("İş değiştirirken ya da ilk işini ararken yaşanan kısa süreli işsizlik", "Short-term unemployment between jobs or while looking for a first one")],
+      [say("Yapısal işsizlik", "Structural"), say("Becerilerin ya da yerin açık işlere uymamasından doğan işsizlik", "Unemployment because skills or location don't match the jobs on offer")],
+      [say("Dönemsel işsizlik", "Cyclical"), say("Ekonomi daralınca artan işsizlik", "Unemployment that rises when the economy shrinks")],
+    ]),
     P("İş gücü 200 kişi, işsiz 18 kişiyse oran yüzde 9 olur.", "With 200 people in the labour force and 18 out of work, the rate is 9 percent."),
     T("Dersin son on dakikasını kaçırdım, Zeynep'in notuna bak", "I missed the last ten minutes, check Maya's notes"),
   ]);
@@ -119,7 +119,7 @@ export const book: WriteBook = (options) => {
     rows: [
       [say("Problem setini bitir", "Finish the problem set"), { state: stateOf("doing"), day: day(0), course: economics }, [P("Son iki soru kaldı, ikisi de esneklik.", "Two questions left, both on elasticity."), P("Örnek [[elasticity]] notunda.", "There's an example in [[elasticity]].")]],
       [say("İstatistik ödevini yükle", "Hand in the statistics homework"), { state: stateOf("todo"), day: day(workday(2)), course: statistics }, [P("Tablo hazır, [[data]]. Yorum kısmı eksik.", "The table is ready, [[data]]. Still need the write-up.")]],
-      [say("Grup ödevinin sorularını yaz", "Write the group project questions"), { state: stateOf("doing"), day: day(workday(3)), course: statistics }, [P("[[group]] sayfasında on soru var, altıya inecek.", "There are ten in [[group]]. Cut to six.")]],
+      [say("Grup ödevinin sorularını yaz", "Write the group project questions"), { state: stateOf("doing"), day: day(workday(3)), course: statistics }, [P("Beş soruydu, üçe indi. [[group]] sayfasındakileri temize çek.", "Five questions became three. Write up the ones in [[group]].")]],
       [say("20 yeni sözcük", "20 new words"), { state: stateOf("todo"), day: day(workday(4)), course: language }],
       [say("Kitabı kütüphaneye geri ver", "Return the library book"), { state: stateOf("todo"), day: day(workday(5)), course: history }],
       [say("Tarih sunumunu hazırla", "Prepare the history presentation"), { state: stateOf("todo"), day: day(ready), course: history }, [P("Plan [[plan]] tahtasında, bilgiler [[industrial]] notunda.", "The outline is on the [[plan]] board, the facts are in [[industrial]].")]],
