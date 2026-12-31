@@ -550,18 +550,25 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
         const kind = readKind(space.setting(SPACE_KIND));
         const name = kind && t(nameOf(kind));
         const now = spaces.open.name;
-        if (!name || now === name || (now && now !== given.current)) return;
+        if (!name || now === name || (now && now !== given.current)) break;
         given.current = name;
         await spaces.change(here, { name });
-        if (spaces.open.name !== name) return;
+        if (spaces.open.name !== name) break;
       }
     } catch (error) {
       console.error("Alanın adı yazılamadı", error);
-      // İnternet yoksa ad, bağlantı gelince konur.
-      addEventListener("online", () => void nameArea(), { once: true });
-    } finally {
-      naming.current = false;
+      // Bağlantı gelince konur. Gelmeden her tuşta yeniden denenmez; başka bir hataysa 5 sn sonraki değişiklikte denenir.
+      const rest = () => {
+        clearTimeout(timer);
+        removeEventListener("online", again);
+        naming.current = false;
+      };
+      const again = () => (rest(), void nameArea());
+      const timer = setTimeout(rest, 5000);
+      addEventListener("online", again);
+      return;
     }
+    naming.current = false;
   };
   useEffect(() => {
     if (abilities.address && given.current) void nameArea();
