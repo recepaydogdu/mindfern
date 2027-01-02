@@ -266,6 +266,10 @@ describe("biçimler", () => {
     expect(split(String.raw`"C:\Program Files\a b.exe" 'D:\iki söz'`)).toEqual([String.raw`C:\Program Files\a b.exe`, String.raw`D:\iki söz`]);
     expect(split(String.raw`x "{\"a\":\"b c\"}" "C:\a b\\"`)).toEqual(["x", '{"a":"b c"}', "C:\\a b\\"]);
     expect(split(String.raw`"C:\a b\"`)).toBeUndefined();
+    // Sondaki tek `\` tırnağı kaçırır, Windows'un kendisi de böyle okur: yol sessizce değişmez, "Tırnak kapanmamış" denir. Tırnaksız, tek tırnaklı ya da `\\` ile biten yol geçer.
+    expect([String.raw`"D:\Notlar\"`, String.raw`srv --root "D:\Notlar\"`, String.raw`srv --root "D:\Notlar\" --salt-okur`].map(split)).toEqual([undefined, undefined, undefined]);
+    for (const path of [String.raw`D:\Notlar\ `, String.raw`'D:\Notlar\'`, String.raw`"D:\Notlar\\"`]) expect(split(`srv --root ${path} --salt-okur`)).toEqual(["srv", "--root", "D:\\Notlar\\", "--salt-okur"]);
+    expect(split(lineOf({ command: "srv", args: ["D:\\Notlar\\", "D:\\İki söz\\"] }, true))).toEqual(["srv", "D:\\Notlar\\", "D:\\İki söz\\"]);
     expect(lineOf({ command: String.raw`C:\Tools\srv.exe`, args: [String.raw`C:\Program Files\x`] }, true)).toBe(String.raw`C:\Tools\srv.exe "C:\Program Files\x"`);
     // Onay penceresinde görünen satır, çalışacak sözcüklerin aynısıdır.
     const parts = ["a", " ", "\\", '"', "'", "ç"];
