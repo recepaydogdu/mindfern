@@ -541,13 +541,15 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   /** İlk ekranda bu cihazın alana verdiği ad. */
   const given = useRef<string>(undefined);
   const naming = useRef(false);
+  /** Yedek yükleniyor: türü önce, adı sonra gelir. Arada türün adı konursa yedekteki ad yerini bulamaz. */
+  const restoring = useRef(false);
   /** Bağlantı gelince adı yeniden dener; bir tane durur. */
   const nameAgain = useRef<() => void>(undefined);
   const forgetName = () => nameAgain.current && removeEventListener("online", nameAgain.current);
   useEffect(() => forgetName, []);
   /** Ad türü izler: iki cihazda birden başlanırsa hangi tür kaldıysa ad da onunkidir. Kişinin verdiği ada dokunulmaz. */
   const nameArea = async () => {
-    if (!spaces || naming.current) return;
+    if (!spaces || naming.current || restoring.current) return;
     naming.current = true;
     forgetName();
     try {
@@ -1549,7 +1551,11 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   };
   const restoreBackup = async (restore: () => Promise<Restored>) => {
     if (!(await space.saver.flush())) throw new Error("Bekleyen kayıt yazılamadı");
-    const { space: old, ...done } = await restore();
+    restoring.current = true;
+    const { space: old, ...done } = await restore().catch((error) => {
+      restoring.current = false;
+      throw error;
+    });
     sessionStorage.setItem(RESTORED, JSON.stringify(done));
     if (old) await takeBack(space, spaces, old).catch((error) => console.error("Yedekteki alanın adı ya da görünümü konamadı", error));
     location.reload();

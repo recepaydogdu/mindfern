@@ -363,6 +363,27 @@ describe("web'de ilk ekran", () => {
     await settle();
     expect(io.change).toHaveBeenLastCalledWith("ilk", { name: "İş" });
   });
+  it("yedek gelirken türü adından önce görünse de yedekteki ad kalır", async () => {
+    Object.assign(abilities, { keeps: true });
+    vi.spyOn(backend, "backups").mockResolvedValue([{ day: "2026-12-20" }] as never);
+    const io = await setup();
+    const change = io.change.getMockImplementation()!;
+    io.change.mockImplementation(async (...args) => (await new Promise((done) => setTimeout(done, 20)), change(...args)));
+    vi.spyOn(backend, "restoreDay").mockImplementation(async () => {
+      // Sunucunun haberi, geri yüklemenin yanıtından önce de gelir.
+      space.take({ pages: [old("a")], settings: { spaceKind: { v: 1, kind: "personal" }, welcomed: true }, comments: [], erased: { pages: [], comments: [], settings: [] }, contents: [] });
+      await new Promise((done) => setTimeout(done, 50));
+      return { pages: 1, missing_files: 0, space: { name: "Bahçe günlüğü", icon: null } } as never;
+    });
+    await press(button("Yedeğimi geri yükle"));
+    await settle();
+    await press(button("Geri yükle"));
+    await settle();
+    await press(button("Geri yükle"));
+    await settle(200);
+    expect(io.change.mock.calls).toEqual([["ilk", { name: "Bahçe günlüğü" }]]);
+    expect(spaces!.open.name).toBe("Bahçe günlüğü");
+  });
   it("kişinin sonradan verdiği ada karışmaz", async () => {
     const io = await setup();
     await start("personal");

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import "./dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Commands } from "../src/commands";
 import { Documents } from "../src/editor/documents";
 import { type EditorBlock, type StoredContent, summarize, toStored } from "../src/editor/format";
 import type { Editor } from "../src/editor/schema";
@@ -8,7 +9,7 @@ import { Notes } from "../src/notes/notes";
 import { arrive } from "../src/store/arrive";
 import { type CloudIo, CloudSync, type Fresh } from "../src/store/cloud";
 import { changeLook, changeSidebar, kindValue, lookOf, readKind } from "../src/spaces/own";
-import type { Snapshot } from "../src/store/types";
+import type { Json, Snapshot } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
 import { type Mac, put, type Setup, setup, write, written } from "./mac-sync";
 
@@ -203,6 +204,30 @@ describe.skipIf(!ready)("Mac'in ekranı", () => {
     expect(told).toEqual([]);
     expect((await mac.history("a")).map(({ words }) => words)).toEqual([["bir", "iki"]]);
   });
+
+  for (const shown of [false, true])
+    it(`bu oturumda kurulan sayfaya web'de eklenen Mac'te de görünür, üstüne yazılınca kalır (${shown ? "açıkken" : "açılmadan"})`, async () => {
+      const { mac, web } = await start();
+      const { documents, space, pass, told } = await look(mac);
+      // Bağlı uygulama, şablon ve hazır örnek böyle kurar: yazı diskten okunmaz, bellekte durur.
+      const id = new Commands(space).createPage({ title: "Yeni" });
+      space.putContent(id, (write(id, ["ilk"]) as unknown as { content: Json }).content);
+      await space.saver.flush();
+      const early = shown ? await open(documents, id) : undefined;
+      await pass();
+      await web.sync();
+      await web.write(id, ["ilk", "web'den"]);
+      await web.sync();
+      await pass();
+      const editor = early ?? (await open(documents, id));
+      expect(lines(editor)).toEqual(["ilk", "web'den"]);
+      type(editor, "mac'ten");
+      await space.saver.flush();
+      await pass();
+      await web.sync();
+      expect(await web.words(id)).toEqual(["ilk", "web'den", "mac'ten"]);
+      expect(told).toEqual([]);
+    });
 
   it("açık editörde yazılırken web'den aynı sayfa gelirse iki yazı da durur", async () => {
     const { mac, web } = await start();

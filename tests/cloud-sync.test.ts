@@ -190,6 +190,23 @@ describe("web'den gelenler", () => {
     expect(await sync.fresh("a")).toBeUndefined();
   });
 
+  it("burada kurulup hiç okunmamış sayfa da web'den yenilenir; açılmamış eski sayfa için bir şey istenmez", async () => {
+    const { sync, disk, seen, got, notes } = setup();
+    sync.start(snapshot("s", [page("eski")]));
+    sync.follow(notes);
+    sync.prepare([put("pages", "yeni", { title: "x" }), { op: "content", id: "yeni" } as unknown as Op]);
+    disk.pages = [page("yeni"), page("eski")];
+    sync.hear("s", news({ contents: ["yeni", "eski"] }));
+    await settle();
+    expect(got.map(({ contents }) => contents)).toEqual([["yeni"]]);
+    // Web'den bir şey gelmediyse ekrandaki kalır.
+    seen.set("yeni", ["buradaki", 0, "b"]);
+    expect(await sync.fresh("yeni")).toBeUndefined();
+    seen.set("yeni", ["web", 2, "b"]);
+    expect(await sync.fresh("yeni")).toEqual({ content: "web" });
+    expect(sync.prepare([{ op: "content", id: "yeni" } as unknown as Op]).ops[0]).toMatchObject({ base: 2, born: "b" });
+  });
+
   it("çakışma ve geri gelen sayfa söylenir", async () => {
     const { sync, told, notes } = setup();
     sync.start(snapshot("s"));

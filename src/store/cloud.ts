@@ -242,8 +242,8 @@ export class CloudSync implements Sync {
     news.comments = found.comments.filter(({ page }) => whole.has(page));
     if (whole.size) for (const [key, note] of this.known) if (key.startsWith("comments ") && whole.has(note.page as string)) this.known.delete(key);
     this.readNotes(news.comments);
-    // Okunmamış sayfanın yazısı açılınca zaten diskten gelir.
-    news.contents = [...contents].filter((id) => this.bases.has(id) && here.has(id));
+    // Okunmamış sayfanın yazısı açılınca zaten diskten gelir. Burada yazılan, hiç okunmasa da bellektedir: yeni sayfa, hazır örnek, bağlı uygulamanın kurduğu.
+    news.contents = [...contents].filter((id) => (this.bases.has(id) || this.writes.has(keyOf("contents", id))) && here.has(id));
     notes.take(news);
     if (conflicts.size) notes.tell("clash", [...conflicts]);
     if (revived.size) notes.tell("revived", [...revived]);
@@ -260,7 +260,8 @@ export class CloudSync implements Sync {
       if (this.isWritten(keyOf("contents", id), since)) continue;
       const seen = this.bases.get(id);
       // Numaralar başka defterdense karşılaştırılamaz; diskteki alınır.
-      if (!seen || (seen.born === born && taken <= seen.base)) return undefined;
+      // Burada kurulup hiç okunmamış sayfanın numarası yoktur; web'den bir şey geldiyse o yenidir.
+      if (seen ? seen.born === born && taken <= seen.base : !taken) return undefined;
       this.bases.set(id, { base: taken, born });
       return { content };
     }
