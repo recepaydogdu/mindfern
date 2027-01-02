@@ -213,8 +213,12 @@ describe("ilk ekran", () => {
     await start("study", "teach");
     expect(io.change).toHaveBeenCalledWith("ilk", { name: "Eğitim" });
     expect(find(".space-tip")).not.toBeNull();
+    // Altındaki düğmeler ipucunun boyu kadar aşağı iner; kapanınca yerlerine döner.
+    const room = () => document.documentElement.style.getPropertyValue("--tip-room");
+    expect(room()).toBe("0px");
     await press(button("Tamam"));
     expect(find(".space-tip")).toBeNull();
+    expect(room()).toBe("");
   });
   it("adı olan alanın adına dokunulmaz", async () => {
     const { io, state } = fakeIo([listed("ilk", "Defne", true)]);

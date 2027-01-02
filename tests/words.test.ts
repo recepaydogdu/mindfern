@@ -45,6 +45,10 @@ it("İngilizce saat başta sıfırsız, Türkçe saat iki haneli yazılır", () 
 
 describe("görünüm kuralları", () => {
   const css = (file: string) => readFileSync(`src/${file}`, "utf8");
+  const rule = (file: string, selector: string) => css(file).split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
+  it("ilk ipucuna hem kenar çubuğunda hem telefonda yer açılır", () => {
+    for (const place of [".shell:has(> .space-tip) .sidebar [data-space-button]", ":root[data-narrow] .shell:has(> .space-tip) > .paper .topbar"]) expect(rule("welcome/cards.css", place)).toContain("var(--tip-room");
+  });
   it("tarih seçicide imleç seçili günün rengini bozmaz", () => {
     expect(css("database/database.css").match(/\.month-grid button[^{]*:hover/g)).toEqual([".month-grid button:not([data-edge]):hover"]);
   });
