@@ -175,7 +175,7 @@ import { SpaceButton } from "../spaces/SpaceButton";
 import { SpaceMark } from "../spaces/SpaceMark";
 import { needsYou } from "../spaces/SpaceCloud";
 import { changeLook, changeScreen, changeSidebar, foldsFeatures, homeHiddenOf, homeOrderOf, kindValue, lookOf, mixLook, readKind, resetLook, screenIn, sidebarOf, SPACE_KIND, SPACE_LOOK, type SpaceKind } from "../spaces/own";
-import { type Arrival, arrival, leaveFor, spaceName, type Spaces } from "../spaces/spaces";
+import { type Arrival, arrival, leaveFor, spaceName, type Spaces, takeBack } from "../spaces/spaces";
 import { Sidebar } from "./Sidebar";
 import { useLogin } from "./useLogin";
 import packageInfo from "../../package.json";
@@ -1549,7 +1549,9 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
   };
   const restoreBackup = async (restore: () => Promise<Restored>) => {
     if (!(await space.saver.flush())) throw new Error("Bekleyen kayıt yazılamadı");
-    sessionStorage.setItem(RESTORED, JSON.stringify(await restore()));
+    const { space: old, ...done } = await restore();
+    sessionStorage.setItem(RESTORED, JSON.stringify(done));
+    if (old) await takeBack(space, old).catch((error) => console.error("Yedekteki görünüm konamadı", error));
     location.reload();
   };
   const restoreVersion = async (id: string, content: Json) => {

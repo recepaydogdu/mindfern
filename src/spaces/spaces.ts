@@ -7,10 +7,10 @@ import { abilities } from "../shell/abilities";
 import { addressOf } from "../shell/address";
 import type { Look } from "../theme/look";
 import type { Mode } from "../theme/mode";
-import { backend } from "../store/backend";
+import { backend, type Restored } from "../store/backend";
 import type { Json, Op, OpenTask, Space, SpaceList } from "../store/types";
 import { Workspace } from "../store/workspace";
-import { copyLook, kindValue, SPACE_KIND, type SpaceKind } from "./own";
+import { copyLook, kindValue, SPACE_KIND, type SpaceKind, takeOldLook } from "./own";
 
 /** Şu an açık olmayan alanın, hatırlatmalar ve erişim ayarı için okunmuş hâli. */
 export interface Closed {
@@ -178,6 +178,12 @@ export class Spaces {
       missed: !written || closed.length < this.state.list.length - 1,
     };
   }
+}
+
+/** Kullanılmamış alana gelen yedeğin eski görünümünü de koyar. */
+export async function takeBack(space: Workspace, old: NonNullable<Restored["space"]>) {
+  takeOldLook(space, old);
+  if (!(await space.saver.flush())) throw new Error("yedekteki görünüm yazılamadı");
 }
 
 /** Kapalı alanda sabah özetine girecek yapılacaklar. */

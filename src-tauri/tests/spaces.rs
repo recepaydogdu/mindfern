@@ -596,3 +596,35 @@ fn a_space_set_aside_moves_with_its_last_words() {
         (vec!["Işık".into(), "Çay".into()], 0)
     );
 }
+
+#[test]
+fn a_backup_carries_the_look_on_screen() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path().join("asil");
+    old_notes(&base);
+    let mut spaces = Spaces::load(&base).unwrap();
+    let first = spaces.open.clone();
+    let backup = |id: &str, spaces: &Spaces| {
+        let out = root.path().join("yedek.zip");
+        let store = Store::open(&spaces.dir(&base, id).unwrap()).unwrap();
+        store.export_all(&out, &[], &[]).unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let mut empty = Store::open(other.path()).unwrap();
+        serde_json::to_value(empty.restore(&out).unwrap()).unwrap()["space"].clone()
+    };
+    // Alandaki eski kopya değil, ekrandaki ortak renk gider.
+    fs::write(
+        base.join("ortak.json"),
+        json!({ "look": { "paper": "berry" } }).to_string(),
+    )
+    .unwrap();
+    assert_eq!(
+        backup(&first, &spaces),
+        json!({ "look": { "paper": "berry" } })
+    );
+    spaces.add(&base, "is", "İş", Value::Null).unwrap();
+    assert_eq!(
+        backup("is", &spaces),
+        json!({ "look": { "paper": "berry" } })
+    );
+}

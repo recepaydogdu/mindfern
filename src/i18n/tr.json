@@ -2832,7 +2832,7 @@
   "pick.tip": "Başka bir alan eklemek istersen buraya bas. Alanlar ayrı durur, buradan geçersin.",
   "pick.tip.ok": "Tamam",
   "areas.title": "İş, Eğitim ve Kişisel için hazır alanlar",
-  "areas.body": "Her biri kendi rengi ve kısa örnekleriyle açılır. Notların, rengin ve menün olduğu gibi duruyor.",
+  "areas.body": "Her biri kendi rengi ve kısa örnekleriyle açılır. Alan eklemek buradaki notlarını, rengini ve menünü değiştirmez.",
   "areas.add": "Alan ekle",
   "areas.ok": "Tamam",
   "spaces.new.how": "Nasıl başlasın?",

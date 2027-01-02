@@ -13,6 +13,12 @@ export const MOST_RECORDS = 20_000;
 const PART = 4_000_000;
 /** Büyüyebilen listeler, yedekte verildikleri sırayla. */
 const LISTS = ["pages", "contents", "comments", "versions", "chats"] as const;
+/** Alanın defterinde olmayıp yedeğe girenler; hesapta dururlar. */
+export interface About {
+  shared: Record<string, Json> | null;
+}
+/** Türlerden önce görünüm ve kenar çubuğu yalnız burada, ortak ayarlardaydı. Alandaki kopyaları eskimiş olabilir; yedeğe ekranda geçerli olanlar yazılır. */
+const SHARED_LOOK = ["look", "sidebarHidden"];
 /** Geri yüklenen bir kaydın ortalama yazdığı satır (ölçüldü). */
 export const ROWS_PER_RECORD = 6;
 
@@ -20,7 +26,7 @@ export const ROWS_PER_RECORD = 6;
  * Bütün notlar, uygulamanın yedek dosyasındaki biçimde. Büyükse parça parça verilir: yanıtta `next` varsa kalanı
  * `after` ile istenir, listeler uç uca eklenir. Ayarlar ve dosya listesi ilk parçadadır. `wanted`da olmayan liste boş kalır.
  */
-export function collectPart(store: Store, after?: unknown, now = Date.now(), wanted: readonly (typeof LISTS)[number][] = LISTS) {
+export function collectPart(store: Store, after?: unknown, now = Date.now(), wanted: readonly (typeof LISTS)[number][] = LISTS, about?: About) {
   const { sql } = store;
   const [, from, last] = after == null ? [] : (/^(\w+) (.*)$/s.exec(String(after)) ?? []);
   if (after != null && !LISTS.includes(from as (typeof LISTS)[number])) throw invalid("yedeğin sırası okunamadı");
@@ -60,7 +66,7 @@ export function collectPart(store: Store, after?: unknown, now = Date.now(), wan
     v: FORMAT,
     created_at: now,
     ...found,
-    settings: from ? {} : Object.fromEntries(store.records("settings").map(({ id, value }) => [id, value])),
+    settings: from ? {} : { ...Object.fromEntries(store.records("settings").map(({ id, value }) => [id, value])), ...Object.fromEntries(Object.entries(about?.shared ?? {}).filter(([id]) => SHARED_LOOK.includes(id))) },
     files: from ? [] : sql.run("SELECT id, name, mime, size FROM files ORDER BY id"),
     ...(next && { next }),
   };
@@ -68,8 +74,8 @@ export function collectPart(store: Store, after?: unknown, now = Date.now(), wan
 /** Parça istemeyen, güncellemeden önce açılmış sekmeye verilen en çok parça; fazlası nesnenin belleğine sığmaz. */
 const MOST_WHOLE = 3;
 /** Bütün yedek tek yanıtta. Sığmıyorsa eksik verilmez. */
-export function collectWhole(store: Store) {
-  const { next, ...whole } = collectPart(store);
+export function collectWhole(store: Store, about?: About) {
+  const { next, ...whole } = collectPart(store, undefined, undefined, undefined, about);
   let parts = 1;
   for (let after = next; after; parts++) {
     if (parts >= MOST_WHOLE) throw new StoreError("other", "yedek tek parçaya sığmıyor; sayfayı yenile");
@@ -112,6 +118,22 @@ function harmless(id: string, value: unknown): unknown {
   return { ...value, servers: value.servers.filter(isRecord).map((server) => ({ ...server, on: false, ask: "always" })) };
 }
 
+/**
+ * Yedekte olup bu alanın ayarlarına yazılamayanlar; sekme koyar (`src/spaces/spaces.ts`, `takeBack`). Alanın kendi görünümü ya da
+ * türü varsa ortak olan zaten görünmezdi. `backup.rs` ile aynıdır.
+ */
+function brought(sql: Sql, settings: Record<string, unknown>): Record<string, unknown> | undefined {
+  const now = (id: string) => JSON.parse((sql.run("SELECT value FROM settings WHERE id = ?", id)[0]?.value as string | undefined) ?? "null") as unknown;
+  const found: Record<string, unknown> = {};
+  const kind = settings.spaceKind;
+  // "Boş" türünün kendi rengi yoktur, menüsü vardır.
+  const plain = kind === undefined || (isRecord(kind) && kind.kind === "blank");
+  const own = now("spaceLook");
+  if ("look" in settings && plain && !(isRecord(own) && Object.keys(own).length)) found.look = settings.look;
+  if ("sidebarHidden" in settings && kind === undefined && !Array.isArray(now("spaceSidebar"))) found.sidebarHidden = settings.sidebarHidden;
+  return Object.keys(found).length ? found : undefined;
+}
+
 /** Yedekteki kayıt sayısı; okunamayanı `restore` reddeder. */
 export function recordsOf(backup: unknown): number {
   if (!isRecord(backup)) return 0;
@@ -124,7 +146,7 @@ export function recordsOf(backup: unknown): number {
  * Yedekteki eksikleri geri getirir; var olan hiçbir şeyi ezmez. `more`: tek isteğe sığmayan bir sayfanın kalan notları ve
  * sürümleri; sayfa önceki parçayla geldiği için burada olması olağandır.
  */
-export function restore(store: Store, backup: unknown): { pages: number; kept: number; missing_files: number } {
+export function restore(store: Store, backup: unknown): { pages: number; kept: number; missing_files: number; space?: Record<string, unknown> } {
   if (!isRecord(backup) || backup.app !== "mindfern" || !Number.isInteger(backup.v)) throw notABackup();
   if ((backup.v as number) > FORMAT) throw new StoreError("tooNew", "yedek daha yeni bir sürümle alınmış");
   const [pages, written, comments, versions, chats, files] = [list(backup, "pages", true), list(backup, "contents", true), ...["comments", "versions", "chats", "files"].map((name) => list(backup, name))] as [Row[], Row[], Row[], Row[], Row[], Row[]];
@@ -132,7 +154,7 @@ export function restore(store: Store, backup: unknown): { pages: number; kept: n
   if (!isRecord(settings)) throw notABackup();
   if (recordsOf(backup) > MOST_RECORDS) throw new StoreError("full", "yedek çok büyük");
   const { sql } = store;
-  const done = { pages: 0, kept: 0, missing_files: files.filter((file) => !store.file(textOf(file, "id"))).length };
+  const done: ReturnType<typeof restore> = { pages: 0, kept: 0, missing_files: files.filter((file) => !store.file(textOf(file, "id"))).length };
   store.writing((write) => {
     write.rev++;
     // Kullanılan alan yedek açılınca birden renk ya da düzen değiştirmesin. Boş ya da yalnız dokunulmamış örnekleri olan alan ise
@@ -191,6 +213,8 @@ export function restore(store: Store, backup: unknown): { pages: number; kept: n
       const value = harmless(id, saved);
       if (value !== undefined && (own || !exists(sql, "settings", id))) write.put("settings", id, { value });
     }
+    const space = used ? undefined : brought(sql, settings);
+    if (space) done.space = space;
   });
   return done;
 }

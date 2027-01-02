@@ -583,6 +583,18 @@ fn copy_before(root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Klasörü `dir` olan alanda geçerli ortak ayarlar; yedeğe girer. Alan listede değilse boştur.
+pub fn shared_of(dir: &Path) -> Map<String, Value> {
+    let root = if dir.join(LIST).exists() {
+        Some(dir)
+    } else {
+        dir.parent()
+            .filter(|up| up.ends_with(FOLDER))
+            .and_then(Path::parent)
+    };
+    root.map(shared).unwrap_or_default()
+}
+
 pub fn is_shared(setting: &str) -> bool {
     SHARED_SETTINGS.contains(&setting)
 }

@@ -5253,7 +5253,10 @@
       {
         "kept": 0,
         "missing_files": 0,
-        "pages": 0
+        "pages": 0,
+        "space": {
+          "look": "herbarium"
+        }
       },
       {
         "chats": [],
@@ -7654,7 +7657,10 @@
       {
         "kept": 0,
         "missing_files": 0,
-        "pages": 0
+        "pages": 0,
+        "space": {
+          "look": "herbarium"
+        }
       },
       {
         "chats": [],
@@ -7736,7 +7742,10 @@
       {
         "kept": 0,
         "missing_files": 0,
-        "pages": 0
+        "pages": 0,
+        "space": {
+          "look": "herbarium"
+        }
       },
       {
         "chats": [],

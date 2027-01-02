@@ -2832,7 +2832,7 @@
   "pick.tip": "Press here to add another workspace. Each one stays separate, and you switch from here.",
   "pick.tip.ok": "Got it",
   "areas.title": "Ready-made workspaces for work, study and home",
-  "areas.body": "Each one opens with its own colors and a few short examples. Your notes, colors and sidebar stay as they are.",
+  "areas.body": "Each one opens with its own colors and a few short examples. Adding one doesn't change the notes, colors or sidebar you have here.",
   "areas.add": "Add workspace",
   "areas.ok": "OK",
   "spaces.new.how": "How should it start?",

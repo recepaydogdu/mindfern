@@ -1566,6 +1566,70 @@ fn alanin_turu_ve_gorunumu_yedekten_yalniz_bos_alana_gelir() {
 }
 
 #[test]
+fn turlerden_onceki_yedegin_gorunumu_bos_alana_soylenir() {
+    let look = json!({ "paper": "berry", "font": "book" });
+    let old = json!({ "look": look, "sidebarHidden": ["map"] });
+    let set = |id: &str, value: Value| put(Table::Settings, id, json!({ "value": value }));
+    let page = || {
+        put(
+            Table::Pages,
+            "var",
+            json!({ "title": "Var", "position": "a1" }),
+        )
+    };
+    let with = |id: &str, value: Value| {
+        let mut all = old.clone();
+        all[id] = value;
+        all
+    };
+    let kind = |name: &str| json!({ "v": 1, "kind": name });
+    let cases = [
+        (old.clone(), Value::Null, vec![], old.clone()),
+        (json!({}), Value::Null, vec![], Value::Null),
+        // Kişinin yazdığı alan ve kendi seçtiği görünüm ezilmez.
+        (old.clone(), Value::Null, vec![page()], Value::Null),
+        (
+            old.clone(),
+            Value::Null,
+            vec![set("spaceLook", json!({ "paper": "lake" }))],
+            json!({ "sidebarHidden": ["map"] }),
+        ),
+        (
+            old.clone(),
+            Value::Null,
+            vec![set("spaceSidebar", json!([]))],
+            json!({ "look": look }),
+        ),
+        // Türü olan alanda ortak görünüm zaten görünmezdi; "Boş"un yalnız menüsü vardır.
+        (
+            with("spaceKind", kind("work")),
+            Value::Null,
+            vec![],
+            Value::Null,
+        ),
+        (
+            with("spaceKind", kind("blank")),
+            Value::Null,
+            vec![],
+            json!({ "look": look }),
+        ),
+    ];
+    for (i, (settings, space, ops, wanted)) in cases.into_iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        store.apply(&ops).unwrap();
+        let path = dir.path().join("yedek.json");
+        let data = json!({ "app": "mindfern", "v": 1, "created_at": 1, "space": space, "contents": [], "settings": settings,
+            "pages": [{ "id": "eski", "title": "Eski", "position": "a0", "created_at": 1, "edited_at": 1 }] });
+        fs::write(&path, data.to_string()).unwrap();
+        let done = serde_json::to_value(store.restore(&path).unwrap()).unwrap();
+        assert_eq!(done["space"], wanted, "{i}");
+        let again = serde_json::to_value(store.restore(&path).unwrap()).unwrap();
+        assert_eq!(again["space"], Value::Null, "{i}");
+    }
+}
+
+#[test]
 fn yabanci_yedek_izin_vermez_ve_eklenti_acmaz() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(dir.path()).unwrap();

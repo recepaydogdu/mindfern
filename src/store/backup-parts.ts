@@ -101,6 +101,8 @@ export interface PartlyRestored {
   pages: number;
   kept: number;
   missing_files: number;
+  /** Kullanılmamış alana gelen yedekteki türlerden önceki ortak görünüm (`takeBack`). */
+  space?: { look?: Json; sidebarHidden?: Json };
   /** Hepsi gelmedi: neden durdu ve kaç sayfaya bakılmadı. Aynı yedek yeniden yüklenince kaldığı yerden sürer. */
   left?: { why: "day" | "full" | "other"; pages: number; until?: number };
 }

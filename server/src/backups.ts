@@ -1,4 +1,4 @@
-import { collectPart } from "./backup";
+import { type About, collectPart } from "./backup";
 import { askDepot } from "./depot";
 import { type Files, keyOf } from "./files";
 import type { Env } from "./index";
@@ -42,7 +42,7 @@ interface Row {
 }
 
 /** Yedeğin parçaları satır satır yazılır ve sıkıştırılır; hepsi aynı anda belleğe açılmaz. */
-async function packed(store: Store, now: number): Promise<Uint8Array<ArrayBuffer>> {
+async function packed(store: Store, now: number, about: About): Promise<Uint8Array<ArrayBuffer>> {
   const zip = new CompressionStream("gzip");
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -59,7 +59,7 @@ async function packed(store: Store, now: number): Promise<Uint8Array<ArrayBuffer
   const writer = zip.writable.getWriter();
   const encode = new TextEncoder();
   for (let after: string | undefined, first = true; first || after; first = false) {
-    const part = collectPart(store, after, now, WANTED);
+    const part = collectPart(store, after, now, WANTED, about);
     await writer.write(encode.encode(`${JSON.stringify(part)}\n`));
     after = part.next;
     if (size > BACKUP_LIMIT.own) break;
@@ -110,13 +110,13 @@ export class Backups {
   weight = () => Math.ceil((this.rows()[0]?.reads ?? READS) * 1.2);
 
   /** Yedeği alır. `reads`: o ana kadar okunan satır; yedeğin kendisi ne kadar okuduğunu bununla bilir. */
-  async take(reads: () => number): Promise<void> {
+  async take(reads: () => number, about: About): Promise<void> {
     await this.sweep();
     if (!this.sql.run("SELECT 1 FROM pages LIMIT 1").length) return;
     const at = this.now();
     const before = reads();
     const files = this.sql.run("SELECT id FROM files").map(({ id }) => id as string);
-    const body = await packed(this.store, at);
+    const body = await packed(this.store, at, about);
     // Yer yoksa en eskiden başlanıp açılır; son kalan yedek, yenisi yerine konmadan silinmez.
     for (;;) {
       const old = this.rows().slice(1);

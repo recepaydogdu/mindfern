@@ -452,3 +452,39 @@ it("örneğin yanında kendi sayfası varsa alan doludur; kopyalanmış işaret 
   // Türü olan dolu alanda türün ana sayfa düzeni de kalır.
   for (const id of ["spaceLook", "spaceSidebar", "homeHidden"]) expect(kept).not.toHaveProperty(id);
 });
+
+it("türlerden önceki yedeğin görünümü yalnız boş alana söylenir; kişinin seçtiği ezilmez", async () => {
+  const look = { paper: "berry", font: "book" };
+  const old = { look, sidebarHidden: ["map"] };
+  const cases: [settings: object, space: Json, ops: Op[], wanted: object | undefined][] = [
+    [old, null, [], old],
+    [{}, null, [], undefined],
+    [old, null, [page("var")], undefined],
+    [old, null, [set("spaceLook", { paper: "lake" })], { sidebarHidden: ["map"] }],
+    [old, null, [set("spaceSidebar", [])], { look }],
+    [{ ...old, spaceKind: { v: 1, kind: "work" } }, null, [], undefined],
+    [{ ...old, spaceKind: { v: 1, kind: "blank" } }, null, [], { look }],
+  ];
+  for (const [i, [settings, space, ops, wanted]] of cases.entries()) {
+    await json(a.post("add", { id: `s${i}`, name: `Alan ${i}`, icon: null }));
+    if (ops.length) await write(ops, `s${i}`);
+    const backup = { app: "mindfern", v: 1, space, pages: [{ id: "eski", title: "Eski" }], contents: [], settings } as unknown as Json;
+    expect((await json<{ space?: object }>(a.post("restore", { backup }, { space: `s${i}` }))).space, String(i)).toEqual(wanted);
+    expect((await json<{ space?: object }>(a.post("restore", { backup }, { space: `s${i}` }))).space, String(i)).toBeUndefined();
+  }
+});
+
+it("yedekte ekrandaki ortak renk vardır; kendiliğinden alınanda da", async () => {
+  await json(a.post("add", { id: "is", name: "İş", icon: "leaf" }));
+  await write([page("a"), set("look", { paper: "moss" })], "is");
+  await write([set("look", { paper: "berry" })]);
+  const wanted = { settings: { look: { paper: "berry" } } };
+  expect(await json(a.post("backup", {}, { space: "is" }))).toMatchObject(wanted);
+  const whole = await wholeBackup((after) => json(a.post("backup", { parts: true, after }, { space: "is" })));
+  expect(whole).toMatchObject(wanted);
+  await ring("is");
+  expect((await day((await list("is"))[0]!.at, "is"))[0]).toMatchObject(wanted);
+  // Parça parça yüklenince de söylenen kaybolmaz.
+  await json(a.post("add", { id: "yeni", name: "Yeni", icon: null }));
+  expect((await restoreParts(whole as unknown as Json, (backup) => json(a.post("restore", { backup }, { space: "yeni" })))).space).toEqual({ look: { paper: "berry" } });
+});

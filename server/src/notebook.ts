@@ -4,7 +4,7 @@ import { type Changes, type Received, type Sent, stepsOf } from "../../src/store
 import { SNOOZED } from "../../src/reminders/turns";
 import type { Translate } from "../../src/i18n";
 import { accountOf } from "./account";
-import { collectPart, collectWhole, recordsOf, restore, ROWS_PER_RECORD } from "./backup";
+import { type About, collectPart, collectWhole, recordsOf, restore, ROWS_PER_RECORD } from "./backup";
 import { Backups } from "./backups";
 import { answerOf, sqlOf } from "./durable";
 import type { Env } from "./index";
@@ -324,6 +324,12 @@ export class Notebook {
     });
     await this.arm();
   }
+  /** Alan duruyor mu? Yanında hesapta duran ortak ayarlar. */
+  private async where(owner: string, space: string): Promise<About & { space: string }> {
+    const where = await accountOf(this.env, owner).fetch(new Request("https://hesap/where", { method: "POST", headers: { "x-owner": owner }, body: JSON.stringify({ space }) }));
+    if (!where.ok) throw new Error("hesaba sorulamadı");
+    return where.json() as Promise<About & { space: string }>;
+  }
   /** Vakti geldiyse yedeği alır, süresi dolanı siler. Hata vermez; olmadıysa sonra yeniden denenir. */
   private async backUp(store: Store, owner: string, space: string): Promise<void> {
     const backups = this.backups(owner, space, store);
@@ -337,9 +343,7 @@ export class Notebook {
       }
       // Yarıda kesilirse unutulmasın.
       plan(now + BACKUP_AGAIN);
-      const where = await accountOf(this.env, owner).fetch(new Request("https://hesap/where", { method: "POST", headers: { "x-owner": owner }, body: JSON.stringify({ space }) }));
-      if (!where.ok) throw new Error("hesaba sorulamadı");
-      const found = (await where.json()) as { space: string; shared: Record<string, Json> | null };
+      const found = await this.where(owner, space);
       // Silinmiş alan 30 gün olduğu gibi durur; kişi kapattıysa yedek alınmaz.
       if (found.space !== space || found.shared?.backup === false) {
         plan();
@@ -347,7 +351,7 @@ export class Notebook {
       }
       await this.reserve(owner, { reads: backups.weight() }, undefined, "spare");
       const rev = store.rev();
-      await backups.take(() => this.count.read);
+      await backups.take(() => this.count.read, found);
       plan(store.rev() === rev ? undefined : backups.dueAt());
     } catch (error) {
       console.error("yedek alınamadı", (error as Error).name);
@@ -489,7 +493,9 @@ export class Notebook {
         await this.files!.sweep();
         return null;
       case "backup":
-        return body.parts === true ? collectPart(store, body.after) : collectWhole(store);
+        // Rengi öğrenilemese de notlar iner.
+        if (body.after != null) return collectPart(store, body.after);
+        return (body.parts === true ? (about?: About) => collectPart(store, undefined, undefined, undefined, about) : (about?: About) => collectWhole(store, about))(await this.where(owner, space).catch(() => undefined));
       case "backups":
         return this.backups(owner, space, store).list();
       case "backupDay":

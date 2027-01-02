@@ -8,7 +8,7 @@ import { withNotesOnly } from "../src/shell/sidebarParts";
 import { Shell } from "../src/shell/Shell";
 import type { system } from "../src/shell/system";
 import { changeLook, changeSidebar, foldsFeatures, homeHiddenOf, homeOrderOf, KINDS, kindValue, lookOf, readKind, resetLook, sidebarOf, SPACE_KIND, SPACE_LOOK, SPACE_SIDEBAR } from "../src/spaces/own";
-import { Spaces } from "../src/spaces/spaces";
+import { Spaces, takeBack } from "../src/spaces/spaces";
 import { SYNCED_SETTINGS } from "../src/store/sync";
 import type { Json, Op, Page, SpaceList } from "../src/store/types";
 import { Workspace } from "../src/store/workspace";
@@ -304,5 +304,24 @@ describe("ekranda", () => {
     const { spaces } = await open({}, {});
     (spaces as unknown as { closed: unknown }).closed = [];
     expect((await spaces.copyLook(readLook(null))).missed).toBe(true);
+  });
+});
+
+describe("yedekle gelen eski görünüm", () => {
+  const into = (all: Record<string, Json> = {}) => {
+    const space = settings(all);
+    return { ...space, saver: { flush: async () => true } } as unknown as Workspace & typeof space;
+  };
+  it("renk ve gizli satırlar yalnız bu alana konur; ortak ayar değişmez", async () => {
+    const space = into({ look: { size: "small" }, sidebarHidden: ["today"] });
+    await takeBack(space, { look: SHARED, sidebarHidden: ["map"] });
+    expect(lookOf(space)).toMatchObject({ ...OWN, size: "small" });
+    expect(sidebarOf(space)).toEqual(["map"]);
+    expect([space.kept.look, space.kept.sidebarHidden]).toEqual([{ size: "small" }, ["today"]]);
+  });
+  it("yedekte alanın rengi yoksa hiçbir ayar yazılmaz", async () => {
+    const space = into();
+    await takeBack(space, { look: { intro: false }, sidebarHidden: null });
+    expect(space.kept).toEqual({});
   });
 });

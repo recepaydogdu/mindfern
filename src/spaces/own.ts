@@ -145,6 +145,11 @@ export const foldsFeatures = (space: Read) => {
   const hidden = sidebarOf(space);
   return !!readKind(space.setting(SPACE_KIND)) && Array.isArray(hidden) && FEATURES.some((part) => hidden.includes(part));
 };
+/** Türlerden önceki yedekte görünüm ve kenar çubuğu ortak ayardadır. Yedeğin geldiği alanın kendi ayarı olur: öbür alanlar değişmez. */
+export function takeOldLook(space: Write, { look, sidebarHidden }: { look?: Json; sidebarHidden?: Json }) {
+  if (Object.keys(recordOf(look)).some(isOwn)) putOwn(space, ownPart(readLook(look)));
+  if (Array.isArray(sidebarHidden)) space.putSetting(SPACE_SIDEBAR, sidebarHidden);
+}
 
 export const homeHiddenOf = (space: Read) => {
   const saved = space.setting(HOME_HIDDEN);

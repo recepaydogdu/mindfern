@@ -19,6 +19,9 @@ const DATA: &str = "mindfern.json";
 const FORMAT: u32 = 1;
 /// Alanın kendi türü, görünümü ve kenar çubuğu (`src/spaces/own.ts`); `server/src/backup.ts` ile aynı.
 const OWN_LOOK: [&str; 3] = ["spaceKind", "spaceLook", "spaceSidebar"];
+/// Türlerden önce görünüm ve kenar çubuğu yalnız burada, ortak ayarlardaydı. Alandaki kopyaları eskimiş olabilir;
+/// yedeğe ekranda geçerli olanlar yazılır.
+const SHARED_LOOK: [&str; 2] = ["look", "sidebarHidden"];
 /// Kişi bu alanda bir şey yazmış, eklemiş ya da değiştirmiş mi? Örneğin işareti `style`dadır (`src/samples`); başlangıç işareti
 /// sayfanın kendi kimliğini taşır. Dokunulmamış başlangıç örneğinin düzenlenme anı oluşturulduğu andır (`Writer::is_planted`).
 const USED: &str = "SELECT EXISTS (SELECT 1 FROM pages WHERE json_extract(style, '$.sample') IS NOT 1 AND (json_extract(style, '$.starter.id') IS NOT id OR edited_at <> created_at OR trashed_at IS NOT NULL)) OR EXISTS (SELECT 1 FROM comments) OR EXISTS (SELECT 1 FROM chats)";
@@ -80,6 +83,10 @@ pub struct Restored {
     /// Şu anki hâli korunan, yedekteki hâli geçmişine eklenen sayfalar.
     pub kept: usize,
     pub missing_files: usize,
+    /// Yedek kullanılmamış bir alana geldiyse türlerden önceki ortak görünümü. Arayüz bu alanın kendi ayarı
+    /// olarak koyar (`src/spaces/spaces.ts`, `takeBack`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub space: Option<Value>,
 }
 
 /// Dışa aktarılan bir metin dosyası.
@@ -137,8 +144,16 @@ impl Store {
         // Bütün tablolar aynı andan okunur.
         let _moment = self.db.unchecked_transaction()?;
         let Snapshot {
-            pages, settings, ..
+            pages,
+            mut settings,
+            ..
         } = self.snapshot()?;
+        let mut shared = spaces::shared_of(&self.dir);
+        for id in SHARED_LOOK {
+            if let Some(value) = shared.remove(id) {
+                settings.insert(id.into(), value);
+            }
+        }
         let mut links: HashMap<String, Vec<String>> = HashMap::new();
         let mut query = self.db.prepare("SELECT source, target FROM links")?;
         let mut rows = query.query([])?;
@@ -529,6 +544,9 @@ impl Store {
                 write.put(Table::Settings, id, &set)?;
             }
         }
+        if !used {
+            done.space = brought(&tx, &backup)?;
+        }
         tx.execute(
             "UPDATE meta SET value = ?1 WHERE key = 'rev'",
             [rev.to_string()],
@@ -775,6 +793,37 @@ fn read(file: File) -> Result<(Backup, Option<Zip>)> {
         });
     }
     Ok((backup, zip))
+}
+
+/// Yedekte olup bu alanın ayarlarına yazılamayanlar. Alanın kendi görünümü ya da türü varsa ortak olan zaten görünmezdi.
+/// `server/src/backup.ts` ile aynıdır.
+fn brought(tx: &rusqlite::Transaction, backup: &Backup) -> Result<Option<Value>> {
+    let now = |id: &str| -> Result<Value> {
+        let text: Option<String> = tx
+            .query_row("SELECT value FROM settings WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        text.map_or(Ok(Value::Null), parse)
+    };
+    let kind = backup.settings.get("spaceKind");
+    let mut found = Map::new();
+    // "Boş" türünün kendi rengi yoktur, menüsü vardır.
+    let plain = kind.is_none_or(|kind| kind["kind"] == json!("blank"));
+    let own = now("spaceLook")?;
+    let bare = own.as_object().is_none_or(Map::is_empty);
+    for (id, wanted) in [
+        ("look", plain && bare),
+        (
+            "sidebarHidden",
+            kind.is_none() && !now("spaceSidebar")?.is_array(),
+        ),
+    ] {
+        if let Some(value) = backup.settings.get(id).filter(|_| wanted) {
+            found.insert(id.into(), value.clone());
+        }
+    }
+    Ok((!found.is_empty()).then_some(Value::Object(found)))
 }
 
 /// Yedek başkasından gelmiş olabilir: bağlı uygulamaların izinleri alınmaz, eklentiler kapalı ve
