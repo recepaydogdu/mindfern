@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeBrain } from "../src/assistant/schedule";
 import { Boards } from "../src/board/board";
 import { Calendars } from "../src/calendar/calendars";
 import { Commands } from "../src/commands";
@@ -10,7 +11,7 @@ import { type Group, type Level, readAccess, writeAccess } from "../src/mcp/acce
 import { type Answer, Gate } from "../src/mcp/gate";
 import { check } from "../src/mcp/schema";
 import type { Tools } from "../src/mcp/tool";
-import { TOOLS } from "../src/mcp/tools";
+import { INSTRUCTIONS, TOOLS } from "../src/mcp/tools";
 import { carry } from "../src/mcp/tools/blocks";
 import { iconFrom, replaceIn } from "../src/mcp/tools/pages";
 import { Notes } from "../src/notes/notes";
@@ -70,6 +71,27 @@ beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe("yönerge", () => {
+  it("andığı her araç vardır; ikinci beyin okuyan, karar ekleme izne bağlı araçtır", () => {
+    const named = INSTRUCTIONS.match(/\b[a-z]+(?:_[a-z]+)+\b/g)!;
+    const groups = new Map(TOOLS.map(({ name, group }) => [name, group]));
+    expect(named.filter((name) => !groups.has(name))).toEqual([]);
+    expect(named).toContain("read_brain");
+    expect(groups.get("read_brain")).toBe("read");
+    expect(groups.get("append_to_page")).toBe("edit");
+  });
+  it("ikinci beyin kurulmamışsa aramaya yönlendirir, kuruluysa adını ve yazısını verir; okuma kapalıysa vermez", async () => {
+    const { space, commands, call, say } = build();
+    expect(await say("read_brain")).toContain("search_notes");
+    const page = commands.createPage({ title: "İkinci beyin" });
+    writeBrain(space, { on: true, page });
+    await say("append_to_page", { page_id: page, markdown: "Atölye: Moda" });
+    expect(await say("read_brain")).toMatch(/"İkinci beyin"[^]*Atölye: Moda/);
+    writeAccess(space, { ...readAccess(space), all: { ...readAccess(space).all, read: "off" } });
+    expect((await call("read_brain")).isError).toBe(true);
+  });
 });
 
 describe("izinler", () => {

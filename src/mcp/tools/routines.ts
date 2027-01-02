@@ -14,7 +14,7 @@ export const routineTools = [
     input: { type: "object" },
     run: async (_, tools) => {
       const { page } = readBrain(tools.space);
-      if (!page || !tools.space.isLive(page)) return { text: "It is not set up yet. The user can set it up in Settings > Assistant." };
+      if (!page || !tools.space.isLive(page)) return { text: "It is not set up yet. The user can set it up in Settings > Assistant. Until then, look with search_notes." };
       const found = tools.space.page(page)!;
       return { text: `"${nameOf(tools, found)}" (id: ${page}):\n${(await readText(tools, found)) || "(empty)"}` };
     },
