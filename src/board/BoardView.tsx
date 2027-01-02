@@ -205,7 +205,8 @@ export function BoardView({ page, board, space, host }: Props) {
   const chosenHere = useRef<Camera>(undefined);
   const latest = useRef(camera);
   latest.current = camera;
-  const cameraKey = `camera:${page.id}`;
+  // Geniş ekranın görünümü dar ekranda okunmaz; ikisi ayrı durur. Açıkken telefon yan çevrilse de yer değişmez.
+  const [cameraKey] = useState(() => `${narrow ? "camera-narrow" : "camera"}:${page.id}`);
   useLayoutEffect(() => {
     const box = view.current!;
     const measure = () => setScreen({ w: box.clientWidth, h: box.clientHeight });

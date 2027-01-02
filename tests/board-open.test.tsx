@@ -76,13 +76,21 @@ describe("tahta ekranı", () => {
     const space = await mount(true);
     expect(scale()).toBe(READABLE);
     await wait(600);
-    expect(space.setting("camera:t")).toBeUndefined();
+    expect(space.setting("camera-narrow:t")).toBeUndefined();
     await act(async () => document.querySelector<HTMLElement>("[aria-label='Yakınlaştır']")!.click());
     await wait(600);
-    expect((space.setting("camera:t") as { z: number }).z).toBeGreaterThan(READABLE);
+    expect((space.setting("camera-narrow:t") as { z: number }).z).toBeGreaterThan(READABLE);
+    expect(space.setting("camera:t")).toBeUndefined();
   });
-  it("kaydedilmiş görünüm telefonda da olduğu gibi açılır", async () => {
-    await mount(true, { "camera:t": { x: 5, y: 6, z: 0.3 } });
+  it("geniş ekranda kaydedilen görünüm telefonu küçültmez, yerinde kalır", async () => {
+    const wide = { x: 5, y: 6, z: 0.3 };
+    const space = await mount(true, { "camera:t": wide });
+    expect(scale()).toBe(READABLE);
+    await wait(600);
+    expect(space.setting("camera:t")).toEqual(wide);
+  });
+  it("telefonda kaydedilmiş görünüm olduğu gibi açılır", async () => {
+    await mount(true, { "camera-narrow:t": { x: 5, y: 6, z: 0.3 } });
     expect(transform()).toBe("translate(5px, 6px) scale(0.3)");
   });
   it("geniş ekranda açılış değişmez: hepsi sığar ve kaydedilir", async () => {
