@@ -88,7 +88,8 @@ describe("hazır sayfalarla yeni alan", () => {
   it("birlikte açılanlar da 20 alanı geçemez", async () => {
     for (let i = 1; i < 19; i++) await add({ id: `alan-${i}`, name: "A", icon: null });
     const answers = await Promise.all([add(made("x")), add(made("y"))]);
-    expect(answers.map((each) => each.filled ?? each.kind)).toEqual([true, "full"]);
+    // Hangisinin önce varacağı belli değildir; yalnız biri girer.
+    expect(new Set(answers.map((each) => each.filled ?? each.kind))).toEqual(new Set([true, "full"]));
     expect(await ids()).toHaveLength(20);
   });
 

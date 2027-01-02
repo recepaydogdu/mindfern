@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.0.1",
+    "date": "2027-01-02",
+    "tr": [
+      "Claude ve Codex gibi bağlı uygulamalar, seninle ilgili sorularda İkinci beyin sayfana bakar ve bilgiyi hangi sayfada bulduğunu söyler. Kaydetmesini istediğin kararı ilgili sayfaya yazar.",
+      "Aynı sayfa internetsizken hem burada hem web'de değişirse, üstüne yazılan hâli artık buradaki sayfa geçmişinde de bulursun.",
+      "Yedek, alanın adını ve simgesini de taşır. Eski bir yedeği boş alana yükleyince rengi ve gizlediğin menü satırları da gelir.",
+      "İlk açılıştaki ipucu düğmelerin üstünü örtmez, çift tıklayınca başka bir sayfa açılmaz.",
+      "Uzun menüler kısa pencerede tek çubukla kayar."
+    ],
+    "en": [
+      "Connected apps such as Claude and Codex check your Second brain page when a question is about you, and tell you which page they found the answer on. A decision you ask them to save goes to the page it belongs to.",
+      "If a page changes both here and on the web while you're offline, the version that was replaced is now in the page history here too.",
+      "Backups now include the workspace name and icon. Restoring an older backup into an empty workspace also brings back its colors and the sidebar items you had hidden.",
+      "The tip you see the first time no longer covers any buttons, and a double click no longer opens another page.",
+      "In a short window, long menus scroll with a single scrollbar."
+    ]
+  },
+  {
     "version": "1.0.0",
     "date": "2026-12-31",
     "tr": [
