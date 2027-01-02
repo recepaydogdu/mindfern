@@ -13,8 +13,9 @@ export const MOST_RECORDS = 20_000;
 const PART = 4_000_000;
 /** Büyüyebilen listeler, yedekte verildikleri sırayla. */
 const LISTS = ["pages", "contents", "comments", "versions", "chats"] as const;
-/** Alanın defterinde olmayıp yedeğe girenler; hesapta dururlar. */
+/** Alanın defterinde olmayıp yedeğe girenler; hesapta dururlar. Adı verilmemiş alanda `about` yoktur. */
 export interface About {
+  about?: { name: string; icon: Json };
   shared: Record<string, Json> | null;
 }
 /** Türlerden önce görünüm ve kenar çubuğu yalnız burada, ortak ayarlardaydı. Alandaki kopyaları eskimiş olabilir; yedeğe ekranda geçerli olanlar yazılır. */
@@ -65,6 +66,7 @@ export function collectPart(store: Store, after?: unknown, now = Date.now(), wan
     app: "mindfern",
     v: FORMAT,
     created_at: now,
+    ...(!from && about?.about && { space: about.about }),
     ...found,
     settings: from ? {} : { ...Object.fromEntries(store.records("settings").map(({ id, value }) => [id, value])), ...Object.fromEntries(Object.entries(about?.shared ?? {}).filter(([id]) => SHARED_LOOK.includes(id))) },
     files: from ? [] : sql.run("SELECT id, name, mime, size FROM files ORDER BY id"),
@@ -122,9 +124,11 @@ function harmless(id: string, value: unknown): unknown {
  * Yedekte olup bu alanın ayarlarına yazılamayanlar; sekme koyar (`src/spaces/spaces.ts`, `takeBack`). Alanın kendi görünümü ya da
  * türü varsa ortak olan zaten görünmezdi. `backup.rs` ile aynıdır.
  */
-function brought(sql: Sql, settings: Record<string, unknown>): Record<string, unknown> | undefined {
+function brought(sql: Sql, backup: Record<string, unknown>, settings: Record<string, unknown>): Record<string, unknown> | undefined {
   const now = (id: string) => JSON.parse((sql.run("SELECT value FROM settings WHERE id = ?", id)[0]?.value as string | undefined) ?? "null") as unknown;
   const found: Record<string, unknown> = {};
+  const { space } = backup;
+  if (isRecord(space)) for (const key of ["name", "icon"]) if (key in space) found[key] = space[key];
   const kind = settings.spaceKind;
   // "Boş" türünün kendi rengi yoktur, menüsü vardır.
   const plain = kind === undefined || (isRecord(kind) && kind.kind === "blank");
@@ -213,7 +217,7 @@ export function restore(store: Store, backup: unknown): { pages: number; kept: n
       const value = harmless(id, saved);
       if (value !== undefined && (own || !exists(sql, "settings", id))) write.put("settings", id, { value });
     }
-    const space = used ? undefined : brought(sql, settings);
+    const space = used ? undefined : brought(sql, backup, settings);
     if (space) done.space = space;
   });
   return done;

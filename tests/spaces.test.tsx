@@ -90,9 +90,9 @@ describe("çalışma alanları", () => {
   }
   const button = (name: string) => [...document.body.querySelectorAll<HTMLElement>("button")].find((each) => (each.ariaLabel ?? each.getAttribute("aria-label") ?? each.textContent)?.startsWith(name))!;
 
-  it("geri yüklenen eski yedeğin rengi açık alana konur", async () => {
-    const { here } = await open();
-    const restored = { pages: 1, kept: 0, missing_files: 0, space: { look: { paper: "berry" }, sidebarHidden: ["map"] } };
+  it("geri yüklenen eski yedeğin adı ve rengi açık alana konur", async () => {
+    const { here, io } = await open();
+    const restored = { pages: 1, kept: 0, missing_files: 0, space: { name: "Ev", icon: "leaf", look: { paper: "berry" }, sidebarHidden: ["map"] } };
     mockIPC((command) => (command === "backup_days" ? [{ day: "2026-12-20" }] : command === "backup_restore" ? restored : null));
     const click = async (name: string) => {
       await act(async () => button(name).click());
@@ -103,6 +103,7 @@ describe("çalışma alanları", () => {
     await click("Geri yükle");
     await act(async () => [...document.body.querySelectorAll<HTMLElement>("dialog button")].filter(({ textContent }) => textContent === "Geri yükle").at(-1)!.click());
     await pass(500);
+    expect(io.change).toHaveBeenCalledWith("ilk", { name: "Ev", icon: "leaf" });
     expect(here.space.setting("spaceLook")).toMatchObject({ paper: "berry" });
     expect(here.space.setting("spaceSidebar")).toEqual(["map"]);
     expect(here.space.setting("look")).toEqual({ intro: false });

@@ -453,13 +453,14 @@ it("örneğin yanında kendi sayfası varsa alan doludur; kopyalanmış işaret 
   for (const id of ["spaceLook", "spaceSidebar", "homeHidden"]) expect(kept).not.toHaveProperty(id);
 });
 
-it("türlerden önceki yedeğin görünümü yalnız boş alana söylenir; kişinin seçtiği ezilmez", async () => {
+it("türlerden önceki yedeğin görünümü ve adı yalnız boş alana söylenir; kişinin seçtiği ezilmez", async () => {
   const look = { paper: "berry", font: "book" };
   const old = { look, sidebarHidden: ["map"] };
   const cases: [settings: object, space: Json, ops: Op[], wanted: object | undefined][] = [
     [old, null, [], old],
+    [{}, { name: "Ev", icon: null }, [], { name: "Ev", icon: null }],
     [{}, null, [], undefined],
-    [old, null, [page("var")], undefined],
+    [old, { name: "Ev", icon: null }, [page("var")], undefined],
     [old, null, [set("spaceLook", { paper: "lake" })], { sidebarHidden: ["map"] }],
     [old, null, [set("spaceSidebar", [])], { look }],
     [{ ...old, spaceKind: { v: 1, kind: "work" } }, null, [], undefined],
@@ -474,17 +475,19 @@ it("türlerden önceki yedeğin görünümü yalnız boş alana söylenir; kişi
   }
 });
 
-it("yedekte ekrandaki ortak renk vardır; kendiliğinden alınanda da", async () => {
+it("yedekte alanın adı, simgesi ve ekrandaki ortak renk vardır; kendiliğinden alınanda da", async () => {
   await json(a.post("add", { id: "is", name: "İş", icon: "leaf" }));
   await write([page("a"), set("look", { paper: "moss" })], "is");
   await write([set("look", { paper: "berry" })]);
-  const wanted = { settings: { look: { paper: "berry" } } };
+  const wanted = { space: { name: "İş", icon: "leaf" }, settings: { look: { paper: "berry" } } };
   expect(await json(a.post("backup", {}, { space: "is" }))).toMatchObject(wanted);
   const whole = await wholeBackup((after) => json(a.post("backup", { parts: true, after }, { space: "is" })));
   expect(whole).toMatchObject(wanted);
   await ring("is");
   expect((await day((await list("is"))[0]!.at, "is"))[0]).toMatchObject(wanted);
+  // Adı konmamış ilk alanda ad yoktur.
+  expect(await json(a.post("backup", {}, { space: "ilk" }))).not.toHaveProperty("space");
   // Parça parça yüklenince de söylenen kaybolmaz.
   await json(a.post("add", { id: "yeni", name: "Yeni", icon: null }));
-  expect((await restoreParts(whole as unknown as Json, (backup) => json(a.post("restore", { backup }, { space: "yeni" })))).space).toEqual({ look: { paper: "berry" } });
+  expect((await restoreParts(whole as unknown as Json, (backup) => json(a.post("restore", { backup }, { space: "yeni" })))).space).toEqual({ name: "İş", icon: "leaf", look: { paper: "berry" } });
 });

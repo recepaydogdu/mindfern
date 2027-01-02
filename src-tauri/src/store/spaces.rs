@@ -583,16 +583,26 @@ fn copy_before(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Klasörü `dir` olan alanda geçerli ortak ayarlar; yedeğe girer. Alan listede değilse boştur.
-pub fn shared_of(dir: &Path) -> Map<String, Value> {
-    let root = if dir.join(LIST).exists() {
+/// Klasörü `dir` olan alanın listedeki kaydı ve ortak ayarlar; yedeğe girer. Liste yoksa ya da okunamıyorsa boştur.
+pub fn about(dir: &Path) -> (Option<Space>, Map<String, Value>) {
+    let first = dir.join(LIST).exists();
+    let root = if first {
         Some(dir)
     } else {
         dir.parent()
             .filter(|up| up.ends_with(FOLDER))
             .and_then(Path::parent)
     };
-    root.map(shared).unwrap_or_default()
+    let Some(root) = root else {
+        return Default::default();
+    };
+    let space = Spaces::read(&root.join(LIST)).ok().and_then(|spaces| {
+        spaces.list.into_iter().find(|space| match first {
+            true => space.first,
+            false => dir.ends_with(&space.id),
+        })
+    });
+    (space, shared(root))
 }
 
 pub fn is_shared(setting: &str) -> bool {

@@ -307,21 +307,31 @@ describe("ekranda", () => {
   });
 });
 
-describe("yedekle gelen eski görünüm", () => {
+describe("yedekle gelen ad ve eski görünüm", () => {
   const into = (all: Record<string, Json> = {}) => {
     const space = settings(all);
     return { ...space, saver: { flush: async () => true } } as unknown as Workspace & typeof space;
   };
+  const named = (name: string, icon: Json = null, others: string[] = []) => {
+    const changes: object[] = [];
+    const open = { id: "ilk", name, icon };
+    return { changes, spaces: { open, list: [open, ...others.map((name) => ({ id: name, name, icon: null }))], change: async (id: string, change: object) => void changes.push({ id, ...change }) } as unknown as Spaces };
+  };
   it("renk ve gizli satırlar yalnız bu alana konur; ortak ayar değişmez", async () => {
     const space = into({ look: { size: "small" }, sidebarHidden: ["today"] });
-    await takeBack(space, { look: SHARED, sidebarHidden: ["map"] });
+    await takeBack(space, undefined, { look: SHARED, sidebarHidden: ["map"] });
     expect(lookOf(space)).toMatchObject({ ...OWN, size: "small" });
     expect(sidebarOf(space)).toEqual(["map"]);
     expect([space.kept.look, space.kept.sidebarHidden]).toEqual([{ size: "small" }, ["today"]]);
   });
   it("yedekte alanın rengi yoksa hiçbir ayar yazılmaz", async () => {
     const space = into();
-    await takeBack(space, { look: { intro: false }, sidebarHidden: null });
+    await takeBack(space, undefined, { look: { intro: false }, sidebarHidden: null });
     expect(space.kept).toEqual({});
+  });
+  it("ad yalnız adsız alana gelir, başka alanın adı yinelenmez, seçilmiş simge kalır", async () => {
+    const tries = [named(""), named("", "fern"), named("Benim"), named("", null, ["Ev"])];
+    for (const { spaces } of tries) await takeBack(into(), spaces, { name: " Ev ", icon: "leaf" });
+    expect(tries.map(({ changes }) => changes)).toEqual([[{ id: "ilk", name: "Ev", icon: "leaf" }], [{ id: "ilk", name: "Ev" }], [], []]);
   });
 });

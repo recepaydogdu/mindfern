@@ -421,7 +421,7 @@ export class Account {
     // `notes`: yazılara kalan yer. Mac, bağlanmadan önce sığmayacağını söyleyebilsin.
     if (work === "room") return { ...(await askDepot<{ used: number; left: number }>(this.env, "room", { owner })), notes: this.meter.room("").most };
     if (work === "where" || work === "share") await this.spend(owner, { asks: chance(0.5, LIMITS.asks.step) });
-    if (work === "where") return { space: spaces.where(body.space), shared: spaces.shared() };
+    if (work === "where") return { space: spaces.where(body.space), shared: spaces.shared(), about: spaces.about(body.space) };
     if (work === "share") return spaces.share(body.values);
     if (work === "add") {
       await this.dropUnfinished(owner).catch((error) => console.error("yarım alan silinemedi", (error as Error).name));

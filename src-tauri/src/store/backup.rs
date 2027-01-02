@@ -36,6 +36,9 @@ struct Backup {
     app: String,
     v: u32,
     created_at: i64,
+    /// Alanın adı ve simgesi; eski yedekte yoktur, eski sürüm okumadan geçer.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    space: Value,
     pages: Vec<Record>,
     contents: Vec<Content>,
     #[serde(default)]
@@ -83,8 +86,8 @@ pub struct Restored {
     /// Şu anki hâli korunan, yedekteki hâli geçmişine eklenen sayfalar.
     pub kept: usize,
     pub missing_files: usize,
-    /// Yedek kullanılmamış bir alana geldiyse türlerden önceki ortak görünümü. Arayüz bu alanın kendi ayarı
-    /// olarak koyar (`src/spaces/spaces.ts`, `takeBack`).
+    /// Yedek kullanılmamış bir alana geldiyse adı, simgesi ve türlerden önceki ortak görünümü. Bunları arayüz koyar
+    /// (`src/spaces/spaces.ts`, `takeBack`): ad alan listesinde durur, görünüm bu alanın kendi ayarı olur.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub space: Option<Value>,
 }
@@ -148,7 +151,7 @@ impl Store {
             mut settings,
             ..
         } = self.snapshot()?;
-        let mut shared = spaces::shared_of(&self.dir);
+        let (space, mut shared) = spaces::about(&self.dir);
         for id in SHARED_LOOK {
             if let Some(value) = shared.remove(id) {
                 settings.insert(id.into(), value);
@@ -205,6 +208,10 @@ impl Store {
             app: "mindfern".into(),
             v: FORMAT,
             created_at: now(),
+            space: space.filter(|space| !space.name.is_empty()).map_or(
+                Value::Null,
+                |space| json!({ "name": space.name, "icon": space.icon }),
+            ),
             pages,
             contents,
             comments: self.records(Table::Comments, None)?,
@@ -808,6 +815,11 @@ fn brought(tx: &rusqlite::Transaction, backup: &Backup) -> Result<Option<Value>>
     };
     let kind = backup.settings.get("spaceKind");
     let mut found = Map::new();
+    for key in ["name", "icon"] {
+        if let Some(value) = backup.space.get(key) {
+            found.insert(key.into(), value.clone());
+        }
+    }
     // "Boş" türünün kendi rengi yoktur, menüsü vardır.
     let plain = kind.is_none_or(|kind| kind["kind"] == json!("blank"));
     let own = now("spaceLook")?;

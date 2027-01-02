@@ -1551,7 +1551,7 @@ function ShellBody({ language, space, commands, spaces, system = realSystem }: P
     if (!(await space.saver.flush())) throw new Error("Bekleyen kayıt yazılamadı");
     const { space: old, ...done } = await restore();
     sessionStorage.setItem(RESTORED, JSON.stringify(done));
-    if (old) await takeBack(space, old).catch((error) => console.error("Yedekteki görünüm konamadı", error));
+    if (old) await takeBack(space, spaces, old).catch((error) => console.error("Yedekteki alanın adı ya da görünümü konamadı", error));
     location.reload();
   };
   const restoreVersion = async (id: string, content: Json) => {

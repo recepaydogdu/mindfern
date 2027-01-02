@@ -67,6 +67,13 @@ export class Spaces {
     return list.some(({ id }) => id === wanted) ? (wanted as string) : open;
   }
 
+  /** Yedeğe girecek adı ve simgesi; adı verilmemişse yoktur. Kapatılmış hesap silinmiş alanlarını da indirir. */
+  about(id: unknown): Pick<Space, "name" | "icon"> | undefined {
+    const { list, deleted } = this.list();
+    const space = [...list, ...deleted].find((each) => each.id === id);
+    return space?.name ? { name: space.name, icon: space.icon } : undefined;
+  }
+
   private made({ list, deleted }: SpaceList, id: unknown, name: unknown, icon: unknown): Space {
     const wanted = nameOf(name);
     if (!isSpaceId(id) || [...list, ...deleted].some((space) => space.id === id)) throw invalid("alanın kimliği uygun değil");

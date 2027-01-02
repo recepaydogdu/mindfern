@@ -324,7 +324,7 @@ export class Notebook {
     });
     await this.arm();
   }
-  /** Alan duruyor mu? Yanında hesapta duran ortak ayarlar. */
+  /** Alan duruyor mu? Yanında hesapta duran adı ve ortak ayarlar. */
   private async where(owner: string, space: string): Promise<About & { space: string }> {
     const where = await accountOf(this.env, owner).fetch(new Request("https://hesap/where", { method: "POST", headers: { "x-owner": owner }, body: JSON.stringify({ space }) }));
     if (!where.ok) throw new Error("hesaba sorulamadı");
@@ -493,7 +493,7 @@ export class Notebook {
         await this.files!.sweep();
         return null;
       case "backup":
-        // Rengi öğrenilemese de notlar iner.
+        // Adı ve rengi öğrenilemese de notlar iner.
         if (body.after != null) return collectPart(store, body.after);
         return (body.parts === true ? (about?: About) => collectPart(store, undefined, undefined, undefined, about) : (about?: About) => collectWhole(store, about))(await this.where(owner, space).catch(() => undefined));
       case "backups":

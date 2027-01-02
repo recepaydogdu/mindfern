@@ -1566,9 +1566,10 @@ fn alanin_turu_ve_gorunumu_yedekten_yalniz_bos_alana_gelir() {
 }
 
 #[test]
-fn turlerden_onceki_yedegin_gorunumu_bos_alana_soylenir() {
+fn turlerden_onceki_yedegin_gorunumu_ve_adi_bos_alana_soylenir() {
     let look = json!({ "paper": "berry", "font": "book" });
     let old = json!({ "look": look, "sidebarHidden": ["map"] });
+    let named = json!({ "name": "Ev", "icon": null });
     let set = |id: &str, value: Value| put(Table::Settings, id, json!({ "value": value }));
     let page = || {
         put(
@@ -1585,9 +1586,15 @@ fn turlerden_onceki_yedegin_gorunumu_bos_alana_soylenir() {
     let kind = |name: &str| json!({ "v": 1, "kind": name });
     let cases = [
         (old.clone(), Value::Null, vec![], old.clone()),
+        (
+            json!({}),
+            named.clone(),
+            vec![],
+            json!({ "name": "Ev", "icon": null }),
+        ),
         (json!({}), Value::Null, vec![], Value::Null),
         // Kişinin yazdığı alan ve kendi seçtiği görünüm ezilmez.
-        (old.clone(), Value::Null, vec![page()], Value::Null),
+        (old.clone(), named, vec![page()], Value::Null),
         (
             old.clone(),
             Value::Null,
