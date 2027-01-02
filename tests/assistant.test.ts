@@ -415,6 +415,24 @@ describe("zamanlı görevler", () => {
     expect(await kit.assistant.system()).not.toContain("Yeni");
   });
 
+  it("sayfasına eklenen karar yenilemede durur ve ikinci beyne verilir; ikinci beynin altına eklenen gider", async () => {
+    const kit = build({ text: "- Atölye: yer aranıyor" }, { text: "- Atölye: Moda" });
+    const { routines } = routinesOf(kit);
+    const project = kit.page("Atölye", "yer aranıyor");
+    await routines.setUpBrain();
+    const { page } = readBrain(kit.space);
+    await new Promise((done) => setTimeout(done, 5));
+    const append = (page_id: string, markdown: string) => kit.gate.assist({ client: "", name: "append_to_page", args: { page_id, markdown } });
+    writeAccess(kit.space, { ...readAccess(kit.space), apps: { [ASSISTANT]: { name: "", levels: { edit: "always" } } } });
+    await append(project, "Karar: Moda tutuldu");
+    await append(page!, "Yanlış yere yazılan karar");
+    await routines.updateBrain();
+    expect(JSON.stringify(kit.bodies[1])).toContain("Karar: Moda tutuldu");
+    expect(await kit.text(project)).toContain("Karar: Moda tutuldu");
+    expect(await kit.text(page!)).toContain("Atölye: Moda");
+    expect(await kit.text(page!)).not.toContain("Yanlış yere");
+  });
+
   it("ikinci beyin alanla gelen örnekleri okumaz; kişinin yazdığını okur", async () => {
     const kit = build({ text: "- Bir" });
     const { routines } = routinesOf(kit);
