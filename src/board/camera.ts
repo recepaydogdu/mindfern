@@ -31,5 +31,30 @@ export function fit(area: Rect, screen: { w: number; h: number }, most = 1): Cam
   return { x: screen.w / 2 - (area.x + area.w / 2) * z, y: (screen.h - 30) / 2 - (area.y + area.h / 2) * z, z };
 }
 
+/** Bundan küçük ölçekte tahtanın yazısı telefonda okunmaz. */
+export const READABLE = 0.8;
+/** Dar ekranda kenar payları; üstte sayfa çubuğu, altta araçlar vardır. */
+const INSET = { side: 20, top: 90, bottom: 120 };
+
+/**
+ * Dar ekranda ilk açılış. Hepsi okunur boyda sığıyorsa sığdırır; sığmıyorsa okunur ölçekte içeriğin sol üstünden,
+ * baştaki kutu görünecek kadar kayarak açar. Kalanı parmakla gezilir.
+ */
+export function firstLook(area: Rect, boxes: readonly Rect[], screen: { w: number; h: number }): Camera {
+  const whole = fit(area, screen);
+  if (whole.z >= READABLE) return whole;
+  const first = boxes.reduce((best, box) => (box.x + box.y < best.x + best.y ? box : best));
+  const axis = (from: number, long: number, at: number, size: number, before: number, room: number) => {
+    if (long * READABLE <= room) return before + (room - long * READABLE) / 2 - from * READABLE;
+    const skip = Math.max(0, Math.min(at - from, at + size - from - room / READABLE));
+    return before - (from + skip) * READABLE;
+  };
+  return {
+    x: axis(area.x, area.w, first.x, first.w, INSET.side, screen.w - 2 * INSET.side),
+    y: axis(area.y, area.h, first.y, first.h, INSET.top, Math.max(1, screen.h - INSET.top - INSET.bottom)),
+    z: READABLE,
+  };
+}
+
 export const toWorld = ({ x, y, z }: Camera, point: Point): Point => ({ x: (point.x - x) / z, y: (point.y - y) / z });
 export const toScreen = ({ x, y, z }: Camera, area: Rect): Rect => ({ x: area.x * z + x, y: area.y * z + y, w: area.w * z, h: area.h * z });
