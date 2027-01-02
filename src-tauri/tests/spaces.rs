@@ -575,11 +575,16 @@ fn a_space_set_aside_moves_with_its_last_words() {
     let to = root.path().join("disk/Mindfern");
     old_notes(&base);
     let spaces = Spaces::load(&base).unwrap();
-    // Uygulama yazarken ölmüş: son yazılan yalnız günlükte durur.
+    // Uygulama yazarken ölmüş: son yazılan yalnız günlükte durur, dosyaları açık tutan da kalmamıştır.
     let aside = base.join(ASIDE).join("yarim-1");
-    let mut half = Store::open(&aside).unwrap();
+    let alive = root.path().join("yazan");
+    let mut half = Store::open(&alive).unwrap();
     half.apply(&page("not", "Notum")).unwrap();
-    std::mem::forget(half);
+    fs::create_dir_all(&aside).unwrap();
+    for name in ["mindfern.db", "mindfern.db-wal"] {
+        fs::copy(alive.join(name), aside.join(name)).unwrap();
+    }
+    drop(half);
     let log = |dir: &Path| fs::metadata(dir.join("mindfern.db-wal")).map_or(0, |data| data.len());
     assert!(log(&aside) > 0);
 
