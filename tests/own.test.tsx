@@ -334,4 +334,9 @@ describe("yedekle gelen ad ve eski görünüm", () => {
     for (const { spaces } of tries) await takeBack(into(), spaces, { name: " Ev ", icon: "leaf" });
     expect(tries.map(({ changes }) => changes)).toEqual([[{ id: "ilk", name: "Ev", icon: "leaf" }], [{ id: "ilk", name: "Ev" }], [], []]);
   });
+  it("yedekteki aşırı büyük simge alınmaz, ad yine gelir", async () => {
+    const { spaces, changes } = named("");
+    await takeBack(into(), spaces, { name: "Ev", icon: { emoji: "x".repeat(30_000) } });
+    expect(changes).toEqual([{ id: "ilk", name: "Ev" }]);
+  });
 });

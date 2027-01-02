@@ -181,13 +181,16 @@ export class Spaces {
 }
 
 const LONGEST_NAME = 60;
+/** Yedek başkasından gelmiş olabilir; daha uzun simgeyi sunucu da almaz (`server/src/spaces.ts`). */
+const LONGEST_ICON = 20_000;
 /** Kullanılmamış alana gelen yedeğin adını, simgesini ve eski görünümünü de koyar. Kişinin verdiği ad ve seçtiği simge kalır. */
 export async function takeBack(space: Workspace, spaces: Pick<Spaces, "open" | "list" | "change"> | undefined, old: NonNullable<Restored["space"]>) {
   takeOldLook(space, old);
   if (!(await space.saver.flush())) throw new Error("yedekteki görünüm yazılamadı");
   const name = typeof old.name === "string" ? [...old.name.trim()].slice(0, LONGEST_NAME).join("") : "";
   if (!spaces || !name || spaces.open.name || spaces.list.some((each) => each.name === name)) return;
-  await spaces.change(spaces.open.id, { name, ...(spaces.open.icon == null && old.icon != null && { icon: old.icon }) });
+  const icon = spaces.open.icon == null && old.icon != null && JSON.stringify(old.icon).length <= LONGEST_ICON;
+  await spaces.change(spaces.open.id, { name, ...(icon && { icon: old.icon }) });
 }
 
 /** Kapalı alanda sabah özetine girecek yapılacaklar. */

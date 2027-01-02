@@ -49,8 +49,8 @@ function remember(kept: string[], batch: Batch, request: ReadonlySet<string>): s
 /** İçerikler bir istekte en çok bu kadar sayfa ve yaklaşık bu kadar yazı olarak verilir. */
 const PAGES_AT_ONCE = 50;
 const CONTENTS_AT_ONCE = 4_000_000;
-/** Bir haberde Mac'e verilen ezilmiş hâllerin boyu; aşarsa kalanlar yalnız web'deki geçmişte durur. */
-const CLASHES_AT_ONCE = 16_000_000;
+/** Bir haberde Mac'e verilen ezilmiş hâllerin boyu; sığmayan yalnız web'deki geçmişte durur. */
+const CLASHES_AT_ONCE = 8_000_000;
 /** Yarıda bırakılıp unutulan yükleme temizliği sonsuza dek durdurmasın. */
 const LONGEST_FILL = 30 * 24 * 60 * 60 * 1000;
 /** Durable Object'te bir satır en çok 8 MB olabilir; öbür sütunlara da yer kalır. */
@@ -388,8 +388,10 @@ export class Store {
     let size = 0;
     for (const page of ids)
       for (const row of this.sql.each("SELECT page, title, content, created_at FROM versions WHERE page = ? AND rev > ? AND substr(device, 1, 6) = ? ORDER BY changed_at, rev", page, from, CLASH)) {
-        size += bytes(row.content as string);
-        if (size > CLASHES_AT_ONCE) return found;
+        const long = bytes(row.content as string);
+        // Büyük bir sayfa sığmadı diye arkasındaki küçükler de susmasın.
+        if (size + long > CLASHES_AT_ONCE) continue;
+        size += long;
         found.push(row as unknown as Kept);
       }
     return found;

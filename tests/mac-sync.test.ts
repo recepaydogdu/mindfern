@@ -123,6 +123,21 @@ describe.skipIf(!ready)("Mac ve web", () => {
     expect((await mac.history("a")).length).toBe(count);
   });
 
+  it.skipIf(OLD)("ezilen büyük bir sayfa habere sığmasa da arkasındaki küçük sayfa söylenir", async () => {
+    const big = ["b1", "b2", "b3"];
+    const { mac, web } = await linked(...[...big, "z"].map((id) => put(id, { title: id })));
+    const ids = [...big, "z"];
+    await mac.apply(...ids.map((id) => write(id, [id === "z" ? "küçük" : id.repeat(1_600_000)])));
+    await mac.sync();
+    // Eski hâlin üstüne yazan sekme; kendi zamanlayıcısı olmadığı için sıra, bilgisayar yavaşken de değişmez.
+    for (const id of ids) await web.post("apply", { via: "z", since: null, batches: [{ id: crypto.randomUUID(), tab: "z", ops: [{ ...write(id, ["web'in yazısı"]), base: 0 }] }] });
+    const { news } = await mac.sync();
+    expect(news.conflicts).toContain("z");
+    expect(news.conflicts.length).toBeLessThan(ids.length);
+    expect((await mac.history("z")).flatMap(({ words }) => words)).toContain("küçük");
+    for (const id of ids) expect((await web.history(id)).length).toBeGreaterThan(0);
+  }, 30_000);
+
   it("Mac başka bir şey gönderirken öğrense de ezilen yazısı geçmişine girer", async () => {
     const all = await linked(put("b", { title: "Öbür" }));
     const { mac, web } = all;
