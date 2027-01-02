@@ -567,3 +567,32 @@ fn every_space_moves_with_the_notes() {
     assert_eq!(store.unwrap().search("Toplantı").unwrap().len(), 1);
     assert_eq!(titles(&base), ["Işık", "Çay"]);
 }
+
+#[test]
+fn a_space_set_aside_moves_with_its_last_words() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path().join("asil");
+    let to = root.path().join("disk/Mindfern");
+    old_notes(&base);
+    let spaces = Spaces::load(&base).unwrap();
+    // Uygulama yazarken ölmüş: son yazılan yalnız günlükte durur.
+    let aside = base.join(ASIDE).join("yarim-1");
+    let mut half = Store::open(&aside).unwrap();
+    half.apply(&page("not", "Notum")).unwrap();
+    std::mem::forget(half);
+    let log = |dir: &Path| fs::metadata(dir.join("mindfern.db-wal")).map_or(0, |data| data.len());
+    assert!(log(&aside) > 0);
+
+    let store = Store::open(&spaces.dir(&base, &spaces.open).unwrap()).unwrap();
+    let delete = |path: &Path| trash(path) || fs::remove_file(path).is_ok();
+    let (store, done) = place::relocate(&base, &base, store, &to, &mut |_, _| {}, &delete);
+    assert!(done.unwrap());
+    drop(store.unwrap());
+    assert!(!base.join(ASIDE).exists());
+    assert_eq!(titles(&to.join(ASIDE).join("yarim-1")), ["Notum"]);
+    // Açık alanın günlüğü eskisi gibi taşınmaz.
+    assert_eq!(
+        (titles(&to), log(&to)),
+        (vec!["Işık".into(), "Çay".into()], 0)
+    );
+}

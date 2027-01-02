@@ -320,12 +320,14 @@ fn copy(from: &Path, to: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<()
             files.push((item, size));
         }
     }
-    // Boş günlükler taşınmaz; SQLite yenisini açar.
+    // Boş günlükler taşınmaz; SQLite yenisini açar. Yarım kalmış alanlarınki boşaltılmadı, son yazılanlar yalnız orada olabilir.
     let logs = [format!("{DB_NAME}-wal"), format!("{DB_NAME}-shm")];
+    let aside = from.join(spaces::ASIDE);
     files.retain(|(path, _)| {
-        !path
-            .file_name()
-            .is_some_and(|name| logs.iter().any(|log| name == log.as_str()))
+        path.starts_with(&aside)
+            || !path
+                .file_name()
+                .is_some_and(|name| logs.iter().any(|log| name == log.as_str()))
     });
     let all: u64 = files.iter().map(|(_, size)| size).sum();
     let mut done = 0;
