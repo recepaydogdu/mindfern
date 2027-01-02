@@ -1041,6 +1041,11 @@
   min-height: 44px;
 }
 
+/* Parmak için büyüyen düğme, yanındaki yazılardan aşağıda durmasın. */
+:root[data-touch] .page-info {
+  align-items: center;
+}
+
 :root[data-touch] :is(.row-field-name, .row-field-value, .plan li) {
   min-height: 44px;
 }

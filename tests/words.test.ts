@@ -46,6 +46,7 @@ it("İngilizce saat başta sıfırsız, Türkçe saat iki haneli yazılır", () 
 describe("görünüm kuralları", () => {
   const css = (file: string) => readFileSync(`src/${file}`, "utf8");
   const rule = (file: string, selector: string) => css(file).split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
+  it("parmak için büyüyen “Buraya bağlananlar” düğmesi yanındaki yazılarla aynı hizadadır", () => expect(rule("shell/phone.css", ":root[data-touch] .page-info")).toContain("align-items: center"));
   it("ilk ipucuna hem kenar çubuğunda hem telefonda yer açılır", () => {
     for (const place of [".shell:has(> .space-tip) .sidebar [data-space-button]", ":root[data-narrow] .shell:has(> .space-tip) > .paper .topbar"]) expect(rule("welcome/cards.css", place)).toContain("var(--tip-room");
   });
