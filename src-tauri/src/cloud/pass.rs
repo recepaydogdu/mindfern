@@ -678,7 +678,15 @@ impl<P: Place, W: Wire> Pass<'_, P, W> {
             return Ok(Step::Go);
         }
         let asking = self.after(link, |store| {
-            store.transact(|write| Take { write, news }.news(&said, &[], "", self.brake))
+            store.transact(|write| {
+                let mut take = Take { write, news };
+                let asking = take.news(&said, &[], "", self.brake)?;
+                if asking.is_none() {
+                    // Web'de ezilen yazı buranın yazısı olabilir; yenisi inmeden geçmişe girer. Eski sunucu söylemez.
+                    take.kept(&said["kept"])?;
+                }
+                Ok(asking)
+            })
         })?;
         match asking.flatten() {
             Some(count) => self.pause_for(count, true).map(Step::End),

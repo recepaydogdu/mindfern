@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { isDeepStrictEqual } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { erase, put, type Setup, setup, type State, write } from "./mac-sync";
+import { erase, OLD, put, type Setup, setup, type State, write } from "./mac-sync";
 
 /* `npm run test:sync` ile çalışır: Rust örneğinin derlenmiş olması gerekir. */
 const ready = process.env.MINDFERN_SYNC !== undefined;
@@ -93,6 +93,61 @@ describe.skipIf(!ready)("Mac ve web", () => {
       expect(history.flatMap(({ words }) => words)).toContain("web'in yazısı");
       expect(history.map(({ title }) => title)).toContain("Web adı");
     }
+  });
+
+  it.skipIf(OLD)("Mac'in yazısı web'de ezilince Mac'in geçmişine de girer; başlık, satır değeri ve not da", async () => {
+    const all = await linked(put("s", { title: "Satır", parent: "a", props: { x: "ilk değer" } }), put("n", { page: "a", text: "ilk not", created_at: 5 }, "comments"));
+    const { mac, web } = all;
+    // İkisi de internetsizken yazar; önce Mac, sonra web bağlanır.
+    await mac.apply(write("a", ["mac'in yazısı"]), put("a", { title: "Mac adı" }), put("s", { props: { x: "mac'in değeri" } }), put("n", { text: "mac'in notu" }, "comments"));
+    await web.write("a", ["web'in yazısı"]);
+    web.notes.putPages([{ id: "a", set: { title: "Web adı" } }, { id: "s", set: { props: { x: "web'in değeri" } } }]);
+    web.outbox.add([{ ...put("n", { text: "web'in notu" }, "comments"), was: { text: "ilk not" } } as never]);
+    await mac.sync();
+    await web.sync();
+    const { news } = await mac.sync();
+    await even(all);
+    expect(await mac.words("a")).toEqual(["web'in yazısı"]);
+    expect(news.conflicts).toEqual(["a", "s"]);
+    for (const side of [mac, web]) {
+      const history = await side.history("a");
+      expect(history.flatMap(({ words }) => words)).toEqual(expect.arrayContaining(["mac'in yazısı", "mac'in notu"]));
+      expect(history.map(({ title }) => title)).toContain("Mac adı");
+      expect(JSON.stringify(await side.history("s"))).toContain("mac'in değeri");
+    }
+    // Bir kez girer; sonraki turlar yinelemez.
+    const count = (await mac.history("a")).length;
+    await web.write("a", ["web'in yazısı", "sürüyor"]);
+    await web.sync();
+    expect((await mac.sync()).news.conflicts).toEqual([]);
+    expect((await mac.history("a")).length).toBe(count);
+  });
+
+  it("Mac başka bir şey gönderirken öğrense de ezilen yazısı geçmişine girer", async () => {
+    const all = await linked(put("b", { title: "Öbür" }));
+    const { mac, web } = all;
+    await mac.apply(write("a", ["mac'in yazısı"]));
+    await web.write("a", ["web'in yazısı"]);
+    await mac.sync();
+    await web.sync();
+    await mac.apply(put("b", { title: "Öbürü de değişti" }));
+    expect((await mac.sync()).news.conflicts).toEqual(["a"]);
+    expect((await mac.history("a")).flatMap(({ words }) => words)).toContain("mac'in yazısı");
+    await even(all);
+  });
+
+  it.skipIf(OLD)("ezilen yazı web'in geçmişinde önceden varsa da Mac'e söylenir", async () => {
+    const { mac, web } = await linked();
+    const send = (op: object) => web.post("apply", { via: "z", since: null, batches: [{ id: crypto.randomUUID(), tab: "z", ops: [op] }] });
+    await mac.apply(write("a", ["mac'in yazısı"]));
+    await mac.sync();
+    await send({ op: "keep", id: "a" });
+    await mac.apply(put("a", { title: "Mac adı" }));
+    await mac.sync();
+    await send({ ...write("a", ["web'in yazısı"]), base: 0 });
+    await mac.sync();
+    expect(await mac.words("a")).toEqual(["web'in yazısı"]);
+    expect((await mac.history("a")).flatMap(({ words }) => words)).toContain("mac'in yazısı");
   });
 
   it("yazılandan vazgeçilince web'deki hâl alınır; iki yan ayrı kalmaz", async () => {

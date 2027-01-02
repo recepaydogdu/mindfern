@@ -14,7 +14,7 @@ import { type Due, dueNow, indexReminders, type Place } from "./remind";
 import * as find from "./search";
 import { FIRST, gone, sharedOf, withShared } from "./spaces";
 import { type Sql, StoreError } from "./sql";
-import { forApp, named, Store } from "./store";
+import { changesForApp, forApp, named, Store } from "./store";
 import type { NotebookWork } from "./works";
 import { wordsIn } from "./words";
 
@@ -456,7 +456,7 @@ export class Notebook {
         return answer;
       }
       case "changes":
-        return app ? forApp(store.changes(body.since)) : store.changes(body.since);
+        return app ? changesForApp(store, body.since) : store.changes(body.since);
       case "contents":
         return store.contents(body.ids);
       case "fill":

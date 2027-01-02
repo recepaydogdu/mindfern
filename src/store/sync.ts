@@ -55,6 +55,8 @@ export interface Changes {
   erased: [string, string][];
   /** Eski hâli geçmişe konan sayfalar. */
   conflicts: string[];
+  /** Yalnız Mac'e: arada üstüne yazılan hâller. Ezilen, Mac'in kendi yazısı olabilir; eski sürüm bunu okumaz. */
+  kept?: Kept[];
   /** Defterin kendi kimliği: silinip aynı adla yeniden kurulan defter bununla ayırt edilir. */
   born?: string;
 }

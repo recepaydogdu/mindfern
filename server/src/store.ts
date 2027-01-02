@@ -49,6 +49,8 @@ function remember(kept: string[], batch: Batch, request: ReadonlySet<string>): s
 /** İçerikler bir istekte en çok bu kadar sayfa ve yaklaşık bu kadar yazı olarak verilir. */
 const PAGES_AT_ONCE = 50;
 const CONTENTS_AT_ONCE = 4_000_000;
+/** Bir haberde Mac'e verilen ezilmiş hâllerin boyu; aşarsa kalanlar yalnız web'deki geçmişte durur. */
+const CLASHES_AT_ONCE = 16_000_000;
 /** Yarıda bırakılıp unutulan yükleme temizliği sonsuza dek durdurmasın. */
 const LONGEST_FILL = 30 * 24 * 60 * 60 * 1000;
 /** Durable Object'te bir satır en çok 8 MB olabilir; öbür sütunlara da yer kalır. */
@@ -125,6 +127,12 @@ export const forApp = (changes: Changes): Changes => ({
   settings: Object.fromEntries(Object.entries(changes.settings).filter(([id]) => SYNCED_SETTINGS.has(id))),
   erased: changes.erased.filter(([table, id]) => table === "pages" || table === "comments" || table === "contents" || (table === "settings" && SYNCED_SETTINGS.has(id))),
 });
+/** Uygulamanın sorduğu değişiklikler; arada ezilen hâller de içindedir. */
+export function changesForApp(store: Store, since: unknown): Changes {
+  const changes = store.changes(since);
+  const kept = store.clashesIn(changes);
+  return { ...forApp(changes), ...(kept.length && { kept }) };
+}
 
 /** Bir kayıtta dokunulan her şey. */
 interface Touched {
@@ -333,6 +341,7 @@ export class Store {
       const both = <T extends { id: string }>(one: T[], two: T[]) => [...new Map([...one, ...two].map((each) => [each.id, each])).values()];
       news = news ? { ...news, pages: both(now.pages, news.pages), settings: { ...now.settings, ...news.settings }, comments: both(now.comments, news.comments), contents: [...now.contents, ...news.contents.filter(([page]) => !again.contents.has(page))], erased: [...now.erased, ...news.erased] } : now;
     }
+    if (app && keep && news) kept.push(...this.clashesIn(news).filter((each) => !kept.some(({ page, title, content }) => page === each.page && title === each.title && content === each.content)));
     return { answer: { rev, results, written, conflicts: [...conflicts], ...(news && { news }), ...(lacking.size && { lacking: [...lacking] }), ...(keep && { kept, born: before.device }) }, ...(tell && wrote && { others: own }) };
   }
 
@@ -366,6 +375,24 @@ export class Store {
   private keptSince(since: number, ops: unknown): Kept[] {
     const pages = new Set((Array.isArray(ops) ? ops : []).flatMap((op: { op?: unknown; table?: unknown; id?: unknown; ids?: unknown }) => (op?.op === "erase" && op.table === "pages" && Array.isArray(op.ids) ? op.ids.filter(isText) : isText(op?.id) && (op.op === "content" || op.table === "pages") ? [op.id] : [])));
     return [...pages].flatMap((page) => this.sql.run("SELECT page, title, content, created_at FROM versions WHERE page = ? AND rev > ?", page, since) as unknown as Kept[]);
+  }
+
+  /**
+   * Mac'in haberine, aradaki çakışmalarda ezilen hâller de eklenir: ezilen yazı Mac'inki olabilir, onun geçmişine de girer.
+   * Yalnız haberde geçen sayfalara bakılır. Mac'e ilk kez verilen alanda hiçbiri söylenmez; eski Mac okumadan geçer.
+   */
+  clashesIn({ from, pages, contents, comments }: Changes): Kept[] {
+    if (!from) return [];
+    const ids = new Set([...pages.map(({ id }) => id), ...contents.map(([page]) => page), ...comments.map(({ page }) => page)]);
+    const found: Kept[] = [];
+    let size = 0;
+    for (const page of ids)
+      for (const row of this.sql.each("SELECT page, title, content, created_at FROM versions WHERE page = ? AND rev > ? AND substr(device, 1, 6) = ? ORDER BY changed_at, rev", page, from, CLASH)) {
+        size += bytes(row.content as string);
+        if (size > CLASHES_AT_ONCE) return found;
+        found.push(row as unknown as Kept);
+      }
+    return found;
   }
 
   /** İstenen sayfaların içerikleri, aramada kullanılan yazıları, bağlantıları ve işleriyle. */
@@ -691,7 +718,8 @@ export class Writer {
 
   /** Sayfanın geçmişine en son giren, bu sekmenin ezdiği hâldir. */
   private markClash(page: string) {
-    if (this.tab) this.sql.run("UPDATE versions SET device = ?2 WHERE id = (SELECT id FROM versions WHERE page = ?1 ORDER BY changed_at DESC, rev DESC LIMIT 1) AND substr(device, 1, 6) <> ?3", page, clash([this.viewer]), CLASH);
+    // Numara yenilenir: o hâl geçmişe daha önce girmiş olsa da Mac'e söylenir (`clashesIn`).
+    if (this.tab) this.sql.run("UPDATE versions SET device = iif(substr(device, 1, 6) = ?3, device, ?2), rev = ?4 WHERE id = (SELECT id FROM versions WHERE page = ?1 ORDER BY changed_at DESC, rev DESC LIMIT 1)", page, clash([this.viewer]), CLASH, this.rev);
   }
   /** Bu oturumun görmediği ezilmiş hâller varsa onları söyler ve görülmüş sayar. Çok büyükse kalanı sonraki denemeye bırakır. */
   private tellClashes(page: string): boolean {

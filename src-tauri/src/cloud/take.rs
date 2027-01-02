@@ -729,7 +729,7 @@ impl Take<'_> {
         Ok(())
     }
 
-    /// Çakışmada sunucunun üstüne yazılan hâller; bu yanın geçmişine de girer.
+    /// Çakışmada, gönderirken burada ya da arada web'de, üstüne yazılan hâller; bu yanın geçmişine de girer.
     pub fn kept(&mut self, kept: &Value) -> Result<()> {
         let db = self.write.tx;
         for each in kept.as_array().into_iter().flatten() {
