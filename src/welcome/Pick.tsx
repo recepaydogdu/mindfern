@@ -1,6 +1,6 @@
 import "./pick.css";
 import { ArrowRight, Moon, Sun } from "@phosphor-icons/react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { type Language, type MessageKey, useTranslate } from "../i18n";
 import type { MascotSettings } from "../mascot/settings";
 import { PAPER_OF } from "../scenes/draw";
@@ -8,6 +8,7 @@ import { ScenePlayer } from "../scenes/ScenePlayer";
 import type { Role, SpaceKind } from "../spaces/own";
 import type { Mode } from "../theme/mode";
 import { Mark } from "../ui/Mark";
+import { dropSecondPress } from "../ui/secondPress";
 import { aboutOf, areaOf, CHOICES, ROLES } from "./choices";
 import { PickDuo } from "./PickDuo";
 
@@ -75,13 +76,13 @@ export function Pick({ language, shownMode, mascots, moving, covered, onLanguage
   };
   /** Arka arkaya iki basış, ekran yenilenmeden de tek sayılır. */
   const begun = useRef(false);
-  const begin = async () => {
+  const begin = async ({ nativeEvent }: MouseEvent) => {
     if (begun.current) return;
     begun.current = true;
     setBusy(true);
     setProblem(undefined);
     const failed = await onStart(kind === "study" ? { kind, role } : { kind });
-    if (!failed) return;
+    if (!failed) return dropSecondPress(nativeEvent);
     begun.current = false;
     setProblem(failed);
     setBusy(false);
@@ -149,7 +150,7 @@ export function Pick({ language, shownMode, mascots, moving, covered, onLanguage
                 </div>
               )}
               <div ref={start} className="pick-start">
-                <button type="button" className="pick-go" aria-disabled={busy || undefined} onClick={() => void begin()}>
+                <button type="button" className="pick-go" aria-disabled={busy || undefined} onClick={(event) => void begin(event)}>
                   {t(`pick.go.${kind}`)}
                   <ArrowRight weight="bold" aria-hidden />
                 </button>

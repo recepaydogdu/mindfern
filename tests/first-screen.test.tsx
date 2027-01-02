@@ -172,6 +172,35 @@ describe("ilk ekran", () => {
     expect(space.children(null).filter(({ title }) => title === space.children(null)[0]!.title)).toHaveLength(1);
   });
 
+  const mouse = (on: Element, detail: number, at: { x: number; y: number }) =>
+    act(async () => {
+      for (const type of ["mousedown", "mouseup", "click"]) on.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail, clientX: at.x, clientY: at.y }));
+    });
+  it.each([
+    ["fare ikinci basışı sayar", 2],
+    ["parmakla basışta sayılmaz", 1],
+  ])("çift basışın ikincisi alttaki sayfayı açmaz, sonraki ayrı basış açar (%s)", async (_, detail) => {
+    await open();
+    await press(find(".pick-tabs [data-choice=personal]"));
+    await mouse(find(".pick-go")!, 1, { x: 60, y: 340 });
+    await settle();
+    expect(find(".pick")).toBeNull();
+    const row = () => find(".sidebar [role=treeitem]")!;
+    const shown = () => find(".paper .page-title");
+    await mouse(row(), detail, { x: 62, y: 341 });
+    expect(shown()).toBeNull();
+    await mouse(row(), 1, { x: 62, y: 500 });
+    await settle();
+    expect(shown()).not.toBeNull();
+  });
+  it("klavyeyle başlayınca sonraki basış beklemeden çalışır", async () => {
+    await open();
+    await start("personal");
+    await mouse(find(".sidebar [role=treeitem]")!, 1, { x: 0, y: 0 });
+    await settle();
+    expect(find(".paper .page-title")).not.toBeNull();
+  });
+
   it("kaydedilemezse ekrandakiler durur, ikinci takım yazılmaz", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await open();
@@ -213,8 +242,12 @@ describe("ilk ekran", () => {
     await start("study", "teach");
     expect(io.change).toHaveBeenCalledWith("ilk", { name: "Eğitim" });
     expect(find(".space-tip")).not.toBeNull();
+    // Altındaki düğmeler ipucunun boyu kadar aşağı iner; kapanınca yerlerine döner.
+    const room = () => document.documentElement.style.getPropertyValue("--tip-room");
+    expect(room()).toBe("0px");
     await press(button("Tamam"));
     expect(find(".space-tip")).toBeNull();
+    expect(room()).toBe("");
   });
   it("adı olan alanın adına dokunulmaz", async () => {
     const { io, state } = fakeIo([listed("ilk", "Defne", true)]);

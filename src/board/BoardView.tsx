@@ -74,7 +74,7 @@ import { type Align, ALIGNS, align, type Direction, DIRECTIONS, flow, outward, g
 import type { Board } from "./board";
 import { DATABASE } from "../database/model";
 import { rowsOf } from "../database/compute";
-import { type Camera, fit, GRID, readCamera, toScreen, toWorld, ZOOM_STEP, zoomAt } from "./camera";
+import { type Camera, firstLook, fit, GRID, readCamera, toScreen, toWorld, ZOOM_STEP, zoomAt } from "./camera";
 import { ArrowView, BoxView, curve } from "./ItemView";
 import {
   type Arrow,
@@ -200,6 +200,9 @@ export function BoardView({ page, board, space, host }: Props) {
   const pickedBoxes = picked.filter(isBox);
 
   // Kamera, sayfaya dönünce aynı yerde açılır.
+  const { narrow, touch } = useDevice();
+  /** Dar ekranın kendi seçtiği açılış. Kişi görünümü değiştirmedikçe kaydedilmez; aynı tahta geniş ekranda sığdırılmış açılır. */
+  const chosenHere = useRef<Camera>(undefined);
   const latest = useRef(camera);
   latest.current = camera;
   const cameraKey = `camera:${page.id}`;
@@ -211,7 +214,9 @@ export function BoardView({ page, board, space, host }: Props) {
     watch.observe(box);
     const size = { w: box.clientWidth, h: box.clientHeight };
     const area = around([...boxes.values()]);
-    setCamera(readCamera(space.setting(cameraKey)) ?? (area ? fit(area, size) : { x: Math.round(size.w / 2), y: Math.round(size.h / 2), z: 1 }));
+    const kept = readCamera(space.setting(cameraKey));
+    chosenHere.current = !kept && area && narrow ? firstLook(area, [...boxes.values()], size) : undefined;
+    setCamera(kept ?? chosenHere.current ?? (area ? fit(area, size) : { x: Math.round(size.w / 2), y: Math.round(size.h / 2), z: 1 }));
     box.focus({ preventScroll: true });
     return () => watch.disconnect();
   }, [board]);
@@ -219,7 +224,7 @@ export function BoardView({ page, board, space, host }: Props) {
   keepCamera.current = () => {
     const now = latest.current;
     const old = readCamera(space.setting(cameraKey));
-    if (now && !(old && old.x === now.x && old.y === now.y && old.z === now.z)) space.putSetting(cameraKey, { ...now });
+    if (now && now !== chosenHere.current && !(old && old.x === now.x && old.y === now.y && old.z === now.z)) space.putSetting(cameraKey, { ...now });
   };
   useEffect(() => {
     const timer = setTimeout(() => keepCamera.current(), 500);
@@ -227,7 +232,6 @@ export function BoardView({ page, board, space, host }: Props) {
   }, [camera]);
   useEffect(() => () => keepCamera.current(), []);
 
-  const { touch } = useDevice();
   /** Basılı tutulan işi bırakır. */
   const dropWork = useRef<() => void>(undefined);
   const gliding = useRef(0);

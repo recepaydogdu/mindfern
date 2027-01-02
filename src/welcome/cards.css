@@ -1,11 +1,19 @@
-/* Yeni açılan alanda bir kez çıkan ipucu: alan düğmesinin altında durur. */
+/* Yeni açılan alanda bir kez çıkan ipucu: alan düğmesinin altında durur, altındakiler ona yer açar. */
+.shell:has(> .space-tip) .sidebar [data-space-button] {
+  margin-block-end: calc(var(--tip-room, 0px) + 23px);
+}
+
+:root[data-narrow] .shell:has(> .space-tip) > .paper .topbar {
+  margin-block-end: calc(var(--tip-room, 0px) + 26px);
+}
+
 .space-tip {
   position: fixed;
   z-index: 6;
   top: var(--tip-top);
   left: var(--tip-left);
   box-sizing: border-box;
-  width: 252px;
+  width: var(--tip-width);
   padding: 11px 14px 6px;
   border: 1.5px solid var(--ink);
   border-radius: 10px;

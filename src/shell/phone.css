@@ -192,8 +192,7 @@
 }
 
 /* --- Menüler ve pencereler --- */
-:root:is([data-touch], [data-narrow]) .menu-body,
-:root:is([data-touch], [data-narrow]) .cover-picker {
+:root:is([data-touch], [data-narrow]) :is(.menu, .menu-body, .cover-picker) {
   max-width: calc(100vw - 16px);
   max-height: calc(var(--screen) - 16px - var(--safe-top) - var(--safe-bottom));
 }
@@ -1039,6 +1038,11 @@
 
 :root[data-touch] :is(.select, .note-filter, .page-info button, .page-home, .trail button) {
   min-height: 44px;
+}
+
+/* Parmak için büyüyen düğme, yanındaki yazılardan aşağıda durmasın. */
+:root[data-touch] .page-info {
+  align-items: center;
 }
 
 :root[data-touch] :is(.row-field-name, .row-field-value, .plan li) {

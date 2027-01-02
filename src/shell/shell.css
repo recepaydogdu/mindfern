@@ -1357,6 +1357,8 @@ dialog {
 
 .menu {
   position: fixed;
+  /* Tarayıcının kendi sınırı içindeki kutudan kısadır; o kalırsa liste de katman da ayrı ayrı kayar. */
+  max-height: calc(100vh - 16px);
   margin: 0;
   padding: 0;
   border-radius: var(--menu-radius);

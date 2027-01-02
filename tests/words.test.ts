@@ -45,6 +45,16 @@ it("İngilizce saat başta sıfırsız, Türkçe saat iki haneli yazılır", () 
 
 describe("görünüm kuralları", () => {
   const css = (file: string) => readFileSync(`src/${file}`, "utf8");
+  const rule = (file: string, selector: string) => css(file).split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
+  it("menünün katmanı içindeki kutudan kısa kalmaz, iç içe iki kaydırma olmaz", () => {
+    const most = (text: string) => /max-height: (.+);/.exec(text)?.[1];
+    expect(most(rule("shell/shell.css", ".menu"))).toBe(most(rule("shell/shell.css", ".menu-body")));
+    expect(rule("shell/phone.css", ":root:is([data-touch], [data-narrow]) :is(.menu, .menu-body, .cover-picker)")).toContain("max-height: calc(var(--screen)");
+  });
+  it("parmak için büyüyen “Buraya bağlananlar” düğmesi yanındaki yazılarla aynı hizadadır", () => expect(rule("shell/phone.css", ":root[data-touch] .page-info")).toContain("align-items: center"));
+  it("ilk ipucuna hem kenar çubuğunda hem telefonda yer açılır", () => {
+    for (const place of [".shell:has(> .space-tip) .sidebar [data-space-button]", ":root[data-narrow] .shell:has(> .space-tip) > .paper .topbar"]) expect(rule("welcome/cards.css", place)).toContain("var(--tip-room");
+  });
   it("tarih seçicide imleç seçili günün rengini bozmaz", () => {
     expect(css("database/database.css").match(/\.month-grid button[^{]*:hover/g)).toEqual([".month-grid button:not([data-edge]):hover"]);
   });
